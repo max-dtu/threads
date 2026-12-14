@@ -16,6 +16,7 @@
 
   const URL_REGEX = /(https?:\/\/[^\s<]+)/g;
   const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB per attachment
+  const t = (key) => (window.ThreadsI18n ? window.ThreadsI18n.t(key) : key);
 
   const THREAD_TEMPLATES = [
     {
@@ -128,11 +129,18 @@
   // Drag counter for drop overlay
   let dragDepth = 0;
 
+  // Photo redaction canvas state
+  let redactTargetId = null;
+  let redactOriginalImg = null;
+  let redactUndoStack = [];
+  let isRedacting = false;
+
   // ---------- DOM Elements ----------
   const el = {
     app: document.getElementById('app'),
     privacyBadge: document.getElementById('privacy-badge'),
     privacyBadgeText: document.getElementById('privacy-badge-text'),
+    langToggle: document.getElementById('lang-toggle'),
     quickLockBtn: document.getElementById('quick-lock-btn'),
     themeToggle: document.getElementById('theme-toggle'),
     dataMenuBtn: document.getElementById('data-menu-btn'),
@@ -283,6 +291,14 @@
     downloadHtmlBtn: document.getElementById('download-html-btn'),
     unpublishBtn: document.getElementById('unpublish-btn'),
     publishNowBtn: document.getElementById('publish-now-btn'),
+
+    redactModal: document.getElementById('redact-modal'),
+    redactCloseBtn: document.getElementById('redact-close-btn'),
+    redactCanvas: document.getElementById('redact-canvas'),
+    redactBrushSize: document.getElementById('redact-brush-size'),
+    redactUndoBtn: document.getElementById('redact-undo-btn'),
+    redactResetBtn: document.getElementById('redact-reset-btn'),
+    redactSaveBtn: document.getElementById('redact-save-btn'),
 
     attachFileInput: document.getElementById('attach-file-input'),
     importFileInput: document.getElementById('import-file-input'),
@@ -466,8 +482,13 @@
 
   function updatePrivacyIndicators() {
     const encrypted = window.ThreadsStorage.isEncryptionEnabled();
-    el.privacyBadgeText.textContent = encrypted ? 'Encrypted' : 'Local';
+    el.privacyBadgeText.textContent = encrypted ? t('encrypted') : t('local');
     el.quickLockBtn.hidden = !encrypted;
+  }
+
+  function updateLangButton() {
+    if (!el.langToggle || !window.ThreadsI18n) return;
+    el.langToggle.textContent = window.ThreadsI18n.getLang() === 'ar' ? 'EN' : 'AR';
   }
 
   // ---------- Queries ----------
@@ -1277,7 +1298,17 @@
         updateSendButton();
       });
 
-      chip.append(info, removeBtn);
+      if (item.kind === 'image') {
+        const blurBtn = document.createElement('button');
+        blurBtn.type = 'button';
+        blurBtn.className = 'pending-chip-blur';
+        blurBtn.textContent = t('blurBtn');
+        blurBtn.title = t('redactTitle');
+        blurBtn.addEventListener('click', () => openRedactModal(item.id));
+        chip.append(info, blurBtn, removeBtn);
+      } else {
+        chip.append(info, removeBtn);
+      }
       el.pendingAttachments.appendChild(chip);
     }
   }
@@ -1497,11 +1528,11 @@
     }
     el.ledgerFields.hidden = composerKind !== 'ledger';
     if (composerKind === 'decision') {
-      el.messageInput.placeholder = 'Write the agreement or decision to sign...';
+      el.messageInput.placeholder = t('composerDecisionPlaceholder');
     } else if (composerKind === 'ledger') {
-      el.messageInput.placeholder = 'Optional note (e.g. Winter blankets invoice, donor note)...';
+      el.messageInput.placeholder = t('composerLedgerPlaceholder');
     } else {
-      el.messageInput.placeholder = 'Write a message, or paste/drop files...';
+      el.messageInput.placeholder = t('composerPlaceholder');
     }
     updateSendButton();
   }
@@ -1790,25 +1821,25 @@
       .then((res) => {
         const current = getActiveThread();
         if (!current || current.id !== threadIdAtCall) return;
-        if (res.valid) {
+      if (res.valid) {
           const lastMsg = thread.messages[thread.messages.length - 1];
           const waitingForProof = lastMsg && lastMsg.kind === 'challenge';
           el.chainStatusPill.classList.remove('is-broken', 'is-waiting');
           if (waitingForProof) {
             el.chainStatusPill.classList.add('is-waiting');
-            el.chainStatusPill.textContent = 'Waiting for photo proof';
+            el.chainStatusPill.textContent = t('waitingProof');
           } else {
-            el.chainStatusPill.textContent = '✓ Verified — Nothing altered';
+            el.chainStatusPill.textContent = t('verifiedOk');
           }
 
           const anchors = thread.anchors || [];
           const btcAnchors = anchors.filter((a) => a.status === 'bitcoin_anchored');
           const anchorNote = btcAnchors.length
-            ? ` · Bitcoin timestamped (${btcAnchors.length})`
+            ? ` · Bitcoin (${btcAnchors.length})`
             : anchors.length
-              ? ` · Local timestamp saved`
-              : ' · Not timestamped yet';
-          el.chainMetaText.textContent = `SHA-256: ${res.tipHash.slice(0, 14)}… · ${res.checkedNodes} entries${anchorNote}`;
+              ? ` · Local timestamp`
+              : '';
+          el.chainMetaText.textContent = `SHA-256: ${res.tipHash.slice(0, 14)}… · ${res.checkedNodes}${anchorNote}`;
 
           // Guided Next Step hint for non-technical users
           const latestAnchor = anchors[anchors.length - 1];
@@ -1816,16 +1847,16 @@
             latestAnchor && latestAnchor.nodeIndex === thread.messages.length && thread.messages.length > 0;
           if (thread.messages.length === 0) {
             el.nextStepHint.hidden = false;
-            el.nextStepHint.textContent = 'Step 1: Fill in and send your first entry below to start this record.';
+            el.nextStepHint.textContent = t('step1Hint');
           } else if (waitingForProof) {
             el.nextStepHint.hidden = false;
-            el.nextStepHint.textContent = 'Waiting for reply: Click "Send for Reply" to share this file so the other person can attach their photo proof.';
+            el.nextStepHint.textContent = t('stepWaitingHint');
           } else if (!isTimestampedNow) {
             el.nextStepHint.hidden = false;
-            el.nextStepHint.textContent = 'Next step: Click "Lock & Timestamp" (or "Update Timestamp") above to permanently prove today\'s date.';
+            el.nextStepHint.textContent = t('stepTimestampHint');
           } else if (res.participants.length < 2) {
             el.nextStepHint.hidden = false;
-            el.nextStepHint.textContent = 'Next step: Click "Send for Reply" to have a partner or witness sign off, or click "Publish" to share online.';
+            el.nextStepHint.textContent = t('stepShareHint');
           } else {
             el.nextStepHint.hidden = true;
           }
@@ -1934,7 +1965,7 @@
     if (!thread) return;
     if (!thread.verifiable) {
       el.putOnChainBtn.classList.remove('is-published');
-      el.putOnChainLabel.textContent = 'Lock & Timestamp';
+      el.putOnChainLabel.textContent = t('lockAndTimestamp');
       el.putOnChainBtn.title = 'Make this thread tamper-proof and record a permanent timestamp';
       return;
     }
@@ -1945,7 +1976,7 @@
       latestAnchor.nodeIndex === (thread.messages || []).length &&
       (thread.messages || []).length > 0;
     el.putOnChainBtn.classList.toggle('is-published', Boolean(isUpToDate));
-    el.putOnChainLabel.textContent = isUpToDate ? '✓ Timestamped' : 'Lock & Timestamp';
+    el.putOnChainLabel.textContent = isUpToDate ? t('timestamped') : t('lockAndTimestamp');
     el.putOnChainBtn.title = isUpToDate
       ? 'Timestamped at latest entry (click to create a fresh timestamp)'
       : 'Permanently timestamp the latest entries';
@@ -2016,21 +2047,199 @@
     }
   }
 
+  async function shareOrDownloadFile(filename, content, mimeType, shareTitle, shareText) {
+    const blob = content instanceof Blob ? content : new Blob([content], { type: mimeType });
+    if (typeof File !== 'undefined' && navigator.share && navigator.canShare) {
+      try {
+        const file = new File([blob], filename, { type: mimeType });
+        if (navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            title: shareTitle || filename,
+            text: shareText || '',
+            files: [file],
+          });
+          return 'shared';
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') return 'cancelled';
+        // Fallback to download
+      }
+    }
+    downloadFile(filename, content, mimeType);
+    return 'downloaded';
+  }
+
   async function handlePassSignedThread() {
     const thread = getActiveThread();
     if (!thread || !thread.verifiable) return;
     try {
       const bundle = await window.ThreadsChain.exportSignedThreadBundle(thread);
       const slug = thread.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'thread';
-      downloadFile(
+      const outcome = await shareOrDownloadFile(
         `${slug}.vthread.json`,
         JSON.stringify(bundle, null, 2),
-        'application/json;charset=utf-8'
+        'application/json',
+        thread.title,
+        `Open this shared record in Threads to verify and sign off.`
       );
-      showToast('Exported signed thread (.vthread.json)');
+      if (outcome === 'shared') showToast('Shared via device share sheet');
+      else if (outcome === 'downloaded') showToast('File saved — send it via WhatsApp or Email');
     } catch {
       showToast('Could not export signed thread');
     }
+  }
+
+  // ---------- Photo Redaction / Privacy Pixelation Brush ----------
+  function openRedactModal(pendingId) {
+    const item = pendingAttachments.find((p) => p.id === pendingId);
+    if (!item || !item.previewUrl) return;
+    redactTargetId = pendingId;
+    redactUndoStack = [];
+
+    const img = new Image();
+    img.onload = () => {
+      redactOriginalImg = img;
+      const maxDim = 1400;
+      let w = img.naturalWidth || img.width;
+      let h = img.naturalHeight || img.height;
+      if (w > maxDim || h > maxDim) {
+        const scale = maxDim / Math.max(w, h);
+        w = Math.round(w * scale);
+        h = Math.round(h * scale);
+      }
+      el.redactCanvas.width = w;
+      el.redactCanvas.height = h;
+      const ctx = el.redactCanvas.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0, w, h);
+      el.redactModal.hidden = false;
+    };
+    img.src = item.previewUrl;
+  }
+
+  function closeRedactModal() {
+    el.redactModal.hidden = true;
+    redactTargetId = null;
+    redactOriginalImg = null;
+    redactUndoStack = [];
+    isRedacting = false;
+  }
+
+  function pushRedactSnapshot() {
+    const ctx = el.redactCanvas.getContext('2d', { willReadFrequently: true });
+    const snap = ctx.getImageData(0, 0, el.redactCanvas.width, el.redactCanvas.height);
+    redactUndoStack.push(snap);
+    if (redactUndoStack.length > 20) redactUndoStack.shift();
+  }
+
+  function pixelateAtCanvasPoint(cx, cy) {
+    const ctx = el.redactCanvas.getContext('2d', { willReadFrequently: true });
+    const w = el.redactCanvas.width;
+    const h = el.redactCanvas.height;
+    const brushDisplay = Number(el.redactBrushSize.value) || 38;
+    const rect = el.redactCanvas.getBoundingClientRect();
+    const scale = rect.width ? w / rect.width : 1;
+    const radius = Math.max(12, Math.round((brushDisplay * scale) / 2));
+    const blockSize = Math.max(8, Math.round(radius / 2.2));
+
+    const x0 = Math.max(0, Math.floor((cx - radius) / blockSize) * blockSize);
+    const y0 = Math.max(0, Math.floor((cy - radius) / blockSize) * blockSize);
+    const x1 = Math.min(w, Math.ceil((cx + radius) / blockSize) * blockSize);
+    const y1 = Math.min(h, Math.ceil((cy + radius) / blockSize) * blockSize);
+
+    const imgData = ctx.getImageData(x0, y0, x1 - x0, y1 - y0);
+    const data = imgData.data;
+    const rw = x1 - x0;
+    const rh = y1 - y0;
+
+    for (let by = 0; by < rh; by += blockSize) {
+      for (let bx = 0; bx < rw; bx += blockSize) {
+        const centerX = x0 + bx + blockSize / 2;
+        const centerY = y0 + by + blockSize / 2;
+        if (Math.hypot(centerX - cx, centerY - cy) > radius) continue;
+
+        let r = 0, g = 0, b = 0, count = 0;
+        const maxY = Math.min(rh, by + blockSize);
+        const maxX = Math.min(rw, bx + blockSize);
+        for (let py = by; py < maxY; py++) {
+          for (let px = bx; px < maxX; px++) {
+            const idx = (py * rw + px) * 4;
+            r += data[idx];
+            g += data[idx + 1];
+            b += data[idx + 2];
+            count++;
+          }
+        }
+        if (count === 0) continue;
+        r = Math.round(r / count);
+        g = Math.round(g / count);
+        b = Math.round(b / count);
+
+        for (let py = by; py < maxY; py++) {
+          for (let px = bx; px < maxX; px++) {
+            const idx = (py * rw + px) * 4;
+            data[idx] = r;
+            data[idx + 1] = g;
+            data[idx + 2] = b;
+          }
+        }
+      }
+    }
+    ctx.putImageData(imgData, x0, y0);
+  }
+
+  function getCanvasCoords(e) {
+    const rect = el.redactCanvas.getBoundingClientRect();
+    const scaleX = el.redactCanvas.width / rect.width;
+    const scaleY = el.redactCanvas.height / rect.height;
+    return {
+      x: (e.clientX - rect.left) * scaleX,
+      y: (e.clientY - rect.top) * scaleY,
+    };
+  }
+
+  function handleRedactUndo() {
+    if (redactUndoStack.length === 0) return;
+    const snap = redactUndoStack.pop();
+    const ctx = el.redactCanvas.getContext('2d', { willReadFrequently: true });
+    ctx.putImageData(snap, 0, 0);
+  }
+
+  function handleRedactReset() {
+    if (!redactOriginalImg) return;
+    pushRedactSnapshot();
+    const ctx = el.redactCanvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(redactOriginalImg, 0, 0, el.redactCanvas.width, el.redactCanvas.height);
+  }
+
+  function handleRedactSave() {
+    const item = pendingAttachments.find((p) => p.id === redactTargetId);
+    if (!item) {
+      closeRedactModal();
+      return;
+    }
+    const outMime = item.mime === 'image/png' ? 'image/png' : 'image/jpeg';
+    el.redactCanvas.toBlob(
+      (blob) => {
+        if (!blob) {
+          closeRedactModal();
+          return;
+        }
+        const newFile =
+          typeof File !== 'undefined'
+            ? new File([blob], item.name, { type: outMime })
+            : blob;
+        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+        item.file = newFile;
+        item.mime = outMime;
+        item.size = blob.size;
+        item.previewUrl = URL.createObjectURL(blob);
+        renderPendingAttachments();
+        closeRedactModal();
+        showToast('Privacy blur applied');
+      },
+      outMime,
+      0.92
+    );
   }
 
   function handleImportSignedThread(file) {
@@ -2086,9 +2295,9 @@
     const rec = thread ? getPublishedRecord(thread.id) : null;
     el.publishThreadBtn.classList.toggle('is-published', Boolean(rec));
     if (!rec) {
-      el.publishBtnLabel.textContent = 'Publish';
+      el.publishBtnLabel.textContent = t('publish');
     } else {
-      el.publishBtnLabel.textContent = rec.mode === 'private' ? 'Shared' : 'Published';
+      el.publishBtnLabel.textContent = rec.mode === 'private' ? t('shared') : t('published');
     }
   }
 
@@ -2268,8 +2477,15 @@
       const html = await window.ThreadsPublish.generateOfflineHtml(thread, { passphrase });
       const slug = thread.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'thread';
       const suffix = passphrase ? '-encrypted' : '';
-      downloadFile(`${slug}${suffix}.html`, html, 'text/html;charset=utf-8');
-      showToast(passphrase ? 'Encrypted HTML downloaded' : 'Standalone HTML downloaded');
+      const outcome = await shareOrDownloadFile(
+        `${slug}${suffix}.html`,
+        html,
+        'text/html',
+        thread.title,
+        passphrase ? 'Open this encrypted thread in any browser.' : 'Open this thread in any browser.'
+      );
+      if (outcome === 'shared') showToast('Shared via device share sheet');
+      else if (outcome === 'downloaded') showToast(passphrase ? 'Encrypted HTML downloaded' : 'Standalone HTML downloaded');
     } catch (err) {
       el.publishActionError.textContent = err.message || 'Could not generate HTML file.';
       el.publishActionError.hidden = false;
@@ -2534,9 +2750,9 @@
       if (selected) btn.classList.add('is-selected');
 
       const title = document.createElement('strong');
-      title.textContent = tpl.name;
+      title.textContent = t(`tpl_${tpl.id}_name`) || tpl.name;
       const sub = document.createElement('span');
-      sub.textContent = tpl.subtitle;
+      sub.textContent = t(`tpl_${tpl.id}_sub`) || tpl.subtitle;
       btn.append(title, sub);
 
       btn.addEventListener('click', () => {
@@ -2654,6 +2870,15 @@
   // ---------- Events ----------
   function bindEvents() {
     el.themeToggle.addEventListener('click', toggleTheme);
+    if (el.langToggle) {
+      el.langToggle.addEventListener('click', () => {
+        window.ThreadsI18n.toggleLang();
+        updateLangButton();
+        render();
+        setComposerKind(composerKind);
+        if (!el.modalBackdrop.hidden) renderTemplateGrid();
+      });
+    }
     el.privacyBadge.addEventListener('click', openSecurityModal);
     el.quickLockBtn.addEventListener('click', lockAppNow);
 
@@ -2868,6 +3093,35 @@
       if (e.target === el.publishModal) closePublishModal();
     });
 
+    // Photo Redaction Modal
+    el.redactCloseBtn.addEventListener('click', closeRedactModal);
+    el.redactUndoBtn.addEventListener('click', handleRedactUndo);
+    el.redactResetBtn.addEventListener('click', handleRedactReset);
+    el.redactSaveBtn.addEventListener('click', handleRedactSave);
+    el.redactModal.addEventListener('click', (e) => {
+      if (e.target === el.redactModal) closeRedactModal();
+    });
+    el.redactCanvas.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      el.redactCanvas.setPointerCapture(e.pointerId);
+      pushRedactSnapshot();
+      isRedacting = true;
+      const pt = getCanvasCoords(e);
+      pixelateAtCanvasPoint(pt.x, pt.y);
+    });
+    el.redactCanvas.addEventListener('pointermove', (e) => {
+      if (!isRedacting) return;
+      e.preventDefault();
+      const pt = getCanvasCoords(e);
+      pixelateAtCanvasPoint(pt.x, pt.y);
+    });
+    el.redactCanvas.addEventListener('pointerup', () => {
+      isRedacting = false;
+    });
+    el.redactCanvas.addEventListener('pointercancel', () => {
+      isRedacting = false;
+    });
+
     // Lightbox
     el.lightboxClose.addEventListener('click', closeLightbox);
     el.lightbox.addEventListener('click', (e) => {
@@ -2887,6 +3141,8 @@
           closeSecurityModal();
         } else if (!el.publishModal.hidden) {
           closePublishModal();
+        } else if (!el.redactModal.hidden) {
+          closeRedactModal();
         } else if (!el.identityModal.hidden) {
           closeIdentityModal();
         } else if (!el.dataMenu.hidden || !el.threadMenu.hidden) {
@@ -2918,6 +3174,10 @@
   // ---------- Init ----------
   async function init() {
     initTheme();
+    if (window.ThreadsI18n) {
+      window.ThreadsI18n.applyDomTranslations();
+      updateLangButton();
+    }
     bindEvents();
     registerServiceWorker();
 

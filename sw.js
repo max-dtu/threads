@@ -1,8 +1,9 @@
-const CACHE_NAME = 'threads-pwa-v9';
+const CACHE_NAME = 'threads-pwa-v10';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
+  './i18n.js',
   './crypto.js',
   './storage.js',
   './chain.js',
