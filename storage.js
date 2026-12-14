@@ -148,6 +148,31 @@
     return !isEncryptionEnabled() || Boolean(activeKey);
   }
 
+  // ---------- Publish Config Read/Write ----------
+  async function getPublishConfig() {
+    const stored = await idbGet('meta', 'publish_config');
+    if (!stored) return null;
+    if (stored.encrypted) {
+      if (!activeKey) return null;
+      return window.ThreadsCrypto.decryptJSON(activeKey, stored);
+    }
+    return stored;
+  }
+
+  async function savePublishConfig(configObj) {
+    if (!configObj) {
+      await idbDelete('meta', 'publish_config');
+      return;
+    }
+    if (isEncryptionEnabled()) {
+      if (!activeKey) throw new Error('Vault is locked');
+      const encrypted = await window.ThreadsCrypto.encryptJSON(activeKey, configObj);
+      await idbPut('meta', encrypted, 'publish_config');
+    } else {
+      await idbPut('meta', configObj, 'publish_config');
+    }
+  }
+
   // ---------- State Read/Write ----------
   async function saveState(stateObj) {
     if (isEncryptionEnabled()) {
@@ -230,9 +255,14 @@
       }
     }
 
-    // Encrypt and save state + vault config
+    // Encrypt and save state + publish config + vault config
     const encryptedState = await window.ThreadsCrypto.encryptJSON(key, currentState);
     await idbPut('meta', encryptedState, 'state');
+    const pubCfg = await getPublishConfig();
+    if (pubCfg) {
+      const encPub = await window.ThreadsCrypto.encryptJSON(key, pubCfg);
+      await idbPut('meta', encPub, 'publish_config');
+    }
     await idbPut('meta', config, 'vault');
 
     activeKey = key;
@@ -266,6 +296,10 @@
     }
 
     await idbPut('meta', currentState, 'state');
+    const pubCfg = await getPublishConfig();
+    if (pubCfg) {
+      await idbPut('meta', pubCfg, 'publish_config');
+    }
     await idbDelete('meta', 'vault');
 
     activeKey = null;
@@ -351,6 +385,8 @@
     isEncryptionEnabled,
     isUnlocked,
     saveState,
+    getPublishConfig,
+    savePublishConfig,
     saveMedia,
     getMediaBlob,
     deleteMediaBatch,

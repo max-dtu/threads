@@ -19,6 +19,8 @@
 
   // ---------- State ----------
   let state = window.ThreadsStorage.defaultState();
+  let publishConfig = null;
+  let publishMode = 'public'; // 'public' | 'private'
   let searchQuery = '';
   let activeThreadTab = 'messages'; // 'messages' | 'gallery' | 'documents' | 'audio'
   let editingMessageId = null;
@@ -64,6 +66,8 @@
     chatAvatar: document.getElementById('chat-avatar'),
     chatTitle: document.getElementById('chat-title'),
     chatSubtitle: document.getElementById('chat-subtitle'),
+    publishThreadBtn: document.getElementById('publish-thread-btn'),
+    publishBtnLabel: document.getElementById('publish-btn-label'),
     pinThreadBtn: document.getElementById('pin-thread-btn'),
     threadMenuBtn: document.getElementById('thread-menu-btn'),
     threadMenu: document.getElementById('thread-menu'),
@@ -127,6 +131,35 @@
     lightboxCaption: document.getElementById('lightbox-caption'),
     lightboxDownload: document.getElementById('lightbox-download'),
     lightboxClose: document.getElementById('lightbox-close'),
+
+    publishModal: document.getElementById('publish-modal'),
+    publishCloseBtn: document.getElementById('publish-close-btn'),
+    publishSetupForm: document.getElementById('publish-setup-form'),
+    ghSiteTitle: document.getElementById('gh-site-title'),
+    ghRepoName: document.getElementById('gh-repo-name'),
+    ghTokenInput: document.getElementById('gh-token-input'),
+    publishSetupError: document.getElementById('publish-setup-error'),
+    publishSetupCancel: document.getElementById('publish-setup-cancel'),
+    publishSetupSubmit: document.getElementById('publish-setup-submit'),
+    publishMainPanel: document.getElementById('publish-main-panel'),
+    publishSiteUrl: document.getElementById('publish-site-url'),
+    publishReconfigBtn: document.getElementById('publish-reconfig-btn'),
+    publishThreadSection: document.getElementById('publish-thread-section'),
+    modePublicBtn: document.getElementById('mode-public-btn'),
+    modePrivateBtn: document.getElementById('mode-private-btn'),
+    privatePassGroup: document.getElementById('private-pass-group'),
+    sharePassphraseInput: document.getElementById('share-passphrase-input'),
+    genPassphraseBtn: document.getElementById('gen-passphrase-btn'),
+    publishedResultBox: document.getElementById('published-result-box'),
+    publishedStatusTag: document.getElementById('published-status-tag'),
+    publishedTimeLabel: document.getElementById('published-time-label'),
+    publishedUrlInput: document.getElementById('published-url-input'),
+    copyPublishedUrlBtn: document.getElementById('copy-published-url-btn'),
+    openPublishedUrlBtn: document.getElementById('open-published-url-btn'),
+    publishActionError: document.getElementById('publish-action-error'),
+    downloadHtmlBtn: document.getElementById('download-html-btn'),
+    unpublishBtn: document.getElementById('unpublish-btn'),
+    publishNowBtn: document.getElementById('publish-now-btn'),
 
     attachFileInput: document.getElementById('attach-file-input'),
     importFileInput: document.getElementById('import-file-input'),
@@ -445,6 +478,7 @@
     el.pinThreadBtn.title = thread.pinned ? 'Unpin thread' : 'Pin thread';
     el.pinThreadBtn.setAttribute('aria-label', thread.pinned ? 'Unpin thread' : 'Pin thread');
 
+    updatePublishButton(thread);
     updateThreadTabUI(thread);
 
     if (activeThreadTab === 'messages') {
@@ -1349,6 +1383,206 @@
       el.messageInput.value.trim().length === 0 && pendingAttachments.length === 0;
   }
 
+  // ---------- Publish & Private Share ----------
+  function getPublishedRecord(threadId) {
+    if (!publishConfig || !publishConfig.published || !threadId) return null;
+    return publishConfig.published[threadId] || null;
+  }
+
+  function updatePublishButton(thread) {
+    const rec = thread ? getPublishedRecord(thread.id) : null;
+    el.publishThreadBtn.classList.toggle('is-published', Boolean(rec));
+    if (!rec) {
+      el.publishBtnLabel.textContent = 'Publish';
+    } else {
+      el.publishBtnLabel.textContent = rec.mode === 'private' ? 'Shared' : 'Published';
+    }
+  }
+
+  function setPublishMode(mode) {
+    publishMode = mode === 'private' ? 'private' : 'public';
+    const isPrivate = publishMode === 'private';
+    el.modePublicBtn.classList.toggle('is-active', !isPrivate);
+    el.modePublicBtn.setAttribute('aria-checked', String(!isPrivate));
+    el.modePrivateBtn.classList.toggle('is-active', isPrivate);
+    el.modePrivateBtn.setAttribute('aria-checked', String(isPrivate));
+    el.privatePassGroup.hidden = !isPrivate;
+    if (isPrivate && !el.sharePassphraseInput.value.trim()) {
+      el.sharePassphraseInput.value = window.ThreadsPublish.generatePassphrase();
+    }
+    const thread = getActiveThread();
+    const rec = thread ? getPublishedRecord(thread.id) : null;
+    el.publishNowBtn.textContent = rec
+      ? isPrivate
+        ? 'Update Private Share'
+        : 'Update Published Page'
+      : isPrivate
+        ? 'Create Private Link'
+        : 'Publish Thread';
+  }
+
+  function openPublishModal({ forceSetup = false } = {}) {
+    closeDropdowns();
+    el.publishSetupError.hidden = true;
+    el.publishActionError.hidden = true;
+
+    const needsSetup = forceSetup || !publishConfig || !publishConfig.token;
+    el.publishSetupForm.hidden = !needsSetup;
+    el.publishMainPanel.hidden = needsSetup;
+
+    if (needsSetup) {
+      el.ghSiteTitle.value = (publishConfig && publishConfig.siteTitle) || 'My Threads';
+      el.ghRepoName.value = (publishConfig && publishConfig.repo) || 'threads-site';
+      el.ghTokenInput.value = (publishConfig && publishConfig.token) || '';
+      el.publishSetupSubmit.textContent = publishConfig ? 'Save & Sync Website' : 'Create My Website';
+      el.publishModal.hidden = false;
+      requestAnimationFrame(() => el.ghTokenInput.focus());
+      return;
+    }
+
+    el.publishSiteUrl.href = publishConfig.siteUrl;
+    el.publishSiteUrl.textContent = publishConfig.siteUrl.replace(/^https?:\/\//, '');
+
+    const thread = getActiveThread();
+    el.publishThreadSection.hidden = !thread;
+
+    if (thread) {
+      const rec = getPublishedRecord(thread.id);
+      setPublishMode(rec ? rec.mode : 'public');
+      if (rec) {
+        el.publishedResultBox.hidden = false;
+        el.publishedStatusTag.textContent = rec.mode === 'private' ? 'Private · Encrypted' : 'Public · Live';
+        el.publishedTimeLabel.textContent = `Updated ${formatListTime(rec.publishedAt)}`;
+        el.publishedUrlInput.value = rec.url;
+        el.openPublishedUrlBtn.href = rec.url;
+        el.unpublishBtn.hidden = false;
+      } else {
+        el.publishedResultBox.hidden = true;
+        el.unpublishBtn.hidden = true;
+      }
+    }
+
+    el.publishModal.hidden = false;
+  }
+
+  function closePublishModal() {
+    el.publishModal.hidden = true;
+  }
+
+  async function handlePublishSetupSubmit(e) {
+    e.preventDefault();
+    el.publishSetupError.hidden = true;
+    el.publishSetupSubmit.disabled = true;
+    el.publishSetupSubmit.textContent = 'Setting up GitHub Pages…';
+    try {
+      const { config, createdNewRepo } = await window.ThreadsPublish.setupSite({
+        token: el.ghTokenInput.value,
+        repo: el.ghRepoName.value,
+        siteTitle: el.ghSiteTitle.value,
+        existingPublished: publishConfig ? publishConfig.published : {},
+      });
+      publishConfig = config;
+      await window.ThreadsStorage.savePublishConfig(publishConfig);
+      showToast(
+        createdNewRepo
+          ? 'Website created! GitHub Pages may take ~1 min to go live.'
+          : 'Website connected!'
+      );
+      openPublishModal({ forceSetup: false });
+    } catch (err) {
+      el.publishSetupError.textContent = err.message || 'Could not set up GitHub Pages.';
+      el.publishSetupError.hidden = false;
+    } finally {
+      el.publishSetupSubmit.disabled = false;
+      el.publishSetupSubmit.textContent = publishConfig ? 'Save & Sync Website' : 'Create My Website';
+    }
+  }
+
+  async function handlePublishNow() {
+    const thread = getActiveThread();
+    if (!thread || !publishConfig) return;
+    el.publishActionError.hidden = true;
+
+    const passphrase = publishMode === 'private' ? el.sharePassphraseInput.value.trim() : null;
+    if (publishMode === 'private' && (!passphrase || passphrase.length < 4)) {
+      el.publishActionError.textContent = 'Enter a passphrase (at least 4 characters) for private sharing.';
+      el.publishActionError.hidden = false;
+      return;
+    }
+
+    el.publishNowBtn.disabled = true;
+    const prevLabel = el.publishNowBtn.textContent;
+    el.publishNowBtn.textContent = publishMode === 'private' ? 'Encrypting & Uploading…' : 'Publishing…';
+    try {
+      const { config } = await window.ThreadsPublish.publishThread(publishConfig, thread, {
+        mode: publishMode,
+        passphrase,
+      });
+      publishConfig = config;
+      await window.ThreadsStorage.savePublishConfig(publishConfig);
+      updatePublishButton(thread);
+      openPublishModal({ forceSetup: false });
+      showToast(
+        publishMode === 'private'
+          ? 'Private encrypted link ready!'
+          : 'Thread published to your website!'
+      );
+    } catch (err) {
+      el.publishActionError.textContent = err.message || 'Publish failed.';
+      el.publishActionError.hidden = false;
+    } finally {
+      el.publishNowBtn.disabled = false;
+      if (el.publishNowBtn.textContent.includes('…')) {
+        el.publishNowBtn.textContent = prevLabel;
+      }
+    }
+  }
+
+  async function handleUnpublish() {
+    const thread = getActiveThread();
+    if (!thread || !publishConfig) return;
+    const confirmed = window.confirm(
+      `Remove "${thread.title}" from your published website?`
+    );
+    if (!confirmed) return;
+
+    el.unpublishBtn.disabled = true;
+    try {
+      publishConfig = await window.ThreadsPublish.unpublishThread(publishConfig, thread.id);
+      await window.ThreadsStorage.savePublishConfig(publishConfig);
+      updatePublishButton(thread);
+      openPublishModal({ forceSetup: false });
+      showToast('Thread unpublished');
+    } catch (err) {
+      el.publishActionError.textContent = err.message || 'Could not unpublish.';
+      el.publishActionError.hidden = false;
+    } finally {
+      el.unpublishBtn.disabled = false;
+    }
+  }
+
+  async function handleDownloadOfflineHtml() {
+    const thread = getActiveThread();
+    if (!thread) return;
+    el.publishActionError.hidden = true;
+    const passphrase = publishMode === 'private' ? el.sharePassphraseInput.value.trim() : null;
+    if (publishMode === 'private' && (!passphrase || passphrase.length < 4)) {
+      el.publishActionError.textContent = 'Enter a passphrase (at least 4 characters) to encrypt the HTML file.';
+      el.publishActionError.hidden = false;
+      return;
+    }
+    try {
+      const html = await window.ThreadsPublish.generateOfflineHtml(thread, { passphrase });
+      const slug = thread.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'thread';
+      const suffix = passphrase ? '-encrypted' : '';
+      downloadFile(`${slug}${suffix}.html`, html, 'text/html;charset=utf-8');
+      showToast(passphrase ? 'Encrypted HTML downloaded' : 'Standalone HTML downloaded');
+    } catch (err) {
+      el.publishActionError.textContent = err.message || 'Could not generate HTML file.';
+      el.publishActionError.hidden = false;
+    }
+  }
+
   // ---------- Lightbox ----------
   function openLightbox(url, caption) {
     el.lightboxImg.src = url;
@@ -1447,6 +1681,7 @@
 
     revokeRenderedUrls();
     state = window.ThreadsStorage.defaultState();
+    publishConfig = null;
     window.ThreadsStorage.lock();
 
     el.threadList.innerHTML = '';
@@ -1474,6 +1709,7 @@
         return;
       }
       state = res.state;
+      publishConfig = await window.ThreadsStorage.getPublishConfig();
       el.lockScreen.hidden = true;
       el.unlockInput.value = '';
       render();
@@ -1688,6 +1924,7 @@
     });
 
     el.pinThreadBtn.addEventListener('click', togglePinActiveThread);
+    el.publishThreadBtn.addEventListener('click', () => openPublishModal());
 
     for (const tabBtn of el.threadTabs) {
       tabBtn.addEventListener('click', () => setActiveThreadTab(tabBtn.dataset.tab));
@@ -1710,6 +1947,7 @@
       closeDropdowns();
       const action = item.dataset.action;
       if (action === 'security-settings') openSecurityModal();
+      if (action === 'publish-settings') openPublishModal();
       if (action === 'export-all') exportAllData();
       if (action === 'import-all') el.importFileInput.click();
       if (action === 'clear-all') clearAllData();
@@ -1821,6 +2059,26 @@
     el.unlockForm.addEventListener('submit', handleUnlockSubmit);
     el.lockResetBtn.addEventListener('click', clearAllData);
 
+    // Publish & Share Modal
+    el.publishCloseBtn.addEventListener('click', closePublishModal);
+    el.publishSetupCancel.addEventListener('click', closePublishModal);
+    el.publishSetupForm.addEventListener('submit', handlePublishSetupSubmit);
+    el.publishReconfigBtn.addEventListener('click', () => openPublishModal({ forceSetup: true }));
+    el.modePublicBtn.addEventListener('click', () => setPublishMode('public'));
+    el.modePrivateBtn.addEventListener('click', () => setPublishMode('private'));
+    el.genPassphraseBtn.addEventListener('click', () => {
+      el.sharePassphraseInput.value = window.ThreadsPublish.generatePassphrase();
+    });
+    el.publishNowBtn.addEventListener('click', handlePublishNow);
+    el.unpublishBtn.addEventListener('click', handleUnpublish);
+    el.downloadHtmlBtn.addEventListener('click', handleDownloadOfflineHtml);
+    el.copyPublishedUrlBtn.addEventListener('click', () => {
+      if (el.publishedUrlInput.value) copyMessage(el.publishedUrlInput.value);
+    });
+    el.publishModal.addEventListener('click', (e) => {
+      if (e.target === el.publishModal) closePublishModal();
+    });
+
     // Lightbox
     el.lightboxClose.addEventListener('click', closeLightbox);
     el.lightbox.addEventListener('click', (e) => {
@@ -1838,6 +2096,8 @@
           closeModal();
         } else if (!el.securityModal.hidden) {
           closeSecurityModal();
+        } else if (!el.publishModal.hidden) {
+          closePublishModal();
         } else if (!el.dataMenu.hidden || !el.threadMenu.hidden) {
           closeDropdowns();
         } else if (editingMessageId) {
@@ -1880,6 +2140,7 @@
       }
 
       state = result.state;
+      publishConfig = await window.ThreadsStorage.getPublishConfig();
       render();
       if (state.activeThreadId && getActiveThread()) {
         el.app.setAttribute('data-view', 'chat');

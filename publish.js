@@ -1,0 +1,620 @@
+(() => {
+  'use strict';
+
+  const GH_API = 'https://api.github.com';
+
+  const WORD_LIST = [
+    'amber', 'birch', 'cedar', 'cloud', 'coral', 'crest', 'dawn', 'ember',
+    'fern', 'fjord', 'frost', 'glade', 'grove', 'harbor', 'hazel', 'ivory',
+    'jade', 'larch', 'linen', 'lotus', 'maple', 'meadow', 'mist', 'moss',
+    'olive', 'opal', 'orbit', 'pearl', 'pine', 'plume', 'prism', 'quartz',
+    'reed', 'ridge', 'river', 'sage', 'shell', 'slate', 'solar', 'spark',
+    'spruce', 'stone', 'storm', 'swift', 'terra', 'thyme', 'tide', 'timber',
+    'vale', 'velvet', 'willow', 'zephyr',
+  ];
+
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function safeEmbedJson(obj) {
+    return JSON.stringify(obj).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+  }
+
+  function utf8ToBase64(str) {
+    const bytes = new TextEncoder().encode(str);
+    return window.ThreadsCrypto.bytesToBase64(bytes);
+  }
+
+  function slugify(title) {
+    const base = String(title || 'thread')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 48);
+    return base || 'thread';
+  }
+
+  function randomHex(byteLen) {
+    const buf = new Uint8Array(byteLen);
+    crypto.getRandomValues(buf);
+    return Array.from(buf, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  function generatePassphrase() {
+    const buf = new Uint32Array(4);
+    crypto.getRandomValues(buf);
+    const w1 = WORD_LIST[buf[0] % WORD_LIST.length];
+    const w2 = WORD_LIST[buf[1] % WORD_LIST.length];
+    const w3 = WORD_LIST[buf[2] % WORD_LIST.length];
+    const num = 100 + (buf[3] % 900);
+    return `${w1}-${w2}-${w3}-${num}`;
+  }
+
+  function sleep(ms) {
+    return new Promise((r) => setTimeout(r, ms));
+  }
+
+  // ---------- GitHub REST API ----------
+  async function ghRequest(token, path, options = {}) {
+    const res = await fetch(`${GH_API}${path}`, {
+      ...options,
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${token}`,
+        'X-GitHub-Api-Version': '2022-11-28',
+        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(options.headers || {}),
+      },
+    });
+
+    let data = null;
+    const text = await res.text();
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = { message: text };
+      }
+    }
+    return { ok: res.ok, status: res.status, data };
+  }
+
+  async function getFileSha(config, filePath) {
+    const res = await ghRequest(
+      config.token,
+      `/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}/contents/${filePath}?ref=${encodeURIComponent(config.branch)}`
+    );
+    if (res.ok && res.data && res.data.sha) return res.data.sha;
+    return null;
+  }
+
+  async function putFile(config, filePath, utf8Content, commitMessage) {
+    const sha = await getFileSha(config, filePath);
+    const body = {
+      message: commitMessage,
+      content: utf8ToBase64(utf8Content),
+      branch: config.branch,
+      ...(sha ? { sha } : {}),
+    };
+    const res = await ghRequest(
+      config.token,
+      `/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}/contents/${filePath}`,
+      { method: 'PUT', body: JSON.stringify(body) }
+    );
+    if (!res.ok) {
+      const msg = (res.data && res.data.message) || `GitHub upload failed (${res.status})`;
+      throw new Error(msg);
+    }
+    return res.data;
+  }
+
+  async function deleteFile(config, filePath, commitMessage) {
+    const sha = await getFileSha(config, filePath);
+    if (!sha) return;
+    const res = await ghRequest(
+      config.token,
+      `/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}/contents/${filePath}`,
+      {
+        method: 'DELETE',
+        body: JSON.stringify({
+          message: commitMessage,
+          sha,
+          branch: config.branch,
+        }),
+      }
+    );
+    if (!res.ok && res.status !== 404) {
+      const msg = (res.data && res.data.message) || `GitHub delete failed (${res.status})`;
+      throw new Error(msg);
+    }
+  }
+
+  async function setupSite({ token, repo, siteTitle, existingPublished }) {
+    const cleanToken = String(token || '').trim();
+    const cleanRepo = String(repo || 'threads-site')
+      .trim()
+      .replace(/[^a-zA-Z0-9._-]/g, '-');
+    const cleanTitle = String(siteTitle || 'My Threads').trim() || 'My Threads';
+
+    if (!cleanToken) throw new Error('Please enter a GitHub Personal Access Token.');
+    if (!cleanRepo) throw new Error('Please enter a repository name.');
+
+    // 1. Validate token & detect username
+    const userRes = await ghRequest(cleanToken, '/user');
+    if (!userRes.ok || !userRes.data || !userRes.data.login) {
+      throw new Error(
+        userRes.status === 401
+          ? 'Invalid GitHub token. Please check it and try again.'
+          : (userRes.data && userRes.data.message) || 'Could not authenticate with GitHub.'
+      );
+    }
+    const owner = userRes.data.login;
+
+    // 2. Check or create repository
+    let branch = 'main';
+    let createdNewRepo = false;
+    const repoCheck = await ghRequest(
+      cleanToken,
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(cleanRepo)}`
+    );
+
+    if (repoCheck.status === 404) {
+      const createRes = await ghRequest(cleanToken, '/user/repos', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: cleanRepo,
+          description: 'Published threads from Threads (local-first notes)',
+          private: false,
+          auto_init: true,
+        }),
+      });
+      if (!createRes.ok) {
+        const msg = (createRes.data && createRes.data.message) || 'Could not create repository.';
+        throw new Error(`${msg} (Make sure your token has "public_repo" scope.)`);
+      }
+      branch = (createRes.data && createRes.data.default_branch) || 'main';
+      createdNewRepo = true;
+      await sleep(1400);
+    } else if (repoCheck.ok) {
+      branch = (repoCheck.data && repoCheck.data.default_branch) || 'main';
+    } else {
+      throw new Error((repoCheck.data && repoCheck.data.message) || 'Could not access repository.');
+    }
+
+    const config = {
+      token: cleanToken,
+      owner,
+      repo: cleanRepo,
+      siteTitle: cleanTitle,
+      branch,
+      siteUrl: `https://${owner.toLowerCase()}.github.io/${cleanRepo}/`,
+      published: existingPublished || {},
+    };
+
+    // 3. Push .nojekyll and initial index.html
+    await putFile(config, '.nojekyll', '', 'Configure GitHub Pages (.nojekyll)');
+    await putFile(config, 'index.html', generateIndexHtml(config), 'Update Threads homepage');
+
+    // 4. Enable GitHub Pages if not already enabled
+    const pagesCheck = await ghRequest(
+      cleanToken,
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(cleanRepo)}/pages`
+    );
+    if (pagesCheck.status === 404) {
+      const enableRes = await ghRequest(
+        cleanToken,
+        `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(cleanRepo)}/pages`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            source: { branch, path: '/' },
+          }),
+        }
+      );
+      if (enableRes.ok && enableRes.data && enableRes.data.html_url) {
+        config.siteUrl = enableRes.data.html_url;
+      }
+    } else if (pagesCheck.ok && pagesCheck.data && pagesCheck.data.html_url) {
+      config.siteUrl = pagesCheck.data.html_url;
+    }
+
+    if (!config.siteUrl.endsWith('/')) config.siteUrl += '/';
+    return { config, createdNewRepo };
+  }
+
+  // ---------- Thread Bundle Builder ----------
+  async function buildThreadBundle(thread) {
+    const mediaMap = {};
+    for (const msg of thread.messages) {
+      for (const att of msg.attachments || []) {
+        if (mediaMap[att.id]) continue;
+        const blob = await window.ThreadsStorage.getMediaBlob(att.id);
+        if (!blob) continue;
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        mediaMap[att.id] = {
+          mime: att.mime || blob.type || 'application/octet-stream',
+          base64: window.ThreadsCrypto.bytesToBase64(bytes),
+        };
+      }
+    }
+
+    return {
+      title: thread.title,
+      color: thread.color || '#10b981',
+      createdAt: thread.createdAt,
+      updatedAt: thread.updatedAt,
+      publishedAt: Date.now(),
+      messages: thread.messages,
+      media: mediaMap,
+    };
+  }
+
+  // ---------- Standalone HTML Generators ----------
+  const SHARED_VIEWER_CSS = `
+:root{--bg:#f3f5f7;--surface:#fff;--bubble:#dcfce7;--text:#111827;--muted:#6b7280;--meta:#475569;--accent:#10b981;--border:#e5e7eb;--shadow:0 1px 3px rgba(15,23,42,.06)}
+@media(prefers-color-scheme:dark){:root{--bg:#0b0f13;--surface:#11161b;--bubble:#123c2d;--text:#f1f5f9;--muted:#94a3b8;--meta:#a7f3d0;--accent:#10b981;--border:#1f2933;--shadow:0 1px 3px rgba(0,0,0,.3)}}
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text);line-height:1.5;-webkit-font-smoothing:antialiased}
+a{color:var(--accent)}button{font:inherit;cursor:pointer;border:none;background:none;color:inherit}
+.wrap{max-width:760px;margin:0 auto;padding:24px 16px 56px}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px}
+.back{display:inline-flex;align-items:center;gap:6px;font-size:.88rem;font-weight:600;color:var(--muted);text-decoration:none}
+.back:hover{color:var(--text)}
+.badge{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(16,185,129,.14);color:var(--accent);font-size:.74rem;font-weight:600}
+.hero{display:flex;align-items:center;gap:14px;padding:18px;border-radius:16px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow);margin-bottom:14px}
+.avatar{width:44px;height:44px;border-radius:999px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;flex-shrink:0}
+.hero h1{margin:0;font-size:1.25rem;letter-spacing:-.02em}.hero p{margin:2px 0 0;font-size:.82rem;color:var(--muted)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin-bottom:18px;overflow-x:auto}
+.tab{position:relative;padding:10px 14px;font-size:.88rem;font-weight:600;color:var(--muted);white-space:nowrap}
+.tab.active{color:var(--accent)}.tab.active::after{content:'';position:absolute;left:10px;right:10px;bottom:0;height:2px;background:var(--accent);border-radius:2px}
+.count{margin-left:4px;padding:1px 6px;border-radius:999px;background:rgba(100,116,139,.14);font-size:.72rem}
+.date-pill{text-align:center;margin:18px 0 10px}.date-pill span{padding:4px 12px;border-radius:999px;background:var(--surface);border:1px solid var(--border);font-size:.74rem;font-weight:600;color:var(--muted)}
+.msg-row{display:flex;justify-content:flex-end;margin-top:8px}
+.bubble{max-width:min(82%,560px);padding:10px 14px 8px;border-radius:16px 16px 4px 16px;background:var(--bubble);box-shadow:var(--shadow);overflow-wrap:anywhere}
+.msg-text{white-space:pre-wrap;font-size:.95rem}.msg-meta{text-align:right;font-size:.72rem;color:var(--meta);margin-top:4px}
+.att-list{display:flex;flex-direction:column;gap:8px;margin-bottom:6px}
+.att-img{display:block;max-width:100%;max-height:300px;border-radius:10px;object-fit:cover;cursor:zoom-in}
+.att-file{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:rgba(15,23,42,.07);text-decoration:none;color:inherit;font-size:.86rem;font-weight:600}
+audio{width:100%;min-width:220px;height:36px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.grid img{width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:12px;border:1px solid var(--border);cursor:zoom-in}
+.card-list{display:flex;flex-direction:column;gap:10px}
+.card{padding:14px;border-radius:14px;background:var(--surface);border:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;text-decoration:none;color:inherit;box-shadow:var(--shadow)}
+.card.col{flex-direction:column;align-items:stretch}
+.card-title{font-weight:650;font-size:.95rem}.card-sub{font-size:.8rem;color:var(--muted);margin-top:2px}
+.empty{text-align:center;padding:44px 16px;color:var(--muted);font-size:.92rem}
+.lock{max-width:380px;margin:14vh auto;padding:28px 24px;border-radius:18px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow);text-align:center}
+.lock h1{margin:0 0 6px;font-size:1.2rem}.lock p{margin:0 0 18px;font-size:.88rem;color:var(--muted)}
+.lock input{width:100%;height:42px;padding:0 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit;margin-bottom:10px}
+.lock button{width:100%;height:40px;border-radius:10px;background:var(--accent);color:#fff;font-weight:600}
+.err{color:#dc2626;font-size:.82rem;margin:0 0 10px}
+.lb{position:fixed;inset:0;background:rgba(9,13,18,.92);display:flex;align-items:center;justify-content:center;padding:24px;z-index:50}
+.lb img{max-width:100%;max-height:100%;border-radius:10px}[hidden]{display:none!important}
+`;
+
+  function generateIndexHtml(config) {
+    const publicThreads = Object.values(config.published || {})
+      .filter((item) => item && item.mode === 'public')
+      .sort((a, b) => (b.publishedAt || 0) - (a.publishedAt || 0));
+
+    const cardsHtml =
+      publicThreads.length === 0
+        ? '<div class="empty">No public threads published yet.</div>'
+        : `<div class="card-list">${publicThreads
+            .map((t) => {
+              const initials = escapeHtml(
+                (t.title || '#')
+                  .trim()
+                  .split(/\s+/)
+                  .slice(0, 2)
+                  .map((w) => w[0] || '')
+                  .join('')
+                  .toUpperCase() || '#'
+              );
+              const dateStr = new Date(t.publishedAt || Date.now()).toLocaleDateString([], {
+                month: 'short',
+                day: 'numeric',
+                year: 'numeric',
+              });
+              return `<a class="card" href="./${escapeHtml(t.path)}">
+  <div style="display:flex;align-items:center;gap:12px;min-width:0">
+    <div class="avatar" style="background:${escapeHtml(t.color || '#10b981')}">${initials}</div>
+    <div style="min-width:0">
+      <div class="card-title">${escapeHtml(t.title)}</div>
+      <div class="card-sub">${escapeHtml(t.preview || `${t.messageCount || 0} messages`)}</div>
+    </div>
+  </div>
+  <div class="card-sub" style="flex-shrink:0">${escapeHtml(dateStr)}</div>
+</a>`;
+            })
+            .join('\n')}</div>`;
+
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>${escapeHtml(config.siteTitle || 'My Threads')}</title>
+<style>${SHARED_VIEWER_CSS}</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero">
+    <div class="avatar" style="background:#10b981">T</div>
+    <div>
+      <h1>${escapeHtml(config.siteTitle || 'My Threads')}</h1>
+      <p>Published from Threads · ${publicThreads.length} public ${publicThreads.length === 1 ? 'thread' : 'threads'}</p>
+    </div>
+  </div>
+  ${cardsHtml}
+</div>
+</body>
+</html>`;
+  }
+
+  async function generateThreadHtml(bundle, options = {}) {
+    const isPrivate = Boolean(options.passphrase);
+    const showBackLink = Boolean(options.showBackLink);
+    let embeddedData;
+
+    if (isPrivate) {
+      const { key, config } = await window.ThreadsCrypto.createVaultConfig(options.passphrase);
+      const encryptedPayload = await window.ThreadsCrypto.encryptJSON(key, bundle);
+      embeddedData = {
+        encrypted: true,
+        salt: config.salt,
+        verifier: config.verifier,
+        payload: encryptedPayload,
+      };
+    } else {
+      embeddedData = {
+        encrypted: false,
+        bundle,
+      };
+    }
+
+    const pageTitle = isPrivate ? 'Private Shared Thread' : bundle.title;
+
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="${isPrivate ? 'noindex,nofollow' : 'index,follow'}" />
+<title>${escapeHtml(pageTitle)}</title>
+<style>${SHARED_VIEWER_CSS}</style>
+</head>
+<body>
+<div id="lock-view" class="lock" ${isPrivate ? '' : 'hidden'}>
+  <h1>Private Thread</h1>
+  <p>This thread is encrypted end-to-end with AES-256-GCM. Enter the passphrase shared with you to read it.</p>
+  <form id="unlock-form">
+    <input id="pass-input" type="password" placeholder="Passphrase" required autocomplete="off" />
+    <p id="err" class="err" hidden></p>
+    <button type="submit">Unlock Thread</button>
+  </form>
+</div>
+<div id="reader" class="wrap" ${isPrivate ? 'hidden' : ''}></div>
+<div id="lb" class="lb" hidden><img id="lb-img" alt="" /></div>
+<script>
+const DATA = ${safeEmbedJson(embeddedData)};
+const SHOW_BACK = ${showBackLink ? 'true' : 'false'};
+function b64ToBytes(b){const s=atob(b),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u;}
+async function decryptPayload(pass){
+  const km=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),{name:'PBKDF2'},false,['deriveKey']);
+  const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64ToBytes(DATA.salt),iterations:200000,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['decrypt']);
+  const dec=async(p)=>{const buf=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64ToBytes(p.iv)},key,b64ToBytes(p.data));return JSON.parse(new TextDecoder().decode(buf));};
+  const v=await dec(DATA.verifier);
+  if(!v||v.check!=='threads-local-vault-v1') throw new Error('bad');
+  return dec(DATA.payload);
+}
+function fmtBytes(n){if(!n||n<1024)return(n||0)+' B';if(n<1048576)return(n/1024).toFixed(1)+' KB';return(n/1048576).toFixed(1)+' MB';}
+function fmtTime(t){return new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});}
+function fmtDate(t){return new Date(t).toLocaleDateString([],{weekday:'short',month:'short',day:'numeric',year:'numeric'});}
+function dataUri(media,id){const m=media&&media[id];return m?'data:'+m.mime+';base64,'+m.base64:'';}
+function openLb(src){const lb=document.getElementById('lb');document.getElementById('lb-img').src=src;lb.hidden=false;}
+document.getElementById('lb').addEventListener('click',()=>{document.getElementById('lb').hidden=true;});
+
+function renderBundle(b){
+  document.title=b.title;
+  const root=document.getElementById('reader');root.hidden=false;root.innerHTML='';
+  if(SHOW_BACK){
+    const bar=document.createElement('div');bar.className='topbar';
+    bar.innerHTML='<a class="back" href="../index.html">← All Threads</a><span class="badge">Published</span>';
+    root.appendChild(bar);
+  }
+  const hero=document.createElement('div');hero.className='hero';
+  const av=document.createElement('div');av.className='avatar';av.style.background=b.color||'#10b981';
+  av.textContent=(b.title||'#').trim().split(/\\s+/).slice(0,2).map(w=>w[0]||'').join('').toUpperCase()||'#';
+  const info=document.createElement('div');
+  const h1=document.createElement('h1');h1.textContent=b.title;
+  const sub=document.createElement('p');sub.textContent=(b.messages||[]).length+' messages · Published '+fmtDate(b.publishedAt||Date.now());
+  info.append(h1,sub);hero.append(av,info);root.appendChild(hero);
+
+  const imgs=[],docs=[],auds=[];
+  for(const m of (b.messages||[])){for(const a of (m.attachments||[])){const e={a,t:m.createdAt};if(a.kind==='image')imgs.push(e);else if(a.kind==='audio')auds.push(e);else docs.push(e);}}
+  const tabs=document.createElement('div');tabs.className='tabs';
+  const defs=[['messages','Messages',0],['gallery','Gallery',imgs.length],['documents','Documents',docs.length],['audio','Audio',auds.length]];
+  let active='messages';
+  const panel=document.createElement('div');
+  function drawTabs(){
+    tabs.innerHTML='';
+    for(const[id,label,cnt]of defs){
+      const btn=document.createElement('button');btn.type='button';btn.className='tab'+(active===id?' active':'');
+      btn.textContent=label;
+      if(cnt>0){const s=document.createElement('span');s.className='count';s.textContent=cnt;btn.appendChild(s);}
+      btn.onclick=()=>{active=id;drawTabs();drawPanel();};
+      tabs.appendChild(btn);
+    }
+  }
+  function drawPanel(){
+    panel.innerHTML='';
+    if(active==='messages'){
+      let lastDay='';
+      for(const m of (b.messages||[])){
+        const d=fmtDate(m.createdAt);
+        if(d!==lastDay){const dp=document.createElement('div');dp.className='date-pill';const sp=document.createElement('span');sp.textContent=d;dp.appendChild(sp);panel.appendChild(dp);lastDay=d;}
+        const row=document.createElement('div');row.className='msg-row';
+        const bub=document.createElement('div');bub.className='bubble';
+        if((m.attachments||[]).length){
+          const al=document.createElement('div');al.className='att-list';
+          for(const a of m.attachments){
+            const src=dataUri(b.media,a.id);if(!src)continue;
+            if(a.kind==='image'){const im=document.createElement('img');im.className='att-img';im.src=src;im.alt=a.name||'';im.onclick=()=>openLb(src);al.appendChild(im);}
+            else if(a.kind==='audio'){const au=document.createElement('audio');au.controls=true;au.src=src;al.appendChild(au);}
+            else{const lk=document.createElement('a');lk.className='att-file';lk.href=src;lk.download=a.name||'file';lk.textContent=a.name+' ('+fmtBytes(a.size)+')';al.appendChild(lk);}
+          }
+          bub.appendChild(al);
+        }
+        if(m.text){
+          const tx=document.createElement('div');tx.className='msg-text';
+          const parts=m.text.split(/(https?:\\/\\/[^\\s<]+)/g);
+          for(const p of parts){if(/^https?:\\/\\//.test(p)){const a=document.createElement('a');a.href=p;a.textContent=p;a.target='_blank';a.rel='noopener noreferrer';tx.appendChild(a);}else tx.appendChild(document.createTextNode(p));}
+          bub.appendChild(tx);
+        }
+        const mt=document.createElement('div');mt.className='msg-meta';mt.textContent=fmtTime(m.createdAt);
+        bub.appendChild(mt);row.appendChild(bub);panel.appendChild(row);
+      }
+      if(!(b.messages||[]).length){panel.innerHTML='<div class="empty">No messages in this thread.</div>';}
+    } else if(active==='gallery'){
+      if(!imgs.length){panel.innerHTML='<div class="empty">No photos in this thread.</div>';return;}
+      const g=document.createElement('div');g.className='grid';
+      for(const it of imgs.slice().reverse()){const src=dataUri(b.media,it.a.id);if(!src)continue;const im=document.createElement('img');im.src=src;im.alt=it.a.name||'';im.onclick=()=>openLb(src);g.appendChild(im);}
+      panel.appendChild(g);
+    } else if(active==='documents'){
+      if(!docs.length){panel.innerHTML='<div class="empty">No documents in this thread.</div>';return;}
+      const l=document.createElement('div');l.className='card-list';
+      for(const it of docs.slice().reverse()){const src=dataUri(b.media,it.a.id);if(!src)continue;const a=document.createElement('a');a.className='card';a.href=src;a.download=it.a.name||'file';a.innerHTML='<div><div class="card-title"></div><div class="card-sub"></div></div><span class="card-sub">Download</span>';a.querySelector('.card-title').textContent=it.a.name||'File';a.querySelector('.card-sub').textContent=fmtBytes(it.a.size)+' · '+fmtDate(it.t);l.appendChild(a);}
+      panel.appendChild(l);
+    } else if(active==='audio'){
+      if(!auds.length){panel.innerHTML='<div class="empty">No audio in this thread.</div>';return;}
+      const l=document.createElement('div');l.className='card-list';
+      for(const it of auds.slice().reverse()){const src=dataUri(b.media,it.a.id);if(!src)continue;const c=document.createElement('div');c.className='card col';const t=document.createElement('div');t.className='card-title';t.textContent=(it.a.name||'Voice note')+' · '+fmtDate(it.t);const au=document.createElement('audio');au.controls=true;au.src=src;c.append(t,au);l.appendChild(c);}
+      panel.appendChild(l);
+    }
+  }
+  drawTabs();drawPanel();root.append(tabs,panel);
+}
+
+if(DATA.encrypted){
+  document.getElementById('unlock-form').addEventListener('submit',async(e)=>{
+    e.preventDefault();
+    const err=document.getElementById('err');err.hidden=true;
+    try{
+      const b=await decryptPayload(document.getElementById('pass-input').value);
+      document.getElementById('lock-view').hidden=true;
+      renderBundle(b);
+    }catch{err.textContent='Incorrect passphrase. Please try again.';err.hidden=false;}
+  });
+}else{
+  renderBundle(DATA.bundle);
+}
+</script>
+</body>
+</html>`;
+  }
+
+  // ---------- High-Level Publish & Unpublish ----------
+  async function publishThread(config, thread, { mode, passphrase }) {
+    const existing = (config.published && config.published[thread.id]) || null;
+    const isPrivate = mode === 'private';
+    if (isPrivate && (!passphrase || passphrase.length < 4)) {
+      throw new Error('Please enter a passphrase (at least 4 characters) for private sharing.');
+    }
+
+    const bundle = await buildThreadBundle(thread);
+    const html = await generateThreadHtml(bundle, {
+      passphrase: isPrivate ? passphrase : null,
+      showBackLink: !isPrivate,
+    });
+
+    let slug;
+    let filePath;
+    if (isPrivate) {
+      slug = existing && existing.mode === 'private' ? existing.slug : randomHex(10);
+      filePath = `p/${slug}.html`;
+    } else {
+      slug = existing && existing.mode === 'public' ? existing.slug : `${slugify(thread.title)}-${thread.id.slice(0, 6)}`;
+      filePath = `t/${slug}.html`;
+    }
+
+    // If switching between public <-> private, remove old file
+    if (existing && existing.path && existing.path !== filePath) {
+      await deleteFile(config, existing.path, `Move thread "${thread.title}"`);
+    }
+
+    await putFile(
+      config,
+      filePath,
+      html,
+      isPrivate ? 'Publish private encrypted thread' : `Publish thread: ${thread.title}`
+    );
+
+    const lastMsg = thread.messages[thread.messages.length - 1];
+    const preview = lastMsg
+      ? (lastMsg.text || '').replace(/\s+/g, ' ').slice(0, 110) ||
+        `${(lastMsg.attachments || []).length} attachment(s)`
+      : 'Empty thread';
+
+    const record = {
+      mode,
+      slug,
+      path: filePath,
+      url: `${config.siteUrl}${filePath}`,
+      publishedAt: Date.now(),
+      title: thread.title,
+      color: thread.color || '#10b981',
+      messageCount: thread.messages.length,
+      preview,
+    };
+
+    const nextConfig = {
+      ...config,
+      published: {
+        ...(config.published || {}),
+        [thread.id]: record,
+      },
+    };
+
+    // Always keep public homepage in sync
+    await putFile(nextConfig, 'index.html', generateIndexHtml(nextConfig), 'Update Threads homepage');
+    return { config: nextConfig, record };
+  }
+
+  async function unpublishThread(config, threadId) {
+    const existing = config.published && config.published[threadId];
+    if (!existing) return config;
+
+    await deleteFile(config, existing.path, `Unpublish thread`);
+    const nextPublished = { ...(config.published || {}) };
+    delete nextPublished[threadId];
+
+    const nextConfig = {
+      ...config,
+      published: nextPublished,
+    };
+    await putFile(nextConfig, 'index.html', generateIndexHtml(nextConfig), 'Update Threads homepage');
+    return nextConfig;
+  }
+
+  async function generateOfflineHtml(thread, { passphrase }) {
+    const bundle = await buildThreadBundle(thread);
+    return generateThreadHtml(bundle, {
+      passphrase: passphrase || null,
+      showBackLink: false,
+    });
+  }
+
+  window.ThreadsPublish = {
+    generatePassphrase,
+    setupSite,
+    publishThread,
+    unpublishThread,
+    generateOfflineHtml,
+  };
+})();

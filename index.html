@@ -67,6 +67,14 @@
                 </svg>
                 Passphrase &amp; Encryption
               </button>
+              <button type="button" class="dropdown-item" data-action="publish-settings" role="menuitem">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <line x1="2" y1="12" x2="22" y2="12"></line>
+                  <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+                </svg>
+                My Published Website
+              </button>
               <div class="dropdown-divider"></div>
               <button type="button" class="dropdown-item" data-action="export-all" role="menuitem">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -166,6 +174,15 @@
           </div>
 
           <div class="header-actions">
+            <button id="publish-thread-btn" class="publish-btn" type="button" title="Publish or share this thread">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="2" y1="12" x2="22" y2="12"></line>
+                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+              </svg>
+              <span id="publish-btn-label">Publish</span>
+            </button>
+
             <button id="pin-thread-btn" class="icon-btn" type="button" aria-label="Pin thread" title="Pin thread">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <line x1="12" y1="17" x2="12" y2="22"></line>
@@ -422,6 +439,101 @@
     <img id="lightbox-img" class="lightbox-img" alt="" />
   </div>
 
+  <!-- Publish & Private Share Modal -->
+  <div id="publish-modal" class="modal-backdrop" hidden>
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="publish-modal-title">
+      <div class="modal-header">
+        <h3 id="publish-modal-title">Publish &amp; Share</h3>
+        <button id="publish-close-btn" class="icon-btn small" type="button" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Setup Website Form (First-time GitHub Pages setup) -->
+      <form id="publish-setup-form" class="modal-body" hidden>
+        <p class="modal-desc">
+          Create your own free personal website on <strong>GitHub Pages</strong> directly from your browser—no middleman servers. Your token is stored only on this device.
+        </p>
+
+        <label class="field-label" for="gh-site-title">Website title</label>
+        <input id="gh-site-title" class="text-input" type="text" placeholder="My Threads" value="My Threads" maxlength="60" required />
+
+        <label class="field-label field-gap" for="gh-repo-name">Repository name</label>
+        <input id="gh-repo-name" class="text-input" type="text" placeholder="threads-site" value="threads-site" maxlength="60" required />
+
+        <label class="field-label field-gap" for="gh-token-input">
+          GitHub Personal Access Token
+          <a class="inline-help-link" href="https://github.com/settings/tokens/new?scopes=public_repo&description=Threads+Publishing" target="_blank" rel="noopener noreferrer">Create token (public_repo) ↗</a>
+        </label>
+        <input id="gh-token-input" class="text-input" type="password" placeholder="ghp_..." required autocomplete="off" />
+
+        <p id="publish-setup-error" class="form-error" hidden></p>
+
+        <div class="modal-actions">
+          <button id="publish-setup-cancel" class="btn btn-ghost" type="button">Cancel</button>
+          <button id="publish-setup-submit" class="btn btn-primary" type="submit">Create My Website</button>
+        </div>
+      </form>
+
+      <!-- Active Publish Controls -->
+      <div id="publish-main-panel" class="modal-body" hidden>
+        <div class="site-banner">
+          <div class="site-banner-info">
+            <span class="site-banner-label">Your website</span>
+            <a id="publish-site-url" class="site-banner-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+          </div>
+          <button id="publish-reconfig-btn" class="jump-pill-btn" type="button">Settings</button>
+        </div>
+
+        <div id="publish-thread-section">
+          <div class="mode-switch" role="radiogroup" aria-label="Visibility">
+            <button id="mode-public-btn" class="mode-option is-active" type="button" data-mode="public" role="radio" aria-checked="true">
+              <strong>Public</strong>
+              <span>Listed on your website homepage</span>
+            </button>
+            <button id="mode-private-btn" class="mode-option" type="button" data-mode="private" role="radio" aria-checked="false">
+              <strong>Private (Family)</strong>
+              <span>Unlisted link · AES-256 encrypted</span>
+            </button>
+          </div>
+
+          <div id="private-pass-group" class="private-pass-group" hidden>
+            <label class="field-label" for="share-passphrase-input">Sharing passphrase (tell your family member)</label>
+            <div class="input-with-btn">
+              <input id="share-passphrase-input" class="text-input" type="text" placeholder="e.g. cedar-river-amber-482" autocomplete="off" />
+              <button id="gen-passphrase-btn" class="btn btn-ghost small-btn" type="button">Generate</button>
+            </div>
+          </div>
+
+          <div id="published-result-box" class="published-result-box" hidden>
+            <div class="published-result-top">
+              <span id="published-status-tag" class="privacy-badge">Live</span>
+              <span id="published-time-label" class="published-time"></span>
+            </div>
+            <div class="published-url-row">
+              <input id="published-url-input" class="text-input url-readonly" type="text" readonly />
+              <button id="copy-published-url-btn" class="btn btn-ghost small-btn" type="button">Copy</button>
+              <a id="open-published-url-btn" class="btn btn-ghost small-btn" href="#" target="_blank" rel="noopener noreferrer">Open</a>
+            </div>
+          </div>
+
+          <p id="publish-action-error" class="form-error" hidden></p>
+
+          <div class="publish-footer-actions">
+            <button id="download-html-btn" class="btn btn-ghost" type="button" title="Download standalone HTML file for offline sharing">Download .html</button>
+            <div class="publish-right-btns">
+              <button id="unpublish-btn" class="btn btn-danger-outline" type="button" hidden>Unpublish</button>
+              <button id="publish-now-btn" class="btn btn-primary" type="button">Publish Thread</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Hidden file inputs -->
   <input id="attach-file-input" type="file" multiple hidden />
   <input id="import-file-input" type="file" accept="application/json,.json" hidden />
@@ -431,6 +543,7 @@
 
   <script src="crypto.js"></script>
   <script src="storage.js"></script>
+  <script src="publish.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
