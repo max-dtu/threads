@@ -1,0 +1,813 @@
+(() => {
+  'use strict';
+
+  const THEME_KEY = 'threads_theme_v1';
+  const LANG_KEY = 'threads_lang_v1';
+  const CURATOR_KEY = 'threads_curator_v1';
+  const LOCAL_BOARD_KEY = 'threads_board_local_v1';
+
+  const COPY = {
+    en: {
+      backToApp: '← Open App',
+      navTitle: 'Verified Requests',
+      curatorBtn: 'Curator',
+      heroTitle: 'Verified School & Community Requests',
+      heroSub:
+        'Every request below is signed by the school or coordinator, vouched for by an independent partner, and timestamped so donors can track delivery all the way to the classroom.',
+      submitBtn: 'Vet & Add Request',
+      demoBanner:
+        'Showing sample pilot requests. Use "Vet & Add Request" to verify a .vthread.json and publish it to the board.',
+      searchPlaceholder: 'Search schools, cities, or equipment...',
+      all: 'All',
+      open: 'Open',
+      in_progress: 'In Progress',
+      delivered: 'Delivered',
+      equipment: 'Equipment',
+      funds: 'Funds',
+      students: 'students',
+      vouchedBy: 'Vouched by',
+      timestamped: '✓ Timestamped',
+      claimedBy: 'Donor',
+      inspectProof: 'Inspect Proof',
+      openProofPage: 'Open Proof Page ↗',
+      fulfillBtn: 'Fulfill Request',
+      viewDelivered: 'Verified Delivered',
+      inTransit: 'Claimed & In Progress',
+      noResults: 'No matching requests found.',
+      proofTitle: 'Verification & Chain of Custody',
+      requester: 'Signed by',
+      voucher: 'Independent voucher',
+      tipHash: 'SHA-256 Proof',
+      milestones: 'Verified Timeline',
+      submitTitle: 'Vet & Add Request to Board',
+      dropTitle: 'Select signed record (.vthread.json)',
+      dropSub: 'Automatically verifies signatures, independent voucher sign-off, and timestamps.',
+      close: 'Close',
+      startInApp: 'Create Request in Threads',
+      approveBtn: 'Approve & Add to Board',
+    },
+    ar: {
+      backToApp: '← فتح التطبيق',
+      navTitle: 'الطلبات الموثّقة',
+      curatorBtn: 'إدارة القائمة',
+      heroTitle: 'طلبات المدارس والمجتمع الموثّقة',
+      heroSub:
+        'كل طلب هنا موقّع من المدرسة أو المنسّق، ومعتمد من شريك محلي مستقل، وموثّق زمنياً ليتمكن المتبرعون من متابعة التسليم حتى وصوله للطلاب.',
+      submitBtn: 'فحص وإضافة طلب',
+      demoBanner:
+        'يتم عرض طلبات تجريبية. استخدم "فحص وإضافة طلب" للتحقق من ملف .vthread.json وإضافته تلقائياً إلى القائمة.',
+      searchPlaceholder: 'ابحث عن مدرسة أو مدينة أو معدات...',
+      all: 'الكل',
+      open: 'مفتوح',
+      in_progress: 'قيد التنفيذ',
+      delivered: 'تم التسليم',
+      equipment: 'معدات',
+      funds: 'تبرعات مالية',
+      students: 'طالب وطالبة',
+      vouchedBy: 'معتمد من',
+      timestamped: '✓ موثّق زمنياً',
+      claimedBy: 'المتبرع',
+      inspectProof: 'فحص الإثبات',
+      openProofPage: 'فتح صفحة الإثبات ↗',
+      fulfillBtn: 'تلبية هذا الطلب',
+      viewDelivered: 'تم التسليم والتحقق',
+      inTransit: 'تم التبنّي وقيد الشحن',
+      noResults: 'لا توجد طلبات مطابقة.',
+      proofTitle: 'سجل التحقق وسلسلة التسليم',
+      requester: 'موقّع من قِبل',
+      voucher: 'الجهة الضامنة المستقلة',
+      tipHash: 'بصمة التحقق SHA-256',
+      milestones: 'التسلسل الزمني الموثّق',
+      submitTitle: 'فحص وإضافة طلب إلى القائمة',
+      dropTitle: 'اختر ملف السجل الموقّع (.vthread.json)',
+      dropSub: 'يتحقق التطبيق تلقائياً من التوقيعات والجهة الضامنة والختم الزمني.',
+      close: 'إغلاق',
+      startInApp: 'إنشاء طلب في خيوط',
+      approveBtn: 'اعتماد وإضافة إلى القائمة',
+    },
+  };
+
+  let lang = detectLang();
+  let statusFilter = 'all';
+  let categoryFilter = 'all';
+  let searchQuery = '';
+  let dataset = { version: 1, isDemo: false, requests: [] };
+  let curatorCfg = loadCuratorConfig();
+  let vettedCandidate = null; // { thread, verification }
+  let toastTimer = null;
+
+  const el = {
+    openAppLink: document.getElementById('open-app-link'),
+    navBrandTitle: document.getElementById('nav-brand-title'),
+    curatorBtn: document.getElementById('curator-btn'),
+    langToggle: document.getElementById('dir-lang-toggle'),
+    themeToggle: document.getElementById('dir-theme-toggle'),
+    heroTitle: document.getElementById('hero-title'),
+    heroSubtitle: document.getElementById('hero-subtitle'),
+    submitReqBtn: document.getElementById('submit-req-btn'),
+    dirStats: document.getElementById('dir-stats'),
+    demoBanner: document.getElementById('demo-banner'),
+    demoBannerText: document.getElementById('demo-banner-text'),
+    dirSearch: document.getElementById('dir-search'),
+    statusFilters: document.getElementById('status-filters'),
+    categoryFilters: document.getElementById('category-filters'),
+    reqGrid: document.getElementById('req-grid'),
+
+    proofModal: document.getElementById('proof-modal'),
+    proofModalTitle: document.getElementById('proof-modal-title'),
+    proofModalBody: document.getElementById('proof-modal-body'),
+    proofCloseBtn: document.getElementById('proof-close-btn'),
+
+    submitModal: document.getElementById('submit-modal'),
+    submitModalTitle: document.getElementById('submit-modal-title'),
+    submitCloseBtn: document.getElementById('submit-close-btn'),
+    submitDoneBtn: document.getElementById('submit-done-btn'),
+    vetCancelBtn: document.getElementById('vet-cancel-btn'),
+    submitOpenAppBtn: document.getElementById('submit-open-app-btn'),
+    vetDropzone: document.getElementById('vet-dropzone'),
+    vetDropTitle: document.getElementById('vet-drop-title'),
+    vetDropSub: document.getElementById('vet-drop-sub'),
+    vetFileInput: document.getElementById('vet-file-input'),
+    vetChecks: document.getElementById('vet-checks'),
+    vetForm: document.getElementById('vet-form'),
+    vetNofileFooter: document.getElementById('vet-nofile-footer'),
+    vetTitle: document.getElementById('vet-title'),
+    vetLocation: document.getElementById('vet-location'),
+    vetCategory: document.getElementById('vet-category'),
+    vetStudents: document.getElementById('vet-students'),
+    vetNeed: document.getElementById('vet-need'),
+    vetSummary: document.getElementById('vet-summary'),
+    vetProofUrl: document.getElementById('vet-proof-url'),
+    vetError: document.getElementById('vet-error'),
+    vetApproveBtn: document.getElementById('vet-approve-btn'),
+
+    curatorModal: document.getElementById('curator-modal'),
+    curatorCloseBtn: document.getElementById('curator-close-btn'),
+    curatorCancelBtn: document.getElementById('curator-cancel-btn'),
+    curatorForm: document.getElementById('curator-form'),
+    curOwner: document.getElementById('cur-owner'),
+    curRepo: document.getElementById('cur-repo'),
+    curToken: document.getElementById('cur-token'),
+    curModeCheckbox: document.getElementById('cur-mode-checkbox'),
+
+    toast: document.getElementById('dir-toast'),
+  };
+
+  function detectLang() {
+    try {
+      const saved = localStorage.getItem(LANG_KEY);
+      if (saved === 'en' || saved === 'ar') return saved;
+    } catch {
+      // ignore
+    }
+    return navigator.language && navigator.language.toLowerCase().startsWith('ar') ? 'ar' : 'en';
+  }
+
+  function loadCuratorConfig() {
+    try {
+      const raw = localStorage.getItem(CURATOR_KEY);
+      return raw ? JSON.parse(raw) : { owner: '', repo: '', token: '', curatorMode: false };
+    } catch {
+      return { owner: '', repo: '', token: '', curatorMode: false };
+    }
+  }
+
+  function saveCuratorConfig() {
+    try {
+      localStorage.setItem(CURATOR_KEY, JSON.stringify(curatorCfg));
+    } catch {
+      // ignore
+    }
+  }
+
+  function saveLocalBoard() {
+    try {
+      localStorage.setItem(LOCAL_BOARD_KEY, JSON.stringify(dataset));
+    } catch {
+      // ignore
+    }
+  }
+
+  function loadLocalBoard() {
+    try {
+      const raw = localStorage.getItem(LOCAL_BOARD_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function showToast(msg) {
+    el.toast.textContent = msg;
+    el.toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      el.toast.hidden = true;
+    }, 2800);
+  }
+
+  function c(key) {
+    return (COPY[lang] && COPY[lang][key]) || COPY.en[key] || key;
+  }
+
+  function initTheme() {
+    let saved = null;
+    try {
+      saved = localStorage.getItem(THEME_KEY);
+    } catch {
+      saved = null;
+    }
+    const prefersDark =
+      window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.setAttribute('data-theme', saved || (prefersDark ? 'dark' : 'light'));
+  }
+
+  function toggleTheme() {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    try {
+      localStorage.setItem(THEME_KEY, next);
+    } catch {
+      // ignore
+    }
+  }
+
+  function applyLang() {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+    el.langToggle.textContent = lang === 'ar' ? 'EN' : 'AR';
+    el.openAppLink.textContent = c('backToApp');
+    el.navBrandTitle.textContent = c('navTitle');
+    el.curatorBtn.textContent = c('curatorBtn');
+    el.heroTitle.textContent = c('heroTitle');
+    el.heroSubtitle.textContent = c('heroSub');
+    el.submitReqBtn.textContent = c('submitBtn');
+    el.demoBannerText.textContent = c('demoBanner');
+    el.dirSearch.placeholder = c('searchPlaceholder');
+    el.proofModalTitle.textContent = c('proofTitle');
+    el.submitModalTitle.textContent = c('submitTitle');
+    el.vetDropTitle.textContent = c('dropTitle');
+    el.vetDropSub.textContent = c('dropSub');
+    el.vetCancelBtn.textContent = c('close');
+    el.submitOpenAppBtn.textContent = c('startInApp');
+    el.vetApproveBtn.textContent = c('approveBtn');
+  }
+
+  function renderStats() {
+    const list = dataset.requests || [];
+    const openCount = list.filter((r) => r.status === 'open').length;
+    const progCount = list.filter((r) => r.status === 'in_progress').length;
+    const delCount = list.filter((r) => r.status === 'delivered').length;
+    el.dirStats.innerHTML = '';
+    for (const [label, num] of [
+      [c('open'), openCount],
+      [c('in_progress'), progCount],
+      [c('delivered'), delCount],
+    ]) {
+      const pill = document.createElement('span');
+      pill.className = 'stat-pill';
+      const strong = document.createElement('strong');
+      strong.textContent = String(num);
+      pill.append(strong, document.createTextNode(` ${label}`));
+      el.dirStats.appendChild(pill);
+    }
+  }
+
+  function renderFilters() {
+    el.statusFilters.innerHTML = '';
+    for (const val of ['all', 'open', 'in_progress', 'delivered']) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `entry-pill${statusFilter === val ? ' is-active' : ''}`;
+      btn.textContent = c(val);
+      btn.addEventListener('click', () => {
+        statusFilter = val;
+        renderFilters();
+        renderGrid();
+      });
+      el.statusFilters.appendChild(btn);
+    }
+
+    el.categoryFilters.innerHTML = '';
+    for (const val of ['all', 'equipment', 'funds']) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `entry-pill${categoryFilter === val ? ' is-active' : ''}`;
+      btn.textContent = c(val);
+      btn.addEventListener('click', () => {
+        categoryFilter = val;
+        renderFilters();
+        renderGrid();
+      });
+      el.categoryFilters.appendChild(btn);
+    }
+  }
+
+  async function persistBoard(commitMessage) {
+    dataset.updatedAt = new Date().toISOString();
+    saveLocalBoard();
+    renderStats();
+    renderGrid();
+
+    if (curatorCfg.token && curatorCfg.owner && curatorCfg.repo) {
+      try {
+        await window.ThreadsPublish.pushRequestsJson({
+          token: curatorCfg.token,
+          owner: curatorCfg.owner,
+          repo: curatorCfg.repo,
+          dataset,
+          commitMessage,
+        });
+        showToast('Published live to GitHub requests.json!');
+      } catch (err) {
+        showToast(`Saved locally (GitHub sync failed: ${err.message})`);
+      }
+    } else {
+      showToast('Board updated locally (connect Curator GitHub to publish live)');
+    }
+  }
+
+  async function updateRequestStatus(req, nextStatus) {
+    req.status = nextStatus;
+    if (nextStatus === 'in_progress' && !req.claimedBy) {
+      const donor = window.prompt('Donor / University name (optional):', '');
+      if (donor && donor.trim()) req.claimedBy = donor.trim();
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    req.milestones = req.milestones || [];
+    req.milestones.push({
+      date: today,
+      labelEn:
+        nextStatus === 'delivered'
+          ? 'Marked Delivered & Verified by curator'
+          : nextStatus === 'in_progress'
+            ? `Claimed & In Progress${req.claimedBy ? ` (${req.claimedBy})` : ''}`
+            : 'Re-opened on board',
+      labelAr:
+        nextStatus === 'delivered'
+          ? 'تم تأكيد التسليم والتحقق'
+          : nextStatus === 'in_progress'
+            ? `قيد التنفيذ${req.claimedBy ? ` (${req.claimedBy})` : ''}`
+            : 'أُعيد فتح الطلب',
+    });
+    await persistBoard(`Update status for ${req.id} -> ${nextStatus}`);
+  }
+
+  function renderGrid() {
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = (dataset.requests || []).filter((req) => {
+      if (statusFilter !== 'all' && req.status !== statusFilter) return false;
+      if (categoryFilter !== 'all' && req.category !== categoryFilter) return false;
+      if (!q) return true;
+      const loc = req[lang] || req.en;
+      const hay = `${loc.title} ${loc.location} ${loc.need} ${loc.summary} ${req.vouchedBy || ''}`.toLowerCase();
+      return hay.includes(q);
+    });
+
+    el.reqGrid.innerHTML = '';
+    if (filtered.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'media-empty';
+      empty.textContent = c('noResults');
+      el.reqGrid.appendChild(empty);
+      return;
+    }
+
+    for (const req of filtered) {
+      const loc = req[lang] || req.en;
+      const card = document.createElement('article');
+      card.className = 'req-card';
+
+      const top = document.createElement('div');
+      top.className = 'req-card-top';
+
+      const headLeft = document.createElement('div');
+      const title = document.createElement('h2');
+      title.className = 'req-title';
+      title.textContent = loc.title;
+      const locLine = document.createElement('div');
+      locLine.className = 'req-location';
+      locLine.textContent = `${loc.location} · ${req.studentsImpacted} ${c('students')}`;
+      headLeft.append(title, locLine);
+
+      const badge = document.createElement('span');
+      badge.className = `status-badge ${req.status}`;
+      badge.textContent = c(req.status);
+      top.append(headLeft, badge);
+
+      const needBox = document.createElement('div');
+      needBox.className = 'req-need-box';
+      needBox.textContent = loc.need;
+
+      const summary = document.createElement('p');
+      summary.className = 'req-summary';
+      summary.textContent = loc.summary;
+
+      const trust = document.createElement('div');
+      trust.className = 'req-trust-strip';
+
+      const vChip = document.createElement('span');
+      vChip.className = 'participant-chip';
+      vChip.textContent = `✓ ${c('vouchedBy')}: ${req.vouchedBy}`;
+      trust.appendChild(vChip);
+
+      if (req.timestamped) {
+        const tChip = document.createElement('span');
+        tChip.className = 'participant-chip';
+        tChip.textContent = c('timestamped');
+        trust.appendChild(tChip);
+      }
+
+      if (req.claimedBy) {
+        const cChip = document.createElement('span');
+        cChip.className = 'participant-chip';
+        cChip.textContent = `${c('claimedBy')}: ${req.claimedBy}`;
+        trust.appendChild(cChip);
+      }
+
+      const actions = document.createElement('div');
+      actions.className = 'req-actions';
+
+      const inspectBtn = document.createElement('button');
+      inspectBtn.type = 'button';
+      inspectBtn.className = 'btn btn-ghost small-btn';
+      inspectBtn.textContent = c('inspectProof');
+      inspectBtn.addEventListener('click', () => openProofModal(req));
+      actions.appendChild(inspectBtn);
+
+      if (req.status === 'open') {
+        const fulfillLink = document.createElement('a');
+        fulfillLink.className = 'btn btn-primary small-btn';
+        fulfillLink.href = `./index.html?fulfill=${encodeURIComponent(req.id)}`;
+        fulfillLink.textContent = c('fulfillBtn');
+        actions.appendChild(fulfillLink);
+      } else {
+        const statusNote = document.createElement('span');
+        statusNote.className = 'published-time';
+        statusNote.textContent = req.status === 'delivered' ? c('viewDelivered') : c('inTransit');
+        actions.appendChild(statusNote);
+      }
+
+      card.append(top, needBox, summary, trust, actions);
+
+      if (curatorCfg.curatorMode) {
+        const cBar = document.createElement('div');
+        cBar.className = 'curator-bar';
+        for (const st of ['open', 'in_progress', 'delivered']) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = `entry-pill${req.status === st ? ' is-active' : ''}`;
+          b.textContent = c(st);
+          b.addEventListener('click', () => updateRequestStatus(req, st));
+          cBar.appendChild(b);
+        }
+        card.appendChild(cBar);
+      }
+
+      el.reqGrid.appendChild(card);
+    }
+  }
+
+  function openProofModal(req) {
+    const loc = req[lang] || req.en;
+    el.proofModalBody.innerHTML = '';
+
+    const statusBox = document.createElement('div');
+    statusBox.className = 'security-status-box';
+    const boxDiv = document.createElement('div');
+    const st = document.createElement('strong');
+    st.textContent = loc.title;
+    const sp = document.createElement('span');
+    sp.textContent = `${c('requester')}: ${req.requesterName} (${req.requesterFingerprint}) · ${c('voucher')}: ${req.vouchedBy} (${req.voucherFingerprint})`;
+    boxDiv.append(st, sp);
+    statusBox.appendChild(boxDiv);
+    el.proofModalBody.appendChild(statusBox);
+
+    if (req.tipHash) {
+      const hashLine = document.createElement('div');
+      hashLine.className = 'fingerprint-box';
+      const inner = document.createElement('div');
+      const lbl = document.createElement('span');
+      lbl.className = 'site-banner-label';
+      lbl.textContent = c('tipHash');
+      const code = document.createElement('code');
+      code.className = 'fingerprint-code';
+      code.textContent = `${req.tipHash.slice(0, 28)}…`;
+      inner.append(lbl, code);
+      hashLine.appendChild(inner);
+      el.proofModalBody.appendChild(hashLine);
+    }
+
+    const mlTitle = document.createElement('div');
+    mlTitle.className = 'field-label field-gap';
+    mlTitle.textContent = c('milestones');
+    el.proofModalBody.appendChild(mlTitle);
+
+    const ul = document.createElement('ul');
+    ul.className = 'milestone-list';
+    for (const m of req.milestones || []) {
+      const li = document.createElement('li');
+      li.className = 'milestone-item';
+      const dt = document.createElement('span');
+      dt.className = 'milestone-date';
+      dt.textContent = m.date;
+      const txt = document.createElement('span');
+      txt.textContent = lang === 'ar' ? m.labelAr : m.labelEn;
+      li.append(dt, txt);
+      ul.appendChild(li);
+    }
+    el.proofModalBody.appendChild(ul);
+
+    const actions = document.createElement('div');
+    actions.className = 'modal-actions';
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'btn btn-ghost';
+    closeBtn.textContent = c('close');
+    closeBtn.addEventListener('click', () => (el.proofModal.hidden = true));
+    actions.appendChild(closeBtn);
+
+    if (req.proofUrl) {
+      const proofLink = document.createElement('a');
+      proofLink.className = 'btn btn-ghost';
+      proofLink.href = req.proofUrl;
+      proofLink.target = '_blank';
+      proofLink.rel = 'noopener noreferrer';
+      proofLink.textContent = c('openProofPage');
+      actions.appendChild(proofLink);
+    }
+
+    if (req.status === 'open') {
+      const fulfillLink = document.createElement('a');
+      fulfillLink.className = 'btn btn-primary';
+      fulfillLink.href = `./index.html?fulfill=${encodeURIComponent(req.id)}`;
+      fulfillLink.textContent = c('fulfillBtn');
+      actions.appendChild(fulfillLink);
+    }
+
+    el.proofModalBody.appendChild(actions);
+    el.proofModal.hidden = false;
+  }
+
+  // ---------- Interactive Vetting & Approval Flow ----------
+  function openSubmitModal() {
+    vettedCandidate = null;
+    el.vetChecks.hidden = true;
+    el.vetChecks.innerHTML = '';
+    el.vetForm.hidden = true;
+    el.vetNofileFooter.hidden = false;
+    el.vetError.hidden = true;
+    el.vetFileInput.value = '';
+    el.submitModal.hidden = false;
+  }
+
+  function addVetCheck(statusClass, text) {
+    const div = document.createElement('div');
+    div.className = `vet-check-item ${statusClass}`;
+    div.textContent = text;
+    el.vetChecks.appendChild(div);
+  }
+
+  async function handleVetFile(file) {
+    if (!file) return;
+    el.vetChecks.innerHTML = '';
+    el.vetChecks.hidden = false;
+    el.vetError.hidden = true;
+
+    try {
+      const raw = await file.text();
+      const bundle = JSON.parse(raw);
+      if (!bundle || bundle.format !== 'threads-verifiable-v1' || !bundle.thread) {
+        throw new Error('Not a valid Threads signed record (.vthread.json).');
+      }
+
+      const thread = bundle.thread;
+      const ver = await window.ThreadsChain.verifyThreadChain(thread);
+      if (!ver.valid) {
+        addVetCheck('bad', `✗ Rejected — Tampering detected: ${ver.reason}`);
+        el.vetForm.hidden = true;
+        el.vetNofileFooter.hidden = false;
+        vettedCandidate = null;
+        return;
+      }
+
+      addVetCheck('ok', `✓ Signatures & hash chain verified (${ver.checkedNodes} signed entries)`);
+
+      if (ver.participants.length >= 2) {
+        const voucher = ver.participants[1];
+        addVetCheck(
+          'ok',
+          `✓ Independent voucher signed off: ${voucher.name}${voucher.role ? ` (${voucher.role})` : ''} · ${voucher.fingerprint}`
+        );
+      } else {
+        addVetCheck(
+          'warn',
+          '⚠ Only 1 signer so far — recommended to get an independent local voucher Sign-Off before listing.'
+        );
+      }
+
+      const anchors = thread.anchors || [];
+      if (anchors.length > 0) {
+        addVetCheck('ok', `✓ Permanently timestamped (${anchors.length} checkpoint${anchors.length === 1 ? '' : 's'})`);
+      } else {
+        addVetCheck('warn', '⚠ Not timestamped yet — requester can click "Lock & Timestamp" first.');
+      }
+
+      vettedCandidate = { thread, verification: ver };
+
+      // Auto-populate form from thread metadata & first message
+      const firstText = (thread.messages && thread.messages[0] && thread.messages[0].text) || '';
+      const hasLedger = (thread.messages || []).some((m) => m.kind === 'ledger');
+      el.vetTitle.value = thread.title || '';
+      el.vetLocation.value = '';
+      el.vetCategory.value = hasLedger ? 'funds' : 'equipment';
+      el.vetStudents.value = '100';
+      el.vetNeed.value = thread.title || '';
+      el.vetSummary.value = firstText.slice(0, 380);
+      el.vetProofUrl.value = '';
+
+      el.vetForm.hidden = false;
+      el.vetNofileFooter.hidden = true;
+    } catch (err) {
+      addVetCheck('bad', `✗ ${err.message || 'Could not read signed file'}`);
+      el.vetForm.hidden = true;
+      el.vetNofileFooter.hidden = false;
+      vettedCandidate = null;
+    }
+  }
+
+  async function handleVetApprove(e) {
+    e.preventDefault();
+    if (!vettedCandidate) return;
+    el.vetError.hidden = true;
+
+    const { thread, verification } = vettedCandidate;
+    const reqPart = verification.participants[0] || { name: 'Requester', fingerprint: '' };
+    const voucherPart = verification.participants[1] || {
+      name: curatorCfg.owner ? `Curator (${curatorCfg.owner})` : 'Board Curator',
+      fingerprint: reqPart.fingerprint,
+    };
+
+    const titleVal = el.vetTitle.value.trim();
+    const locVal = el.vetLocation.value.trim();
+    const needVal = el.vetNeed.value.trim();
+    const sumVal = el.vetSummary.value.trim();
+    const studentsVal = Math.max(1, parseInt(el.vetStudents.value, 10) || 100);
+    const proofUrl = el.vetProofUrl.value.trim();
+    const today = new Date().toISOString().slice(0, 10);
+
+    const newReq = {
+      id: `${thread.id.slice(0, 12)}-${Date.now().toString(36)}`,
+      status: 'open',
+      category: el.vetCategory.value === 'funds' ? 'funds' : 'equipment',
+      studentsImpacted: studentsVal,
+      timestamped: (thread.anchors || []).length > 0,
+      vouchedBy: voucherPart.role ? `${voucherPart.name} (${voucherPart.role})` : voucherPart.name,
+      voucherFingerprint: voucherPart.fingerprint,
+      requesterName: reqPart.role ? `${reqPart.name} (${reqPart.role})` : reqPart.name,
+      requesterFingerprint: reqPart.fingerprint,
+      tipHash: verification.tipHash,
+      ...(proofUrl ? { proofUrl } : {}),
+      createdAt: today,
+      en: {
+        title: titleVal,
+        location: locVal,
+        need: needVal,
+        summary: sumVal,
+      },
+      ar: {
+        title: titleVal,
+        location: locVal,
+        need: needVal,
+        summary: sumVal,
+      },
+      milestones: [
+        {
+          date: today,
+          labelEn: `Cryptographically verified (${verification.checkedNodes} signed entries) & approved to board`,
+          labelAr: `تم التحقق التشفيري (${verification.checkedNodes} إدخالات موقّعة) والاعتماد في القائمة`,
+        },
+      ],
+    };
+
+    el.vetApproveBtn.disabled = true;
+    try {
+      dataset.requests = [newReq, ...(dataset.requests || [])];
+      dataset.isDemo = false;
+      el.demoBanner.hidden = true;
+      await persistBoard(`Approve vetted request: ${titleVal}`);
+      el.submitModal.hidden = true;
+    } finally {
+      el.vetApproveBtn.disabled = false;
+    }
+  }
+
+  // ---------- Curator Modal ----------
+  function openCuratorModal() {
+    el.curOwner.value = curatorCfg.owner || '';
+    el.curRepo.value = curatorCfg.repo || '';
+    el.curToken.value = curatorCfg.token || '';
+    el.curModeCheckbox.checked = Boolean(curatorCfg.curatorMode);
+    el.curatorModal.hidden = false;
+  }
+
+  function handleCuratorSave(e) {
+    e.preventDefault();
+    curatorCfg = {
+      owner: el.curOwner.value.trim(),
+      repo: el.curRepo.value.trim(),
+      token: el.curToken.value.trim(),
+      curatorMode: el.curModeCheckbox.checked,
+    };
+    saveCuratorConfig();
+    el.curatorModal.hidden = true;
+    renderGrid();
+    showToast('Curator settings saved');
+  }
+
+  async function init() {
+    initTheme();
+    applyLang();
+
+    el.themeToggle.addEventListener('click', toggleTheme);
+    el.langToggle.addEventListener('click', () => {
+      lang = lang === 'ar' ? 'en' : 'ar';
+      try {
+        localStorage.setItem(LANG_KEY, lang);
+      } catch {
+        // ignore
+      }
+      applyLang();
+      renderStats();
+      renderFilters();
+      renderGrid();
+    });
+
+    el.dirSearch.addEventListener('input', (e) => {
+      searchQuery = e.target.value;
+      renderGrid();
+    });
+
+    el.submitReqBtn.addEventListener('click', openSubmitModal);
+    el.submitCloseBtn.addEventListener('click', () => (el.submitModal.hidden = true));
+    el.submitDoneBtn.addEventListener('click', () => (el.submitModal.hidden = true));
+    el.vetCancelBtn.addEventListener('click', () => (el.submitModal.hidden = true));
+    el.submitModal.addEventListener('click', (e) => {
+      if (e.target === el.submitModal) el.submitModal.hidden = true;
+    });
+
+    el.vetDropzone.addEventListener('click', () => el.vetFileInput.click());
+    el.vetDropzone.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        el.vetFileInput.click();
+      }
+    });
+    el.vetFileInput.addEventListener('change', (e) => {
+      const f = e.target.files && e.target.files[0];
+      handleVetFile(f);
+      e.target.value = '';
+    });
+    el.vetForm.addEventListener('submit', handleVetApprove);
+
+    el.curatorBtn.addEventListener('click', openCuratorModal);
+    el.curatorCloseBtn.addEventListener('click', () => (el.curatorModal.hidden = true));
+    el.curatorCancelBtn.addEventListener('click', () => (el.curatorModal.hidden = true));
+    el.curatorForm.addEventListener('submit', handleCuratorSave);
+    el.curatorModal.addEventListener('click', (e) => {
+      if (e.target === el.curatorModal) el.curatorModal.hidden = true;
+    });
+
+    el.proofCloseBtn.addEventListener('click', () => (el.proofModal.hidden = true));
+    el.proofModal.addEventListener('click', (e) => {
+      if (e.target === el.proofModal) el.proofModal.hidden = true;
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        el.proofModal.hidden = true;
+        el.submitModal.hidden = true;
+        el.curatorModal.hidden = true;
+      }
+    });
+
+    const localSaved = loadLocalBoard();
+    if (localSaved && Array.isArray(localSaved.requests)) {
+      dataset = localSaved;
+    } else {
+      try {
+        const res = await fetch('./requests.json');
+        if (res.ok) dataset = await res.json();
+      } catch {
+        // ignore
+      }
+    }
+
+    el.demoBanner.hidden = !dataset.isDemo;
+    renderStats();
+    renderFilters();
+    renderGrid();
+  }
+
+  init();
+})();

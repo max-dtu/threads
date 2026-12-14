@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Threads — Verified Requests Board</title>
+  <meta name="description" content="Browse vouched, tamper-proof requests from schools and community projects." />
+  <meta name="theme-color" content="#10b981" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    body {
+      height: auto;
+      min-height: 100dvh;
+      overflow-y: auto;
+    }
+    .dir-nav {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      height: var(--header-height);
+      background: var(--bg-sidebar);
+      border-bottom: 1px solid var(--border);
+      padding: 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .dir-nav-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .dir-back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-decoration: none;
+      padding: 6px 10px;
+      border-radius: var(--radius-full);
+      background: var(--bg-input);
+      transition: background 0.14s ease, color 0.14s ease;
+    }
+    .dir-back-link:hover {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
+    .dir-main {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 28px 20px 64px;
+    }
+    .dir-hero {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 26px 24px;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 20px;
+    }
+    .dir-hero-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .dir-hero h1 {
+      margin: 0 0 6px;
+      font-size: 1.5rem;
+      letter-spacing: -0.02em;
+    }
+    .dir-hero p {
+      margin: 0;
+      max-width: 600px;
+      color: var(--text-muted);
+      font-size: 0.94rem;
+      line-height: 1.55;
+    }
+    .dir-stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 18px;
+    }
+    .stat-pill {
+      padding: 5px 12px;
+      border-radius: var(--radius-full);
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+    .stat-pill strong {
+      color: var(--text-primary);
+    }
+    .demo-banner {
+      margin-bottom: 16px;
+      padding: 9px 14px;
+      border-radius: var(--radius-md);
+      background: var(--accent-soft);
+      color: var(--text-primary);
+      font-size: 0.82rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .dir-filters {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+    .dir-search {
+      flex: 1;
+      min-width: 220px;
+      height: 38px;
+      padding: 0 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      font-size: 0.9rem;
+    }
+    .dir-search:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    .filter-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .req-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(410px, 1fr));
+      gap: 16px;
+    }
+    .req-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .req-card:hover {
+      border-color: rgba(16, 185, 129, 0.45);
+      box-shadow: var(--shadow-md);
+    }
+    .req-card-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .req-title {
+      margin: 0;
+      font-size: 1.06rem;
+      font-weight: 700;
+    }
+    .req-location {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+    .status-badge {
+      padding: 3px 10px;
+      border-radius: var(--radius-full);
+      font-size: 0.74rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .status-badge.open {
+      background: var(--bg-badge);
+      color: var(--text-badge);
+    }
+    .status-badge.in_progress {
+      background: rgba(245, 158, 11, 0.16);
+      color: #b45309;
+    }
+    [data-theme="dark"] .status-badge.in_progress {
+      color: #fbbf24;
+    }
+    .status-badge.delivered {
+      background: rgba(14, 165, 233, 0.15);
+      color: #0369a1;
+    }
+    [data-theme="dark"] .status-badge.delivered {
+      color: #38bdf8;
+    }
+    .req-need-box {
+      padding: 9px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-input);
+      font-size: 0.88rem;
+      font-weight: 650;
+      color: var(--text-primary);
+    }
+    .req-summary {
+      margin: 0;
+      font-size: 0.88rem;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+    .req-trust-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .req-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border-subtle);
+      margin-top: auto;
+      flex-wrap: wrap;
+    }
+    .milestone-list {
+      list-style: none;
+      padding: 0;
+      margin: 12px 0 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .milestone-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-input);
+      font-size: 0.84rem;
+    }
+    .milestone-date {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+    .submit-steps {
+      margin: 0 0 16px;
+      padding-inline-start: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 0.88rem;
+      color: var(--text-secondary);
+    }
+    .vet-dropzone {
+      border: 1.5px dashed var(--accent);
+      border-radius: var(--radius-md);
+      background: var(--accent-soft);
+      padding: 18px 16px;
+      text-align: center;
+      cursor: pointer;
+      margin-bottom: 14px;
+      transition: background 0.14s ease;
+    }
+    .vet-dropzone:hover {
+      background: rgba(16, 185, 129, 0.2);
+    }
+    .vet-dropzone strong {
+      display: block;
+      font-size: 0.9rem;
+      color: var(--text-primary);
+    }
+    .vet-dropzone span {
+      display: block;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+    .vet-checks {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+      font-size: 0.82rem;
+    }
+    .vet-check-item.ok {
+      color: var(--text-badge);
+      font-weight: 600;
+    }
+    .vet-check-item.warn {
+      color: #b45309;
+      font-weight: 600;
+    }
+    [data-theme="dark"] .vet-check-item.warn {
+      color: #fbbf24;
+    }
+    .vet-check-item.bad {
+      color: var(--danger);
+      font-weight: 700;
+    }
+    .form-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .curator-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      padding-top: 8px;
+      border-top: 1px dashed var(--border);
+    }
+    @media (max-width: 600px) {
+      .req-grid, .form-grid-2 {
+        grid-template-columns: 1fr;
+      }
+      .dir-main {
+        padding: 16px 14px 48px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="dir-nav">
+    <div class="dir-nav-left">
+      <a id="open-app-link" class="dir-back-link" href="./index.html">← Open App</a>
+      <span class="brand-title" id="nav-brand-title">Verified Requests</span>
+    </div>
+    <div class="header-actions">
+      <button id="curator-btn" class="jump-pill-btn" type="button" title="Curator & GitHub sync settings">Curator</button>
+      <button id="dir-lang-toggle" class="lang-btn" type="button" aria-label="Switch language">AR</button>
+      <button id="dir-theme-toggle" class="icon-btn" type="button" aria-label="Toggle color theme">
+        <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="5"></circle>
+          <line x1="12" y1="1" x2="12" y2="3"></line>
+          <line x1="12" y1="21" x2="12" y2="23"></line>
+          <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+          <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+          <line x1="1" y1="12" x2="3" y2="12"></line>
+          <line x1="21" y1="12" x2="23" y2="12"></line>
+          <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+          <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+        </svg>
+        <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="dir-main">
+    <section class="dir-hero">
+      <div class="dir-hero-top">
+        <div>
+          <h1 id="hero-title">Verified School &amp; Community Requests</h1>
+          <p id="hero-subtitle">Every request below is signed by the school or coordinator, vouched for by an independent partner, and timestamped so donors can track delivery all the way to the classroom.</p>
+        </div>
+        <button id="submit-req-btn" class="btn btn-primary" type="button">Submit a Verified Request</button>
+      </div>
+      <div id="dir-stats" class="dir-stats"></div>
+    </section>
+
+    <div id="demo-banner" class="demo-banner" hidden>
+      <span id="demo-banner-text">Showing sample pilot requests. Edit requests.json in your repository to list your real vetted schools.</span>
+    </div>
+
+    <div class="dir-filters">
+      <input id="dir-search" class="dir-search" type="search" placeholder="Search schools, cities, or equipment..." autocomplete="off" />
+      <div id="status-filters" class="filter-group" role="group" aria-label="Filter by status"></div>
+      <div id="category-filters" class="filter-group" role="group" aria-label="Filter by category"></div>
+    </div>
+
+    <div id="req-grid" class="req-grid"></div>
+  </main>
+
+  <!-- Proof Inspection Modal -->
+  <div id="proof-modal" class="modal-backdrop" hidden>
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="proof-modal-title">
+      <div class="modal-header">
+        <h3 id="proof-modal-title">Verification Proof</h3>
+        <button id="proof-close-btn" class="icon-btn small" type="button" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div id="proof-modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Interactive Submit & Vet Request Modal -->
+  <div id="submit-modal" class="modal-backdrop" hidden>
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="submit-modal-title" style="max-height:90vh;overflow-y:auto">
+      <div class="modal-header">
+        <h3 id="submit-modal-title">Vet &amp; Add Request to Board</h3>
+        <button id="submit-close-btn" class="icon-btn small" type="button" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div id="vet-dropzone" class="vet-dropzone" role="button" tabindex="0">
+          <strong id="vet-drop-title">Select signed record (.vthread.json)</strong>
+          <span id="vet-drop-sub">Automatically verifies signatures, independent voucher sign-off, and timestamps.</span>
+        </div>
+        <input id="vet-file-input" type="file" accept="application/json,.json,.vthread.json" hidden />
+
+        <div id="vet-checks" class="vet-checks" hidden></div>
+
+        <form id="vet-form" hidden>
+          <div class="form-grid-2">
+            <div>
+              <label class="field-label" for="vet-title">School / Organization</label>
+              <input id="vet-title" class="text-input" type="text" required maxlength="80" />
+            </div>
+            <div>
+              <label class="field-label" for="vet-location">City &amp; Country</label>
+              <input id="vet-location" class="text-input" type="text" placeholder="e.g. Aleppo, Syria" required maxlength="60" />
+            </div>
+          </div>
+
+          <div class="form-grid-2 field-gap">
+            <div>
+              <label class="field-label" for="vet-category">Category</label>
+              <select id="vet-category" class="text-input">
+                <option value="equipment">Equipment</option>
+                <option value="funds">Funds</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="vet-students">Students / People Impacted</label>
+              <input id="vet-students" class="text-input" type="number" min="1" value="100" required />
+            </div>
+          </div>
+
+          <label class="field-label field-gap" for="vet-need">What is needed?</label>
+          <input id="vet-need" class="text-input" type="text" placeholder="e.g. 20 refurbished laptops for computer lab" required maxlength="120" />
+
+          <label class="field-label field-gap" for="vet-summary">Short summary</label>
+          <textarea id="vet-summary" class="text-input" style="height:72px;padding:8px 12px;resize:vertical" required maxlength="400"></textarea>
+
+          <label class="field-label field-gap" for="vet-proof-url">Published Proof Page URL (optional)</label>
+          <input id="vet-proof-url" class="text-input" type="url" placeholder="https://..." />
+
+          <p id="vet-error" class="form-error" hidden></p>
+
+          <div class="modal-actions">
+            <button id="submit-done-btn" class="btn btn-ghost" type="button">Cancel</button>
+            <button id="vet-approve-btn" class="btn btn-primary" type="submit">Approve &amp; Add to Board</button>
+          </div>
+        </form>
+
+        <div id="vet-nofile-footer" class="modal-actions">
+          <button id="vet-cancel-btn" class="btn btn-ghost" type="button">Close</button>
+          <a id="submit-open-app-btn" class="btn btn-primary" href="./index.html">Create Request in Threads</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Curator GitHub Sync Modal -->
+  <div id="curator-modal" class="modal-backdrop" hidden>
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="curator-modal-title">
+      <div class="modal-header">
+        <h3 id="curator-modal-title">Board Curator Settings</h3>
+        <button id="curator-close-btn" class="icon-btn small" type="button" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <form id="curator-form" class="modal-body">
+        <p class="modal-desc">Connect your GitHub board repository so approving vetted requests or updating delivery status publishes directly to <code>requests.json</code>. Without GitHub, approvals still work locally in this browser for demos.</p>
+        <div class="form-grid-2">
+          <div>
+            <label class="field-label" for="cur-owner">GitHub Username / Org</label>
+            <input id="cur-owner" class="text-input" type="text" placeholder="your-username" />
+          </div>
+          <div>
+            <label class="field-label" for="cur-repo">Repository Name</label>
+            <input id="cur-repo" class="text-input" type="text" placeholder="threads" />
+          </div>
+        </div>
+        <label class="field-label field-gap" for="cur-token">GitHub Token (stored locally only)</label>
+        <input id="cur-token" class="text-input" type="password" placeholder="ghp_..." autocomplete="off" />
+
+        <label class="verifiable-toggle">
+          <input id="cur-mode-checkbox" type="checkbox" />
+          <div>
+            <strong>Enable Curator Controls on Cards</strong>
+            <span>Show quick Open / In Progress / Delivered status controls on every request card.</span>
+          </div>
+        </label>
+
+        <div class="modal-actions">
+          <button id="curator-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
+          <button class="btn btn-primary" type="submit">Save Settings</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="dir-toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="crypto.js"></script>
+  <script src="chain.js"></script>
+  <script src="publish.js"></script>
+  <script src="directory.js"></script>
+</body>
+</html>

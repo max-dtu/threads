@@ -3171,6 +3171,44 @@
     }
   }
 
+  async function handleFulfillParam() {
+    const params = new URLSearchParams(window.location.search);
+    const reqId = params.get('fulfill');
+    if (!reqId) return;
+
+    // Clean the URL so refresh doesn't duplicate
+    if (window.history && window.history.replaceState) {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+
+    try {
+      const res = await fetch('./requests.json');
+      if (!res.ok) return;
+      const data = await res.json();
+      const req = (data.requests || []).find((r) => r.id === reqId);
+      if (!req) return;
+
+      const lang = window.ThreadsI18n ? window.ThreadsI18n.getLang() : 'en';
+      const loc = req[lang] || req.en;
+      const draft =
+        `Fulfilling Verified Request: ${loc.title} (${loc.location})\n` +
+        `Need: ${loc.need}\n` +
+        `Vouched by: ${req.vouchedBy} (${req.voucherFingerprint})\n` +
+        `Equipment Serial Numbers / Manifest:\n` +
+        `1. \n2. `;
+
+      await requireNamedIdentity(async () => {
+        await createThread(loc.title, '#0ea5e9', true, {
+          name: loc.title,
+          starterKind: 'decision',
+          starterDraft: draft,
+        });
+      });
+    } catch {
+      // ignore if offline
+    }
+  }
+
   // ---------- Init ----------
   async function init() {
     initTheme();
@@ -3198,6 +3236,7 @@
         el.app.setAttribute('data-view', 'chat');
         renderActiveThread({ scrollToBottom: true });
       }
+      await handleFulfillParam();
     } catch {
       showToast('IndexedDB unavailable in this browser context.');
       render();

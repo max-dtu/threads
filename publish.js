@@ -862,6 +862,17 @@ if(DATA.encrypted){
 </html>`;
   }
 
+  async function pushRequestsJson({ token, owner, repo, branch = 'main', dataset, commitMessage }) {
+    const cleanToken = String(token || '').trim();
+    if (!cleanToken || !owner || !repo) {
+      throw new Error('GitHub token, owner, and repository are required.');
+    }
+    const cfg = { token: cleanToken, owner, repo, branch };
+    const content = JSON.stringify(dataset, null, 2) + '\n';
+    await putFile(cfg, 'requests.json', content, commitMessage || 'Update vetted requests board');
+    return true;
+  }
+
   window.ThreadsPublish = {
     generatePassphrase,
     setupSite,
@@ -869,5 +880,6 @@ if(DATA.encrypted){
     unpublishThread,
     generateOfflineHtml,
     generateCertificateHtml,
+    pushRequestsJson,
   };
 })();
