@@ -1,0 +1,364 @@
+(() => {
+  'use strict';
+
+  const OTS_CALENDARS = [
+    'https://a.pool.opentimestamps.org/digest',
+    'https://b.pool.opentimestamps.org/digest',
+    'https://alice.btc.calendar.opentimestamps.org/digest',
+  ];
+
+  async function computeGenesisHash(thread) {
+    const canonical = JSON.stringify({
+      type: 'threads-genesis-v1',
+      id: thread.id,
+      title: thread.title,
+      createdAt: thread.createdAt,
+    });
+    return window.ThreadsCrypto.sha256Hex(canonical);
+  }
+
+  async function computeNodeHash({ index, prevHash, createdAt, authorFingerprint, kind, text, attachments }) {
+    const normalizedAtts = (attachments || []).map((a) => ({
+      id: a.id,
+      name: a.name || '',
+      mime: a.mime || '',
+      size: Number(a.size) || 0,
+      kind: a.kind || 'file',
+      sha256: a.sha256 || '',
+    }));
+
+    const canonical = JSON.stringify({
+      type: 'threads-node-v1',
+      index,
+      prevHash,
+      createdAt,
+      authorFingerprint,
+      kind: kind || 'message',
+      text: text || '',
+      attachments: normalizedAtts,
+    });
+    return window.ThreadsCrypto.sha256Hex(canonical);
+  }
+
+  async function createSignedNode({ thread, identity, text, attachments = [], kind = 'message', id }) {
+    if (!thread.verifiable || !thread.genesisHash) {
+      throw new Error('Thread is not a verifiable chain.');
+    }
+    if (!identity || !identity.privateJwk) {
+      throw new Error('Signing identity is required.');
+    }
+
+    const index = thread.messages.length + 1;
+    const prevHash =
+      thread.messages.length === 0
+        ? thread.genesisHash
+        : thread.messages[thread.messages.length - 1].nodeHash;
+
+    const createdAt = Date.now();
+    const nodeHash = await computeNodeHash({
+      index,
+      prevHash,
+      createdAt,
+      authorFingerprint: identity.fingerprint,
+      kind,
+      text: text || '',
+      attachments,
+    });
+
+    const signature = await window.ThreadsCrypto.signHash(identity.privateJwk, nodeHash);
+
+    return {
+      id,
+      index,
+      kind,
+      text: text || '',
+      createdAt,
+      ...(attachments.length > 0 ? { attachments } : {}),
+      prevHash,
+      nodeHash,
+      author: {
+        name: identity.displayName,
+        fingerprint: identity.fingerprint,
+        publicJwk: identity.publicJwk,
+      },
+      signature,
+    };
+  }
+
+  async function verifyThreadChain(thread) {
+    if (!thread || !thread.verifiable) {
+      return { valid: false, checkedNodes: 0, brokenIndex: 0, reason: 'Not a verifiable thread.', participants: [], tipHash: '' };
+    }
+
+    const expectedGenesis = await computeGenesisHash(thread);
+    if (thread.genesisHash !== expectedGenesis) {
+      return {
+        valid: false,
+        checkedNodes: 0,
+        brokenIndex: 0,
+        reason: 'Genesis hash mismatch (thread title or metadata was altered).',
+        participants: [],
+        tipHash: expectedGenesis,
+      };
+    }
+
+    const participantMap = new Map();
+    let expectedPrevHash = thread.genesisHash;
+
+    for (let i = 0; i < thread.messages.length; i++) {
+      const msg = thread.messages[i];
+      const expectedIndex = i + 1;
+
+      if (msg.index !== expectedIndex) {
+        return {
+          valid: false,
+          checkedNodes: i,
+          brokenIndex: expectedIndex,
+          reason: `Node #${expectedIndex} sequence index mismatch.`,
+          participants: Array.from(participantMap.values()),
+          tipHash: expectedPrevHash,
+        };
+      }
+
+      if (msg.prevHash !== expectedPrevHash) {
+        return {
+          valid: false,
+          checkedNodes: i,
+          brokenIndex: expectedIndex,
+          reason: `Node #${expectedIndex} previous hash link is broken.`,
+          participants: Array.from(participantMap.values()),
+          tipHash: expectedPrevHash,
+        };
+      }
+
+      if (!msg.author || !msg.author.publicJwk || !msg.signature) {
+        return {
+          valid: false,
+          checkedNodes: i,
+          brokenIndex: expectedIndex,
+          reason: `Node #${expectedIndex} is missing author key or signature.`,
+          participants: Array.from(participantMap.values()),
+          tipHash: expectedPrevHash,
+        };
+      }
+
+      const recomputedFp = await window.ThreadsCrypto.computePublicKeyFingerprint(msg.author.publicJwk);
+      if (recomputedFp !== msg.author.fingerprint) {
+        return {
+          valid: false,
+          checkedNodes: i,
+          brokenIndex: expectedIndex,
+          reason: `Node #${expectedIndex} author fingerprint does not match public key.`,
+          participants: Array.from(participantMap.values()),
+          tipHash: expectedPrevHash,
+        };
+      }
+
+      const expectedNodeHash = await computeNodeHash({
+        index: msg.index,
+        prevHash: msg.prevHash,
+        createdAt: msg.createdAt,
+        authorFingerprint: msg.author.fingerprint,
+        kind: msg.kind || 'message',
+        text: msg.text || '',
+        attachments: msg.attachments || [],
+      });
+
+      if (msg.nodeHash !== expectedNodeHash) {
+        return {
+          valid: false,
+          checkedNodes: i,
+          brokenIndex: expectedIndex,
+          reason: `Node #${expectedIndex} content hash mismatch (message was tampered with).`,
+          participants: Array.from(participantMap.values()),
+          tipHash: expectedPrevHash,
+        };
+      }
+
+      const sigValid = await window.ThreadsCrypto.verifyHashSignature(
+        msg.author.publicJwk,
+        msg.nodeHash,
+        msg.signature
+      );
+      if (!sigValid) {
+        return {
+          valid: false,
+          checkedNodes: i,
+          brokenIndex: expectedIndex,
+          reason: `Node #${expectedIndex} digital signature is invalid.`,
+          participants: Array.from(participantMap.values()),
+          tipHash: expectedPrevHash,
+        };
+      }
+
+      const existingP = participantMap.get(msg.author.fingerprint);
+      if (existingP) {
+        existingP.count += 1;
+        existingP.name = msg.author.name;
+      } else {
+        participantMap.set(msg.author.fingerprint, {
+          name: msg.author.name,
+          fingerprint: msg.author.fingerprint,
+          count: 1,
+        });
+      }
+
+      expectedPrevHash = msg.nodeHash;
+    }
+
+    return {
+      valid: true,
+      checkedNodes: thread.messages.length,
+      brokenIndex: null,
+      reason: null,
+      participants: Array.from(participantMap.values()),
+      tipHash: expectedPrevHash,
+    };
+  }
+
+  // ---------- Bitcoin Anchoring via OpenTimestamps ----------
+  async function anchorToBitcoin(thread) {
+    const verification = await verifyThreadChain(thread);
+    if (!verification.valid) {
+      throw new Error(`Cannot anchor tampered chain: ${verification.reason}`);
+    }
+
+    const tipHash = verification.tipHash;
+    const nodeIndex = thread.messages.length;
+    const digestBytes = window.ThreadsCrypto.hexToBytes(tipHash);
+    const anchoredAt = Date.now();
+
+    for (const calendar of OTS_CALENDARS) {
+      try {
+        const res = await fetch(calendar, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            Accept: 'application/vnd.opentimestamps.v1',
+          },
+          body: digestBytes,
+        });
+        if (res.ok) {
+          const proofBuf = new Uint8Array(await res.arrayBuffer());
+          return {
+            ok: true,
+            anchor: {
+              id: `${nodeIndex}-${anchoredAt}`,
+              nodeIndex,
+              tipHash,
+              anchoredAt,
+              calendar,
+              otsProofBase64: window.ThreadsCrypto.bytesToBase64(proofBuf),
+              status: 'bitcoin_anchored',
+            },
+          };
+        }
+      } catch {
+        // Try next calendar
+      }
+    }
+
+    // Fallback: deterministic cryptographic checkpoint receipt if offline/CORS-blocked
+    return {
+      ok: false,
+      anchor: {
+        id: `${nodeIndex}-${anchoredAt}`,
+        nodeIndex,
+        tipHash,
+        anchoredAt,
+        calendar: null,
+        otsProofBase64: null,
+        status: 'local_checkpoint',
+      },
+    };
+  }
+
+  // ---------- Portable Signed Thread Exchange (.vthread.json) ----------
+  async function exportSignedThreadBundle(thread) {
+    const media = [];
+    const seen = new Set();
+    for (const msg of thread.messages) {
+      for (const att of msg.attachments || []) {
+        if (seen.has(att.id)) continue;
+        seen.add(att.id);
+        const blob = await window.ThreadsStorage.getMediaBlob(att.id);
+        if (!blob) continue;
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        media.push({
+          id: att.id,
+          name: att.name,
+          mime: att.mime || blob.type || 'application/octet-stream',
+          size: att.size || blob.size,
+          kind: att.kind || 'file',
+          ...(att.duration !== undefined ? { duration: att.duration } : {}),
+          ...(att.sha256 ? { sha256: att.sha256 } : {}),
+          base64: window.ThreadsCrypto.bytesToBase64(bytes),
+        });
+      }
+    }
+
+    return {
+      format: 'threads-verifiable-v1',
+      exportedAt: Date.now(),
+      thread,
+      media,
+    };
+  }
+
+  async function validateIncomingSignedThread(bundle, existingThreads) {
+    if (!bundle || bundle.format !== 'threads-verifiable-v1' || !bundle.thread) {
+      throw new Error('Not a valid signed thread file (.vthread.json).');
+    }
+
+    const incoming = bundle.thread;
+    const verification = await verifyThreadChain(incoming);
+    if (!verification.valid) {
+      throw new Error(`Rejected tampered thread: ${verification.reason}`);
+    }
+
+    const existing = existingThreads.find((t) => t.id === incoming.id);
+    if (!existing) {
+      return { action: 'import', thread: incoming, verification, addedCount: incoming.messages.length };
+    }
+
+    if (existing.genesisHash !== incoming.genesisHash) {
+      throw new Error('Incoming thread has a conflicting genesis hash.');
+    }
+
+    if (incoming.messages.length < existing.messages.length) {
+      throw new Error('Incoming thread is older (shorter) than your local copy.');
+    }
+
+    // Verify every existing node matches identically (no rewritten history!)
+    for (let i = 0; i < existing.messages.length; i++) {
+      if (existing.messages[i].nodeHash !== incoming.messages[i].nodeHash) {
+        throw new Error(`History conflict at Node #${i + 1}: incoming thread diverged from your local chain.`);
+      }
+    }
+
+    const addedCount = incoming.messages.length - existing.messages.length;
+    // Merge anchors cleanly without duplicates
+    const anchorMap = new Map();
+    for (const a of existing.anchors || []) anchorMap.set(a.id, a);
+    for (const a of incoming.anchors || []) anchorMap.set(a.id, a);
+
+    const merged = {
+      ...existing,
+      messages: incoming.messages,
+      updatedAt: Math.max(existing.updatedAt || 0, incoming.updatedAt || 0),
+      anchors: Array.from(anchorMap.values()),
+    };
+
+    return { action: 'merge', thread: merged, verification, addedCount };
+  }
+
+  window.ThreadsChain = {
+    computeGenesisHash,
+    computeNodeHash,
+    createSignedNode,
+    verifyThreadChain,
+    anchorToBitcoin,
+    exportSignedThreadBundle,
+    validateIncomingSignedThread,
+  };
+})();

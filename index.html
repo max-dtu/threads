@@ -75,6 +75,19 @@
                 </svg>
                 My Published Website
               </button>
+              <button type="button" class="dropdown-item" data-action="identity-settings" role="menuitem">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                </svg>
+                Signing Identity
+              </button>
+              <button type="button" class="dropdown-item" data-action="import-vthread" role="menuitem">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+                  <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+                </svg>
+                Import Signed Thread
+              </button>
               <div class="dropdown-divider"></div>
               <button type="button" class="dropdown-item" data-action="export-all" role="menuitem">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -243,6 +256,18 @@
           </button>
         </div>
 
+        <div id="chain-bar" class="chain-bar" hidden>
+          <div class="chain-bar-status">
+            <span id="chain-status-pill" class="chain-pill">Verifying…</span>
+            <span id="chain-meta-text" class="chain-meta-text"></span>
+          </div>
+          <div class="chain-bar-actions">
+            <button id="cosign-btn" class="jump-pill-btn" type="button" title="Append a cryptographic co-signature">Co-Sign</button>
+            <button id="anchor-btc-btn" class="jump-pill-btn" type="button" title="Anchor current tip hash to Bitcoin via OpenTimestamps">Anchor to Bitcoin</button>
+            <button id="pass-thread-btn" class="jump-pill-btn" type="button" title="Export signed thread so another person can verify & append">Pass Thread</button>
+          </div>
+        </div>
+
         <div id="messages-container" class="messages-container" role="log" aria-live="polite">
           <div id="messages-list" class="messages-list"></div>
         </div>
@@ -341,6 +366,14 @@
           <span class="field-label">Accent</span>
           <div id="color-swatches" class="color-swatches" role="radiogroup" aria-label="Thread color"></div>
         </div>
+
+        <label id="verifiable-toggle-wrap" class="verifiable-toggle">
+          <input id="verifiable-checkbox" type="checkbox" />
+          <div>
+            <strong>Verifiable Thread (Tamper-Proof)</strong>
+            <span>Append-only hash chain signed by each participant. Messages cannot be edited or deleted once sent.</span>
+          </div>
+        </label>
 
         <div class="modal-actions">
           <button id="modal-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
@@ -534,15 +567,50 @@
     </div>
   </div>
 
+  <!-- Signing Identity Modal -->
+  <div id="identity-modal" class="modal-backdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="identity-modal-title">
+      <div class="modal-header">
+        <h3 id="identity-modal-title">Your Signing Identity</h3>
+        <button id="identity-close-btn" class="icon-btn small" type="button" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <form id="identity-form" class="modal-body">
+        <p class="modal-desc">Every message you append to a Verifiable Thread is digitally signed with your local ECDSA P-256 key so others can prove it came from you.</p>
+        <label class="field-label" for="identity-name-input">Display name</label>
+        <input id="identity-name-input" class="text-input" type="text" placeholder="e.g. Alice" maxlength="40" required autocomplete="off" />
+
+        <div class="fingerprint-box">
+          <div>
+            <span class="site-banner-label">Public key fingerprint</span>
+            <code id="identity-fingerprint" class="fingerprint-code">Generating…</code>
+          </div>
+          <button id="copy-fingerprint-btn" class="jump-pill-btn" type="button">Copy</button>
+        </div>
+
+        <div class="modal-actions">
+          <button id="identity-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
+          <button class="btn btn-primary" type="submit">Save Name</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Hidden file inputs -->
   <input id="attach-file-input" type="file" multiple hidden />
   <input id="import-file-input" type="file" accept="application/json,.json" hidden />
+  <input id="import-vthread-input" type="file" accept="application/json,.json,.vthread.json" hidden />
 
   <!-- Subtle toast notification -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="crypto.js"></script>
   <script src="storage.js"></script>
+  <script src="chain.js"></script>
   <script src="publish.js"></script>
   <script src="app.js"></script>
 </body>

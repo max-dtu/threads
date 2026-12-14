@@ -19,6 +19,7 @@
 
   // ---------- State ----------
   let state = window.ThreadsStorage.defaultState();
+  let signingIdentity = null;
   let publishConfig = null;
   let publishMode = 'public'; // 'public' | 'private'
   let searchQuery = '';
@@ -81,6 +82,12 @@
     tabCountGallery: document.getElementById('tab-count-gallery'),
     tabCountDocuments: document.getElementById('tab-count-documents'),
     tabCountAudio: document.getElementById('tab-count-audio'),
+    chainBar: document.getElementById('chain-bar'),
+    chainStatusPill: document.getElementById('chain-status-pill'),
+    chainMetaText: document.getElementById('chain-meta-text'),
+    cosignBtn: document.getElementById('cosign-btn'),
+    anchorBtcBtn: document.getElementById('anchor-btc-btn'),
+    passThreadBtn: document.getElementById('pass-thread-btn'),
 
     editingBanner: document.getElementById('editing-banner'),
     editingPreview: document.getElementById('editing-preview'),
@@ -106,6 +113,16 @@
     modalForm: document.getElementById('thread-modal-form'),
     threadNameInput: document.getElementById('thread-name-input'),
     colorSwatches: document.getElementById('color-swatches'),
+    verifiableToggleWrap: document.getElementById('verifiable-toggle-wrap'),
+    verifiableCheckbox: document.getElementById('verifiable-checkbox'),
+
+    identityModal: document.getElementById('identity-modal'),
+    identityCloseBtn: document.getElementById('identity-close-btn'),
+    identityCancelBtn: document.getElementById('identity-cancel-btn'),
+    identityForm: document.getElementById('identity-form'),
+    identityNameInput: document.getElementById('identity-name-input'),
+    identityFingerprint: document.getElementById('identity-fingerprint'),
+    copyFingerprintBtn: document.getElementById('copy-fingerprint-btn'),
 
     securityModal: document.getElementById('security-modal'),
     securityCloseBtn: document.getElementById('security-close-btn'),
@@ -163,6 +180,7 @@
 
     attachFileInput: document.getElementById('attach-file-input'),
     importFileInput: document.getElementById('import-file-input'),
+    importVthreadInput: document.getElementById('import-vthread-input'),
     toast: document.getElementById('toast'),
   };
 
@@ -471,8 +489,14 @@
     el.chatTitle.textContent = thread.title;
 
     const count = thread.messages.length;
-    el.chatSubtitle.textContent =
-      count === 0 ? 'Empty thread' : `${count} ${count === 1 ? 'message' : 'messages'}`;
+    el.chatSubtitle.textContent = thread.verifiable
+      ? `Verifiable chain · ${count} signed ${count === 1 ? 'node' : 'nodes'}`
+      : count === 0
+        ? 'Empty thread'
+        : `${count} ${count === 1 ? 'message' : 'messages'}`;
+
+    const renameMenuItem = el.threadMenu.querySelector('[data-action="rename-thread"]');
+    if (renameMenuItem) renameMenuItem.hidden = Boolean(thread.verifiable);
 
     el.pinThreadBtn.classList.toggle('is-active', Boolean(thread.pinned));
     el.pinThreadBtn.title = thread.pinned ? 'Unpin thread' : 'Pin thread';
@@ -480,6 +504,7 @@
 
     updatePublishButton(thread);
     updateThreadTabUI(thread);
+    updateChainBar(thread);
 
     if (activeThreadTab === 'messages') {
       el.messagesContainer.hidden = false;
@@ -812,12 +837,32 @@
         prevTs = 0;
       }
 
-      const isGrouped = prevTs > 0 && msg.createdAt - prevTs < 3 * 60 * 1000;
+      const isGrouped = prevTs > 0 && msg.createdAt - prevTs < 3 * 60 * 1000 && !thread.verifiable;
       prevTs = msg.createdAt;
+
+      if (thread.verifiable && msg.kind === 'cosign' && msg.author) {
+        const csRow = document.createElement('div');
+        csRow.className = 'cosign-row';
+        csRow.dataset.messageId = msg.id;
+        const card = document.createElement('div');
+        card.className = 'cosign-card';
+        card.textContent = `✓ Co-signed by ${msg.author.name} (${msg.author.fingerprint}) · Node #${msg.index} · ${formatTime(msg.createdAt)}`;
+        csRow.appendChild(card);
+        fragment.appendChild(csRow);
+        continue;
+      }
 
       const row = document.createElement('div');
       row.className = 'message-row';
       if (isGrouped) row.classList.add('is-grouped');
+      if (
+        thread.verifiable &&
+        msg.author &&
+        signingIdentity &&
+        msg.author.fingerprint !== signingIdentity.fingerprint
+      ) {
+        row.classList.add('is-other');
+      }
       row.dataset.messageId = msg.id;
 
       // Subtle hover actions
@@ -830,25 +875,43 @@
           '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>',
           () => copyMessage(msg.text)
         );
-        const editBtn = createActionBtn(
-          'Edit message',
-          '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>',
-          () => startEditMessage(msg)
-        );
-        actions.append(copyBtn, editBtn);
+        actions.appendChild(copyBtn);
+
+        if (!thread.verifiable) {
+          const editBtn = createActionBtn(
+            'Edit message',
+            '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>',
+            () => startEditMessage(msg)
+          );
+          actions.appendChild(editBtn);
+        }
       }
 
-      const delBtn = createActionBtn(
-        'Delete message',
-        '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>',
-        () => deleteMessage(msg.id),
-        true
-      );
-      actions.appendChild(delBtn);
+      if (!thread.verifiable) {
+        const delBtn = createActionBtn(
+          'Delete message',
+          '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>',
+          () => deleteMessage(msg.id),
+          true
+        );
+        actions.appendChild(delBtn);
+      }
 
       // Bubble
       const bubble = document.createElement('div');
       bubble.className = 'message-bubble';
+
+      if (thread.verifiable && msg.author) {
+        const authorLine = document.createElement('div');
+        authorLine.className = 'message-author';
+        const authorName = document.createElement('span');
+        authorName.textContent = msg.author.name;
+        const authorFp = document.createElement('span');
+        authorFp.className = 'message-author-fp';
+        authorFp.textContent = msg.author.fingerprint;
+        authorLine.append(authorName, authorFp);
+        bubble.appendChild(authorLine);
+      }
 
       if (Array.isArray(msg.attachments) && msg.attachments.length > 0) {
         const attWrap = document.createElement('div');
@@ -868,6 +931,11 @@
 
       const meta = document.createElement('div');
       meta.className = 'message-meta';
+      if (thread.verifiable && msg.index) {
+        const nodeTag = document.createElement('span');
+        nodeTag.textContent = `#${msg.index} · ${(msg.nodeHash || '').slice(0, 6)}`;
+        meta.appendChild(nodeTag);
+      }
       if (msg.editedAt) {
         const edited = document.createElement('span');
         edited.textContent = 'edited';
@@ -1174,21 +1242,27 @@
     }
   }
 
-  function createThread(title, color) {
+  async function createThread(title, color, verifiable = false) {
     const now = Date.now();
     const thread = {
       id: createId(),
       title: title.trim(),
       color: color || COLORS[0],
       pinned: false,
+      verifiable: Boolean(verifiable),
       createdAt: now,
       updatedAt: now,
       messages: [],
     };
+    if (thread.verifiable) {
+      await ensureIdentity();
+      thread.genesisHash = await window.ThreadsChain.computeGenesisHash(thread);
+      thread.anchors = [];
+    }
     state.threads.unshift(thread);
     state.activeThreadId = thread.id;
     activeThreadTab = 'messages';
-    persistState();
+    await persistState();
     el.app.setAttribute('data-view', 'chat');
     renderThreadList();
     renderActiveThread({ scrollToBottom: true });
@@ -1265,18 +1339,35 @@
 
     const savedMeta = [];
     for (const entry of attachmentEntries) {
+      if (thread.verifiable) {
+        entry.meta.sha256 = await window.ThreadsCrypto.sha256BlobHex(entry.blob);
+      }
       await window.ThreadsStorage.saveMedia(entry.meta, entry.blob);
       savedMeta.push(entry.meta);
     }
 
-    const now = Date.now();
-    thread.messages.push({
-      id: createId(),
-      text,
-      createdAt: now,
-      ...(savedMeta.length > 0 ? { attachments: savedMeta } : {}),
-    });
-    thread.updatedAt = now;
+    if (thread.verifiable) {
+      const identity = await ensureIdentity();
+      const node = await window.ThreadsChain.createSignedNode({
+        thread,
+        identity,
+        text,
+        attachments: savedMeta,
+        kind: 'message',
+        id: createId(),
+      });
+      thread.messages.push(node);
+      thread.updatedAt = node.createdAt;
+    } else {
+      const now = Date.now();
+      thread.messages.push({
+        id: createId(),
+        text,
+        createdAt: now,
+        ...(savedMeta.length > 0 ? { attachments: savedMeta } : {}),
+      });
+      thread.updatedAt = now;
+    }
     await persistState();
 
     renderThreadList();
@@ -1381,6 +1472,190 @@
   function updateSendButton() {
     el.sendBtn.disabled =
       el.messageInput.value.trim().length === 0 && pendingAttachments.length === 0;
+  }
+
+  // ---------- Signing Identity & Verifiable Chain ----------
+  async function ensureIdentity() {
+    if (signingIdentity) return signingIdentity;
+    const saved = await window.ThreadsStorage.getIdentity();
+    if (saved) {
+      signingIdentity = saved;
+      return signingIdentity;
+    }
+    signingIdentity = await window.ThreadsCrypto.generateSigningIdentity('Me');
+    await window.ThreadsStorage.saveIdentity(signingIdentity);
+    return signingIdentity;
+  }
+
+  async function openIdentityModal() {
+    closeDropdowns();
+    const ident = await ensureIdentity();
+    el.identityNameInput.value = ident.displayName || 'Me';
+    el.identityFingerprint.textContent = ident.fingerprint;
+    el.identityModal.hidden = false;
+    requestAnimationFrame(() => {
+      el.identityNameInput.focus();
+      el.identityNameInput.select();
+    });
+  }
+
+  function closeIdentityModal() {
+    el.identityModal.hidden = true;
+  }
+
+  async function handleIdentitySubmit(e) {
+    e.preventDefault();
+    const name = el.identityNameInput.value.trim();
+    if (!name) return;
+    const ident = await ensureIdentity();
+    ident.displayName = name;
+    signingIdentity = ident;
+    await window.ThreadsStorage.saveIdentity(signingIdentity);
+    closeIdentityModal();
+    showToast(`Signing identity saved as "${name}"`);
+  }
+
+  function updateChainBar(thread) {
+    if (!thread || !thread.verifiable) {
+      el.chainBar.hidden = true;
+      return;
+    }
+    el.chainBar.hidden = false;
+    el.chainStatusPill.classList.remove('is-broken');
+    el.chainStatusPill.textContent = 'Verifying…';
+    el.chainMetaText.textContent = '';
+
+    const threadIdAtCall = thread.id;
+    window.ThreadsChain.verifyThreadChain(thread)
+      .then((res) => {
+        const current = getActiveThread();
+        if (!current || current.id !== threadIdAtCall) return;
+        if (res.valid) {
+          el.chainStatusPill.classList.remove('is-broken');
+          el.chainStatusPill.textContent = `✓ Verified · ${res.checkedNodes} ${res.checkedNodes === 1 ? 'node' : 'nodes'}`;
+          const anchors = thread.anchors || [];
+          const btcAnchors = anchors.filter((a) => a.status === 'bitcoin_anchored');
+          const anchorNote = btcAnchors.length
+            ? ` · Bitcoin anchored (${btcAnchors.length})`
+            : anchors.length
+              ? ` · Checkpoint saved`
+              : '';
+          el.chainMetaText.textContent = `Tip ${res.tipHash.slice(0, 10)}…${anchorNote}`;
+        } else {
+          el.chainStatusPill.classList.add('is-broken');
+          el.chainStatusPill.textContent = '⚠ Tampering Detected';
+          el.chainMetaText.textContent = res.reason || 'Chain integrity failed';
+        }
+      })
+      .catch(() => {
+        el.chainStatusPill.classList.add('is-broken');
+        el.chainStatusPill.textContent = 'Verification Error';
+      });
+  }
+
+  async function handleCosignThread() {
+    const thread = getActiveThread();
+    if (!thread || !thread.verifiable) return;
+    const identity = await ensureIdentity();
+    const node = await window.ThreadsChain.createSignedNode({
+      thread,
+      identity,
+      text: `Co-signed conversation up to Node #${thread.messages.length}`,
+      attachments: [],
+      kind: 'cosign',
+      id: createId(),
+    });
+    thread.messages.push(node);
+    thread.updatedAt = node.createdAt;
+    await persistState();
+    renderThreadList();
+    renderActiveThread({ scrollToBottom: true });
+    showToast(`Co-signed as ${identity.displayName}`);
+  }
+
+  async function handleAnchorBitcoin() {
+    const thread = getActiveThread();
+    if (!thread || !thread.verifiable) return;
+
+    el.anchorBtcBtn.disabled = true;
+    el.anchorBtcBtn.textContent = 'Anchoring…';
+    try {
+      const res = await window.ThreadsChain.anchorToBitcoin(thread);
+      thread.anchors = thread.anchors || [];
+      thread.anchors.push(res.anchor);
+      await persistState();
+      updateChainBar(thread);
+      if (res.ok) {
+        showToast('Anchored to Bitcoin via OpenTimestamps!');
+      } else {
+        showToast('Saved local SHA-256 checkpoint (OpenTimestamps unreachable)');
+      }
+    } catch (err) {
+      showToast(err.message || 'Could not anchor thread');
+    } finally {
+      el.anchorBtcBtn.disabled = false;
+      el.anchorBtcBtn.textContent = 'Anchor to Bitcoin';
+    }
+  }
+
+  async function handlePassSignedThread() {
+    const thread = getActiveThread();
+    if (!thread || !thread.verifiable) return;
+    try {
+      const bundle = await window.ThreadsChain.exportSignedThreadBundle(thread);
+      const slug = thread.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'thread';
+      downloadFile(
+        `${slug}.vthread.json`,
+        JSON.stringify(bundle, null, 2),
+        'application/json;charset=utf-8'
+      );
+      showToast('Exported signed thread (.vthread.json)');
+    } catch {
+      showToast('Could not export signed thread');
+    }
+  }
+
+  function handleImportSignedThread(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const bundle = JSON.parse(String(reader.result));
+        const res = await window.ThreadsChain.validateIncomingSignedThread(bundle, state.threads);
+
+        // Save any embedded media blobs into IndexedDB
+        for (const item of bundle.media || []) {
+          if (!item || !item.id || !item.base64) continue;
+          const existingBlob = await window.ThreadsStorage.getMediaBlob(item.id);
+          if (existingBlob) continue;
+          const bytes = window.ThreadsCrypto.base64ToBytes(item.base64);
+          const blob = new Blob([bytes], { type: item.mime || 'application/octet-stream' });
+          await window.ThreadsStorage.saveMedia(item, blob);
+        }
+
+        if (res.action === 'merge') {
+          state.threads = state.threads.map((t) => (t.id === res.thread.id ? res.thread : t));
+          showToast(
+            res.addedCount > 0
+              ? `Verified & merged ${res.addedCount} new signed node(s)`
+              : 'Verified thread is already up to date'
+          );
+        } else {
+          state.threads.unshift(res.thread);
+          showToast(`Imported verified thread (${res.addedCount} signed nodes)`);
+        }
+
+        state.activeThreadId = res.thread.id;
+        activeThreadTab = 'messages';
+        await persistState();
+        el.app.setAttribute('data-view', 'chat');
+        render();
+        renderActiveThread({ scrollToBottom: true });
+      } catch (err) {
+        showToast(err.message || 'Invalid or tampered signed thread file');
+      }
+    };
+    reader.readAsText(file);
   }
 
   // ---------- Publish & Private Share ----------
@@ -1681,6 +1956,7 @@
 
     revokeRenderedUrls();
     state = window.ThreadsStorage.defaultState();
+    signingIdentity = null;
     publishConfig = null;
     window.ThreadsStorage.lock();
 
@@ -1709,6 +1985,7 @@
         return;
       }
       state = res.state;
+      signingIdentity = await window.ThreadsStorage.getIdentity();
       publishConfig = await window.ThreadsStorage.getPublishConfig();
       el.lockScreen.hidden = true;
       el.unlockInput.value = '';
@@ -1857,11 +2134,14 @@
       el.modalSubmitBtn.textContent = 'Save';
       el.threadNameInput.value = thread.title;
       modalSelectedColor = thread.color || COLORS[0];
+      el.verifiableToggleWrap.hidden = true;
     } else {
       el.modalTitle.textContent = 'New thread';
       el.modalSubmitBtn.textContent = 'Create';
       el.threadNameInput.value = '';
       modalSelectedColor = COLORS[state.threads.length % COLORS.length];
+      el.verifiableCheckbox.checked = false;
+      el.verifiableToggleWrap.hidden = false;
     }
     renderColorSwatches();
     el.modalBackdrop.hidden = false;
@@ -1883,7 +2163,7 @@
     if (modalMode === 'rename') {
       renameActiveThread(name, modalSelectedColor);
     } else {
-      createThread(name, modalSelectedColor);
+      createThread(name, modalSelectedColor, el.verifiableCheckbox.checked);
     }
     closeModal();
   }
@@ -1948,6 +2228,8 @@
       const action = item.dataset.action;
       if (action === 'security-settings') openSecurityModal();
       if (action === 'publish-settings') openPublishModal();
+      if (action === 'identity-settings') openIdentityModal();
+      if (action === 'import-vthread') el.importVthreadInput.click();
       if (action === 'export-all') exportAllData();
       if (action === 'import-all') el.importFileInput.click();
       if (action === 'clear-all') clearAllData();
@@ -1967,6 +2249,28 @@
       const file = e.target.files && e.target.files[0];
       importAllData(file);
       e.target.value = '';
+    });
+
+    el.importVthreadInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      handleImportSignedThread(file);
+      e.target.value = '';
+    });
+
+    // Verifiable Chain Bar & Signing Identity
+    el.cosignBtn.addEventListener('click', handleCosignThread);
+    el.anchorBtcBtn.addEventListener('click', handleAnchorBitcoin);
+    el.passThreadBtn.addEventListener('click', handlePassSignedThread);
+    el.identityCloseBtn.addEventListener('click', closeIdentityModal);
+    el.identityCancelBtn.addEventListener('click', closeIdentityModal);
+    el.identityForm.addEventListener('submit', handleIdentitySubmit);
+    el.copyFingerprintBtn.addEventListener('click', () => {
+      if (signingIdentity && signingIdentity.fingerprint) {
+        copyMessage(signingIdentity.fingerprint);
+      }
+    });
+    el.identityModal.addEventListener('click', (e) => {
+      if (e.target === el.identityModal) closeIdentityModal();
     });
 
     // Attachments & Voice
@@ -2098,6 +2402,8 @@
           closeSecurityModal();
         } else if (!el.publishModal.hidden) {
           closePublishModal();
+        } else if (!el.identityModal.hidden) {
+          closeIdentityModal();
         } else if (!el.dataMenu.hidden || !el.threadMenu.hidden) {
           closeDropdowns();
         } else if (editingMessageId) {
@@ -2140,6 +2446,7 @@
       }
 
       state = result.state;
+      signingIdentity = await window.ThreadsStorage.getIdentity();
       publishConfig = await window.ThreadsStorage.getPublishConfig();
       render();
       if (state.activeThreadId && getActiveThread()) {

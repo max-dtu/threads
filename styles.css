@@ -1942,3 +1942,159 @@ textarea:focus-visible {
   align-items: center;
   gap: 8px;
 }
+
+/* =========================================================
+   Verifiable Threads: Chain Bar, Signatures, Co-Sign, Identity
+   ========================================================= */
+
+.verifiable-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+
+.verifiable-toggle input {
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
+
+.verifiable-toggle strong {
+  display: block;
+  font-size: 0.86rem;
+  color: var(--text-primary);
+}
+
+.verifiable-toggle span {
+  display: block;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+  line-height: 1.4;
+}
+
+.chain-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 16px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.chain-bar-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.chain-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: var(--radius-full);
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: var(--bg-badge);
+  color: var(--text-badge);
+}
+
+.chain-pill.is-broken {
+  background: var(--danger-hover);
+  color: var(--danger);
+}
+
+.chain-meta-text {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.chain-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* Multi-participant bubble alignment in Verifiable Threads */
+.message-row.is-other {
+  justify-content: flex-start;
+  flex-direction: row-reverse;
+}
+
+.message-row.is-other .message-bubble {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  border-radius: 16px 16px 16px 4px;
+}
+
+.message-row.is-other .message-meta {
+  color: var(--text-muted);
+}
+
+.message-author {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-badge);
+}
+
+.message-author-fp {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-weight: 500;
+  opacity: 0.75;
+}
+
+.cosign-row {
+  display: flex;
+  justify-content: center;
+  margin: 10px 0 4px;
+}
+
+.cosign-card {
+  padding: 7px 14px;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--accent);
+  background: var(--bg-badge);
+  color: var(--text-badge);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.fingerprint-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+}
+
+.fingerprint-code {
+  display: block;
+  margin-top: 2px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}

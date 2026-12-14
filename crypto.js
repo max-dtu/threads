@@ -146,10 +146,112 @@
     }
   }
 
+  function hexToBytes(hex) {
+    const clean = hex.replace(/[^0-9a-f]/gi, '');
+    const out = new Uint8Array(clean.length / 2);
+    for (let i = 0; i < out.length; i++) {
+      out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+    }
+    return out;
+  }
+
+  function bytesToHex(bytes) {
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  async function sha256Hex(input) {
+    const bytes =
+      input instanceof Uint8Array
+        ? input
+        : typeof input === 'string'
+          ? new TextEncoder().encode(input)
+          : new Uint8Array(input);
+    const digest = await crypto.subtle.digest('SHA-256', bytes);
+    return bytesToHex(new Uint8Array(digest));
+  }
+
+  async function sha256BlobHex(blob) {
+    const buf = await blob.arrayBuffer();
+    return sha256Hex(new Uint8Array(buf));
+  }
+
+  async function computePublicKeyFingerprint(publicJwk) {
+    const canonical = JSON.stringify({
+      crv: publicJwk.crv,
+      kty: publicJwk.kty,
+      x: publicJwk.x,
+      y: publicJwk.y,
+    });
+    const hash = await sha256Hex(canonical);
+    return `${hash.slice(0, 4)}-${hash.slice(4, 8)}-${hash.slice(8, 12)}`;
+  }
+
+  async function generateSigningIdentity(displayName) {
+    const pair = await crypto.subtle.generateKey(
+      { name: 'ECDSA', namedCurve: 'P-256' },
+      true,
+      ['sign', 'verify']
+    );
+    const publicJwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
+    const privateJwk = await crypto.subtle.exportKey('jwk', pair.privateKey);
+    const fingerprint = await computePublicKeyFingerprint(publicJwk);
+    return {
+      displayName: String(displayName || 'Me').trim() || 'Me',
+      fingerprint,
+      publicJwk,
+      privateJwk,
+      createdAt: Date.now(),
+    };
+  }
+
+  async function signHash(privateJwk, hashHex) {
+    const key = await crypto.subtle.importKey(
+      'jwk',
+      privateJwk,
+      { name: 'ECDSA', namedCurve: 'P-256' },
+      false,
+      ['sign']
+    );
+    const sigBuf = await crypto.subtle.sign(
+      { name: 'ECDSA', hash: 'SHA-256' },
+      key,
+      new TextEncoder().encode(hashHex)
+    );
+    return bytesToBase64(new Uint8Array(sigBuf));
+  }
+
+  async function verifyHashSignature(publicJwk, hashHex, signatureB64) {
+    try {
+      const key = await crypto.subtle.importKey(
+        'jwk',
+        publicJwk,
+        { name: 'ECDSA', namedCurve: 'P-256' },
+        false,
+        ['verify']
+      );
+      return await crypto.subtle.verify(
+        { name: 'ECDSA', hash: 'SHA-256' },
+        key,
+        base64ToBytes(signatureB64),
+        new TextEncoder().encode(hashHex)
+      );
+    } catch {
+      return false;
+    }
+  }
+
   window.ThreadsCrypto = {
     isSupported,
     bytesToBase64,
     base64ToBytes,
+    bytesToHex,
+    hexToBytes,
+    sha256Hex,
+    sha256BlobHex,
+    computePublicKeyFingerprint,
+    generateSigningIdentity,
+    signHash,
+    verifyHashSignature,
     encryptJSON,
     decryptJSON,
     encryptBlob,

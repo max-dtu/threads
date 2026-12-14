@@ -245,11 +245,15 @@
     }
 
     return {
+      id: thread.id,
       title: thread.title,
       color: thread.color || '#10b981',
       createdAt: thread.createdAt,
       updatedAt: thread.updatedAt,
       publishedAt: Date.now(),
+      verifiable: Boolean(thread.verifiable),
+      genesisHash: thread.genesisHash || null,
+      anchors: thread.anchors || [],
       messages: thread.messages,
       media: mediaMap,
     };
@@ -295,6 +299,15 @@ audio{width:100%;min-width:220px;height:36px}
 .err{color:#dc2626;font-size:.82rem;margin:0 0 10px}
 .lb{position:fixed;inset:0;background:rgba(9,13,18,.92);display:flex;align-items:center;justify-content:center;padding:24px;z-index:50}
 .lb img{max-width:100%;max-height:100%;border-radius:10px}[hidden]{display:none!important}
+.vbar{padding:12px 14px;border-radius:14px;margin-bottom:14px;border:1px solid var(--border);background:var(--surface);font-size:.84rem;display:flex;flex-direction:column;gap:4px}
+.vbar.ok{border-color:rgba(16,185,129,.45);background:rgba(16,185,129,.09);color:#047857}
+.vbar.bad{border-color:rgba(220,38,38,.45);background:rgba(220,38,38,.09);color:#dc2626}
+@media(prefers-color-scheme:dark){.vbar.ok{color:#34d399}.vbar.bad{color:#f87171}}
+.vbar code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.76rem}
+.msg-row.other{justify-content:flex-start}
+.msg-row.other .bubble{background:var(--surface);border:1px solid var(--border);border-radius:16px 16px 16px 4px}
+.author-line{font-size:.74rem;font-weight:650;margin-bottom:4px;opacity:.85;display:flex;align-items:center;gap:6px}
+.cosign-box{padding:8px 12px;border-radius:12px;border:1px dashed var(--accent);background:rgba(16,185,129,.08);font-size:.84rem;text-align:center;margin:10px auto;max-width:520px}
 `;
 
   function generateIndexHtml(config) {
@@ -419,6 +432,27 @@ function fmtDate(t){return new Date(t).toLocaleDateString([],{weekday:'short',mo
 function dataUri(media,id){const m=media&&media[id];return m?'data:'+m.mime+';base64,'+m.base64:'';}
 function openLb(src){const lb=document.getElementById('lb');document.getElementById('lb-img').src=src;lb.hidden=false;}
 document.getElementById('lb').addEventListener('click',()=>{document.getElementById('lb').hidden=true;});
+async function sha256Hex(str){const d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(str));return Array.from(new Uint8Array(d),x=>x.toString(16).padStart(2,'0')).join('');}
+async function verifyChainClient(b){
+  const g=await sha256Hex(JSON.stringify({type:'threads-genesis-v1',id:b.id,title:b.title,createdAt:b.createdAt}));
+  if(g!==b.genesisHash)return{ok:false,reason:'Genesis hash mismatch'};
+  let prev=g;const authors=new Set();
+  for(let i=0;i<(b.messages||[]).length;i++){
+    const m=b.messages[i];
+    if(m.index!==i+1||m.prevHash!==prev||!m.author||!m.author.publicJwk||!m.signature)return{ok:false,reason:'Broken chain at node #'+(i+1)};
+    const fpHash=await sha256Hex(JSON.stringify({crv:m.author.publicJwk.crv,kty:m.author.publicJwk.kty,x:m.author.publicJwk.x,y:m.author.publicJwk.y}));
+    const fp=fpHash.slice(0,4)+'-'+fpHash.slice(4,8)+'-'+fpHash.slice(8,12);
+    if(fp!==m.author.fingerprint)return{ok:false,reason:'Author fingerprint mismatch at node #'+(i+1)};
+    const atts=(m.attachments||[]).map(a=>({id:a.id,name:a.name||'',mime:a.mime||'',size:Number(a.size)||0,kind:a.kind||'file',sha256:a.sha256||''}));
+    const nh=await sha256Hex(JSON.stringify({type:'threads-node-v1',index:m.index,prevHash:m.prevHash,createdAt:m.createdAt,authorFingerprint:m.author.fingerprint,kind:m.kind||'message',text:m.text||'',attachments:atts}));
+    if(nh!==m.nodeHash)return{ok:false,reason:'Content tampered at node #'+(i+1)};
+    const key=await crypto.subtle.importKey('jwk',m.author.publicJwk,{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+    const sigOk=await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,b64ToBytes(m.signature),new TextEncoder().encode(m.nodeHash));
+    if(!sigOk)return{ok:false,reason:'Invalid signature at node #'+(i+1)};
+    authors.add(fp);prev=m.nodeHash;
+  }
+  return{ok:true,nodes:(b.messages||[]).length,authors:authors.size,tip:prev};
+}
 
 function renderBundle(b){
   document.title=b.title;
@@ -436,6 +470,26 @@ function renderBundle(b){
   const sub=document.createElement('p');sub.textContent=(b.messages||[]).length+' messages · Published '+fmtDate(b.publishedAt||Date.now());
   info.append(h1,sub);hero.append(av,info);root.appendChild(hero);
 
+  if(b.verifiable){
+    const vb=document.createElement('div');vb.className='vbar';vb.textContent='Verifying cryptographic hash chain & signatures…';
+    root.appendChild(vb);
+    verifyChainClient(b).then(res=>{
+      vb.innerHTML='';
+      vb.className='vbar '+(res.ok?'ok':'bad');
+      const strong=document.createElement('strong');
+      strong.textContent=res.ok?('Verified Tamper-Proof Chain · '+res.nodes+' signed nodes · '+res.authors+' participant'+(res.authors===1?'':'s')):('Tampering Detected: '+res.reason);
+      vb.appendChild(strong);
+      if(res.ok){
+        const det=document.createElement('div');
+        const anchors=b.anchors||[];
+        const btcCount=anchors.filter(a=>a.status==='bitcoin_anchored').length;
+        det.innerHTML='Tip SHA-256: <code>'+res.tip.slice(0,16)+'…</code>'+(btcCount?' · Anchored to Bitcoin (OpenTimestamps)':'');
+        vb.appendChild(det);
+      }
+    }).catch(()=>{vb.className='vbar bad';vb.textContent='Verification unavailable in this browser context.';});
+  }
+
+  const firstAuthorFp=b.verifiable&&b.messages&&b.messages[0]&&b.messages[0].author?b.messages[0].author.fingerprint:null;
   const imgs=[],docs=[],auds=[];
   for(const m of (b.messages||[])){for(const a of (m.attachments||[])){const e={a,t:m.createdAt};if(a.kind==='image')imgs.push(e);else if(a.kind==='audio')auds.push(e);else docs.push(e);}}
   const tabs=document.createElement('div');tabs.className='tabs';
@@ -459,8 +513,19 @@ function renderBundle(b){
       for(const m of (b.messages||[])){
         const d=fmtDate(m.createdAt);
         if(d!==lastDay){const dp=document.createElement('div');dp.className='date-pill';const sp=document.createElement('span');sp.textContent=d;dp.appendChild(sp);panel.appendChild(dp);lastDay=d;}
+        if(m.kind==='cosign'&&m.author){
+          const cs=document.createElement('div');cs.className='cosign-box';
+          cs.textContent='✓ Co-signed by '+m.author.name+' ('+m.author.fingerprint+') · Node #'+m.index+' · '+fmtTime(m.createdAt);
+          panel.appendChild(cs);continue;
+        }
         const row=document.createElement('div');row.className='msg-row';
+        if(b.verifiable&&m.author&&firstAuthorFp&&m.author.fingerprint!==firstAuthorFp)row.classList.add('other');
         const bub=document.createElement('div');bub.className='bubble';
+        if(b.verifiable&&m.author){
+          const aln=document.createElement('div');aln.className='author-line';
+          aln.textContent=m.author.name+' · '+m.author.fingerprint;
+          bub.appendChild(aln);
+        }
         if((m.attachments||[]).length){
           const al=document.createElement('div');al.className='att-list';
           for(const a of m.attachments){
@@ -477,7 +542,7 @@ function renderBundle(b){
           for(const p of parts){if(/^https?:\\/\\//.test(p)){const a=document.createElement('a');a.href=p;a.textContent=p;a.target='_blank';a.rel='noopener noreferrer';tx.appendChild(a);}else tx.appendChild(document.createTextNode(p));}
           bub.appendChild(tx);
         }
-        const mt=document.createElement('div');mt.className='msg-meta';mt.textContent=fmtTime(m.createdAt);
+        const mt=document.createElement('div');mt.className='msg-meta';mt.textContent=(m.index?'#'+m.index+' · ':'')+fmtTime(m.createdAt);
         bub.appendChild(mt);row.appendChild(bub);panel.appendChild(row);
       }
       if(!(b.messages||[]).length){panel.innerHTML='<div class="empty">No messages in this thread.</div>';}
