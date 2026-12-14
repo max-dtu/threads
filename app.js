@@ -140,9 +140,9 @@
     app: document.getElementById('app'),
     privacyBadge: document.getElementById('privacy-badge'),
     privacyBadgeText: document.getElementById('privacy-badge-text'),
-    langToggle: document.getElementById('lang-toggle'),
+    langMenuLabel: document.getElementById('lang-menu-label'),
+    themeMenuLabel: document.getElementById('theme-menu-label'),
     quickLockBtn: document.getElementById('quick-lock-btn'),
-    themeToggle: document.getElementById('theme-toggle'),
     dataMenuBtn: document.getElementById('data-menu-btn'),
     dataMenu: document.getElementById('data-menu'),
     newThreadBtn: document.getElementById('new-thread-btn'),
@@ -358,6 +358,17 @@
   }
 
   // ---------- Theme ----------
+  function updateThemeLabel() {
+    if (!el.themeMenuLabel) return;
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+    if (isAr) {
+      el.themeMenuLabel.textContent = isDark ? 'الوضع الفاتح' : 'الوضع الداكن';
+    } else {
+      el.themeMenuLabel.textContent = isDark ? 'Light Mode' : 'Dark Mode';
+    }
+  }
+
   function initTheme() {
     let saved = null;
     try {
@@ -369,12 +380,14 @@
       window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
     const theme = saved || (prefersDark ? 'dark' : 'light');
     document.documentElement.setAttribute('data-theme', theme);
+    updateThemeLabel();
   }
 
   function toggleTheme() {
     const current = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
     const next = current === 'dark' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', next);
+    updateThemeLabel();
     try {
       localStorage.setItem(THEME_KEY, next);
     } catch {
@@ -487,8 +500,9 @@
   }
 
   function updateLangButton() {
-    if (!el.langToggle || !window.ThreadsI18n) return;
-    el.langToggle.textContent = window.ThreadsI18n.getLang() === 'ar' ? 'EN' : 'AR';
+    if (!el.langMenuLabel || !window.ThreadsI18n) return;
+    el.langMenuLabel.textContent =
+      window.ThreadsI18n.getLang() === 'ar' ? 'اللغة: English' : 'Language: العربية';
   }
 
   // ---------- Queries ----------
@@ -2869,16 +2883,6 @@
 
   // ---------- Events ----------
   function bindEvents() {
-    el.themeToggle.addEventListener('click', toggleTheme);
-    if (el.langToggle) {
-      el.langToggle.addEventListener('click', () => {
-        window.ThreadsI18n.toggleLang();
-        updateLangButton();
-        render();
-        setComposerKind(composerKind);
-        if (!el.modalBackdrop.hidden) renderTemplateGrid();
-      });
-    }
     el.privacyBadge.addEventListener('click', openSecurityModal);
     el.quickLockBtn.addEventListener('click', lockAppNow);
 
@@ -2922,6 +2926,15 @@
       if (action === 'publish-settings') openPublishModal();
       if (action === 'identity-settings') openIdentityModal();
       if (action === 'import-vthread') el.importVthreadInput.click();
+      if (action === 'toggle-lang' && window.ThreadsI18n) {
+        window.ThreadsI18n.toggleLang();
+        updateLangButton();
+        updateThemeLabel();
+        render();
+        setComposerKind(composerKind);
+        if (!el.modalBackdrop.hidden) renderTemplateGrid();
+      }
+      if (action === 'toggle-theme') toggleTheme();
       if (action === 'export-all') exportAllData();
       if (action === 'import-all') el.importFileInput.click();
       if (action === 'clear-all') clearAllData();
@@ -3215,6 +3228,7 @@
     if (window.ThreadsI18n) {
       window.ThreadsI18n.applyDomTranslations();
       updateLangButton();
+      updateThemeLabel();
     }
     bindEvents();
     registerServiceWorker();
