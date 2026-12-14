@@ -211,11 +211,30 @@
           </div>
         </header>
 
+        <div class="thread-tabs" role="tablist" aria-label="Thread sections">
+          <button id="tab-messages" class="thread-tab is-active" type="button" role="tab" aria-selected="true" data-tab="messages">
+            Messages
+          </button>
+          <button id="tab-gallery" class="thread-tab" type="button" role="tab" aria-selected="false" data-tab="gallery">
+            Gallery <span id="tab-count-gallery" class="tab-count" hidden>0</span>
+          </button>
+          <button id="tab-documents" class="thread-tab" type="button" role="tab" aria-selected="false" data-tab="documents">
+            Documents <span id="tab-count-documents" class="tab-count" hidden>0</span>
+          </button>
+          <button id="tab-audio" class="thread-tab" type="button" role="tab" aria-selected="false" data-tab="audio">
+            Audio <span id="tab-count-audio" class="tab-count" hidden>0</span>
+          </button>
+        </div>
+
         <div id="messages-container" class="messages-container" role="log" aria-live="polite">
           <div id="messages-list" class="messages-list"></div>
         </div>
 
-        <footer class="composer-wrap">
+        <div id="media-tab-panel" class="media-tab-panel" role="tabpanel" hidden>
+          <div id="media-tab-content" class="media-tab-content"></div>
+        </div>
+
+        <footer id="composer-wrap" class="composer-wrap">
           <div id="editing-banner" class="editing-banner" hidden>
             <div class="editing-banner-info">
               <span class="editing-label">Editing message</span>

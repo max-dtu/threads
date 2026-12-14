@@ -20,6 +20,7 @@
   // ---------- State ----------
   let state = window.ThreadsStorage.defaultState();
   let searchQuery = '';
+  let activeThreadTab = 'messages'; // 'messages' | 'gallery' | 'documents' | 'audio'
   let editingMessageId = null;
   let modalMode = 'create'; // 'create' | 'rename'
   let modalSelectedColor = COLORS[0];
@@ -69,6 +70,13 @@
 
     messagesContainer: document.getElementById('messages-container'),
     messagesList: document.getElementById('messages-list'),
+    mediaTabPanel: document.getElementById('media-tab-panel'),
+    mediaTabContent: document.getElementById('media-tab-content'),
+    composerWrap: document.getElementById('composer-wrap'),
+    threadTabs: Array.from(document.querySelectorAll('.thread-tab')),
+    tabCountGallery: document.getElementById('tab-count-gallery'),
+    tabCountDocuments: document.getElementById('tab-count-documents'),
+    tabCountAudio: document.getElementById('tab-count-audio'),
 
     editingBanner: document.getElementById('editing-banner'),
     editingPreview: document.getElementById('editing-preview'),
@@ -437,7 +445,302 @@
     el.pinThreadBtn.title = thread.pinned ? 'Unpin thread' : 'Pin thread';
     el.pinThreadBtn.setAttribute('aria-label', thread.pinned ? 'Unpin thread' : 'Pin thread');
 
-    renderMessages(thread, { scrollToBottom });
+    updateThreadTabUI(thread);
+
+    if (activeThreadTab === 'messages') {
+      el.messagesContainer.hidden = false;
+      el.composerWrap.hidden = false;
+      el.mediaTabPanel.hidden = true;
+      renderMessages(thread, { scrollToBottom });
+    } else {
+      el.messagesContainer.hidden = true;
+      el.composerWrap.hidden = true;
+      el.mediaTabPanel.hidden = false;
+      renderMediaTab(thread, activeThreadTab);
+    }
+  }
+
+  function collectThreadMedia(thread) {
+    const gallery = [];
+    const documents = [];
+    const audio = [];
+    for (const msg of thread.messages) {
+      for (const att of msg.attachments || []) {
+        const entry = {
+          att,
+          messageId: msg.id,
+          createdAt: msg.createdAt,
+          caption: msg.text || '',
+        };
+        if (att.kind === 'image') gallery.push(entry);
+        else if (att.kind === 'audio') audio.push(entry);
+        else documents.push(entry);
+      }
+    }
+    // Newest first inside media tabs
+    gallery.reverse();
+    documents.reverse();
+    audio.reverse();
+    return { gallery, documents, audio };
+  }
+
+  function updateThreadTabUI(thread) {
+    const { gallery, documents, audio } = collectThreadMedia(thread);
+    const counts = {
+      gallery: gallery.length,
+      documents: documents.length,
+      audio: audio.length,
+    };
+
+    el.tabCountGallery.textContent = String(counts.gallery);
+    el.tabCountGallery.hidden = counts.gallery === 0;
+    el.tabCountDocuments.textContent = String(counts.documents);
+    el.tabCountDocuments.hidden = counts.documents === 0;
+    el.tabCountAudio.textContent = String(counts.audio);
+    el.tabCountAudio.hidden = counts.audio === 0;
+
+    for (const tabBtn of el.threadTabs) {
+      const isActive = tabBtn.dataset.tab === activeThreadTab;
+      tabBtn.classList.toggle('is-active', isActive);
+      tabBtn.setAttribute('aria-selected', String(isActive));
+    }
+  }
+
+  function setActiveThreadTab(tab) {
+    if (activeThreadTab === tab) return;
+    activeThreadTab = tab;
+    renderActiveThread({ scrollToBottom: false });
+  }
+
+  function jumpToMessage(messageId) {
+    activeThreadTab = 'messages';
+    renderActiveThread({ scrollToBottom: false });
+    requestAnimationFrame(() => {
+      const target = el.messagesList.querySelector(`[data-message-id="${CSS.escape(messageId)}"]`);
+      if (!target) return;
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      target.classList.add('is-highlighted');
+      setTimeout(() => target.classList.remove('is-highlighted'), 1600);
+    });
+  }
+
+  function renderMediaTab(thread, tab) {
+    revokeRenderedUrls();
+    el.mediaTabContent.innerHTML = '';
+    const media = collectThreadMedia(thread);
+
+    if (tab === 'gallery') {
+      if (media.gallery.length === 0) {
+        renderMediaEmpty('No photos yet', 'Paste, drop, or attach images in Messages to see them here.');
+        return;
+      }
+      const grid = document.createElement('div');
+      grid.className = 'gallery-grid';
+
+      for (const item of media.gallery) {
+        const card = document.createElement('div');
+        card.className = 'gallery-card';
+
+        const thumbBtn = document.createElement('button');
+        thumbBtn.type = 'button';
+        thumbBtn.className = 'gallery-thumb-btn';
+        thumbBtn.setAttribute('aria-label', `Preview ${item.att.name}`);
+
+        const img = document.createElement('img');
+        img.className = 'gallery-thumb';
+        img.alt = item.att.name || 'Photo';
+        img.loading = 'lazy';
+        thumbBtn.appendChild(img);
+
+        const footer = document.createElement('div');
+        footer.className = 'gallery-card-footer';
+        const dateSpan = document.createElement('span');
+        dateSpan.textContent = formatListTime(item.createdAt);
+        const jumpBtn = document.createElement('button');
+        jumpBtn.type = 'button';
+        jumpBtn.className = 'gallery-jump-btn';
+        jumpBtn.textContent = 'Jump';
+        jumpBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          jumpToMessage(item.messageId);
+        });
+        footer.append(dateSpan, jumpBtn);
+
+        card.append(thumbBtn, footer);
+        grid.appendChild(card);
+
+        window.ThreadsStorage.getMediaBlob(item.att.id)
+          .then((blob) => {
+            if (!blob) return;
+            const url = URL.createObjectURL(blob);
+            renderedObjectUrls.add(url);
+            img.src = url;
+            thumbBtn.addEventListener('click', () =>
+              openLightbox(url, item.att.name || 'Photo')
+            );
+          })
+          .catch(() => {});
+      }
+
+      el.mediaTabContent.appendChild(grid);
+      return;
+    }
+
+    if (tab === 'documents') {
+      if (media.documents.length === 0) {
+        renderMediaEmpty('No documents yet', 'Attach PDFs, text files, or any document in Messages to see them here.');
+        return;
+      }
+      const list = document.createElement('div');
+      list.className = 'media-list';
+
+      for (const item of media.documents) {
+        const card = document.createElement('div');
+        card.className = 'media-row-card';
+
+        const main = document.createElement('div');
+        main.className = 'media-row-main';
+
+        const icon = document.createElement('div');
+        icon.className = 'media-row-icon';
+        icon.innerHTML =
+          '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>';
+
+        const info = document.createElement('div');
+        info.className = 'media-row-info';
+        const name = document.createElement('div');
+        name.className = 'media-row-name';
+        name.textContent = item.att.name || 'Document';
+        const meta = document.createElement('div');
+        meta.className = 'media-row-meta';
+        meta.textContent = `${formatBytes(item.att.size)} · ${formatDateLabel(item.createdAt)}, ${formatTime(item.createdAt)}`;
+        info.append(name, meta);
+        main.append(icon, info);
+
+        const actions = document.createElement('div');
+        actions.className = 'media-row-actions';
+
+        const downloadLink = document.createElement('a');
+        downloadLink.className = 'icon-btn';
+        downloadLink.title = 'Download';
+        downloadLink.setAttribute('aria-label', `Download ${item.att.name}`);
+        downloadLink.download = item.att.name || 'document';
+        downloadLink.innerHTML =
+          '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>';
+
+        const jumpBtn = document.createElement('button');
+        jumpBtn.type = 'button';
+        jumpBtn.className = 'jump-pill-btn';
+        jumpBtn.textContent = 'Jump';
+        jumpBtn.addEventListener('click', () => jumpToMessage(item.messageId));
+
+        actions.append(downloadLink, jumpBtn);
+        card.append(main, actions);
+        list.appendChild(card);
+
+        window.ThreadsStorage.getMediaBlob(item.att.id)
+          .then((blob) => {
+            if (!blob) return;
+            const url = URL.createObjectURL(blob);
+            renderedObjectUrls.add(url);
+            downloadLink.href = url;
+          })
+          .catch(() => {});
+      }
+
+      el.mediaTabContent.appendChild(list);
+      return;
+    }
+
+    if (tab === 'audio') {
+      if (media.audio.length === 0) {
+        renderMediaEmpty('No audio yet', 'Record a voice note or attach an audio file in Messages to see it here.');
+        return;
+      }
+      const list = document.createElement('div');
+      list.className = 'media-list';
+
+      for (const item of media.audio) {
+        const card = document.createElement('div');
+        card.className = 'media-row-card audio-card';
+
+        const top = document.createElement('div');
+        top.className = 'media-row-top';
+
+        const main = document.createElement('div');
+        main.className = 'media-row-main';
+
+        const icon = document.createElement('div');
+        icon.className = 'media-row-icon';
+        icon.innerHTML =
+          '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line></svg>';
+
+        const info = document.createElement('div');
+        info.className = 'media-row-info';
+        const name = document.createElement('div');
+        name.className = 'media-row-name';
+        name.textContent =
+          item.att.duration !== undefined
+            ? `Voice note (${formatDuration(item.att.duration)})`
+            : item.att.name || 'Audio';
+        const meta = document.createElement('div');
+        meta.className = 'media-row-meta';
+        meta.textContent = `${formatBytes(item.att.size)} · ${formatDateLabel(item.createdAt)}, ${formatTime(item.createdAt)}`;
+        info.append(name, meta);
+        main.append(icon, info);
+
+        const actions = document.createElement('div');
+        actions.className = 'media-row-actions';
+
+        const downloadLink = document.createElement('a');
+        downloadLink.className = 'icon-btn';
+        downloadLink.title = 'Download audio';
+        downloadLink.setAttribute('aria-label', `Download ${item.att.name}`);
+        downloadLink.download = item.att.name || 'audio.webm';
+        downloadLink.innerHTML =
+          '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>';
+
+        const jumpBtn = document.createElement('button');
+        jumpBtn.type = 'button';
+        jumpBtn.className = 'jump-pill-btn';
+        jumpBtn.textContent = 'Jump';
+        jumpBtn.addEventListener('click', () => jumpToMessage(item.messageId));
+
+        actions.append(downloadLink, jumpBtn);
+        top.append(main, actions);
+
+        const audio = document.createElement('audio');
+        audio.className = 'attachment-audio';
+        audio.controls = true;
+        audio.preload = 'metadata';
+
+        card.append(top, audio);
+        list.appendChild(card);
+
+        window.ThreadsStorage.getMediaBlob(item.att.id)
+          .then((blob) => {
+            if (!blob) return;
+            const url = URL.createObjectURL(blob);
+            renderedObjectUrls.add(url);
+            audio.src = url;
+            downloadLink.href = url;
+          })
+          .catch(() => {});
+      }
+
+      el.mediaTabContent.appendChild(list);
+    }
+  }
+
+  function renderMediaEmpty(title, subtitle) {
+    const empty = document.createElement('div');
+    empty.className = 'media-empty';
+    const strong = document.createElement('strong');
+    strong.textContent = title;
+    const span = document.createElement('span');
+    span.textContent = subtitle;
+    empty.append(strong, span);
+    el.mediaTabContent.appendChild(empty);
   }
 
   function renderMessages(thread, { scrollToBottom = false } = {}) {
@@ -673,6 +976,9 @@
     }
     renderPendingAttachments();
     updateSendButton();
+    if (pendingAttachments.length > 0 && activeThreadTab !== 'messages') {
+      setActiveThreadTab('messages');
+    }
   }
 
   function renderPendingAttachments() {
@@ -823,6 +1129,7 @@
     cancelEdit();
     clearPendingAttachments();
     if (mediaRecorder) stopRecording(false);
+    activeThreadTab = 'messages';
     state.activeThreadId = threadId;
     persistState();
     el.app.setAttribute('data-view', 'chat');
@@ -846,6 +1153,7 @@
     };
     state.threads.unshift(thread);
     state.activeThreadId = thread.id;
+    activeThreadTab = 'messages';
     persistState();
     el.app.setAttribute('data-view', 'chat');
     renderThreadList();
@@ -1380,6 +1688,10 @@
     });
 
     el.pinThreadBtn.addEventListener('click', togglePinActiveThread);
+
+    for (const tabBtn of el.threadTabs) {
+      tabBtn.addEventListener('click', () => setActiveThreadTab(tabBtn.dataset.tab));
+    }
 
     // Dropdown toggles
     el.dataMenuBtn.addEventListener('click', (e) => {
