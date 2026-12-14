@@ -69,6 +69,8 @@
     chatAvatar: document.getElementById('chat-avatar'),
     chatTitle: document.getElementById('chat-title'),
     chatSubtitle: document.getElementById('chat-subtitle'),
+    putOnChainBtn: document.getElementById('put-on-chain-btn'),
+    putOnChainLabel: document.getElementById('put-on-chain-label'),
     publishThreadBtn: document.getElementById('publish-thread-btn'),
     publishBtnLabel: document.getElementById('publish-btn-label'),
     pinThreadBtn: document.getElementById('pin-thread-btn'),
@@ -519,6 +521,7 @@
     el.pinThreadBtn.title = thread.pinned ? 'Unpin thread' : 'Pin thread';
     el.pinThreadBtn.setAttribute('aria-label', thread.pinned ? 'Unpin thread' : 'Pin thread');
 
+    updatePutOnChainButton(thread);
     updatePublishButton(thread);
     updateThreadTabUI(thread);
     updateChainBar(thread);
@@ -1736,6 +1739,64 @@
     showToast(`Co-signed as ${identity.displayName}`);
   }
 
+  function updatePutOnChainButton(thread) {
+    if (!thread) return;
+    if (!thread.verifiable) {
+      el.putOnChainBtn.classList.remove('is-published');
+      el.putOnChainLabel.textContent = 'Put on Chain';
+      el.putOnChainBtn.title = 'Seal this thread as an immutable hash chain and anchor to Bitcoin';
+      return;
+    }
+    const anchors = thread.anchors || [];
+    const latestAnchor = anchors[anchors.length - 1];
+    const isUpToDate =
+      latestAnchor && latestAnchor.nodeIndex === (thread.messages || []).length;
+    el.putOnChainBtn.classList.toggle('is-published', Boolean(isUpToDate));
+    el.putOnChainLabel.textContent = isUpToDate ? 'On Chain' : 'Anchor to Chain';
+    el.putOnChainBtn.title = isUpToDate
+      ? 'Anchored on chain at latest node (click to create a new checkpoint)'
+      : 'Anchor latest appended nodes to Bitcoin via OpenTimestamps';
+  }
+
+  async function handlePutOnChainClick() {
+    const thread = getActiveThread();
+    if (!thread) return;
+
+    if (!thread.verifiable) {
+      const confirmed = window.confirm(
+        `Seal "${thread.title}" as an append-only hash chain and anchor its SHA-256 hash to Bitcoin?\n\nOnce sealed, messages can still be appended, but existing and future messages can never be edited or deleted.`
+      );
+      if (!confirmed) return;
+
+      el.putOnChainBtn.disabled = true;
+      el.putOnChainLabel.textContent = 'Sealing…';
+      try {
+        cancelEdit();
+        const identity = await ensureIdentity();
+        await window.ThreadsChain.sealThreadToChain(thread, identity);
+        const res = await window.ThreadsChain.anchorToBitcoin(thread);
+        thread.anchors.push(res.anchor);
+        await persistState();
+        renderThreadList();
+        renderActiveThread({ scrollToBottom: false });
+        showToast(
+          res.ok
+            ? 'Thread sealed & anchored to Bitcoin (OpenTimestamps)!'
+            : 'Thread sealed & SHA-256 checkpoint saved!'
+        );
+      } catch (err) {
+        showToast(err.message || 'Could not seal thread');
+      } finally {
+        el.putOnChainBtn.disabled = false;
+        updatePutOnChainButton(thread);
+      }
+      return;
+    }
+
+    await handleAnchorBitcoin();
+    updatePutOnChainButton(thread);
+  }
+
   async function handleAnchorBitcoin() {
     const thread = getActiveThread();
     if (!thread || !thread.verifiable) return;
@@ -2367,6 +2428,7 @@
     });
 
     el.pinThreadBtn.addEventListener('click', togglePinActiveThread);
+    el.putOnChainBtn.addEventListener('click', handlePutOnChainClick);
     el.publishThreadBtn.addEventListener('click', () => openPublishModal());
 
     for (const tabBtn of el.threadTabs) {

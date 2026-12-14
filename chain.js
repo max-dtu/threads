@@ -406,10 +406,74 @@
     return { action: 'merge', thread: merged, verification, addedCount };
   }
 
+  async function sealThreadToChain(thread, identity) {
+    if (!identity || !identity.privateJwk) {
+      throw new Error('Signing identity is required.');
+    }
+    const genesisHash = await computeGenesisHash(thread);
+    let prevHash = genesisHash;
+    const sealedMessages = [];
+
+    for (let i = 0; i < (thread.messages || []).length; i++) {
+      const orig = thread.messages[i];
+      const index = i + 1;
+      const atts = [];
+      for (const a of orig.attachments || []) {
+        let sha256 = a.sha256 || '';
+        if (!sha256 && window.ThreadsStorage && window.ThreadsStorage.getMediaBlob) {
+          const blob = await window.ThreadsStorage.getMediaBlob(a.id);
+          if (blob) sha256 = await window.ThreadsCrypto.sha256BlobHex(blob);
+        }
+        atts.push({ ...a, ...(sha256 ? { sha256 } : {}) });
+      }
+
+      const kind = orig.kind || 'message';
+      const ledger = orig.ledger || null;
+      const nodeHash = await computeNodeHash({
+        index,
+        prevHash,
+        createdAt: orig.createdAt,
+        authorFingerprint: identity.fingerprint,
+        kind,
+        text: orig.text || '',
+        attachments: atts,
+        ledger,
+      });
+      const signature = await window.ThreadsCrypto.signHash(identity.privateJwk, nodeHash);
+
+      sealedMessages.push({
+        id: orig.id,
+        index,
+        kind,
+        text: orig.text || '',
+        createdAt: orig.createdAt,
+        ...(ledger ? { ledger } : {}),
+        ...(atts.length > 0 ? { attachments: atts } : {}),
+        prevHash,
+        nodeHash,
+        author: {
+          name: identity.displayName,
+          ...(identity.role ? { role: identity.role } : {}),
+          fingerprint: identity.fingerprint,
+          publicJwk: identity.publicJwk,
+        },
+        signature,
+      });
+      prevHash = nodeHash;
+    }
+
+    thread.verifiable = true;
+    thread.genesisHash = genesisHash;
+    thread.messages = sealedMessages;
+    thread.anchors = thread.anchors || [];
+    return thread;
+  }
+
   window.ThreadsChain = {
     computeGenesisHash,
     computeNodeHash,
     createSignedNode,
+    sealThreadToChain,
     computeLedgerSummary,
     generateRefCode,
     verifyThreadChain,
