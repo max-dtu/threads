@@ -17,6 +17,74 @@
   const URL_REGEX = /(https?:\/\/[^\s<]+)/g;
   const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB per attachment
 
+  const THREAD_TEMPLATES = [
+    {
+      id: 'blank',
+      name: 'Blank Thread',
+      subtitle: 'Private notes & chat',
+      defaultTitle: '',
+      color: '#10b981',
+      verifiable: false,
+      starterKind: 'message',
+      starterDraft: '',
+    },
+    {
+      id: 'donation',
+      name: 'Donation Fund',
+      subtitle: 'Public ledger & receipts',
+      defaultTitle: 'Community Relief Fund',
+      color: '#10b981',
+      verifiable: true,
+      starterKind: 'decision',
+      starterDraft:
+        'Fund Charter & Rules:\nGoal:\nHow funds will be spent:\nAudit / Co-Sign schedule:',
+    },
+    {
+      id: 'agreement',
+      name: '2-Party Agreement',
+      subtitle: 'Terms & mutual co-sign',
+      defaultTitle: 'Mutual Agreement',
+      color: '#6366f1',
+      verifiable: true,
+      starterKind: 'decision',
+      starterDraft:
+        'Parties:\nAgreed Terms:\nPayment / Deposit:\nEffective Date:',
+    },
+    {
+      id: 'governance',
+      name: 'Group Governance',
+      subtitle: 'Decisions & member votes',
+      defaultTitle: 'Group Decisions Log',
+      color: '#0ea5e9',
+      verifiable: true,
+      starterKind: 'decision',
+      starterDraft:
+        'Charter / Quorum Rules:\nVoting Members:\nFirst Motion / Decision:',
+    },
+    {
+      id: 'care',
+      name: 'Family Care Log',
+      subtitle: 'Private handoff & meds',
+      defaultTitle: 'Family Care Log',
+      color: '#ec4899',
+      verifiable: true,
+      starterKind: 'message',
+      starterDraft:
+        'Baseline Care Summary:\nMedications & Schedule:\nAllergies & Emergency Contacts:',
+    },
+    {
+      id: 'evidence',
+      name: 'Evidence / Witness',
+      subtitle: 'Timestamped proof log',
+      defaultTitle: 'Witness Record',
+      color: '#f59e0b',
+      verifiable: true,
+      starterKind: 'message',
+      starterDraft:
+        'Date & Location:\nObservation / Summary:\nAttached Photos, Audio, or Documents:',
+    },
+  ];
+
   // ---------- State ----------
   let state = window.ThreadsStorage.defaultState();
   let signingIdentity = null;
@@ -29,6 +97,7 @@
   let editingMessageId = null;
   let modalMode = 'create'; // 'create' | 'rename'
   let modalSelectedColor = COLORS[0];
+  let modalSelectedTemplate = 'blank';
   let toastTimer = null;
 
   // Pending attachments in composer: Array<{ id, file, name, mime, size, kind, previewUrl? }>
@@ -129,6 +198,8 @@
     modalCancelBtn: document.getElementById('modal-cancel-btn'),
     modalSubmitBtn: document.getElementById('modal-submit-btn'),
     modalForm: document.getElementById('thread-modal-form'),
+    templatePickerGroup: document.getElementById('template-picker-group'),
+    templateGrid: document.getElementById('template-grid'),
     threadNameInput: document.getElementById('thread-name-input'),
     colorSwatches: document.getElementById('color-swatches'),
     verifiableToggleWrap: document.getElementById('verifiable-toggle-wrap'),
@@ -1283,7 +1354,7 @@
     }
   }
 
-  async function createThread(title, color, verifiable = false) {
+  async function createThread(title, color, verifiable = false, template = null) {
     const now = Date.now();
     const thread = {
       id: createId(),
@@ -1307,6 +1378,16 @@
     el.app.setAttribute('data-view', 'chat');
     renderThreadList();
     renderActiveThread({ scrollToBottom: true });
+
+    if (template && template.starterDraft) {
+      if (thread.verifiable && template.starterKind) {
+        setComposerKind(template.starterKind);
+      }
+      el.messageInput.value = template.starterDraft;
+      resizeComposer();
+      updateSendButton();
+      showToast(`"${template.name}" initialized — edit & send Node #1`);
+    }
     el.messageInput.focus();
   }
 
@@ -2328,6 +2409,40 @@
   }
 
   // ---------- Thread Modal ----------
+  function renderTemplateGrid() {
+    el.templateGrid.innerHTML = '';
+    for (const tpl of THREAD_TEMPLATES) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'template-card';
+      const selected = tpl.id === modalSelectedTemplate;
+      btn.setAttribute('role', 'radio');
+      btn.setAttribute('aria-checked', String(selected));
+      if (selected) btn.classList.add('is-selected');
+
+      const title = document.createElement('strong');
+      title.textContent = tpl.name;
+      const sub = document.createElement('span');
+      sub.textContent = tpl.subtitle;
+      btn.append(title, sub);
+
+      btn.addEventListener('click', () => {
+        const prevTpl = THREAD_TEMPLATES.find((t) => t.id === modalSelectedTemplate);
+        const currentVal = el.threadNameInput.value.trim();
+        modalSelectedTemplate = tpl.id;
+        modalSelectedColor = tpl.color;
+        el.verifiableCheckbox.checked = tpl.verifiable;
+        if (!currentVal || (prevTpl && currentVal === prevTpl.defaultTitle)) {
+          el.threadNameInput.value = tpl.defaultTitle;
+        }
+        renderTemplateGrid();
+        renderColorSwatches();
+      });
+
+      el.templateGrid.appendChild(btn);
+    }
+  }
+
   function renderColorSwatches() {
     el.colorSwatches.innerHTML = '';
     for (const color of COLORS) {
@@ -2358,14 +2473,18 @@
       el.modalSubmitBtn.textContent = 'Save';
       el.threadNameInput.value = thread.title;
       modalSelectedColor = thread.color || COLORS[0];
+      el.templatePickerGroup.hidden = true;
       el.verifiableToggleWrap.hidden = true;
     } else {
       el.modalTitle.textContent = 'New thread';
       el.modalSubmitBtn.textContent = 'Create';
       el.threadNameInput.value = '';
+      modalSelectedTemplate = 'blank';
       modalSelectedColor = COLORS[state.threads.length % COLORS.length];
       el.verifiableCheckbox.checked = false;
+      el.templatePickerGroup.hidden = false;
       el.verifiableToggleWrap.hidden = false;
+      renderTemplateGrid();
     }
     renderColorSwatches();
     el.modalBackdrop.hidden = false;
@@ -2387,7 +2506,8 @@
     if (modalMode === 'rename') {
       renameActiveThread(name, modalSelectedColor);
     } else {
-      createThread(name, modalSelectedColor, el.verifiableCheckbox.checked);
+      const tpl = THREAD_TEMPLATES.find((t) => t.id === modalSelectedTemplate) || null;
+      createThread(name, modalSelectedColor, el.verifiableCheckbox.checked, tpl);
     }
     closeModal();
   }

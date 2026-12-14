@@ -2312,3 +2312,49 @@ textarea:focus-visible {
 .message-bubble.is-decision {
   border: 1.5px solid #6366f1;
 }
+
+/* =========================================================
+   New Thread Starter Templates
+   ========================================================= */
+
+.template-picker-group {
+  margin-bottom: 14px;
+}
+
+.template-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.template-card {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border);
+  background: var(--bg-input);
+  text-align: left;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.template-card:hover {
+  background: var(--bg-hover);
+}
+
+.template-card.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.template-card strong {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.template-card span {
+  display: block;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  margin-top: 1px;
+}
