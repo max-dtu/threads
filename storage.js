@@ -1,0 +1,365 @@
+(() => {
+  'use strict';
+
+  const DB_NAME = 'threads_local_db';
+  const DB_VERSION = 1;
+  const LEGACY_STORAGE_KEY = 'threads_app_v1';
+
+  let dbPromise = null;
+  let activeKey = null; // In-memory only; never persisted
+  let vaultConfig = null;
+
+  function openDB() {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains('meta')) {
+          db.createObjectStore('meta');
+        }
+        if (!db.objectStoreNames.contains('media')) {
+          db.createObjectStore('media', { keyPath: 'id' });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    return dbPromise;
+  }
+
+  function idbGet(storeName, key) {
+    return openDB().then(
+      (db) =>
+        new Promise((resolve, reject) => {
+          const tx = db.transaction(storeName, 'readonly');
+          const req = tx.objectStore(storeName).get(key);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        })
+    );
+  }
+
+  function idbPut(storeName, value, key) {
+    return openDB().then(
+      (db) =>
+        new Promise((resolve, reject) => {
+          const tx = db.transaction(storeName, 'readwrite');
+          const store = tx.objectStore(storeName);
+          const req = key !== undefined ? store.put(value, key) : store.put(value);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        })
+    );
+  }
+
+  function idbDelete(storeName, key) {
+    return openDB().then(
+      (db) =>
+        new Promise((resolve, reject) => {
+          const tx = db.transaction(storeName, 'readwrite');
+          const req = tx.objectStore(storeName).delete(key);
+          req.onsuccess = () => resolve();
+          req.onerror = () => reject(req.error);
+        })
+    );
+  }
+
+  function idbGetAll(storeName) {
+    return openDB().then(
+      (db) =>
+        new Promise((resolve, reject) => {
+          const tx = db.transaction(storeName, 'readonly');
+          const req = tx.objectStore(storeName).getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => reject(req.error);
+        })
+    );
+  }
+
+  function idbClear(storeName) {
+    return openDB().then(
+      (db) =>
+        new Promise((resolve, reject) => {
+          const tx = db.transaction(storeName, 'readwrite');
+          const req = tx.objectStore(storeName).clear();
+          req.onsuccess = () => resolve();
+          req.onerror = () => reject(req.error);
+        })
+    );
+  }
+
+  function defaultState() {
+    return {
+      version: 2,
+      activeThreadId: null,
+      threads: [],
+    };
+  }
+
+  function normalizeState(raw) {
+    if (!raw || !Array.isArray(raw.threads)) return defaultState();
+    return {
+      version: 2,
+      activeThreadId: raw.activeThreadId || null,
+      threads: raw.threads,
+    };
+  }
+
+  // ---------- Initialization & Migration ----------
+  async function init() {
+    await openDB();
+    vaultConfig = (await idbGet('meta', 'vault')) || null;
+
+    if (vaultConfig && vaultConfig.enabled) {
+      return { locked: true, state: defaultState() };
+    }
+
+    let storedState = await idbGet('meta', 'state');
+
+    // Transparent one-time migration from legacy localStorage
+    if (!storedState) {
+      try {
+        const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
+        if (legacyRaw) {
+          const parsed = JSON.parse(legacyRaw);
+          if (parsed && Array.isArray(parsed.threads)) {
+            storedState = normalizeState(parsed);
+            await idbPut('meta', storedState, 'state');
+            localStorage.removeItem(LEGACY_STORAGE_KEY);
+          }
+        }
+      } catch {
+        // Ignore legacy read errors
+      }
+    }
+
+    return {
+      locked: false,
+      state: normalizeState(storedState),
+    };
+  }
+
+  function isEncryptionEnabled() {
+    return Boolean(vaultConfig && vaultConfig.enabled);
+  }
+
+  function isUnlocked() {
+    return !isEncryptionEnabled() || Boolean(activeKey);
+  }
+
+  // ---------- State Read/Write ----------
+  async function saveState(stateObj) {
+    if (isEncryptionEnabled()) {
+      if (!activeKey) throw new Error('Vault is locked');
+      const encrypted = await window.ThreadsCrypto.encryptJSON(activeKey, stateObj);
+      await idbPut('meta', encrypted, 'state');
+    } else {
+      await idbPut('meta', stateObj, 'state');
+    }
+  }
+
+  // ---------- Media Read/Write ----------
+  async function saveMedia(meta, blob) {
+    const record = {
+      id: meta.id,
+      name: meta.name || 'attachment',
+      mime: meta.mime || blob.type || 'application/octet-stream',
+      size: meta.size || blob.size || 0,
+      kind: meta.kind || 'file',
+      ...(meta.duration !== undefined ? { duration: meta.duration } : {}),
+    };
+
+    if (isEncryptionEnabled()) {
+      if (!activeKey) throw new Error('Vault is locked');
+      record.encryptedPayload = await window.ThreadsCrypto.encryptBlob(activeKey, blob);
+    } else {
+      record.blob = blob;
+    }
+
+    await idbPut('media', record);
+  }
+
+  async function getMediaBlob(id) {
+    const record = await idbGet('media', id);
+    if (!record) return null;
+
+    if (record.encryptedPayload) {
+      if (!activeKey) throw new Error('Vault is locked');
+      return window.ThreadsCrypto.decryptBlob(activeKey, record.encryptedPayload, record.mime);
+    }
+    return record.blob || null;
+  }
+
+  async function deleteMediaBatch(ids) {
+    if (!Array.isArray(ids) || ids.length === 0) return;
+    await Promise.all(ids.map((id) => idbDelete('media', id)));
+  }
+
+  // ---------- Encryption Lifecycle ----------
+  async function enableEncryption(passphrase, currentState) {
+    if (!window.ThreadsCrypto.isSupported()) {
+      throw new Error('Web Crypto API is unavailable in this browser context.');
+    }
+
+    const { key, config } = await window.ThreadsCrypto.createVaultConfig(passphrase);
+
+    // Encrypt all existing media blobs
+    const allMedia = await idbGetAll('media');
+    for (const item of allMedia) {
+      let plainBlob = item.blob;
+      if (item.encryptedPayload && activeKey) {
+        plainBlob = await window.ThreadsCrypto.decryptBlob(
+          activeKey,
+          item.encryptedPayload,
+          item.mime
+        );
+      }
+      if (plainBlob) {
+        const encryptedPayload = await window.ThreadsCrypto.encryptBlob(key, plainBlob);
+        const updated = {
+          id: item.id,
+          name: item.name,
+          mime: item.mime,
+          size: item.size,
+          kind: item.kind,
+          ...(item.duration !== undefined ? { duration: item.duration } : {}),
+          encryptedPayload,
+        };
+        await idbPut('media', updated);
+      }
+    }
+
+    // Encrypt and save state + vault config
+    const encryptedState = await window.ThreadsCrypto.encryptJSON(key, currentState);
+    await idbPut('meta', encryptedState, 'state');
+    await idbPut('meta', config, 'vault');
+
+    activeKey = key;
+    vaultConfig = config;
+  }
+
+  async function disableEncryption(currentState) {
+    if (!isEncryptionEnabled()) return;
+    if (!activeKey) throw new Error('Vault is locked');
+
+    // Decrypt all media back to plain blobs
+    const allMedia = await idbGetAll('media');
+    for (const item of allMedia) {
+      if (item.encryptedPayload) {
+        const plainBlob = await window.ThreadsCrypto.decryptBlob(
+          activeKey,
+          item.encryptedPayload,
+          item.mime
+        );
+        const updated = {
+          id: item.id,
+          name: item.name,
+          mime: item.mime,
+          size: item.size,
+          kind: item.kind,
+          ...(item.duration !== undefined ? { duration: item.duration } : {}),
+          blob: plainBlob,
+        };
+        await idbPut('media', updated);
+      }
+    }
+
+    await idbPut('meta', currentState, 'state');
+    await idbDelete('meta', 'vault');
+
+    activeKey = null;
+    vaultConfig = null;
+  }
+
+  async function unlock(passphrase) {
+    if (!isEncryptionEnabled()) {
+      const stored = await idbGet('meta', 'state');
+      return { ok: true, state: normalizeState(stored) };
+    }
+
+    const key = await window.ThreadsCrypto.unlockVault(passphrase, vaultConfig);
+    if (!key) {
+      return { ok: false, state: null };
+    }
+
+    const encryptedState = await idbGet('meta', 'state');
+    let state = defaultState();
+    if (encryptedState && encryptedState.encrypted) {
+      state = normalizeState(await window.ThreadsCrypto.decryptJSON(key, encryptedState));
+    } else if (encryptedState) {
+      state = normalizeState(encryptedState);
+    }
+
+    activeKey = key;
+    return { ok: true, state };
+  }
+
+  function lock() {
+    activeKey = null;
+  }
+
+  // ---------- Backup Export / Import ----------
+  async function exportAllMediaBase64() {
+    const allMedia = await idbGetAll('media');
+    const out = [];
+    for (const item of allMedia) {
+      const blob = item.encryptedPayload
+        ? await window.ThreadsCrypto.decryptBlob(activeKey, item.encryptedPayload, item.mime)
+        : item.blob;
+      if (!blob) continue;
+      const buf = new Uint8Array(await blob.arrayBuffer());
+      out.push({
+        id: item.id,
+        name: item.name,
+        mime: item.mime,
+        size: item.size,
+        kind: item.kind,
+        ...(item.duration !== undefined ? { duration: item.duration } : {}),
+        base64: window.ThreadsCrypto.bytesToBase64(buf),
+      });
+    }
+    return out;
+  }
+
+  async function replaceAllMediaFromBase64(mediaList) {
+    await idbClear('media');
+    if (!Array.isArray(mediaList)) return;
+    for (const item of mediaList) {
+      if (!item || typeof item.id !== 'string' || typeof item.base64 !== 'string') continue;
+      const bytes = window.ThreadsCrypto.base64ToBytes(item.base64);
+      const blob = new Blob([bytes], { type: item.mime || 'application/octet-stream' });
+      await saveMedia(item, blob);
+    }
+  }
+
+  async function clearAll() {
+    activeKey = null;
+    vaultConfig = null;
+    await idbClear('meta');
+    await idbClear('media');
+    try {
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+  }
+
+  window.ThreadsStorage = {
+    init,
+    defaultState,
+    isEncryptionEnabled,
+    isUnlocked,
+    saveState,
+    saveMedia,
+    getMediaBlob,
+    deleteMediaBatch,
+    enableEncryption,
+    disableEncryption,
+    unlock,
+    lock,
+    exportAllMediaBase64,
+    replaceAllMediaFromBase64,
+    clearAll,
+  };
+})();

@@ -1,0 +1,17 @@
+{
+  "name": "Threads — Local Private Notes",
+  "short_name": "Threads",
+  "description": "A clean, privacy-first, local-only threaded messaging app.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f3f5f7",
+  "theme_color": "#10b981",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

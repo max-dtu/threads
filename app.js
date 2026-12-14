@@ -1,7 +1,6 @@
 (() => {
   'use strict';
 
-  const STORAGE_KEY = 'threads_app_v1';
   const THEME_KEY = 'threads_theme_v1';
 
   const COLORS = [
@@ -16,18 +15,38 @@
   ];
 
   const URL_REGEX = /(https?:\/\/[^\s<]+)/g;
+  const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB per attachment
 
   // ---------- State ----------
-  let state = loadState();
+  let state = window.ThreadsStorage.defaultState();
   let searchQuery = '';
   let editingMessageId = null;
   let modalMode = 'create'; // 'create' | 'rename'
   let modalSelectedColor = COLORS[0];
   let toastTimer = null;
 
+  // Pending attachments in composer: Array<{ id, file, name, mime, size, kind, previewUrl? }>
+  let pendingAttachments = [];
+  // Tracked object URLs for rendered media blobs so we can revoke them cleanly
+  const renderedObjectUrls = new Set();
+
+  // Voice recording state
+  let mediaRecorder = null;
+  let mediaStream = null;
+  let audioChunks = [];
+  let recordTimerInterval = null;
+  let recordStartedAt = 0;
+  let recordAction = 'cancel'; // 'send' | 'cancel'
+
+  // Drag counter for drop overlay
+  let dragDepth = 0;
+
   // ---------- DOM Elements ----------
   const el = {
     app: document.getElementById('app'),
+    privacyBadge: document.getElementById('privacy-badge'),
+    privacyBadgeText: document.getElementById('privacy-badge-text'),
+    quickLockBtn: document.getElementById('quick-lock-btn'),
     themeToggle: document.getElementById('theme-toggle'),
     dataMenuBtn: document.getElementById('data-menu-btn'),
     dataMenu: document.getElementById('data-menu'),
@@ -36,6 +55,8 @@
     threadSearch: document.getElementById('thread-search'),
     threadList: document.getElementById('thread-list'),
 
+    chatPane: document.getElementById('chat-pane'),
+    dropOverlay: document.getElementById('drop-overlay'),
     emptyState: document.getElementById('empty-state'),
     threadView: document.getElementById('thread-view'),
     backBtn: document.getElementById('back-btn'),
@@ -52,8 +73,17 @@
     editingBanner: document.getElementById('editing-banner'),
     editingPreview: document.getElementById('editing-preview'),
     cancelEditBtn: document.getElementById('cancel-edit-btn'),
+    pendingAttachments: document.getElementById('pending-attachments'),
+
+    recordingBar: document.getElementById('recording-bar'),
+    cancelRecordBtn: document.getElementById('cancel-record-btn'),
+    recordingTimer: document.getElementById('recording-timer'),
+    sendRecordBtn: document.getElementById('send-record-btn'),
+
     composerForm: document.getElementById('composer-form'),
+    attachBtn: document.getElementById('attach-btn'),
     messageInput: document.getElementById('message-input'),
+    recordBtn: document.getElementById('record-btn'),
     sendBtn: document.getElementById('send-btn'),
 
     modalBackdrop: document.getElementById('thread-modal'),
@@ -65,48 +95,85 @@
     threadNameInput: document.getElementById('thread-name-input'),
     colorSwatches: document.getElementById('color-swatches'),
 
+    securityModal: document.getElementById('security-modal'),
+    securityCloseBtn: document.getElementById('security-close-btn'),
+    securityCancelBtn: document.getElementById('security-cancel-btn'),
+    securityEnableForm: document.getElementById('security-enable-form'),
+    securityEnableBtn: document.getElementById('security-enable-btn'),
+    passphraseInput: document.getElementById('passphrase-input'),
+    passphraseConfirmInput: document.getElementById('passphrase-confirm-input'),
+    securityError: document.getElementById('security-error'),
+    securityActivePanel: document.getElementById('security-active-panel'),
+    securityLockNowBtn: document.getElementById('security-lock-now-btn'),
+    securityDisableBtn: document.getElementById('security-disable-btn'),
+
+    lockScreen: document.getElementById('lock-screen'),
+    unlockForm: document.getElementById('unlock-form'),
+    unlockInput: document.getElementById('unlock-input'),
+    unlockError: document.getElementById('unlock-error'),
+    unlockSubmitBtn: document.getElementById('unlock-submit-btn'),
+    lockResetBtn: document.getElementById('lock-reset-btn'),
+
+    lightbox: document.getElementById('lightbox'),
+    lightboxImg: document.getElementById('lightbox-img'),
+    lightboxCaption: document.getElementById('lightbox-caption'),
+    lightboxDownload: document.getElementById('lightbox-download'),
+    lightboxClose: document.getElementById('lightbox-close'),
+
+    attachFileInput: document.getElementById('attach-file-input'),
     importFileInput: document.getElementById('import-file-input'),
     toast: document.getElementById('toast'),
   };
 
-  // ---------- Storage ----------
-  function defaultState() {
-    return {
-      version: 1,
-      activeThreadId: null,
-      threads: [],
-    };
-  }
-
-  function loadState() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return defaultState();
-      const parsed = JSON.parse(raw);
-      if (!parsed || !Array.isArray(parsed.threads)) return defaultState();
-      return {
-        version: 1,
-        activeThreadId: parsed.activeThreadId || null,
-        threads: parsed.threads,
-      };
-    } catch {
-      return defaultState();
-    }
-  }
-
-  function saveState() {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      showToast('Could not save to local storage (storage full or restricted).');
-    }
-  }
-
+  // ---------- Helpers ----------
   function createId() {
     if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
       return crypto.randomUUID();
     }
     return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
+  }
+
+  async function persistState() {
+    try {
+      await window.ThreadsStorage.saveState(state);
+    } catch {
+      showToast('Could not save locally (storage restricted or locked).');
+    }
+  }
+
+  function revokeRenderedUrls() {
+    for (const url of renderedObjectUrls) {
+      URL.revokeObjectURL(url);
+    }
+    renderedObjectUrls.clear();
+  }
+
+  function clearPendingAttachments() {
+    for (const item of pendingAttachments) {
+      if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+    }
+    pendingAttachments = [];
+    renderPendingAttachments();
+    updateSendButton();
+  }
+
+  function formatBytes(bytes) {
+    if (!bytes || bytes < 1024) return `${bytes || 0} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  function formatDuration(sec) {
+    const total = Math.max(0, Math.round(sec || 0));
+    const m = Math.floor(total / 60);
+    const s = total % 60;
+    return `${m}:${String(s).padStart(2, '0')}`;
+  }
+
+  function classifyFile(file) {
+    if (file.type && file.type.startsWith('image/')) return 'image';
+    if (file.type && file.type.startsWith('audio/')) return 'audio';
+    return 'file';
   }
 
   // ---------- Theme ----------
@@ -190,6 +257,22 @@
     return date.toLocaleDateString([], opts);
   }
 
+  function getMessagePreviewText(msg) {
+    if (!msg) return 'No messages yet';
+    if (msg.text && msg.text.trim()) {
+      return msg.text.replace(/\s+/g, ' ');
+    }
+    const atts = msg.attachments || [];
+    if (atts.length === 0) return 'Empty message';
+    if (atts.length === 1) {
+      const a = atts[0];
+      if (a.kind === 'image') return 'Photo';
+      if (a.kind === 'audio') return `Voice note (${formatDuration(a.duration)})`;
+      return `File: ${a.name}`;
+    }
+    return `${atts.length} attachments`;
+  }
+
   function renderTextWithLinks(container, text) {
     const parts = text.split(URL_REGEX);
     for (const part of parts) {
@@ -213,7 +296,13 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
       el.toast.hidden = true;
-    }, 2400);
+    }, 2600);
+  }
+
+  function updatePrivacyIndicators() {
+    const encrypted = window.ThreadsStorage.isEncryptionEnabled();
+    el.privacyBadgeText.textContent = encrypted ? 'Encrypted' : 'Local';
+    el.quickLockBtn.hidden = !encrypted;
   }
 
   // ---------- Queries ----------
@@ -227,7 +316,10 @@
     const filtered = state.threads.filter((thread) => {
       if (!q) return true;
       if (thread.title.toLowerCase().includes(q)) return true;
-      return thread.messages.some((m) => m.text.toLowerCase().includes(q));
+      return thread.messages.some((m) => {
+        if (m.text && m.text.toLowerCase().includes(q)) return true;
+        return (m.attachments || []).some((a) => a.name && a.name.toLowerCase().includes(q));
+      });
     });
 
     return filtered.sort((a, b) => {
@@ -240,6 +332,7 @@
 
   // ---------- Rendering ----------
   function render() {
+    updatePrivacyIndicators();
     renderThreadList();
     renderActiveThread();
   }
@@ -295,7 +388,7 @@
 
       const preview = document.createElement('span');
       preview.className = 'thread-item-preview';
-      preview.textContent = lastMsg ? lastMsg.text.replace(/\s+/g, ' ') : 'No messages yet';
+      preview.textContent = getMessagePreviewText(lastMsg);
 
       bottom.appendChild(preview);
 
@@ -322,6 +415,7 @@
     const thread = getActiveThread();
 
     if (!thread) {
+      revokeRenderedUrls();
       el.emptyState.hidden = false;
       el.threadView.hidden = true;
       el.app.setAttribute('data-view', 'list');
@@ -347,6 +441,7 @@
   }
 
   function renderMessages(thread, { scrollToBottom = false } = {}) {
+    revokeRenderedUrls();
     el.messagesList.innerHTML = '';
 
     if (thread.messages.length === 0) {
@@ -355,7 +450,7 @@
       const strong = document.createElement('strong');
       strong.textContent = `Start "${thread.title}"`;
       const p = document.createElement('span');
-      p.textContent = 'Send a message below. Everything you write stays privately on this device.';
+      p.textContent = 'Send text, photos, files, or voice notes. Everything stays privately on this device.';
       empty.append(strong, p);
       el.messagesList.appendChild(empty);
       return;
@@ -392,17 +487,19 @@
       const actions = document.createElement('div');
       actions.className = 'message-actions';
 
-      const copyBtn = createActionBtn(
-        'Copy message',
-        '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>',
-        () => copyMessage(msg.text)
-      );
-
-      const editBtn = createActionBtn(
-        'Edit message',
-        '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>',
-        () => startEditMessage(msg)
-      );
+      if (msg.text) {
+        const copyBtn = createActionBtn(
+          'Copy message',
+          '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>',
+          () => copyMessage(msg.text)
+        );
+        const editBtn = createActionBtn(
+          'Edit message',
+          '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>',
+          () => startEditMessage(msg)
+        );
+        actions.append(copyBtn, editBtn);
+      }
 
       const delBtn = createActionBtn(
         'Delete message',
@@ -410,16 +507,27 @@
         () => deleteMessage(msg.id),
         true
       );
-
-      actions.append(copyBtn, editBtn, delBtn);
+      actions.appendChild(delBtn);
 
       // Bubble
       const bubble = document.createElement('div');
       bubble.className = 'message-bubble';
 
-      const textEl = document.createElement('div');
-      textEl.className = 'message-text';
-      renderTextWithLinks(textEl, msg.text);
+      if (Array.isArray(msg.attachments) && msg.attachments.length > 0) {
+        const attWrap = document.createElement('div');
+        attWrap.className = 'message-attachments';
+        for (const att of msg.attachments) {
+          attWrap.appendChild(createAttachmentElement(att));
+        }
+        bubble.appendChild(attWrap);
+      }
+
+      if (msg.text) {
+        const textEl = document.createElement('div');
+        textEl.className = 'message-text';
+        renderTextWithLinks(textEl, msg.text);
+        bubble.appendChild(textEl);
+      }
 
       const meta = document.createElement('div');
       meta.className = 'message-meta';
@@ -432,7 +540,7 @@
       timeEl.textContent = formatTime(msg.createdAt);
       meta.appendChild(timeEl);
 
-      bubble.append(textEl, meta);
+      bubble.appendChild(meta);
       row.append(actions, bubble);
       fragment.appendChild(row);
     }
@@ -446,6 +554,87 @@
     }
   }
 
+  function createAttachmentElement(att) {
+    const holder = document.createElement('div');
+    holder.className = 'attachment-item';
+
+    window.ThreadsStorage.getMediaBlob(att.id)
+      .then((blob) => {
+        if (!blob) {
+          holder.textContent = `[Missing attachment: ${att.name}]`;
+          return;
+        }
+        const url = URL.createObjectURL(blob);
+        renderedObjectUrls.add(url);
+
+        if (att.kind === 'image') {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'attachment-image-btn';
+          btn.setAttribute('aria-label', `Preview ${att.name}`);
+          const img = document.createElement('img');
+          img.className = 'attachment-image';
+          img.src = url;
+          img.alt = att.name || 'Attached image';
+          img.loading = 'lazy';
+          btn.appendChild(img);
+          btn.addEventListener('click', () => openLightbox(url, att.name || 'Image'));
+          holder.appendChild(btn);
+        } else if (att.kind === 'audio') {
+          const wrap = document.createElement('div');
+          wrap.className = 'attachment-audio-wrap';
+
+          const label = document.createElement('div');
+          label.className = 'attachment-audio-label';
+          label.innerHTML =
+            '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path></svg>';
+          const titleSpan = document.createElement('span');
+          titleSpan.textContent =
+            att.duration !== undefined
+              ? `Voice note · ${formatDuration(att.duration)}`
+              : att.name || 'Audio';
+          label.appendChild(titleSpan);
+
+          const audio = document.createElement('audio');
+          audio.className = 'attachment-audio';
+          audio.controls = true;
+          audio.preload = 'metadata';
+          audio.src = url;
+
+          wrap.append(label, audio);
+          holder.appendChild(wrap);
+        } else {
+          const link = document.createElement('a');
+          link.className = 'attachment-file';
+          link.href = url;
+          link.download = att.name || 'attachment';
+
+          const icon = document.createElement('div');
+          icon.className = 'attachment-file-icon';
+          icon.innerHTML =
+            '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>';
+
+          const meta = document.createElement('div');
+          meta.className = 'attachment-file-meta';
+          const name = document.createElement('span');
+          name.className = 'attachment-file-name';
+          name.textContent = att.name || 'File';
+          const size = document.createElement('span');
+          size.className = 'attachment-file-size';
+          size.textContent = formatBytes(att.size);
+          meta.append(name, size);
+
+          link.append(icon, meta);
+          holder.appendChild(link);
+        }
+      })
+      .catch(() => {
+        holder.textContent = `[Could not load ${att.name}]`;
+      });
+
+    return holder;
+  }
+
   function createActionBtn(label, svgMarkup, onClick, isDanger = false) {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -457,11 +646,185 @@
     return btn;
   }
 
+  // ---------- Pending Attachments in Composer ----------
+  function addPendingFiles(fileList) {
+    const thread = getActiveThread();
+    if (!thread) {
+      showToast('Select or create a thread first');
+      return;
+    }
+    const files = Array.from(fileList || []);
+    for (const file of files) {
+      if (file.size > MAX_FILE_SIZE_BYTES) {
+        showToast(`"${file.name}" exceeds 50 MB limit`);
+        continue;
+      }
+      const kind = classifyFile(file);
+      const item = {
+        id: createId(),
+        file,
+        name: file.name || `attachment-${Date.now()}`,
+        mime: file.type || 'application/octet-stream',
+        size: file.size,
+        kind,
+        previewUrl: kind === 'image' ? URL.createObjectURL(file) : null,
+      };
+      pendingAttachments.push(item);
+    }
+    renderPendingAttachments();
+    updateSendButton();
+  }
+
+  function renderPendingAttachments() {
+    el.pendingAttachments.innerHTML = '';
+    if (pendingAttachments.length === 0) {
+      el.pendingAttachments.hidden = true;
+      return;
+    }
+    el.pendingAttachments.hidden = false;
+
+    for (const item of pendingAttachments) {
+      const chip = document.createElement('div');
+      chip.className = 'pending-chip';
+
+      if (item.previewUrl) {
+        const img = document.createElement('img');
+        img.className = 'pending-chip-thumb';
+        img.src = item.previewUrl;
+        img.alt = item.name;
+        chip.appendChild(img);
+      } else {
+        const icon = document.createElement('div');
+        icon.className = 'pending-chip-icon';
+        icon.innerHTML =
+          '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>';
+        chip.appendChild(icon);
+      }
+
+      const info = document.createElement('div');
+      info.className = 'pending-chip-info';
+      const name = document.createElement('span');
+      name.className = 'pending-chip-name';
+      name.textContent = item.name;
+      const size = document.createElement('span');
+      size.className = 'pending-chip-size';
+      size.textContent = formatBytes(item.size);
+      info.append(name, size);
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'pending-chip-remove';
+      removeBtn.setAttribute('aria-label', `Remove ${item.name}`);
+      removeBtn.innerHTML =
+        '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
+      removeBtn.addEventListener('click', () => {
+        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+        pendingAttachments = pendingAttachments.filter((p) => p.id !== item.id);
+        renderPendingAttachments();
+        updateSendButton();
+      });
+
+      chip.append(info, removeBtn);
+      el.pendingAttachments.appendChild(chip);
+    }
+  }
+
+  // ---------- Voice Note Recording ----------
+  async function startRecording() {
+    const thread = getActiveThread();
+    if (!thread) return;
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+      showToast('Voice recording is not supported in this browser.');
+      return;
+    }
+
+    try {
+      mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+      showToast('Microphone permission denied or unavailable.');
+      return;
+    }
+
+    const mimeCandidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
+    const chosenMime = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || '';
+
+    audioChunks = [];
+    recordAction = 'cancel';
+    recordStartedAt = Date.now();
+
+    mediaRecorder = chosenMime
+      ? new MediaRecorder(mediaStream, { mimeType: chosenMime })
+      : new MediaRecorder(mediaStream);
+
+    mediaRecorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) audioChunks.push(e.data);
+    };
+
+    mediaRecorder.onstop = async () => {
+      const durationSec = Math.max(1, Math.round((Date.now() - recordStartedAt) / 1000));
+      const action = recordAction;
+      const mime = mediaRecorder.mimeType || chosenMime || 'audio/webm';
+      const chunks = audioChunks.slice();
+
+      cleanupRecorderUI();
+
+      if (action === 'send' && chunks.length > 0) {
+        const blob = new Blob(chunks, { type: mime });
+        const ext = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm';
+        const attMeta = {
+          id: createId(),
+          name: `voice-note-${new Date().toISOString().slice(11, 19).replace(/:/g, '-')}.${ext}`,
+          mime,
+          size: blob.size,
+          kind: 'audio',
+          duration: durationSec,
+        };
+        await sendMessageWithAttachments('', [{ meta: attMeta, blob }]);
+      }
+    };
+
+    el.composerForm.hidden = true;
+    el.recordingBar.hidden = false;
+    el.recordingTimer.textContent = '0:00';
+
+    recordTimerInterval = setInterval(() => {
+      const elapsed = Math.floor((Date.now() - recordStartedAt) / 1000);
+      el.recordingTimer.textContent = formatDuration(elapsed);
+    }, 250);
+
+    mediaRecorder.start();
+  }
+
+  function stopRecording(shouldSend) {
+    recordAction = shouldSend ? 'send' : 'cancel';
+    if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+      mediaRecorder.stop();
+    } else {
+      cleanupRecorderUI();
+    }
+  }
+
+  function cleanupRecorderUI() {
+    clearInterval(recordTimerInterval);
+    recordTimerInterval = null;
+    if (mediaStream) {
+      mediaStream.getTracks().forEach((t) => t.stop());
+      mediaStream = null;
+    }
+    mediaRecorder = null;
+    audioChunks = [];
+    el.recordingBar.hidden = true;
+    el.composerForm.hidden = false;
+  }
+
   // ---------- Thread Actions ----------
   function selectThread(threadId) {
     cancelEdit();
+    clearPendingAttachments();
+    if (mediaRecorder) stopRecording(false);
     state.activeThreadId = threadId;
-    saveState();
+    persistState();
     el.app.setAttribute('data-view', 'chat');
     renderThreadList();
     renderActiveThread({ scrollToBottom: true });
@@ -483,7 +846,7 @@
     };
     state.threads.unshift(thread);
     state.activeThreadId = thread.id;
-    saveState();
+    persistState();
     el.app.setAttribute('data-view', 'chat');
     renderThreadList();
     renderActiveThread({ scrollToBottom: true });
@@ -495,7 +858,7 @@
     if (!thread) return;
     thread.title = newTitle.trim();
     thread.color = newColor || thread.color;
-    saveState();
+    persistState();
     render();
     showToast('Thread updated');
   }
@@ -504,12 +867,12 @@
     const thread = getActiveThread();
     if (!thread) return;
     thread.pinned = !thread.pinned;
-    saveState();
+    persistState();
     render();
     showToast(thread.pinned ? 'Thread pinned' : 'Thread unpinned');
   }
 
-  function deleteActiveThread() {
+  async function deleteActiveThread() {
     const thread = getActiveThread();
     if (!thread) return;
     const confirmed = window.confirm(
@@ -517,11 +880,20 @@
     );
     if (!confirmed) return;
 
+    const mediaIds = [];
+    for (const m of thread.messages) {
+      for (const a of m.attachments || []) {
+        mediaIds.push(a.id);
+      }
+    }
+    await window.ThreadsStorage.deleteMediaBatch(mediaIds);
+
     state.threads = state.threads.filter((t) => t.id !== thread.id);
     const next = getSortedFilteredThreads()[0];
     state.activeThreadId = next ? next.id : null;
     cancelEdit();
-    saveState();
+    clearPendingAttachments();
+    await persistState();
     render();
     showToast('Thread deleted');
   }
@@ -533,7 +905,10 @@
     for (const msg of thread.messages) {
       const stamp = new Date(msg.createdAt).toLocaleString();
       lines.push(`**${stamp}**${msg.editedAt ? ' *(edited)*' : ''}`);
-      lines.push(msg.text);
+      if (msg.text) lines.push(msg.text);
+      for (const a of msg.attachments || []) {
+        lines.push(`- [Attachment: ${a.name} (${formatBytes(a.size)})]`);
+      }
       lines.push('');
     }
     const slug = thread.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'thread';
@@ -542,20 +917,44 @@
   }
 
   // ---------- Message Actions ----------
-  function handleComposerSubmit(e) {
+  async function sendMessageWithAttachments(text, attachmentEntries) {
+    const thread = getActiveThread();
+    if (!thread) return;
+
+    const savedMeta = [];
+    for (const entry of attachmentEntries) {
+      await window.ThreadsStorage.saveMedia(entry.meta, entry.blob);
+      savedMeta.push(entry.meta);
+    }
+
+    const now = Date.now();
+    thread.messages.push({
+      id: createId(),
+      text,
+      createdAt: now,
+      ...(savedMeta.length > 0 ? { attachments: savedMeta } : {}),
+    });
+    thread.updatedAt = now;
+    await persistState();
+
+    renderThreadList();
+    renderActiveThread({ scrollToBottom: true });
+  }
+
+  async function handleComposerSubmit(e) {
     e.preventDefault();
     const thread = getActiveThread();
     if (!thread) return;
 
     const text = el.messageInput.value.trim();
-    if (!text) return;
+    if (!text && pendingAttachments.length === 0) return;
 
     if (editingMessageId) {
       const msg = thread.messages.find((m) => m.id === editingMessageId);
       if (msg) {
         msg.text = text;
         msg.editedAt = Date.now();
-        saveState();
+        await persistState();
         cancelEdit();
         renderThreadList();
         renderActiveThread({ scrollToBottom: false });
@@ -564,20 +963,22 @@
       return;
     }
 
-    const now = Date.now();
-    thread.messages.push({
-      id: createId(),
-      text,
-      createdAt: now,
-    });
-    thread.updatedAt = now;
-    saveState();
+    const entries = pendingAttachments.map((item) => ({
+      meta: {
+        id: item.id,
+        name: item.name,
+        mime: item.mime,
+        size: item.size,
+        kind: item.kind,
+      },
+      blob: item.file,
+    }));
 
     el.messageInput.value = '';
     resizeComposer();
-    updateSendButton();
-    renderThreadList();
-    renderActiveThread({ scrollToBottom: true });
+    clearPendingAttachments();
+
+    await sendMessageWithAttachments(text, entries);
     el.messageInput.focus();
   }
 
@@ -602,14 +1003,20 @@
     updateSendButton();
   }
 
-  function deleteMessage(messageId) {
+  async function deleteMessage(messageId) {
     const thread = getActiveThread();
     if (!thread) return;
     if (editingMessageId === messageId) cancelEdit();
+
+    const target = thread.messages.find((m) => m.id === messageId);
+    if (target && Array.isArray(target.attachments)) {
+      await window.ThreadsStorage.deleteMediaBatch(target.attachments.map((a) => a.id));
+    }
+
     thread.messages = thread.messages.filter((m) => m.id !== messageId);
     const last = thread.messages[thread.messages.length - 1];
     thread.updatedAt = last ? last.createdAt : thread.createdAt;
-    saveState();
+    await persistState();
     renderThreadList();
     renderActiveThread({ scrollToBottom: false });
     showToast('Message deleted');
@@ -630,7 +1037,146 @@
   }
 
   function updateSendButton() {
-    el.sendBtn.disabled = el.messageInput.value.trim().length === 0;
+    el.sendBtn.disabled =
+      el.messageInput.value.trim().length === 0 && pendingAttachments.length === 0;
+  }
+
+  // ---------- Lightbox ----------
+  function openLightbox(url, caption) {
+    el.lightboxImg.src = url;
+    el.lightboxImg.alt = caption;
+    el.lightboxCaption.textContent = caption;
+    el.lightboxDownload.href = url;
+    el.lightboxDownload.download = caption;
+    el.lightbox.hidden = false;
+  }
+
+  function closeLightbox() {
+    el.lightbox.hidden = true;
+    el.lightboxImg.src = '';
+  }
+
+  // ---------- Security / Encryption & Lock Screen ----------
+  function openSecurityModal() {
+    closeDropdowns();
+    el.securityError.hidden = true;
+    el.passphraseInput.value = '';
+    el.passphraseConfirmInput.value = '';
+
+    const enabled = window.ThreadsStorage.isEncryptionEnabled();
+    el.securityEnableForm.hidden = enabled;
+    el.securityActivePanel.hidden = !enabled;
+    el.securityModal.hidden = false;
+
+    if (!enabled) {
+      requestAnimationFrame(() => el.passphraseInput.focus());
+    }
+  }
+
+  function closeSecurityModal() {
+    el.securityModal.hidden = true;
+  }
+
+  async function handleEnableEncryption(e) {
+    e.preventDefault();
+    el.securityError.hidden = true;
+
+    const pass = el.passphraseInput.value;
+    const confirm = el.passphraseConfirmInput.value;
+    if (pass.length < 4) {
+      el.securityError.textContent = 'Passphrase must be at least 4 characters.';
+      el.securityError.hidden = false;
+      return;
+    }
+    if (pass !== confirm) {
+      el.securityError.textContent = 'Passphrases do not match.';
+      el.securityError.hidden = false;
+      return;
+    }
+
+    el.securityEnableBtn.disabled = true;
+    el.securityEnableBtn.textContent = 'Encrypting…';
+    try {
+      await window.ThreadsStorage.enableEncryption(pass, state);
+      closeSecurityModal();
+      updatePrivacyIndicators();
+      showToast('Local AES-256 encryption enabled');
+    } catch (err) {
+      el.securityError.textContent = err.message || 'Could not enable encryption.';
+      el.securityError.hidden = false;
+    } finally {
+      el.securityEnableBtn.disabled = false;
+      el.securityEnableBtn.textContent = 'Enable Encryption';
+    }
+  }
+
+  async function handleDisableEncryption() {
+    const confirmed = window.confirm(
+      'Decrypt all threads and disable the local passphrase lock?'
+    );
+    if (!confirmed) return;
+
+    el.securityDisableBtn.disabled = true;
+    try {
+      await window.ThreadsStorage.disableEncryption(state);
+      closeSecurityModal();
+      updatePrivacyIndicators();
+      showToast('Local encryption disabled');
+    } catch {
+      showToast('Could not disable encryption');
+    } finally {
+      el.securityDisableBtn.disabled = false;
+    }
+  }
+
+  function lockAppNow() {
+    if (!window.ThreadsStorage.isEncryptionEnabled()) return;
+    closeSecurityModal();
+    closeLightbox();
+    cancelEdit();
+    clearPendingAttachments();
+    if (mediaRecorder) stopRecording(false);
+
+    revokeRenderedUrls();
+    state = window.ThreadsStorage.defaultState();
+    window.ThreadsStorage.lock();
+
+    el.threadList.innerHTML = '';
+    el.messagesList.innerHTML = '';
+    el.unlockInput.value = '';
+    el.unlockError.hidden = true;
+    el.lockScreen.hidden = false;
+    requestAnimationFrame(() => el.unlockInput.focus());
+  }
+
+  async function handleUnlockSubmit(e) {
+    e.preventDefault();
+    el.unlockError.hidden = true;
+    const pass = el.unlockInput.value;
+    if (!pass) return;
+
+    el.unlockSubmitBtn.disabled = true;
+    el.unlockSubmitBtn.textContent = 'Decrypting…';
+    try {
+      const res = await window.ThreadsStorage.unlock(pass);
+      if (!res.ok) {
+        el.unlockError.textContent = 'Incorrect passphrase. Please try again.';
+        el.unlockError.hidden = false;
+        el.unlockInput.select();
+        return;
+      }
+      state = res.state;
+      el.lockScreen.hidden = true;
+      el.unlockInput.value = '';
+      render();
+      if (state.activeThreadId && getActiveThread()) {
+        el.app.setAttribute('data-view', 'chat');
+        renderActiveThread({ scrollToBottom: true });
+      }
+    } finally {
+      el.unlockSubmitBtn.disabled = false;
+      el.unlockSubmitBtn.textContent = 'Unlock';
+    }
   }
 
   // ---------- Backup / Privacy Data Controls ----------
@@ -646,26 +1192,33 @@
     URL.revokeObjectURL(url);
   }
 
-  function exportAllData() {
-    const payload = {
-      exportedAt: new Date().toISOString(),
-      app: 'Threads',
-      version: 1,
-      threads: state.threads,
-    };
-    const dateStamp = new Date().toISOString().slice(0, 10);
-    downloadFile(
-      `threads-backup-${dateStamp}.json`,
-      JSON.stringify(payload, null, 2),
-      'application/json;charset=utf-8'
-    );
-    showToast('Local backup exported');
+  async function exportAllData() {
+    showToast('Preparing backup…');
+    try {
+      const media = await window.ThreadsStorage.exportAllMediaBase64();
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        app: 'Threads',
+        version: 2,
+        threads: state.threads,
+        media,
+      };
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      downloadFile(
+        `threads-backup-${dateStamp}.json`,
+        JSON.stringify(payload, null, 2),
+        'application/json;charset=utf-8'
+      );
+      showToast('Local backup exported');
+    } catch {
+      showToast('Could not export backup');
+    }
   }
 
   function importAllData(file) {
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       try {
         const parsed = JSON.parse(String(reader.result));
         if (!parsed || !Array.isArray(parsed.threads)) {
@@ -681,12 +1234,13 @@
             createdAt: Number(t.createdAt) || Date.now(),
             updatedAt: Number(t.updatedAt) || Date.now(),
             messages: t.messages
-              .filter((m) => m && typeof m.text === 'string')
+              .filter((m) => m && (typeof m.text === 'string' || Array.isArray(m.attachments)))
               .map((m) => ({
                 id: typeof m.id === 'string' ? m.id : createId(),
-                text: m.text,
+                text: typeof m.text === 'string' ? m.text : '',
                 createdAt: Number(m.createdAt) || Date.now(),
                 ...(m.editedAt ? { editedAt: Number(m.editedAt) } : {}),
+                ...(Array.isArray(m.attachments) ? { attachments: m.attachments } : {}),
               })),
           }));
 
@@ -697,10 +1251,12 @@
           if (!replace) return;
         }
 
+        await window.ThreadsStorage.replaceAllMediaFromBase64(parsed.media || []);
         state.threads = sanitized;
         state.activeThreadId = sanitized[0] ? sanitized[0].id : null;
         cancelEdit();
-        saveState();
+        clearPendingAttachments();
+        await persistState();
         render();
         showToast(`Imported ${sanitized.length} thread(s)`);
       } catch {
@@ -710,27 +1266,23 @@
     reader.readAsText(file);
   }
 
-  function clearAllData() {
-    if (state.threads.length === 0) {
-      showToast('Already empty');
-      return;
-    }
+  async function clearAllData() {
     const confirmed = window.confirm(
-      'Erase ALL threads and messages stored in this browser? This cannot be undone.'
+      'Erase ALL threads, attachments, voice notes, and encryption settings stored in this browser? This cannot be undone.'
     );
     if (!confirmed) return;
-    state = defaultState();
+
+    revokeRenderedUrls();
+    await window.ThreadsStorage.clearAll();
+    state = window.ThreadsStorage.defaultState();
     cancelEdit();
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // ignore
-    }
+    clearPendingAttachments();
+    el.lockScreen.hidden = true;
     render();
     showToast('All local data erased');
   }
 
-  // ---------- Modal ----------
+  // ---------- Thread Modal ----------
   function renderColorSwatches() {
     el.colorSwatches.innerHTML = '';
     for (const color of COLORS) {
@@ -812,6 +1364,8 @@
   // ---------- Events ----------
   function bindEvents() {
     el.themeToggle.addEventListener('click', toggleTheme);
+    el.privacyBadge.addEventListener('click', openSecurityModal);
+    el.quickLockBtn.addEventListener('click', lockAppNow);
 
     el.newThreadBtn.addEventListener('click', () => openModal('create'));
     el.emptyNewThreadBtn.addEventListener('click', () => openModal('create'));
@@ -843,6 +1397,7 @@
       if (!item) return;
       closeDropdowns();
       const action = item.dataset.action;
+      if (action === 'security-settings') openSecurityModal();
       if (action === 'export-all') exportAllData();
       if (action === 'import-all') el.importFileInput.click();
       if (action === 'clear-all') clearAllData();
@@ -864,6 +1419,57 @@
       e.target.value = '';
     });
 
+    // Attachments & Voice
+    el.attachBtn.addEventListener('click', () => el.attachFileInput.click());
+    el.attachFileInput.addEventListener('change', (e) => {
+      addPendingFiles(e.target.files);
+      e.target.value = '';
+    });
+
+    el.messageInput.addEventListener('paste', (e) => {
+      const items = e.clipboardData && e.clipboardData.files;
+      if (items && items.length > 0) {
+        e.preventDefault();
+        addPendingFiles(items);
+      }
+    });
+
+    // Drag & Drop onto chat pane
+    el.chatPane.addEventListener('dragenter', (e) => {
+      if (!getActiveThread()) return;
+      if (e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')) {
+        e.preventDefault();
+        dragDepth += 1;
+        el.dropOverlay.hidden = false;
+      }
+    });
+
+    el.chatPane.addEventListener('dragover', (e) => {
+      if (!getActiveThread()) return;
+      if (e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')) {
+        e.preventDefault();
+      }
+    });
+
+    el.chatPane.addEventListener('dragleave', () => {
+      if (dragDepth > 0) dragDepth -= 1;
+      if (dragDepth === 0) el.dropOverlay.hidden = true;
+    });
+
+    el.chatPane.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dragDepth = 0;
+      el.dropOverlay.hidden = true;
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+        addPendingFiles(e.dataTransfer.files);
+      }
+    });
+
+    // Voice Recording
+    el.recordBtn.addEventListener('click', startRecording);
+    el.cancelRecordBtn.addEventListener('click', () => stopRecording(false));
+    el.sendRecordBtn.addEventListener('click', () => stopRecording(true));
+
     // Composer
     el.composerForm.addEventListener('submit', handleComposerSubmit);
     el.cancelEditBtn.addEventListener('click', cancelEdit);
@@ -882,7 +1488,7 @@
       }
     });
 
-    // Modal
+    // Thread Modal
     el.modalForm.addEventListener('submit', handleModalSubmit);
     el.modalCloseBtn.addEventListener('click', closeModal);
     el.modalCancelBtn.addEventListener('click', closeModal);
@@ -890,20 +1496,43 @@
       if (e.target === el.modalBackdrop) closeModal();
     });
 
+    // Security Modal & Lock Screen
+    el.securityEnableForm.addEventListener('submit', handleEnableEncryption);
+    el.securityCloseBtn.addEventListener('click', closeSecurityModal);
+    el.securityCancelBtn.addEventListener('click', closeSecurityModal);
+    el.securityLockNowBtn.addEventListener('click', lockAppNow);
+    el.securityDisableBtn.addEventListener('click', handleDisableEncryption);
+    el.securityModal.addEventListener('click', (e) => {
+      if (e.target === el.securityModal) closeSecurityModal();
+    });
+
+    el.unlockForm.addEventListener('submit', handleUnlockSubmit);
+    el.lockResetBtn.addEventListener('click', clearAllData);
+
+    // Lightbox
+    el.lightboxClose.addEventListener('click', closeLightbox);
+    el.lightbox.addEventListener('click', (e) => {
+      if (e.target === el.lightbox) closeLightbox();
+    });
+
     // Global clicks & keyboard shortcuts
     document.addEventListener('click', closeDropdowns);
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        if (!el.modalBackdrop.hidden) {
+        if (!el.lightbox.hidden) {
+          closeLightbox();
+        } else if (!el.modalBackdrop.hidden) {
           closeModal();
+        } else if (!el.securityModal.hidden) {
+          closeSecurityModal();
         } else if (!el.dataMenu.hidden || !el.threadMenu.hidden) {
           closeDropdowns();
         } else if (editingMessageId) {
           cancelEdit();
         }
       }
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && el.lockScreen.hidden) {
         e.preventDefault();
         el.threadSearch.focus();
         el.threadSearch.select();
@@ -911,12 +1540,44 @@
     });
   }
 
-  // ---------- Init ----------
-  initTheme();
-  bindEvents();
-  render();
-  if (state.activeThreadId && getActiveThread()) {
-    el.app.setAttribute('data-view', 'chat');
-    renderActiveThread({ scrollToBottom: true });
+  // ---------- PWA Service Worker ----------
+  function registerServiceWorker() {
+    if (
+      'serviceWorker' in navigator &&
+      (location.protocol === 'https:' || location.protocol === 'http:')
+    ) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {
+        // Non-fatal if offline or unsupported origin
+      });
+    }
   }
+
+  // ---------- Init ----------
+  async function init() {
+    initTheme();
+    bindEvents();
+    registerServiceWorker();
+
+    try {
+      const result = await window.ThreadsStorage.init();
+      if (result.locked) {
+        updatePrivacyIndicators();
+        el.lockScreen.hidden = false;
+        requestAnimationFrame(() => el.unlockInput.focus());
+        return;
+      }
+
+      state = result.state;
+      render();
+      if (state.activeThreadId && getActiveThread()) {
+        el.app.setAttribute('data-view', 'chat');
+        renderActiveThread({ scrollToBottom: true });
+      }
+    } catch {
+      showToast('IndexedDB unavailable in this browser context.');
+      render();
+    }
+  }
+
+  init();
 })();
