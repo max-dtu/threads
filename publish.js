@@ -308,6 +308,9 @@ audio{width:100%;min-width:220px;height:36px}
 .msg-row.other .bubble{background:var(--surface);border:1px solid var(--border);border-radius:16px 16px 16px 4px}
 .author-line{font-size:.74rem;font-weight:650;margin-bottom:4px;opacity:.85;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .cosign-box{padding:8px 12px;border-radius:12px;border:1px dashed var(--accent);background:rgba(16,185,129,.08);font-size:.84rem;text-align:center;margin:10px auto;max-width:520px}
+.challenge-box{padding:10px 14px;border-radius:12px;border:1.5px dashed #f59e0b;background:rgba(245,158,11,.1);font-size:.84rem;text-align:center;margin:10px auto;max-width:540px}
+.challenge-box strong{display:block;color:#b45309;font-size:.9rem;margin-bottom:2px}
+@media(prefers-color-scheme:dark){.challenge-box strong{color:#fbbf24}}
 .ledger-bar{display:flex;flex-wrap:wrap;gap:10px;padding:12px 14px;border-radius:14px;background:var(--surface);border:1px solid var(--border);margin-bottom:12px;font-size:.84rem}
 .ledger-stat{display:flex;gap:12px;flex-wrap:wrap;align-items:center}.ledger-in{color:#059669;font-weight:700}.ledger-out{color:#dc2626;font-weight:700}.ledger-bal{font-weight:700}
 .p-strip{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
@@ -586,6 +589,12 @@ function renderBundle(b){
           cs.textContent='✓ Co-signed by '+m.author.name+(m.author.role?' ('+m.author.role+')':'')+' · '+m.author.fingerprint+' · Node #'+m.index+' · '+fmtTime(m.createdAt);
           panel.appendChild(cs);continue;
         }
+        if(m.kind==='challenge'&&m.author){
+          const ch=document.createElement('div');ch.className='challenge-box';
+          const st=document.createElement('strong');st.textContent='Verification Challenge · Node #'+m.index;
+          const sp=document.createElement('span');sp.textContent=(m.text||'')+' — requested by '+m.author.name+(m.author.role?' ('+m.author.role+')':'')+' · '+fmtTime(m.createdAt);
+          ch.append(st,sp);panel.appendChild(ch);continue;
+        }
         const row=document.createElement('div');row.className='msg-row';
         if(b.verifiable&&m.author&&firstAuthorFp&&m.author.fingerprint!==firstAuthorFp)row.classList.add('other');
         const bub=document.createElement('div');bub.className='bubble'+(m.kind==='decision'?' decision':'');
@@ -786,7 +795,9 @@ if(DATA.encrypted){
               ? 'DECISION'
               : m.kind === 'cosign'
                 ? 'CO-SIGN'
-                : 'NOTE';
+                : m.kind === 'challenge'
+                  ? 'CHALLENGE'
+                  : 'NOTE';
         const attNotes = (m.attachments || [])
           .map((a) => `[File: ${a.name} · SHA-256: ${(a.sha256 || '').slice(0, 12)}…]`)
           .join(' ');

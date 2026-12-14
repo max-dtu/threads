@@ -73,6 +73,17 @@
         'Baseline Care Summary:\nMedications & Schedule:\nAllergies & Emergency Contacts:',
     },
     {
+      id: 'aid',
+      name: 'Aid / Equipment',
+      subtitle: 'Donation & chain of custody',
+      defaultTitle: 'School Laptop Donation',
+      color: '#0ea5e9',
+      verifiable: true,
+      starterKind: 'decision',
+      starterDraft:
+        'School / Organization Name:\nLocation (City / Region):\nEquipment Requested (Qty & Specs):\nContact Person & Role:\nLocal Voucher / Reference (if any):',
+    },
+    {
       id: 'evidence',
       name: 'Evidence / Witness',
       subtitle: 'Timestamped proof log',
@@ -159,6 +170,7 @@
     chainStatusPill: document.getElementById('chain-status-pill'),
     chainMetaText: document.getElementById('chain-meta-text'),
     cosignBtn: document.getElementById('cosign-btn'),
+    challengeBtn: document.getElementById('challenge-btn'),
     anchorBtcBtn: document.getElementById('anchor-btc-btn'),
     passThreadBtn: document.getElementById('pass-thread-btn'),
     certificateBtn: document.getElementById('certificate-btn'),
@@ -943,6 +955,23 @@
         card.textContent = `✓ Co-signed by ${msg.author.name}${rolePart} · ${msg.author.fingerprint} · Node #${msg.index} · ${formatTime(msg.createdAt)}`;
         csRow.appendChild(card);
         fragment.appendChild(csRow);
+        continue;
+      }
+
+      if (thread.verifiable && msg.kind === 'challenge' && msg.author) {
+        const chRow = document.createElement('div');
+        chRow.className = 'cosign-row';
+        chRow.dataset.messageId = msg.id;
+        const card = document.createElement('div');
+        card.className = 'challenge-card';
+        const strong = document.createElement('strong');
+        strong.textContent = `Verification Challenge · Node #${msg.index}`;
+        const span = document.createElement('span');
+        const rolePart = msg.author.role ? ` (${msg.author.role})` : '';
+        span.textContent = `${msg.text} — requested by ${msg.author.name}${rolePart} · ${formatTime(msg.createdAt)}`;
+        card.append(strong, span);
+        chRow.appendChild(card);
+        fragment.appendChild(chRow);
         continue;
       }
 
@@ -1800,6 +1829,34 @@
     }
   }
 
+  async function handleChallengeThread() {
+    const thread = getActiveThread();
+    if (!thread || !thread.verifiable) return;
+    const code = window.ThreadsChain.generateChallengeCode();
+    const note = window.prompt(
+      `Issue verification challenge code "${code}".\nAdd a short instruction for the photo/video proof:`,
+      'Photo holding this code next to the school sign or labeled equipment'
+    );
+    if (note === null) return;
+
+    const identity = await ensureIdentity();
+    const text = note.trim() ? `${code} — ${note.trim()}` : code;
+    const node = await window.ThreadsChain.createSignedNode({
+      thread,
+      identity,
+      text,
+      attachments: [],
+      kind: 'challenge',
+      id: createId(),
+    });
+    thread.messages.push(node);
+    thread.updatedAt = node.createdAt;
+    await persistState();
+    renderThreadList();
+    renderActiveThread({ scrollToBottom: true });
+    showToast(`Challenge ${code} signed & appended`);
+  }
+
   async function handleCosignThread() {
     const thread = getActiveThread();
     if (!thread || !thread.verifiable) return;
@@ -2604,6 +2661,7 @@
 
     // Verifiable Chain Bar & Signing Identity
     el.cosignBtn.addEventListener('click', handleCosignThread);
+    el.challengeBtn.addEventListener('click', handleChallengeThread);
     el.anchorBtcBtn.addEventListener('click', handleAnchorBitcoin);
     el.passThreadBtn.addEventListener('click', handlePassSignedThread);
     el.certificateBtn.addEventListener('click', handleOpenCertificate);

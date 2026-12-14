@@ -136,6 +136,13 @@
     return `REF-${num}`;
   }
 
+  function generateChallengeCode() {
+    const buf = new Uint32Array(1);
+    crypto.getRandomValues(buf);
+    const num = 1000 + (buf[0] % 9000);
+    return `CHECK-${num}`;
+  }
+
   async function verifyThreadChain(thread) {
     if (!thread || !thread.verifiable) {
       return { valid: false, checkedNodes: 0, brokenIndex: 0, reason: 'Not a verifiable thread.', participants: [], tipHash: '' };
@@ -476,6 +483,7 @@
     sealThreadToChain,
     computeLedgerSummary,
     generateRefCode,
+    generateChallengeCode,
     verifyThreadChain,
     anchorToBitcoin,
     exportSignedThreadBundle,
