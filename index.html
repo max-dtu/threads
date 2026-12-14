@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Threads — Local Private Notes</title>
+  <meta name="description" content="A clean, privacy-first, local-only threaded messaging app." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="app" data-view="list">
+    <!-- Sidebar: Thread List -->
+    <aside class="sidebar" aria-label="Threads">
+      <header class="sidebar-header">
+        <div class="brand">
+          <h1 class="brand-title">Threads</h1>
+          <span class="privacy-badge" title="All data is stored exclusively on this device in your browser.">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+            </svg>
+            Local
+          </span>
+        </div>
+
+        <div class="header-actions">
+          <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle color theme" title="Toggle theme">
+            <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="5"></circle>
+              <line x1="12" y1="1" x2="12" y2="3"></line>
+              <line x1="12" y1="21" x2="12" y2="23"></line>
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+              <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+              <line x1="1" y1="12" x2="3" y2="12"></line>
+              <line x1="21" y1="12" x2="23" y2="12"></line>
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+              <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+            </svg>
+            <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+          </button>
+
+          <div class="dropdown">
+            <button id="data-menu-btn" class="icon-btn" type="button" aria-label="Local data options" aria-haspopup="true" aria-expanded="false" title="Local data & backup">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="1"></circle>
+                <circle cx="12" cy="5" r="1"></circle>
+                <circle cx="12" cy="19" r="1"></circle>
+              </svg>
+            </button>
+            <div id="data-menu" class="dropdown-menu" role="menu" hidden>
+              <button type="button" class="dropdown-item" data-action="export-all" role="menuitem">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="7 10 12 15 17 10"></polyline>
+                  <line x1="12" y1="15" x2="12" y2="3"></line>
+                </svg>
+                Export JSON backup
+              </button>
+              <button type="button" class="dropdown-item" data-action="import-all" role="menuitem">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="17 8 12 3 7 8"></polyline>
+                  <line x1="12" y1="3" x2="12" y2="15"></line>
+                </svg>
+                Import JSON backup
+              </button>
+              <div class="dropdown-divider"></div>
+              <button type="button" class="dropdown-item danger" data-action="clear-all" role="menuitem">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="3 6 5 6 21 6"></polyline>
+                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                </svg>
+                Erase all local data
+              </button>
+            </div>
+          </div>
+
+          <button id="new-thread-btn" class="primary-icon-btn" type="button" aria-label="New thread" title="New thread">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="search-wrap">
+        <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <input id="thread-search" class="search-input" type="search" placeholder="Search threads or messages..." autocomplete="off" aria-label="Search threads or messages" />
+      </div>
+
+      <div id="thread-list" class="thread-list" role="listbox" aria-label="Thread list"></div>
+    </aside>
+
+    <!-- Main Chat Pane -->
+    <main class="chat-pane" aria-label="Active thread">
+      <!-- Empty State -->
+      <section id="empty-state" class="empty-state">
+        <div class="empty-card">
+          <div class="empty-icon" aria-hidden="true">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path>
+            </svg>
+          </div>
+          <h2>Your private threads</h2>
+          <p>Capture thoughts, links, and notes in clean chat threads. Everything stays 100% local in your browser—no servers, no tracking.</p>
+          <button id="empty-new-thread-btn" class="btn btn-primary" type="button">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+            New Thread
+          </button>
+        </div>
+      </section>
+
+      <!-- Active Thread View -->
+      <section id="thread-view" class="thread-view" hidden>
+        <header class="chat-header">
+          <div class="chat-header-left">
+            <button id="back-btn" class="icon-btn back-btn" type="button" aria-label="Back to threads">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="15 18 9 12 15 6"></polyline>
+              </svg>
+            </button>
+            <div id="chat-avatar" class="avatar" aria-hidden="true"></div>
+            <div class="chat-meta">
+              <h2 id="chat-title" class="chat-title"></h2>
+              <p id="chat-subtitle" class="chat-subtitle"></p>
+            </div>
+          </div>
+
+          <div class="header-actions">
+            <button id="pin-thread-btn" class="icon-btn" type="button" aria-label="Pin thread" title="Pin thread">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="12" y1="17" x2="12" y2="22"></line>
+                <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"></path>
+              </svg>
+            </button>
+
+            <div class="dropdown">
+              <button id="thread-menu-btn" class="icon-btn" type="button" aria-label="Thread options" aria-haspopup="true" aria-expanded="false" title="Thread options">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="1"></circle>
+                  <circle cx="12" cy="5" r="1"></circle>
+                  <circle cx="12" cy="19" r="1"></circle>
+                </svg>
+              </button>
+              <div id="thread-menu" class="dropdown-menu" role="menu" hidden>
+                <button type="button" class="dropdown-item" data-action="rename-thread" role="menuitem">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 20h9"></path>
+                    <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+                  </svg>
+                  Rename thread
+                </button>
+                <button type="button" class="dropdown-item" data-action="export-thread" role="menuitem">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                    <polyline points="14 2 14 8 20 8"></polyline>
+                    <line x1="16" y1="13" x2="8" y2="13"></line>
+                    <line x1="16" y1="17" x2="8" y2="17"></line>
+                  </svg>
+                  Export as Markdown
+                </button>
+                <div class="dropdown-divider"></div>
+                <button type="button" class="dropdown-item danger" data-action="delete-thread" role="menuitem">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="3 6 5 6 21 6"></polyline>
+                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                  </svg>
+                  Delete thread
+                </button>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <div id="messages-container" class="messages-container" role="log" aria-live="polite">
+          <div id="messages-list" class="messages-list"></div>
+        </div>
+
+        <footer class="composer-wrap">
+          <div id="editing-banner" class="editing-banner" hidden>
+            <div class="editing-banner-info">
+              <span class="editing-label">Editing message</span>
+              <span id="editing-preview" class="editing-preview"></span>
+            </div>
+            <button id="cancel-edit-btn" class="icon-btn small" type="button" aria-label="Cancel editing">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
+            </button>
+          </div>
+
+          <form id="composer-form" class="composer-form">
+            <textarea
+              id="message-input"
+              class="composer-input"
+              rows="1"
+              placeholder="Write a message..."
+              aria-label="Write a message"
+            ></textarea>
+            <button id="send-btn" class="send-btn" type="submit" aria-label="Send message" disabled>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="22" y1="2" x2="11" y2="13"></line>
+                <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+              </svg>
+            </button>
+          </form>
+        </footer>
+      </section>
+    </main>
+  </div>
+
+  <!-- Create / Rename Thread Modal -->
+  <div id="thread-modal" class="modal-backdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-header">
+        <h3 id="modal-title">New thread</h3>
+        <button id="modal-close-btn" class="icon-btn small" type="button" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <form id="thread-modal-form" class="modal-body">
+        <label class="field-label" for="thread-name-input">Thread name</label>
+        <input id="thread-name-input" class="text-input" type="text" placeholder="e.g. Ideas, Groceries, Reading List" maxlength="60" required autocomplete="off" />
+
+        <div class="color-picker-group">
+          <span class="field-label">Accent</span>
+          <div id="color-swatches" class="color-swatches" role="radiogroup" aria-label="Thread color"></div>
+        </div>
+
+        <div class="modal-actions">
+          <button id="modal-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
+          <button id="modal-submit-btn" class="btn btn-primary" type="submit">Create</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Hidden file input for JSON import -->
+  <input id="import-file-input" type="file" accept="application/json,.json" hidden />
+
+  <!-- Subtle toast notification -->
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
