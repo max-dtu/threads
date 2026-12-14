@@ -306,8 +306,23 @@ audio{width:100%;min-width:220px;height:36px}
 .vbar code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.76rem}
 .msg-row.other{justify-content:flex-start}
 .msg-row.other .bubble{background:var(--surface);border:1px solid var(--border);border-radius:16px 16px 16px 4px}
-.author-line{font-size:.74rem;font-weight:650;margin-bottom:4px;opacity:.85;display:flex;align-items:center;gap:6px}
+.author-line{font-size:.74rem;font-weight:650;margin-bottom:4px;opacity:.85;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .cosign-box{padding:8px 12px;border-radius:12px;border:1px dashed var(--accent);background:rgba(16,185,129,.08);font-size:.84rem;text-align:center;margin:10px auto;max-width:520px}
+.ledger-bar{display:flex;flex-wrap:wrap;gap:10px;padding:12px 14px;border-radius:14px;background:var(--surface);border:1px solid var(--border);margin-bottom:12px;font-size:.84rem}
+.ledger-stat{display:flex;gap:12px;flex-wrap:wrap;align-items:center}.ledger-in{color:#059669;font-weight:700}.ledger-out{color:#dc2626;font-weight:700}.ledger-bal{font-weight:700}
+.p-strip{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.p-chip{padding:4px 10px;border-radius:999px;background:var(--surface);border:1px solid var(--border);font-size:.75rem;color:var(--muted)}
+.p-chip strong{color:var(--text)}.p-chip code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.72rem}
+.search-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.search-bar input{flex:1;min-width:180px;height:36px;padding:0 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);font:inherit;font-size:.86rem}
+.f-pill{height:30px;padding:0 10px;border-radius:999px;border:1px solid var(--border);background:var(--surface);font-size:.78rem;font-weight:600;color:var(--muted)}
+.f-pill.active{border-color:var(--accent);color:var(--accent);background:rgba(16,185,129,.1)}
+.entry-badge{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border-radius:999px;font-size:.74rem;font-weight:700;margin-bottom:5px}
+.entry-badge.in{background:rgba(16,185,129,.18);color:#047857}.entry-badge.out{background:rgba(220,38,38,.14);color:#b91c1c}
+.entry-badge.dec{background:rgba(99,102,241,.16);color:#4f46e5}
+.bubble.decision{border:1.5px solid #6366f1}
+@media(prefers-color-scheme:dark){.entry-badge.in{color:#34d399}.entry-badge.out{color:#f87171}.entry-badge.dec{color:#a5b4fc}}
+@media print{.topbar,.tabs,.search-bar,.lb{display:none!important}body{background:#fff;color:#111}.wrap{max-width:100%;padding:0}.bubble,.hero,.vbar,.ledger-bar{box-shadow:none;break-inside:avoid}}
 `;
 
   function generateIndexHtml(config) {
@@ -436,7 +451,7 @@ async function sha256Hex(str){const d=await crypto.subtle.digest('SHA-256',new T
 async function verifyChainClient(b){
   const g=await sha256Hex(JSON.stringify({type:'threads-genesis-v1',id:b.id,title:b.title,createdAt:b.createdAt}));
   if(g!==b.genesisHash)return{ok:false,reason:'Genesis hash mismatch'};
-  let prev=g;const authors=new Set();
+  let prev=g;const authors=new Map();
   for(let i=0;i<(b.messages||[]).length;i++){
     const m=b.messages[i];
     if(m.index!==i+1||m.prevHash!==prev||!m.author||!m.author.publicJwk||!m.signature)return{ok:false,reason:'Broken chain at node #'+(i+1)};
@@ -444,24 +459,27 @@ async function verifyChainClient(b){
     const fp=fpHash.slice(0,4)+'-'+fpHash.slice(4,8)+'-'+fpHash.slice(8,12);
     if(fp!==m.author.fingerprint)return{ok:false,reason:'Author fingerprint mismatch at node #'+(i+1)};
     const atts=(m.attachments||[]).map(a=>({id:a.id,name:a.name||'',mime:a.mime||'',size:Number(a.size)||0,kind:a.kind||'file',sha256:a.sha256||''}));
-    const nh=await sha256Hex(JSON.stringify({type:'threads-node-v1',index:m.index,prevHash:m.prevHash,createdAt:m.createdAt,authorFingerprint:m.author.fingerprint,kind:m.kind||'message',text:m.text||'',attachments:atts}));
+    const payload={type:'threads-node-v1',index:m.index,prevHash:m.prevHash,createdAt:m.createdAt,authorFingerprint:m.author.fingerprint,kind:m.kind||'message',text:m.text||'',attachments:atts};
+    if(m.ledger){payload.ledger={direction:m.ledger.direction==='out'?'out':'in',amount:Number(m.ledger.amount)||0,currency:String(m.ledger.currency||'USD').toUpperCase(),ref:String(m.ledger.ref||'').trim()};}
+    const nh=await sha256Hex(JSON.stringify(payload));
     if(nh!==m.nodeHash)return{ok:false,reason:'Content tampered at node #'+(i+1)};
     const key=await crypto.subtle.importKey('jwk',m.author.publicJwk,{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
     const sigOk=await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,b64ToBytes(m.signature),new TextEncoder().encode(m.nodeHash));
     if(!sigOk)return{ok:false,reason:'Invalid signature at node #'+(i+1)};
-    authors.add(fp);prev=m.nodeHash;
+    const ex=authors.get(fp);
+    if(ex){ex.count+=1;ex.name=m.author.name;if(m.author.role)ex.role=m.author.role;}
+    else{authors.set(fp,{name:m.author.name,role:m.author.role||'',fp,count:1});}
+    prev=m.nodeHash;
   }
-  return{ok:true,nodes:(b.messages||[]).length,authors:authors.size,tip:prev};
+  return{ok:true,nodes:(b.messages||[]).length,authors:Array.from(authors.values()),tip:prev};
 }
 
 function renderBundle(b){
   document.title=b.title;
   const root=document.getElementById('reader');root.hidden=false;root.innerHTML='';
-  if(SHOW_BACK){
-    const bar=document.createElement('div');bar.className='topbar';
-    bar.innerHTML='<a class="back" href="../index.html">← All Threads</a><span class="badge">Published</span>';
-    root.appendChild(bar);
-  }
+  const bar=document.createElement('div');bar.className='topbar';
+  bar.innerHTML=(SHOW_BACK?'<a class="back" href="../index.html">← All Threads</a>':'<span></span>')+'<div style="display:flex;gap:8px;align-items:center"><button type="button" class="f-pill" onclick="window.print()">Print / PDF</button><span class="badge">Published</span></div>';
+  root.appendChild(bar);
   const hero=document.createElement('div');hero.className='hero';
   const av=document.createElement('div');av.className='avatar';av.style.background=b.color||'#10b981';
   av.textContent=(b.title||'#').trim().split(/\\s+/).slice(0,2).map(w=>w[0]||'').join('').toUpperCase()||'#';
@@ -470,14 +488,16 @@ function renderBundle(b){
   const sub=document.createElement('p');sub.textContent=(b.messages||[]).length+' messages · Published '+fmtDate(b.publishedAt||Date.now());
   info.append(h1,sub);hero.append(av,info);root.appendChild(hero);
 
+  const pStrip=document.createElement('div');pStrip.className='p-strip';pStrip.hidden=true;
   if(b.verifiable){
     const vb=document.createElement('div');vb.className='vbar';vb.textContent='Verifying cryptographic hash chain & signatures…';
     root.appendChild(vb);
+    root.appendChild(pStrip);
     verifyChainClient(b).then(res=>{
       vb.innerHTML='';
       vb.className='vbar '+(res.ok?'ok':'bad');
       const strong=document.createElement('strong');
-      strong.textContent=res.ok?('Verified Tamper-Proof Chain · '+res.nodes+' signed nodes · '+res.authors+' participant'+(res.authors===1?'':'s')):('Tampering Detected: '+res.reason);
+      strong.textContent=res.ok?('Verified Tamper-Proof Chain · '+res.nodes+' signed nodes · '+res.authors.length+' participant'+(res.authors.length===1?'':'s')):('Tampering Detected: '+res.reason);
       vb.appendChild(strong);
       if(res.ok){
         const det=document.createElement('div');
@@ -485,8 +505,38 @@ function renderBundle(b){
         const btcCount=anchors.filter(a=>a.status==='bitcoin_anchored').length;
         det.innerHTML='Tip SHA-256: <code>'+res.tip.slice(0,16)+'…</code>'+(btcCount?' · Anchored to Bitcoin (OpenTimestamps)':'');
         vb.appendChild(det);
+        if(res.authors.length){
+          pStrip.hidden=false;pStrip.innerHTML='';
+          for(const au of res.authors){
+            const ch=document.createElement('span');ch.className='p-chip';
+            ch.innerHTML='<strong></strong> '+(au.role?'('+au.role+') ':'')+'<code>'+au.fp+'</code> · '+au.count;
+            ch.querySelector('strong').textContent=au.name;
+            pStrip.appendChild(ch);
+          }
+        }
       }
     }).catch(()=>{vb.className='vbar bad';vb.textContent='Verification unavailable in this browser context.';});
+  }
+
+  // Verified Ledger Summary Bar
+  const ledgerMap=new Map();
+  for(const m of (b.messages||[])){
+    if(m.kind==='ledger'&&m.ledger){
+      const c=String(m.ledger.currency||'USD').toUpperCase();
+      if(!ledgerMap.has(c))ledgerMap.set(c,{c,inAmt:0,outAmt:0});
+      const r=ledgerMap.get(c);
+      if(m.ledger.direction==='out')r.outAmt+=Number(m.ledger.amount)||0;else r.inAmt+=Number(m.ledger.amount)||0;
+    }
+  }
+  if(ledgerMap.size>0){
+    const lb=document.createElement('div');lb.className='ledger-bar';
+    for(const r of ledgerMap.values()){
+      const bal=r.inAmt-r.outAmt;
+      const st=document.createElement('div');st.className='ledger-stat';
+      st.innerHTML='<span class="ledger-in">In: +'+r.inAmt.toFixed(2)+' '+r.c+'</span><span class="ledger-out">Out: -'+r.outAmt.toFixed(2)+' '+r.c+'</span><span class="ledger-bal">Balance: '+bal.toFixed(2)+' '+r.c+'</span>';
+      lb.appendChild(st);
+    }
+    root.appendChild(lb);
   }
 
   const firstAuthorFp=b.verifiable&&b.messages&&b.messages[0]&&b.messages[0].author?b.messages[0].author.fingerprint:null;
@@ -494,8 +544,19 @@ function renderBundle(b){
   for(const m of (b.messages||[])){for(const a of (m.attachments||[])){const e={a,t:m.createdAt};if(a.kind==='image')imgs.push(e);else if(a.kind==='audio')auds.push(e);else docs.push(e);}}
   const tabs=document.createElement('div');tabs.className='tabs';
   const defs=[['messages','Messages',0],['gallery','Gallery',imgs.length],['documents','Documents',docs.length],['audio','Audio',auds.length]];
-  let active='messages';
+  let active='messages',query='',filterKind='all';
   const panel=document.createElement('div');
+  const searchWrap=document.createElement('div');searchWrap.className='search-bar';
+  const sInput=document.createElement('input');sInput.type='search';sInput.placeholder='Search messages, decisions, or ref codes (e.g. REF-4821)…';
+  sInput.oninput=()=>{query=sInput.value.trim().toLowerCase();drawPanel();};
+  searchWrap.appendChild(sInput);
+  if(b.verifiable){
+    for(const[fk,fl]of[['all','All'],['ledger','Ledger'],['decision','Decisions'],['cosign','Co-Signs']]){
+      const fp=document.createElement('button');fp.type='button';fp.className='f-pill'+(fk==='all'?' active':'');fp.textContent=fl;
+      fp.onclick=()=>{filterKind=fk;searchWrap.querySelectorAll('.f-pill').forEach(x=>x.classList.remove('active'));fp.classList.add('active');drawPanel();};
+      searchWrap.appendChild(fp);
+    }
+  }
   function drawTabs(){
     tabs.innerHTML='';
     for(const[id,label,cnt]of defs){
@@ -508,23 +569,38 @@ function renderBundle(b){
   }
   function drawPanel(){
     panel.innerHTML='';
+    searchWrap.hidden=(active!=='messages');
     if(active==='messages'){
-      let lastDay='';
+      let lastDay='',shown=0;
       for(const m of (b.messages||[])){
+        if(filterKind!=='all'&&(m.kind||'message')!==filterKind)continue;
+        if(query){
+          const hay=((m.text||'')+' '+(m.author?m.author.name:'')+' '+(m.ledger?m.ledger.ref+' '+m.ledger.amount+' '+m.ledger.currency:'')).toLowerCase();
+          if(!hay.includes(query))continue;
+        }
+        shown++;
         const d=fmtDate(m.createdAt);
         if(d!==lastDay){const dp=document.createElement('div');dp.className='date-pill';const sp=document.createElement('span');sp.textContent=d;dp.appendChild(sp);panel.appendChild(dp);lastDay=d;}
         if(m.kind==='cosign'&&m.author){
           const cs=document.createElement('div');cs.className='cosign-box';
-          cs.textContent='✓ Co-signed by '+m.author.name+' ('+m.author.fingerprint+') · Node #'+m.index+' · '+fmtTime(m.createdAt);
+          cs.textContent='✓ Co-signed by '+m.author.name+(m.author.role?' ('+m.author.role+')':'')+' · '+m.author.fingerprint+' · Node #'+m.index+' · '+fmtTime(m.createdAt);
           panel.appendChild(cs);continue;
         }
         const row=document.createElement('div');row.className='msg-row';
         if(b.verifiable&&m.author&&firstAuthorFp&&m.author.fingerprint!==firstAuthorFp)row.classList.add('other');
-        const bub=document.createElement('div');bub.className='bubble';
+        const bub=document.createElement('div');bub.className='bubble'+(m.kind==='decision'?' decision':'');
         if(b.verifiable&&m.author){
           const aln=document.createElement('div');aln.className='author-line';
-          aln.textContent=m.author.name+' · '+m.author.fingerprint;
+          aln.textContent=m.author.name+(m.author.role?' ('+m.author.role+')':'')+' · '+m.author.fingerprint;
           bub.appendChild(aln);
+        }
+        if(m.kind==='ledger'&&m.ledger){
+          const eb=document.createElement('div');eb.className='entry-badge '+(m.ledger.direction==='out'?'out':'in');
+          eb.textContent=(m.ledger.direction==='out'?'-':'+')+Number(m.ledger.amount).toFixed(2)+' '+m.ledger.currency+(m.ledger.ref?' · '+m.ledger.ref:'');
+          bub.appendChild(eb);
+        } else if(m.kind==='decision'){
+          const eb=document.createElement('div');eb.className='entry-badge dec';eb.textContent='Agreement / Decision';
+          bub.appendChild(eb);
         }
         if((m.attachments||[]).length){
           const al=document.createElement('div');al.className='att-list';
@@ -545,7 +621,7 @@ function renderBundle(b){
         const mt=document.createElement('div');mt.className='msg-meta';mt.textContent=(m.index?'#'+m.index+' · ':'')+fmtTime(m.createdAt);
         bub.appendChild(mt);row.appendChild(bub);panel.appendChild(row);
       }
-      if(!(b.messages||[]).length){panel.innerHTML='<div class="empty">No messages in this thread.</div>';}
+      if(!shown){panel.innerHTML='<div class="empty">No matching messages.</div>';}
     } else if(active==='gallery'){
       if(!imgs.length){panel.innerHTML='<div class="empty">No photos in this thread.</div>';return;}
       const g=document.createElement('div');g.className='grid';
@@ -563,7 +639,7 @@ function renderBundle(b){
       panel.appendChild(l);
     }
   }
-  drawTabs();drawPanel();root.append(tabs,panel);
+  drawTabs();drawPanel();root.append(tabs,searchWrap,panel);
 }
 
 if(DATA.encrypted){
@@ -675,11 +751,110 @@ if(DATA.encrypted){
     });
   }
 
+  function generateCertificateHtml(thread, verification) {
+    const ledger = window.ThreadsChain.computeLedgerSummary(thread);
+    const anchors = thread.anchors || [];
+    const participants = (verification && verification.participants) || [];
+
+    const ledgerRows = ledger
+      .map(
+        (l) =>
+          `<tr><td>${escapeHtml(l.currency)}</td><td>+${l.totalIn.toFixed(2)}</td><td>-${l.totalOut.toFixed(2)}</td><td><strong>${l.balance.toFixed(2)}</strong></td><td>${l.count}</td></tr>`
+      )
+      .join('');
+
+    const partRows = participants
+      .map(
+        (p) =>
+          `<tr><td>${escapeHtml(p.name)}</td><td>${escapeHtml(p.role || '—')}</td><td><code>${escapeHtml(p.fingerprint)}</code></td><td>${p.count}</td></tr>`
+      )
+      .join('');
+
+    const anchorRows = anchors
+      .map(
+        (a) =>
+          `<tr><td>#${a.nodeIndex}</td><td>${escapeHtml(a.status === 'bitcoin_anchored' ? 'Bitcoin (OpenTimestamps)' : 'Local SHA-256 Checkpoint')}</td><td><code>${escapeHtml(a.tipHash)}</code></td><td>${escapeHtml(new Date(a.anchoredAt).toLocaleString())}</td></tr>`
+      )
+      .join('');
+
+    const transcriptRows = (thread.messages || [])
+      .map((m) => {
+        const kindLabel =
+          m.kind === 'ledger' && m.ledger
+            ? `${m.ledger.direction === 'out' ? '-' : '+'}${Number(m.ledger.amount).toFixed(2)} ${m.ledger.currency}${m.ledger.ref ? ` (${m.ledger.ref})` : ''}`
+            : m.kind === 'decision'
+              ? 'DECISION'
+              : m.kind === 'cosign'
+                ? 'CO-SIGN'
+                : 'NOTE';
+        const attNotes = (m.attachments || [])
+          .map((a) => `[File: ${a.name} · SHA-256: ${(a.sha256 || '').slice(0, 12)}…]`)
+          .join(' ');
+        return `<tr>
+          <td>#${m.index || ''}</td>
+          <td>${escapeHtml(new Date(m.createdAt).toLocaleString())}</td>
+          <td>${escapeHtml(m.author ? `${m.author.name}${m.author.role ? ` (${m.author.role})` : ''}` : '—')}<br><code>${escapeHtml(m.author ? m.author.fingerprint : '')}</code></td>
+          <td><strong>${escapeHtml(kindLabel)}</strong></td>
+          <td>${escapeHtml(m.text || '')}${attNotes ? `<div class="att-note">${escapeHtml(attNotes)}</div>` : ''}</td>
+          <td><code>${escapeHtml((m.nodeHash || '').slice(0, 12))}…</code></td>
+        </tr>`;
+      })
+      .join('');
+
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Audit Certificate — ${escapeHtml(thread.title)}</title>
+<style>
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#111827;margin:28px;line-height:1.45;font-size:13px}
+  h1{margin:0 0 4px;font-size:22px}h2{margin:20px 0 8px;font-size:15px;border-bottom:1px solid #e5e7eb;padding-bottom:4px}
+  .status{display:inline-block;padding:4px 10px;border-radius:999px;font-weight:700;font-size:12px;margin-bottom:12px}
+  .status.ok{background:#dcfce7;color:#047857}.status.bad{background:#fee2e2;color:#b91c1c}
+  .meta-grid{display:grid;grid-template-columns:160px 1fr;gap:4px 12px;margin-bottom:12px}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;word-break:break-all}
+  table{width:100%;border-collapse:collapse;margin-top:6px;font-size:12px}
+  th,td{border:1px solid #e5e7eb;padding:6px 8px;text-align:left;vertical-align:top}
+  th{background:#f8fafc;font-weight:700}
+  .att-note{color:#475569;font-size:11px;margin-top:3px}
+  .print-btn{float:right;padding:7px 14px;border-radius:8px;border:1px solid #10b981;background:#10b981;color:#fff;font-weight:600;cursor:pointer}
+  @media print{.print-btn{display:none}body{margin:12px}}
+</style>
+</head>
+<body>
+  <button class="print-btn" onclick="window.print()">Print / Save PDF</button>
+  <h1>Cryptographic Audit Certificate</h1>
+  <div class="status ${verification && verification.valid ? 'ok' : 'bad'}">
+    ${verification && verification.valid ? `VERIFIED TAMPER-PROOF CHAIN · ${verification.checkedNodes} SIGNED NODES` : `VERIFICATION FAILED: ${escapeHtml((verification && verification.reason) || 'Unknown')}`}
+  </div>
+  <div class="meta-grid">
+    <strong>Thread Title:</strong><span>${escapeHtml(thread.title)}</span>
+    <strong>Thread ID:</strong><code>${escapeHtml(thread.id)}</code>
+    <strong>Created:</strong><span>${escapeHtml(new Date(thread.createdAt).toLocaleString())}</span>
+    <strong>Generated:</strong><span>${escapeHtml(new Date().toLocaleString())}</span>
+    <strong>Genesis SHA-256:</strong><code>${escapeHtml(thread.genesisHash || '')}</code>
+    <strong>Tip SHA-256:</strong><code>${escapeHtml((verification && verification.tipHash) || '')}</code>
+  </div>
+
+  ${ledger.length ? `<h2>Verified Ledger Summary</h2><table><thead><tr><th>Currency</th><th>Total In</th><th>Total Out</th><th>Balance</th><th>Entries</th></tr></thead><tbody>${ledgerRows}</tbody></table>` : ''}
+
+  <h2>Verified Participants &amp; Public Key Fingerprints</h2>
+  <table><thead><tr><th>Name</th><th>Role</th><th>Public Key Fingerprint</th><th>Signed Nodes</th></tr></thead><tbody>${partRows || '<tr><td colspan="4">No signed nodes yet.</td></tr>'}</tbody></table>
+
+  ${anchors.length ? `<h2>Blockchain &amp; Timestamp Checkpoints</h2><table><thead><tr><th>Node</th><th>Anchor Type</th><th>Anchored Tip SHA-256</th><th>Timestamp</th></tr></thead><tbody>${anchorRows}</tbody></table>` : ''}
+
+  <h2>Signed Append-Only Transcript</h2>
+  <table><thead><tr><th>Node</th><th>Timestamp</th><th>Author &amp; Key</th><th>Type</th><th>Content</th><th>Node Hash</th></tr></thead><tbody>${transcriptRows || '<tr><td colspan="6">Empty thread.</td></tr>'}</tbody></table>
+</body>
+</html>`;
+  }
+
   window.ThreadsPublish = {
     generatePassphrase,
     setupSite,
     publishThread,
     unpublishThread,
     generateOfflineHtml,
+    generateCertificateHtml,
   };
 })();

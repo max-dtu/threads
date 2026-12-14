@@ -186,7 +186,7 @@
     return `${hash.slice(0, 4)}-${hash.slice(4, 8)}-${hash.slice(8, 12)}`;
   }
 
-  async function generateSigningIdentity(displayName) {
+  async function generateSigningIdentity(displayName, role = '') {
     const pair = await crypto.subtle.generateKey(
       { name: 'ECDSA', namedCurve: 'P-256' },
       true,
@@ -197,6 +197,7 @@
     const fingerprint = await computePublicKeyFingerprint(publicJwk);
     return {
       displayName: String(displayName || 'Me').trim() || 'Me',
+      role: String(role || '').trim(),
       fingerprint,
       publicJwk,
       privateJwk,

@@ -17,7 +17,7 @@
     return window.ThreadsCrypto.sha256Hex(canonical);
   }
 
-  async function computeNodeHash({ index, prevHash, createdAt, authorFingerprint, kind, text, attachments }) {
+  async function computeNodeHash({ index, prevHash, createdAt, authorFingerprint, kind, text, attachments, ledger }) {
     const normalizedAtts = (attachments || []).map((a) => ({
       id: a.id,
       name: a.name || '',
@@ -27,7 +27,7 @@
       sha256: a.sha256 || '',
     }));
 
-    const canonical = JSON.stringify({
+    const payload = {
       type: 'threads-node-v1',
       index,
       prevHash,
@@ -36,11 +36,21 @@
       kind: kind || 'message',
       text: text || '',
       attachments: normalizedAtts,
-    });
-    return window.ThreadsCrypto.sha256Hex(canonical);
+    };
+
+    if (ledger) {
+      payload.ledger = {
+        direction: ledger.direction === 'out' ? 'out' : 'in',
+        amount: Number(ledger.amount) || 0,
+        currency: String(ledger.currency || 'USD').toUpperCase(),
+        ref: String(ledger.ref || '').trim(),
+      };
+    }
+
+    return window.ThreadsCrypto.sha256Hex(JSON.stringify(payload));
   }
 
-  async function createSignedNode({ thread, identity, text, attachments = [], kind = 'message', id }) {
+  async function createSignedNode({ thread, identity, text, attachments = [], kind = 'message', ledger = null, id }) {
     if (!thread.verifiable || !thread.genesisHash) {
       throw new Error('Thread is not a verifiable chain.');
     }
@@ -54,6 +64,15 @@
         ? thread.genesisHash
         : thread.messages[thread.messages.length - 1].nodeHash;
 
+    const normalizedLedger = ledger
+      ? {
+          direction: ledger.direction === 'out' ? 'out' : 'in',
+          amount: Number(ledger.amount) || 0,
+          currency: String(ledger.currency || 'USD').trim().toUpperCase() || 'USD',
+          ref: String(ledger.ref || '').trim(),
+        }
+      : null;
+
     const createdAt = Date.now();
     const nodeHash = await computeNodeHash({
       index,
@@ -63,6 +82,7 @@
       kind,
       text: text || '',
       attachments,
+      ledger: normalizedLedger,
     });
 
     const signature = await window.ThreadsCrypto.signHash(identity.privateJwk, nodeHash);
@@ -73,16 +93,47 @@
       kind,
       text: text || '',
       createdAt,
+      ...(normalizedLedger ? { ledger: normalizedLedger } : {}),
       ...(attachments.length > 0 ? { attachments } : {}),
       prevHash,
       nodeHash,
       author: {
         name: identity.displayName,
+        ...(identity.role ? { role: identity.role } : {}),
         fingerprint: identity.fingerprint,
         publicJwk: identity.publicJwk,
       },
       signature,
     };
+  }
+
+  function computeLedgerSummary(thread) {
+    const byCurrency = new Map();
+    for (const msg of (thread && thread.messages) || []) {
+      if (msg.kind !== 'ledger' || !msg.ledger) continue;
+      const cur = String(msg.ledger.currency || 'USD').toUpperCase();
+      const amt = Number(msg.ledger.amount) || 0;
+      if (!byCurrency.has(cur)) {
+        byCurrency.set(cur, { currency: cur, totalIn: 0, totalOut: 0, balance: 0, count: 0 });
+      }
+      const entry = byCurrency.get(cur);
+      if (msg.ledger.direction === 'out') {
+        entry.totalOut += amt;
+        entry.balance -= amt;
+      } else {
+        entry.totalIn += amt;
+        entry.balance += amt;
+      }
+      entry.count += 1;
+    }
+    return Array.from(byCurrency.values());
+  }
+
+  function generateRefCode() {
+    const buf = new Uint32Array(1);
+    crypto.getRandomValues(buf);
+    const num = 1000 + (buf[0] % 9000);
+    return `REF-${num}`;
   }
 
   async function verifyThreadChain(thread) {
@@ -162,6 +213,7 @@
         kind: msg.kind || 'message',
         text: msg.text || '',
         attachments: msg.attachments || [],
+        ledger: msg.ledger || null,
       });
 
       if (msg.nodeHash !== expectedNodeHash) {
@@ -195,9 +247,11 @@
       if (existingP) {
         existingP.count += 1;
         existingP.name = msg.author.name;
+        if (msg.author.role) existingP.role = msg.author.role;
       } else {
         participantMap.set(msg.author.fingerprint, {
           name: msg.author.name,
+          role: msg.author.role || '',
           fingerprint: msg.author.fingerprint,
           count: 1,
         });
@@ -356,6 +410,8 @@
     computeGenesisHash,
     computeNodeHash,
     createSignedNode,
+    computeLedgerSummary,
+    generateRefCode,
     verifyThreadChain,
     anchorToBitcoin,
     exportSignedThreadBundle,

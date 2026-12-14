@@ -2098,3 +2098,217 @@ textarea:focus-visible {
   font-weight: 600;
   color: var(--text-primary);
 }
+
+/* =========================================================
+   Structured Entries (Ledger / Decision) & Participant Strip
+   ========================================================= */
+
+.chain-details-row {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.ledger-summary-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.ledger-sum-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 10px;
+  border-radius: var(--radius-full);
+  background: var(--bg-input);
+}
+
+.ledger-in-text {
+  color: #059669;
+}
+
+.ledger-out-text {
+  color: var(--danger);
+}
+
+[data-theme="dark"] .ledger-in-text {
+  color: #34d399;
+}
+
+.participants-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.participant-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  font-size: 0.73rem;
+  color: var(--text-muted);
+}
+
+.participant-chip strong {
+  color: var(--text-primary);
+}
+
+.participant-chip code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.7rem;
+}
+
+/* Composer Entry Type Bar */
+.entry-type-bar {
+  max-width: 780px;
+  margin: 0 auto 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.entry-type-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.entry-pill {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius-full);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--bg-input);
+  border: 1px solid transparent;
+  transition: all 0.14s ease;
+}
+
+.entry-pill:hover {
+  color: var(--text-primary);
+}
+
+.entry-pill.is-active {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+.ledger-fields {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.dir-toggle {
+  display: inline-flex;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+
+.dir-btn {
+  height: 32px;
+  padding: 0 10px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  background: var(--bg-surface);
+}
+
+.dir-btn.is-in.is-active {
+  background: rgba(16, 185, 129, 0.16);
+  color: #059669;
+}
+
+.dir-btn.is-out.is-active {
+  background: var(--danger-hover);
+  color: var(--danger);
+}
+
+[data-theme="dark"] .dir-btn.is-in.is-active {
+  color: #34d399;
+}
+
+.ledger-input {
+  height: 32px;
+  padding: 0 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  font-size: 0.82rem;
+}
+
+.ledger-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--bg-surface);
+}
+
+.ledger-input.amount {
+  width: 110px;
+}
+
+.ledger-input.currency {
+  width: 64px;
+  text-transform: uppercase;
+}
+
+.ledger-input.ref {
+  width: 138px;
+}
+
+/* Message Bubble Badges for Ledger & Decision */
+.bubble-kind-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  font-size: 0.74rem;
+  font-weight: 700;
+  margin-bottom: 5px;
+}
+
+.bubble-kind-badge.is-in {
+  background: rgba(16, 185, 129, 0.2);
+  color: #047857;
+}
+
+.bubble-kind-badge.is-out {
+  background: rgba(220, 38, 38, 0.14);
+  color: #b91c1c;
+}
+
+.bubble-kind-badge.is-decision {
+  background: rgba(99, 102, 241, 0.16);
+  color: #4f46e5;
+}
+
+[data-theme="dark"] .bubble-kind-badge.is-in {
+  color: #34d399;
+}
+
+[data-theme="dark"] .bubble-kind-badge.is-out {
+  color: #f87171;
+}
+
+[data-theme="dark"] .bubble-kind-badge.is-decision {
+  color: #a5b4fc;
+}
+
+.message-bubble.is-decision {
+  border: 1.5px solid #6366f1;
+}

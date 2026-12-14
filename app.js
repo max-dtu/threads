@@ -22,6 +22,8 @@
   let signingIdentity = null;
   let publishConfig = null;
   let publishMode = 'public'; // 'public' | 'private'
+  let composerKind = 'message'; // 'message' | 'ledger' | 'decision'
+  let ledgerDirection = 'in'; // 'in' | 'out'
   let searchQuery = '';
   let activeThreadTab = 'messages'; // 'messages' | 'gallery' | 'documents' | 'audio'
   let editingMessageId = null;
@@ -88,6 +90,20 @@
     cosignBtn: document.getElementById('cosign-btn'),
     anchorBtcBtn: document.getElementById('anchor-btc-btn'),
     passThreadBtn: document.getElementById('pass-thread-btn'),
+    certificateBtn: document.getElementById('certificate-btn'),
+    chainDetailsRow: document.getElementById('chain-details-row'),
+    ledgerSummaryBar: document.getElementById('ledger-summary-bar'),
+    participantsStrip: document.getElementById('participants-strip'),
+
+    entryTypeBar: document.getElementById('entry-type-bar'),
+    entryPills: Array.from(document.querySelectorAll('.entry-pill')),
+    ledgerFields: document.getElementById('ledger-fields'),
+    ledgerDirIn: document.getElementById('ledger-dir-in'),
+    ledgerDirOut: document.getElementById('ledger-dir-out'),
+    ledgerAmount: document.getElementById('ledger-amount'),
+    ledgerCurrency: document.getElementById('ledger-currency'),
+    ledgerRef: document.getElementById('ledger-ref'),
+    ledgerRefGen: document.getElementById('ledger-ref-gen'),
 
     editingBanner: document.getElementById('editing-banner'),
     editingPreview: document.getElementById('editing-preview'),
@@ -121,6 +137,7 @@
     identityCancelBtn: document.getElementById('identity-cancel-btn'),
     identityForm: document.getElementById('identity-form'),
     identityNameInput: document.getElementById('identity-name-input'),
+    identityRoleInput: document.getElementById('identity-role-input'),
     identityFingerprint: document.getElementById('identity-fingerprint'),
     copyFingerprintBtn: document.getElementById('copy-fingerprint-btn'),
 
@@ -505,6 +522,8 @@
     updatePublishButton(thread);
     updateThreadTabUI(thread);
     updateChainBar(thread);
+    el.entryTypeBar.hidden = !thread.verifiable;
+    if (!thread.verifiable) setComposerKind('message');
 
     if (activeThreadTab === 'messages') {
       el.messagesContainer.hidden = false;
@@ -846,7 +865,8 @@
         csRow.dataset.messageId = msg.id;
         const card = document.createElement('div');
         card.className = 'cosign-card';
-        card.textContent = `✓ Co-signed by ${msg.author.name} (${msg.author.fingerprint}) · Node #${msg.index} · ${formatTime(msg.createdAt)}`;
+        const rolePart = msg.author.role ? ` (${msg.author.role})` : '';
+        card.textContent = `✓ Co-signed by ${msg.author.name}${rolePart} · ${msg.author.fingerprint} · Node #${msg.index} · ${formatTime(msg.createdAt)}`;
         csRow.appendChild(card);
         fragment.appendChild(csRow);
         continue;
@@ -900,17 +920,35 @@
       // Bubble
       const bubble = document.createElement('div');
       bubble.className = 'message-bubble';
+      if (msg.kind === 'decision') bubble.classList.add('is-decision');
 
       if (thread.verifiable && msg.author) {
         const authorLine = document.createElement('div');
         authorLine.className = 'message-author';
         const authorName = document.createElement('span');
-        authorName.textContent = msg.author.name;
+        authorName.textContent = msg.author.role
+          ? `${msg.author.name} (${msg.author.role})`
+          : msg.author.name;
         const authorFp = document.createElement('span');
         authorFp.className = 'message-author-fp';
         authorFp.textContent = msg.author.fingerprint;
         authorLine.append(authorName, authorFp);
         bubble.appendChild(authorLine);
+      }
+
+      if (msg.kind === 'ledger' && msg.ledger) {
+        const badge = document.createElement('div');
+        const isOut = msg.ledger.direction === 'out';
+        badge.className = `bubble-kind-badge ${isOut ? 'is-out' : 'is-in'}`;
+        const sign = isOut ? '-' : '+';
+        const refPart = msg.ledger.ref ? ` · ${msg.ledger.ref}` : '';
+        badge.textContent = `${sign}${Number(msg.ledger.amount).toFixed(2)} ${msg.ledger.currency}${refPart}`;
+        bubble.appendChild(badge);
+      } else if (msg.kind === 'decision') {
+        const badge = document.createElement('div');
+        badge.className = 'bubble-kind-badge is-decision';
+        badge.textContent = 'Agreement / Decision';
+        bubble.appendChild(badge);
       }
 
       if (Array.isArray(msg.attachments) && msg.attachments.length > 0) {
@@ -1333,7 +1371,31 @@
   }
 
   // ---------- Message Actions ----------
-  async function sendMessageWithAttachments(text, attachmentEntries) {
+  function setComposerKind(kind) {
+    composerKind = kind === 'ledger' || kind === 'decision' ? kind : 'message';
+    for (const pill of el.entryPills) {
+      const isAct = pill.dataset.kind === composerKind;
+      pill.classList.toggle('is-active', isAct);
+      pill.setAttribute('aria-checked', String(isAct));
+    }
+    el.ledgerFields.hidden = composerKind !== 'ledger';
+    if (composerKind === 'decision') {
+      el.messageInput.placeholder = 'Write the agreement or decision to sign...';
+    } else if (composerKind === 'ledger') {
+      el.messageInput.placeholder = 'Optional note (e.g. Winter blankets invoice, donor note)...';
+    } else {
+      el.messageInput.placeholder = 'Write a message, or paste/drop files...';
+    }
+    updateSendButton();
+  }
+
+  function setLedgerDirection(dir) {
+    ledgerDirection = dir === 'out' ? 'out' : 'in';
+    el.ledgerDirIn.classList.toggle('is-active', ledgerDirection === 'in');
+    el.ledgerDirOut.classList.toggle('is-active', ledgerDirection === 'out');
+  }
+
+  async function sendMessageWithAttachments(text, attachmentEntries, options = {}) {
     const thread = getActiveThread();
     if (!thread) return;
 
@@ -1353,7 +1415,8 @@
         identity,
         text,
         attachments: savedMeta,
-        kind: 'message',
+        kind: options.kind || 'message',
+        ledger: options.ledger || null,
         id: createId(),
       });
       thread.messages.push(node);
@@ -1380,7 +1443,14 @@
     if (!thread) return;
 
     const text = el.messageInput.value.trim();
-    if (!text && pendingAttachments.length === 0) return;
+    const isLedger = thread.verifiable && composerKind === 'ledger';
+    const amountNum = isLedger ? parseFloat(el.ledgerAmount.value) : NaN;
+    if (isLedger && (!Number.isFinite(amountNum) || amountNum <= 0)) {
+      showToast('Enter a valid amount greater than 0.');
+      el.ledgerAmount.focus();
+      return;
+    }
+    if (!text && pendingAttachments.length === 0 && !isLedger) return;
 
     if (editingMessageId) {
       const msg = thread.messages.find((m) => m.id === editingMessageId);
@@ -1407,11 +1477,32 @@
       blob: item.file,
     }));
 
+    const sendOptions = thread.verifiable
+      ? {
+          kind: composerKind,
+          ledger: isLedger
+            ? {
+                direction: ledgerDirection,
+                amount: amountNum,
+                currency: (el.ledgerCurrency.value || 'USD').trim().toUpperCase() || 'USD',
+                ref: el.ledgerRef.value.trim(),
+              }
+            : null,
+        }
+      : {};
+
     el.messageInput.value = '';
+    if (isLedger) {
+      el.ledgerAmount.value = '';
+      el.ledgerRef.value = '';
+    }
+    if (composerKind === 'decision') {
+      setComposerKind('message');
+    }
     resizeComposer();
     clearPendingAttachments();
 
-    await sendMessageWithAttachments(text, entries);
+    await sendMessageWithAttachments(text, entries, sendOptions);
     el.messageInput.focus();
   }
 
@@ -1470,8 +1561,16 @@
   }
 
   function updateSendButton() {
+    const thread = getActiveThread();
+    const hasLedgerAmt =
+      thread &&
+      thread.verifiable &&
+      composerKind === 'ledger' &&
+      parseFloat(el.ledgerAmount.value) > 0;
     el.sendBtn.disabled =
-      el.messageInput.value.trim().length === 0 && pendingAttachments.length === 0;
+      el.messageInput.value.trim().length === 0 &&
+      pendingAttachments.length === 0 &&
+      !hasLedgerAmt;
   }
 
   // ---------- Signing Identity & Verifiable Chain ----------
@@ -1491,6 +1590,7 @@
     closeDropdowns();
     const ident = await ensureIdentity();
     el.identityNameInput.value = ident.displayName || 'Me';
+    el.identityRoleInput.value = ident.role || '';
     el.identityFingerprint.textContent = ident.fingerprint;
     el.identityModal.hidden = false;
     requestAnimationFrame(() => {
@@ -1507,8 +1607,10 @@
     e.preventDefault();
     const name = el.identityNameInput.value.trim();
     if (!name) return;
+    const role = el.identityRoleInput.value.trim();
     const ident = await ensureIdentity();
     ident.displayName = name;
+    ident.role = role;
     signingIdentity = ident;
     await window.ThreadsStorage.saveIdentity(signingIdentity);
     closeIdentityModal();
@@ -1524,6 +1626,29 @@
     el.chainStatusPill.classList.remove('is-broken');
     el.chainStatusPill.textContent = 'Verifying…';
     el.chainMetaText.textContent = '';
+
+    // Render Ledger Summary Bar
+    const ledger = window.ThreadsChain.computeLedgerSummary(thread);
+    el.ledgerSummaryBar.innerHTML = '';
+    if (ledger.length > 0) {
+      el.ledgerSummaryBar.hidden = false;
+      for (const l of ledger) {
+        const item = document.createElement('span');
+        item.className = 'ledger-sum-item';
+        const inEl = document.createElement('span');
+        inEl.className = 'ledger-in-text';
+        inEl.textContent = `In: +${l.totalIn.toFixed(2)} ${l.currency}`;
+        const outEl = document.createElement('span');
+        outEl.className = 'ledger-out-text';
+        outEl.textContent = `Out: -${l.totalOut.toFixed(2)} ${l.currency}`;
+        const balEl = document.createElement('span');
+        balEl.textContent = `Bal: ${l.balance.toFixed(2)} ${l.currency}`;
+        item.append(inEl, outEl, balEl);
+        el.ledgerSummaryBar.appendChild(item);
+      }
+    } else {
+      el.ledgerSummaryBar.hidden = true;
+    }
 
     const threadIdAtCall = thread.id;
     window.ThreadsChain.verifyThreadChain(thread)
@@ -1541,16 +1666,54 @@
               ? ` · Checkpoint saved`
               : '';
           el.chainMetaText.textContent = `Tip ${res.tipHash.slice(0, 10)}…${anchorNote}`;
+
+          // Render Participants & Keys strip
+          el.participantsStrip.innerHTML = '';
+          if (res.participants.length > 0) {
+            el.participantsStrip.hidden = false;
+            for (const p of res.participants) {
+              const chip = document.createElement('span');
+              chip.className = 'participant-chip';
+              const strong = document.createElement('strong');
+              strong.textContent = p.role ? `${p.name} (${p.role})` : p.name;
+              const code = document.createElement('code');
+              code.textContent = p.fingerprint;
+              const cnt = document.createTextNode(` · ${p.count}`);
+              chip.append(strong, code, cnt);
+              el.participantsStrip.appendChild(chip);
+            }
+          } else {
+            el.participantsStrip.hidden = true;
+          }
         } else {
           el.chainStatusPill.classList.add('is-broken');
           el.chainStatusPill.textContent = '⚠ Tampering Detected';
           el.chainMetaText.textContent = res.reason || 'Chain integrity failed';
+          el.participantsStrip.hidden = true;
         }
+        el.chainDetailsRow.hidden = el.ledgerSummaryBar.hidden && el.participantsStrip.hidden;
       })
       .catch(() => {
         el.chainStatusPill.classList.add('is-broken');
         el.chainStatusPill.textContent = 'Verification Error';
       });
+  }
+
+  async function handleOpenCertificate() {
+    const thread = getActiveThread();
+    if (!thread || !thread.verifiable) return;
+    const verification = await window.ThreadsChain.verifyThreadChain(thread);
+    const certHtml = window.ThreadsPublish.generateCertificateHtml(thread, verification);
+    const win = window.open('', '_blank');
+    if (win) {
+      win.document.open();
+      win.document.write(certHtml);
+      win.document.close();
+    } else {
+      const slug = thread.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'thread';
+      downloadFile(`${slug}-certificate.html`, certHtml, 'text/html;charset=utf-8');
+      showToast('Audit Certificate downloaded (popup blocked)');
+    }
   }
 
   async function handleCosignThread() {
@@ -2261,6 +2424,17 @@
     el.cosignBtn.addEventListener('click', handleCosignThread);
     el.anchorBtcBtn.addEventListener('click', handleAnchorBitcoin);
     el.passThreadBtn.addEventListener('click', handlePassSignedThread);
+    el.certificateBtn.addEventListener('click', handleOpenCertificate);
+
+    for (const pill of el.entryPills) {
+      pill.addEventListener('click', () => setComposerKind(pill.dataset.kind));
+    }
+    el.ledgerDirIn.addEventListener('click', () => setLedgerDirection('in'));
+    el.ledgerDirOut.addEventListener('click', () => setLedgerDirection('out'));
+    el.ledgerAmount.addEventListener('input', updateSendButton);
+    el.ledgerRefGen.addEventListener('click', () => {
+      el.ledgerRef.value = window.ThreadsChain.generateRefCode();
+    });
     el.identityCloseBtn.addEventListener('click', closeIdentityModal);
     el.identityCancelBtn.addEventListener('click', closeIdentityModal);
     el.identityForm.addEventListener('submit', handleIdentitySubmit);
