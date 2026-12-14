@@ -109,6 +109,7 @@
   let modalMode = 'create'; // 'create' | 'rename'
   let modalSelectedColor = COLORS[0];
   let modalSelectedTemplate = 'blank';
+  let pendingAfterIdentity = null;
   let toastTimer = null;
 
   // Pending attachments in composer: Array<{ id, file, name, mime, size, kind, previewUrl? }>
@@ -168,6 +169,9 @@
     tabCountAudio: document.getElementById('tab-count-audio'),
     chainBar: document.getElementById('chain-bar'),
     chainStatusPill: document.getElementById('chain-status-pill'),
+    techDetailsToggle: document.getElementById('tech-details-toggle'),
+    techDetailsBox: document.getElementById('tech-details-box'),
+    nextStepHint: document.getElementById('next-step-hint'),
     chainMetaText: document.getElementById('chain-meta-text'),
     cosignBtn: document.getElementById('cosign-btn'),
     challengeBtn: document.getElementById('challenge-btn'),
@@ -592,7 +596,7 @@
 
     const count = thread.messages.length;
     el.chatSubtitle.textContent = thread.verifiable
-      ? `Verifiable chain · ${count} signed ${count === 1 ? 'node' : 'nodes'}`
+      ? `Tamper-proof record · ${count} ${count === 1 ? 'entry' : 'entries'}`
       : count === 0
         ? 'Empty thread'
         : `${count} ${count === 1 ? 'message' : 'messages'}`;
@@ -952,7 +956,8 @@
         const card = document.createElement('div');
         card.className = 'cosign-card';
         const rolePart = msg.author.role ? ` (${msg.author.role})` : '';
-        card.textContent = `✓ Co-signed by ${msg.author.name}${rolePart} · ${msg.author.fingerprint} · Node #${msg.index} · ${formatTime(msg.createdAt)}`;
+        card.title = `Verification ID: ${msg.author.fingerprint}`;
+        card.textContent = `✓ Signed off by ${msg.author.name}${rolePart} · ${formatTime(msg.createdAt)}`;
         csRow.appendChild(card);
         fragment.appendChild(csRow);
         continue;
@@ -965,10 +970,10 @@
         const card = document.createElement('div');
         card.className = 'challenge-card';
         const strong = document.createElement('strong');
-        strong.textContent = `Verification Challenge · Node #${msg.index}`;
+        strong.textContent = `Proof Requested · Entry #${msg.index}`;
         const span = document.createElement('span');
         const rolePart = msg.author.role ? ` (${msg.author.role})` : '';
-        span.textContent = `${msg.text} — requested by ${msg.author.name}${rolePart} · ${formatTime(msg.createdAt)}`;
+        span.textContent = `${msg.text} — asked by ${msg.author.name}${rolePart} · ${formatTime(msg.createdAt)}`;
         card.append(strong, span);
         chRow.appendChild(card);
         fragment.appendChild(chRow);
@@ -1028,14 +1033,12 @@
       if (thread.verifiable && msg.author) {
         const authorLine = document.createElement('div');
         authorLine.className = 'message-author';
+        authorLine.title = `Verification ID: ${msg.author.fingerprint}`;
         const authorName = document.createElement('span');
         authorName.textContent = msg.author.role
-          ? `${msg.author.name} (${msg.author.role})`
+          ? `${msg.author.name} · ${msg.author.role}`
           : msg.author.name;
-        const authorFp = document.createElement('span');
-        authorFp.className = 'message-author-fp';
-        authorFp.textContent = msg.author.fingerprint;
-        authorLine.append(authorName, authorFp);
+        authorLine.appendChild(authorName);
         bubble.appendChild(authorLine);
       }
 
@@ -1074,7 +1077,8 @@
       meta.className = 'message-meta';
       if (thread.verifiable && msg.index) {
         const nodeTag = document.createElement('span');
-        nodeTag.textContent = `#${msg.index} · ${(msg.nodeHash || '').slice(0, 6)}`;
+        nodeTag.textContent = `#${msg.index}`;
+        nodeTag.title = `Entry hash: ${msg.nodeHash || ''}`;
         meta.appendChild(nodeTag);
       }
       if (msg.editedAt) {
@@ -1699,10 +1703,21 @@
     return signingIdentity;
   }
 
+  async function requireNamedIdentity(onReady) {
+    const ident = await ensureIdentity();
+    if (!ident.nameConfirmed && (!ident.displayName || ident.displayName === 'Me')) {
+      pendingAfterIdentity = onReady;
+      await openIdentityModal();
+      return false;
+    }
+    await onReady(ident);
+    return true;
+  }
+
   async function openIdentityModal() {
     closeDropdowns();
     const ident = await ensureIdentity();
-    el.identityNameInput.value = ident.displayName || 'Me';
+    el.identityNameInput.value = ident.nameConfirmed ? ident.displayName : '';
     el.identityRoleInput.value = ident.role || '';
     el.identityFingerprint.textContent = ident.fingerprint;
     el.identityModal.hidden = false;
@@ -1714,6 +1729,7 @@
 
   function closeIdentityModal() {
     el.identityModal.hidden = true;
+    pendingAfterIdentity = null;
   }
 
   async function handleIdentitySubmit(e) {
@@ -1724,10 +1740,16 @@
     const ident = await ensureIdentity();
     ident.displayName = name;
     ident.role = role;
+    ident.nameConfirmed = true;
     signingIdentity = ident;
     await window.ThreadsStorage.saveIdentity(signingIdentity);
-    closeIdentityModal();
-    showToast(`Signing identity saved as "${name}"`);
+    const nextAction = pendingAfterIdentity;
+    pendingAfterIdentity = null;
+    el.identityModal.hidden = true;
+    showToast(`Saved as "${name}"`);
+    if (nextAction) {
+      await nextAction(signingIdentity);
+    }
   }
 
   function updateChainBar(thread) {
@@ -1769,39 +1791,68 @@
         const current = getActiveThread();
         if (!current || current.id !== threadIdAtCall) return;
         if (res.valid) {
-          el.chainStatusPill.classList.remove('is-broken');
-          el.chainStatusPill.textContent = `✓ Verified · ${res.checkedNodes} ${res.checkedNodes === 1 ? 'node' : 'nodes'}`;
+          const lastMsg = thread.messages[thread.messages.length - 1];
+          const waitingForProof = lastMsg && lastMsg.kind === 'challenge';
+          el.chainStatusPill.classList.remove('is-broken', 'is-waiting');
+          if (waitingForProof) {
+            el.chainStatusPill.classList.add('is-waiting');
+            el.chainStatusPill.textContent = 'Waiting for photo proof';
+          } else {
+            el.chainStatusPill.textContent = '✓ Verified — Nothing altered';
+          }
+
           const anchors = thread.anchors || [];
           const btcAnchors = anchors.filter((a) => a.status === 'bitcoin_anchored');
           const anchorNote = btcAnchors.length
-            ? ` · Bitcoin anchored (${btcAnchors.length})`
+            ? ` · Bitcoin timestamped (${btcAnchors.length})`
             : anchors.length
-              ? ` · Checkpoint saved`
-              : '';
-          el.chainMetaText.textContent = `Tip ${res.tipHash.slice(0, 10)}…${anchorNote}`;
+              ? ` · Local timestamp saved`
+              : ' · Not timestamped yet';
+          el.chainMetaText.textContent = `SHA-256: ${res.tipHash.slice(0, 14)}… · ${res.checkedNodes} entries${anchorNote}`;
 
-          // Render Participants & Keys strip
+          // Guided Next Step hint for non-technical users
+          const latestAnchor = anchors[anchors.length - 1];
+          const isTimestampedNow =
+            latestAnchor && latestAnchor.nodeIndex === thread.messages.length && thread.messages.length > 0;
+          if (thread.messages.length === 0) {
+            el.nextStepHint.hidden = false;
+            el.nextStepHint.textContent = 'Step 1: Fill in and send your first entry below to start this record.';
+          } else if (waitingForProof) {
+            el.nextStepHint.hidden = false;
+            el.nextStepHint.textContent = 'Waiting for reply: Click "Send for Reply" to share this file so the other person can attach their photo proof.';
+          } else if (!isTimestampedNow) {
+            el.nextStepHint.hidden = false;
+            el.nextStepHint.textContent = 'Next step: Click "Lock & Timestamp" (or "Update Timestamp") above to permanently prove today\'s date.';
+          } else if (res.participants.length < 2) {
+            el.nextStepHint.hidden = false;
+            el.nextStepHint.textContent = 'Next step: Click "Send for Reply" to have a partner or witness sign off, or click "Publish" to share online.';
+          } else {
+            el.nextStepHint.hidden = true;
+          }
+
+          // Render Participants strip (clean human view; fingerprint in tooltip)
           el.participantsStrip.innerHTML = '';
           if (res.participants.length > 0) {
             el.participantsStrip.hidden = false;
             for (const p of res.participants) {
               const chip = document.createElement('span');
               chip.className = 'participant-chip';
+              chip.title = `Verification ID: ${p.fingerprint}`;
               const strong = document.createElement('strong');
               strong.textContent = p.role ? `${p.name} (${p.role})` : p.name;
-              const code = document.createElement('code');
-              code.textContent = p.fingerprint;
               const cnt = document.createTextNode(` · ${p.count}`);
-              chip.append(strong, code, cnt);
+              chip.append(strong, cnt);
               el.participantsStrip.appendChild(chip);
             }
           } else {
             el.participantsStrip.hidden = true;
           }
         } else {
+          el.chainStatusPill.classList.remove('is-waiting');
           el.chainStatusPill.classList.add('is-broken');
-          el.chainStatusPill.textContent = '⚠ Tampering Detected';
-          el.chainMetaText.textContent = res.reason || 'Chain integrity failed';
+          el.chainStatusPill.textContent = '⚠ Warning — Record was altered';
+          el.chainMetaText.textContent = res.reason || 'Integrity check failed';
+          el.nextStepHint.hidden = true;
           el.participantsStrip.hidden = true;
         }
         el.chainDetailsRow.hidden = el.ledgerSummaryBar.hidden && el.participantsStrip.hidden;
@@ -1832,68 +1883,72 @@
   async function handleChallengeThread() {
     const thread = getActiveThread();
     if (!thread || !thread.verifiable) return;
-    const code = window.ThreadsChain.generateChallengeCode();
-    const note = window.prompt(
-      `Issue verification challenge code "${code}".\nAdd a short instruction for the photo/video proof:`,
-      'Photo holding this code next to the school sign or labeled equipment'
-    );
-    if (note === null) return;
+    await requireNamedIdentity(async (identity) => {
+      const code = window.ThreadsChain.generateChallengeCode();
+      const note = window.prompt(
+        `Ask for fresh physical proof using code "${code}".\nWhat should they show in the photo or video?`,
+        'Photo holding this code next to the school sign or labeled equipment'
+      );
+      if (note === null) return;
 
-    const identity = await ensureIdentity();
-    const text = note.trim() ? `${code} — ${note.trim()}` : code;
-    const node = await window.ThreadsChain.createSignedNode({
-      thread,
-      identity,
-      text,
-      attachments: [],
-      kind: 'challenge',
-      id: createId(),
+      const text = note.trim() ? `${code} — ${note.trim()}` : code;
+      const node = await window.ThreadsChain.createSignedNode({
+        thread,
+        identity,
+        text,
+        attachments: [],
+        kind: 'challenge',
+        id: createId(),
+      });
+      thread.messages.push(node);
+      thread.updatedAt = node.createdAt;
+      await persistState();
+      renderThreadList();
+      renderActiveThread({ scrollToBottom: true });
+      showToast(`Proof request ${code} added`);
     });
-    thread.messages.push(node);
-    thread.updatedAt = node.createdAt;
-    await persistState();
-    renderThreadList();
-    renderActiveThread({ scrollToBottom: true });
-    showToast(`Challenge ${code} signed & appended`);
   }
 
   async function handleCosignThread() {
     const thread = getActiveThread();
     if (!thread || !thread.verifiable) return;
-    const identity = await ensureIdentity();
-    const node = await window.ThreadsChain.createSignedNode({
-      thread,
-      identity,
-      text: `Co-signed conversation up to Node #${thread.messages.length}`,
-      attachments: [],
-      kind: 'cosign',
-      id: createId(),
+    await requireNamedIdentity(async (identity) => {
+      const node = await window.ThreadsChain.createSignedNode({
+        thread,
+        identity,
+        text: `Signed off on this record up to entry #${thread.messages.length}`,
+        attachments: [],
+        kind: 'cosign',
+        id: createId(),
+      });
+      thread.messages.push(node);
+      thread.updatedAt = node.createdAt;
+      await persistState();
+      renderThreadList();
+      renderActiveThread({ scrollToBottom: true });
+      showToast(`Signed off as ${identity.displayName}`);
     });
-    thread.messages.push(node);
-    thread.updatedAt = node.createdAt;
-    await persistState();
-    renderThreadList();
-    renderActiveThread({ scrollToBottom: true });
-    showToast(`Co-signed as ${identity.displayName}`);
   }
 
   function updatePutOnChainButton(thread) {
     if (!thread) return;
     if (!thread.verifiable) {
       el.putOnChainBtn.classList.remove('is-published');
-      el.putOnChainLabel.textContent = 'Put on Chain';
-      el.putOnChainBtn.title = 'Seal this thread as an immutable hash chain and anchor to Bitcoin';
+      el.putOnChainLabel.textContent = 'Lock & Timestamp';
+      el.putOnChainBtn.title = 'Make this thread tamper-proof and record a permanent timestamp';
       return;
     }
     const anchors = thread.anchors || [];
     const latestAnchor = anchors[anchors.length - 1];
     const isUpToDate =
-      latestAnchor && latestAnchor.nodeIndex === (thread.messages || []).length;
+      latestAnchor &&
+      latestAnchor.nodeIndex === (thread.messages || []).length &&
+      (thread.messages || []).length > 0;
     el.putOnChainBtn.classList.toggle('is-published', Boolean(isUpToDate));
-    el.putOnChainLabel.textContent = isUpToDate ? 'On Chain' : 'Anchor to Chain';
+    el.putOnChainLabel.textContent = isUpToDate ? '✓ Timestamped' : 'Lock & Timestamp';
     el.putOnChainBtn.title = isUpToDate
-      ? 'Anchored on chain at latest node (click to create a new checkpoint)'
-      : 'Anchor latest appended nodes to Bitcoin via OpenTimestamps';
+      ? 'Timestamped at latest entry (click to create a fresh timestamp)'
+      : 'Permanently timestamp the latest entries';
   }
 
   async function handlePutOnChainClick() {
@@ -1902,32 +1957,33 @@
 
     if (!thread.verifiable) {
       const confirmed = window.confirm(
-        `Seal "${thread.title}" as an append-only hash chain and anchor its SHA-256 hash to Bitcoin?\n\nOnce sealed, messages can still be appended, but existing and future messages can never be edited or deleted.`
+        `Make "${thread.title}" a Tamper-Proof Record and permanently timestamp it?\n\nYou can still add new messages later, but existing and future messages can never be edited or deleted.`
       );
       if (!confirmed) return;
 
-      el.putOnChainBtn.disabled = true;
-      el.putOnChainLabel.textContent = 'Sealing…';
-      try {
-        cancelEdit();
-        const identity = await ensureIdentity();
-        await window.ThreadsChain.sealThreadToChain(thread, identity);
-        const res = await window.ThreadsChain.anchorToBitcoin(thread);
-        thread.anchors.push(res.anchor);
-        await persistState();
-        renderThreadList();
-        renderActiveThread({ scrollToBottom: false });
-        showToast(
-          res.ok
-            ? 'Thread sealed & anchored to Bitcoin (OpenTimestamps)!'
-            : 'Thread sealed & SHA-256 checkpoint saved!'
-        );
-      } catch (err) {
-        showToast(err.message || 'Could not seal thread');
-      } finally {
-        el.putOnChainBtn.disabled = false;
-        updatePutOnChainButton(thread);
-      }
+      await requireNamedIdentity(async (identity) => {
+        el.putOnChainBtn.disabled = true;
+        el.putOnChainLabel.textContent = 'Locking…';
+        try {
+          cancelEdit();
+          await window.ThreadsChain.sealThreadToChain(thread, identity);
+          const res = await window.ThreadsChain.anchorToBitcoin(thread);
+          thread.anchors.push(res.anchor);
+          await persistState();
+          renderThreadList();
+          renderActiveThread({ scrollToBottom: false });
+          showToast(
+            res.ok
+              ? 'Locked & permanently timestamped!'
+              : 'Locked & local timestamp proof saved!'
+          );
+        } catch (err) {
+          showToast(err.message || 'Could not lock record');
+        } finally {
+          el.putOnChainBtn.disabled = false;
+          updatePutOnChainButton(thread);
+        }
+      });
       return;
     }
 
@@ -1956,7 +2012,7 @@
       showToast(err.message || 'Could not anchor thread');
     } finally {
       el.anchorBtcBtn.disabled = false;
-      el.anchorBtcBtn.textContent = 'Anchor to Bitcoin';
+      el.anchorBtcBtn.textContent = 'Re-timestamp now';
     }
   }
 
@@ -2564,7 +2620,16 @@
       renameActiveThread(name, modalSelectedColor);
     } else {
       const tpl = THREAD_TEMPLATES.find((t) => t.id === modalSelectedTemplate) || null;
-      createThread(name, modalSelectedColor, el.verifiableCheckbox.checked, tpl);
+      const isVerifiable = el.verifiableCheckbox.checked;
+      closeModal();
+      if (isVerifiable) {
+        requireNamedIdentity(async () => {
+          await createThread(name, modalSelectedColor, true, tpl);
+        });
+      } else {
+        createThread(name, modalSelectedColor, false, tpl);
+      }
+      return;
     }
     closeModal();
   }
@@ -2660,6 +2725,12 @@
     });
 
     // Verifiable Chain Bar & Signing Identity
+    el.techDetailsToggle.addEventListener('click', () => {
+      const opening = el.techDetailsBox.hidden;
+      el.techDetailsBox.hidden = !opening;
+      el.techDetailsToggle.setAttribute('aria-expanded', String(opening));
+      el.techDetailsToggle.textContent = opening ? 'Hide technical details' : 'Technical details';
+    });
     el.cosignBtn.addEventListener('click', handleCosignThread);
     el.challengeBtn.addEventListener('click', handleChallengeThread);
     el.anchorBtcBtn.addEventListener('click', handleAnchorBitcoin);

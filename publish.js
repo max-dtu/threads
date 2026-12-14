@@ -500,19 +500,21 @@ function renderBundle(b){
       vb.innerHTML='';
       vb.className='vbar '+(res.ok?'ok':'bad');
       const strong=document.createElement('strong');
-      strong.textContent=res.ok?('Verified Tamper-Proof Chain · '+res.nodes+' signed nodes · '+res.authors.length+' participant'+(res.authors.length===1?'':'s')):('Tampering Detected: '+res.reason);
+      strong.textContent=res.ok?('✓ Verified — Nothing has been altered ('+res.nodes+' signed '+(res.nodes===1?'entry':'entries')+', '+res.authors.length+' '+(res.authors.length===1?'person':'people')+')'):('⚠ Warning — This record was altered: '+res.reason);
       vb.appendChild(strong);
       if(res.ok){
-        const det=document.createElement('div');
+        const det=document.createElement('details');
+        det.style.marginTop='4px';
         const anchors=b.anchors||[];
         const btcCount=anchors.filter(a=>a.status==='bitcoin_anchored').length;
-        det.innerHTML='Tip SHA-256: <code>'+res.tip.slice(0,16)+'…</code>'+(btcCount?' · Anchored to Bitcoin (OpenTimestamps)':'');
+        det.innerHTML='<summary style="cursor:pointer;font-size:.78rem;opacity:.85">Technical proof'+(btcCount?' · Permanently timestamped':'')+'</summary><div style="margin-top:4px;font-size:.76rem">SHA-256 Proof: <code>'+res.tip+'</code>'+(btcCount?'<br>Anchored to Bitcoin (OpenTimestamps)':'')+'</div>';
         vb.appendChild(det);
         if(res.authors.length){
           pStrip.hidden=false;pStrip.innerHTML='';
           for(const au of res.authors){
             const ch=document.createElement('span');ch.className='p-chip';
-            ch.innerHTML='<strong></strong> '+(au.role?'('+au.role+') ':'')+'<code>'+au.fp+'</code> · '+au.count;
+            ch.title='Verification ID: '+au.fp;
+            ch.innerHTML='<strong></strong> '+(au.role?'('+au.role+') ':'')+'· '+au.count;
             ch.querySelector('strong').textContent=au.name;
             pStrip.appendChild(ch);
           }

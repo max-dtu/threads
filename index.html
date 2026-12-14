@@ -65,7 +65,7 @@
                   <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
                   <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
                 </svg>
-                Passphrase &amp; Encryption
+                Password Lock
               </button>
               <button type="button" class="dropdown-item" data-action="publish-settings" role="menuitem">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -73,20 +73,20 @@
                   <line x1="2" y1="12" x2="22" y2="12"></line>
                   <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
                 </svg>
-                My Published Website
+                My Website
               </button>
               <button type="button" class="dropdown-item" data-action="identity-settings" role="menuitem">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
                 </svg>
-                Signing Identity
+                Your Name &amp; Role
               </button>
               <button type="button" class="dropdown-item" data-action="import-vthread" role="menuitem">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
                   <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
                 </svg>
-                Import Signed Thread
+                Open Shared Record
               </button>
               <div class="dropdown-divider"></div>
               <button type="button" class="dropdown-item" data-action="export-all" role="menuitem">
@@ -187,12 +187,11 @@
           </div>
 
           <div class="header-actions">
-            <button id="put-on-chain-btn" class="publish-btn" type="button" title="Seal this thread as an immutable hash chain and anchor to Bitcoin">
+            <button id="put-on-chain-btn" class="publish-btn" type="button" title="Make this thread tamper-proof and record a permanent timestamp">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
-                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
               </svg>
-              <span id="put-on-chain-label">Put on Chain</span>
+              <span id="put-on-chain-label">Lock &amp; Timestamp</span>
             </button>
 
             <button id="publish-thread-btn" class="publish-btn" type="button" title="Publish or share this thread">
@@ -266,19 +265,23 @@
 
         <div id="chain-bar" class="chain-bar" hidden>
           <div class="chain-bar-status">
-            <span id="chain-status-pill" class="chain-pill">Verifying…</span>
-            <span id="chain-meta-text" class="chain-meta-text"></span>
+            <span id="chain-status-pill" class="chain-pill">Checking…</span>
+            <button id="tech-details-toggle" class="tech-toggle-btn" type="button" aria-expanded="false">Technical details</button>
           </div>
           <div class="chain-bar-actions">
-            <button id="cosign-btn" class="jump-pill-btn" type="button" title="Append a cryptographic co-signature">Co-Sign</button>
-            <button id="challenge-btn" class="jump-pill-btn" type="button" title="Issue a fresh physical verification challenge code">Challenge</button>
-            <button id="anchor-btc-btn" class="jump-pill-btn" type="button" title="Anchor current tip hash to Bitcoin via OpenTimestamps">Anchor to Bitcoin</button>
-            <button id="pass-thread-btn" class="jump-pill-btn" type="button" title="Export signed thread so another person can verify & append">Pass Thread</button>
-            <button id="certificate-btn" class="jump-pill-btn" type="button" title="Open printable Audit Certificate / Save as PDF">Certificate</button>
+            <button id="cosign-btn" class="jump-pill-btn" type="button" title="Add your official sign-off to this record">Sign Off</button>
+            <button id="challenge-btn" class="jump-pill-btn" type="button" title="Ask the other person for a fresh photo/video proof with a unique code">Ask for Proof</button>
+            <button id="pass-thread-btn" class="jump-pill-btn" type="button" title="Save a file to send via WhatsApp or Email so another person can reply and sign">Send for Reply</button>
+            <button id="certificate-btn" class="jump-pill-btn" type="button" title="Open printable PDF report">PDF Report</button>
           </div>
+          <div id="next-step-hint" class="next-step-hint" hidden></div>
           <div id="chain-details-row" class="chain-details-row" hidden>
             <div id="ledger-summary-bar" class="ledger-summary-bar" hidden></div>
             <div id="participants-strip" class="participants-strip" hidden></div>
+          </div>
+          <div id="tech-details-box" class="tech-details-box" hidden>
+            <span id="chain-meta-text" class="chain-meta-text"></span>
+            <button id="anchor-btc-btn" class="jump-pill-btn" type="button" title="Submit SHA-256 hash to Bitcoin OpenTimestamps">Re-timestamp now</button>
           </div>
         </div>
 
@@ -408,8 +411,8 @@
         <label id="verifiable-toggle-wrap" class="verifiable-toggle">
           <input id="verifiable-checkbox" type="checkbox" />
           <div>
-            <strong>Verifiable Thread (Tamper-Proof)</strong>
-            <span>Append-only hash chain signed by each participant. Messages cannot be edited or deleted once sent.</span>
+            <strong>Tamper-Proof Record</strong>
+            <span>Messages are signed with your name and cannot be edited or deleted once sent.</span>
           </div>
         </label>
 
@@ -609,7 +612,7 @@
   <div id="identity-modal" class="modal-backdrop" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="identity-modal-title">
       <div class="modal-header">
-        <h3 id="identity-modal-title">Your Signing Identity</h3>
+        <h3 id="identity-modal-title">Who is signing this?</h3>
         <button id="identity-close-btn" class="icon-btn small" type="button" aria-label="Close">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -618,24 +621,27 @@
         </button>
       </div>
       <form id="identity-form" class="modal-body">
-        <p class="modal-desc">Every message you append to a Verifiable Thread is digitally signed with your local ECDSA P-256 key so others can prove it came from you.</p>
-        <label class="field-label" for="identity-name-input">Display name</label>
-        <input id="identity-name-input" class="text-input" type="text" placeholder="e.g. Alice" maxlength="40" required autocomplete="off" />
+        <p class="modal-desc">Your name and role appear on every message you send in a Tamper-Proof Record so others know it truly came from you.</p>
+        <label class="field-label" for="identity-name-input">Your name</label>
+        <input id="identity-name-input" class="text-input" type="text" placeholder="e.g. Principal Ahmad" maxlength="40" required autocomplete="off" />
 
-        <label class="field-label field-gap" for="identity-role-input">Role (optional)</label>
-        <input id="identity-role-input" class="text-input" type="text" placeholder="e.g. Treasurer, Tenant, Witness, Caregiver" maxlength="32" autocomplete="off" />
+        <label class="field-label field-gap" for="identity-role-input">Your role or organization (optional)</label>
+        <input id="identity-role-input" class="text-input" type="text" placeholder="e.g. Al-Noor School, Treasurer, Witness" maxlength="40" autocomplete="off" />
 
-        <div class="fingerprint-box">
-          <div>
-            <span class="site-banner-label">Public key fingerprint</span>
-            <code id="identity-fingerprint" class="fingerprint-code">Generating…</code>
+        <details class="tech-disclosure">
+          <summary>Show verification code (for auditors)</summary>
+          <div class="fingerprint-box">
+            <div>
+              <span class="site-banner-label">Unique verification ID</span>
+              <code id="identity-fingerprint" class="fingerprint-code">Generating…</code>
+            </div>
+            <button id="copy-fingerprint-btn" class="jump-pill-btn" type="button">Copy</button>
           </div>
-          <button id="copy-fingerprint-btn" class="jump-pill-btn" type="button">Copy</button>
-        </div>
+        </details>
 
         <div class="modal-actions">
           <button id="identity-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
-          <button class="btn btn-primary" type="submit">Save Name</button>
+          <button class="btn btn-primary" type="submit">Save &amp; Continue</button>
         </div>
       </form>
     </div>

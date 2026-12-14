@@ -2380,3 +2380,66 @@ textarea:focus-visible {
 [data-theme="dark"] .challenge-card strong {
   color: #fbbf24;
 }
+
+/* =========================================================
+   Plain-Language UX: Next-Step Hint, Amber Pill, Tech Details
+   ========================================================= */
+
+.chain-pill.is-waiting {
+  background: rgba(245, 158, 11, 0.16);
+  color: #b45309;
+}
+
+[data-theme="dark"] .chain-pill.is-waiting {
+  color: #fbbf24;
+}
+
+.tech-toggle-btn {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.tech-toggle-btn:hover {
+  color: var(--text-primary);
+}
+
+.next-step-hint {
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--text-primary);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.tech-details-box {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+}
+
+.tech-disclosure {
+  margin-top: 14px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.tech-disclosure summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.tech-disclosure .fingerprint-box {
+  margin-top: 8px;
+}
