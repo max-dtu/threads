@@ -4358,14 +4358,13 @@
     }
   }
 
-  // ---------- PWA Install & First-Visit Language Banner ----------
+  // ---------- Mobile PWA Install Banner ----------
   function initPwaInstallBanner() {
     const banner = document.getElementById('pwa-install-banner');
     if (!banner) return;
     const titleEl = document.getElementById('pwa-banner-title');
     const subEl = document.getElementById('pwa-banner-sub');
     const installBtn = document.getElementById('pwa-install-btn');
-    const langBtn = document.getElementById('pwa-lang-btn');
     const dismissBtn = document.getElementById('pwa-dismiss-btn');
 
     const DISMISS_KEY = 'threads_pwa_banner_dismissed_v1';
@@ -4373,6 +4372,7 @@
       window.matchMedia('(display-mode: standalone)').matches ||
       Boolean(window.navigator.standalone);
     const isIos = /iphone|ipad|ipod/i.test(window.navigator.userAgent || '');
+    const isMobile = isIos || /android/i.test(window.navigator.userAgent || '');
     let deferredPrompt = null;
 
     function isDismissedRecently() {
@@ -4386,9 +4386,6 @@
 
     function updateBannerCopy() {
       const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
-      if (langBtn) {
-        langBtn.textContent = isAr ? 'English' : 'العربية';
-      }
       if (deferredPrompt) {
         titleEl.textContent = isAr ? 'ثبّت تطبيق Threads' : 'Install Threads App';
         subEl.textContent = isAr
@@ -4402,25 +4399,12 @@
           ? 'اضغط زر المشاركة (⎋) ثم «إضافة إلى الشاشة الرئيسية».'
           : 'Tap Share (⎋) then "Add to Home Screen".';
         installBtn.hidden = true;
-      } else {
-        titleEl.textContent = isAr ? 'مرحباً بك في Threads' : 'Welcome to Threads';
-        subEl.textContent = isAr
-          ? 'محادثات خاصة وتبرعات وخدمات موثّقة.'
-          : 'Private threads, verified donations & direct services.';
-        installBtn.hidden = true;
       }
     }
 
     function maybeShowBanner() {
-      if (isDismissedRecently()) return;
-      const hasChosenLang = (() => {
-        try {
-          return Boolean(localStorage.getItem('threads_lang_v1'));
-        } catch {
-          return true;
-        }
-      })();
-      if (deferredPrompt || (isIos && !isStandalone) || !hasChosenLang) {
+      if (isDismissedRecently() || isStandalone || !isMobile) return;
+      if (deferredPrompt || isIos) {
         updateBannerCopy();
         banner.hidden = false;
       }
@@ -4448,17 +4432,6 @@
         }
         deferredPrompt = null;
         banner.hidden = true;
-      });
-    }
-
-    if (langBtn) {
-      langBtn.addEventListener('click', () => {
-        if (!window.ThreadsI18n) return;
-        const next = window.ThreadsI18n.getLang() === 'ar' ? 'en' : 'ar';
-        window.ThreadsI18n.setLang(next);
-        updateLangButton();
-        updateBannerCopy();
-        render();
       });
     }
 
