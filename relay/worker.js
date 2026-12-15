@@ -13,7 +13,46 @@ const CORS_HEADERS = {
 const MAX_BODY_BYTES = 10 * 1024 * 1024; // 10 MB per encrypted envelope
 const MAX_BOARD_ITEM_BYTES = 32 * 1024; // 32 KB per public listing/club
 const MAX_BOARD_ITEMS = 200;
+const BOARD_EXPIRY_MS = 30 * 24 * 60 * 60 * 1000; // 30 days auto-expiry for public posts
+const AUTO_HIDE_FLAG_THRESHOLD = 3; // Hide public item after 3 distinct reporters
+const RATE_LIMIT_POSTS_PER_HOUR = 10;
+const RATE_LIMIT_FLAGS_PER_HOUR = 20;
 const TTL_SECONDS = 60 * 60 * 24 * 90; // 90 days
+
+async function hashIpShort(request) {
+  const ip =
+    request.headers.get('CF-Connecting-IP') ||
+    request.headers.get('X-Forwarded-For') ||
+    'unknown';
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(`threads-rl:${ip}`)
+  );
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0'))
+    .join('')
+    .slice(0, 16);
+}
+
+async function checkRateLimit(env, ipHash, bucket, maxPerHour) {
+  const hourSlot = Math.floor(Date.now() / (60 * 60 * 1000));
+  const key = `rl:${bucket}:${ipHash}:${hourSlot}`;
+  const raw = await env.THREADS_RELAY.get(key);
+  const count = raw ? Number(raw) || 0 : 0;
+  if (count >= maxPerHour) {
+    return false;
+  }
+  await env.THREADS_RELAY.put(key, String(count + 1), { expirationTtl: 3700 });
+  return true;
+}
+
+function isPublicItemVisible(item, now) {
+  if (!item || !item.id) return false;
+  if ((Number(item.flagCount) || 0) >= AUTO_HIDE_FLAG_THRESHOLD) return false;
+  // Delivered donation audit records remain visible; open listings/clubs expire after 30 days
+  if (item.status === 'delivered') return true;
+  if (item.postedAt && now - Number(item.postedAt) > BOARD_EXPIRY_MS) return false;
+  return true;
+}
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -35,6 +74,10 @@ export default {
 
     // Cryptographic voucher sign-off upgrade for a public Browse listing
     if (url.pathname === '/board/requests/vouch' && request.method === 'POST') {
+      const ipHash = await hashIpShort(request);
+      if (!(await checkRateLimit(env, ipHash, 'post', RATE_LIMIT_POSTS_PER_HOUR))) {
+        return json({ error: 'Too many requests. Please try again later.' }, 429);
+      }
       const text = await request.text();
       if (text.length > MAX_BOARD_ITEM_BYTES) {
         return json({ error: 'Payload too large' }, 413);
@@ -93,6 +136,52 @@ export default {
       return json({ ok: true, updated });
     }
 
+    // One-tap Report / Flag endpoint for public boards (auto-hides after 3 distinct reporters)
+    const flagMatch = url.pathname.match(/^\/board\/(requests|circles)\/flag$/);
+    if (flagMatch && request.method === 'POST') {
+      const ipHash = await hashIpShort(request);
+      if (!(await checkRateLimit(env, ipHash, 'flag', RATE_LIMIT_FLAGS_PER_HOUR))) {
+        return json({ error: 'Too many reports. Please try again later.' }, 429);
+      }
+      let body;
+      try {
+        body = JSON.parse(await request.text());
+      } catch {
+        return json({ error: 'Invalid JSON' }, 400);
+      }
+      const targetId = body && typeof body.id === 'string' ? body.id.trim() : '';
+      if (!targetId) return json({ error: 'Missing item id' }, 400);
+
+      const boardKey = `board:${flagMatch[1]}`;
+      const existingRaw = await env.THREADS_RELAY.get(boardKey);
+      const existing = existingRaw ? JSON.parse(existingRaw) : [];
+      if (!Array.isArray(existing)) return json({ ok: true, flagged: false });
+
+      let flagged = false;
+      let hidden = false;
+      const next = existing.map((item) => {
+        if (!item || item.id !== targetId) return item;
+        const reporters = Array.isArray(item.flaggedBy) ? [...item.flaggedBy] : [];
+        if (!reporters.includes(ipHash)) {
+          reporters.push(ipHash);
+        }
+        flagged = true;
+        hidden = reporters.length >= AUTO_HIDE_FLAG_THRESHOLD;
+        return {
+          ...item,
+          flaggedBy: reporters,
+          flagCount: reporters.length,
+        };
+      });
+
+      if (flagged) {
+        await env.THREADS_RELAY.put(boardKey, JSON.stringify(next), {
+          expirationTtl: TTL_SECONDS,
+        });
+      }
+      return json({ ok: true, flagged, hidden });
+    }
+
     // Public Browse & Clubs shared board endpoints (private threads stay E2EE on /relay/:id)
     const boardMatch = url.pathname.match(/^\/board\/(requests|circles)$/);
     if (boardMatch) {
@@ -101,10 +190,21 @@ export default {
       if (request.method === 'GET') {
         const raw = await env.THREADS_RELAY.get(boardKey);
         const items = raw ? JSON.parse(raw) : [];
-        return json({ ok: true, items: Array.isArray(items) ? items : [] });
+        const now = Date.now();
+        const visible = (Array.isArray(items) ? items : [])
+          .filter((item) => isPublicItemVisible(item, now))
+          .map((item) => {
+            const { flaggedBy, ...publicItem } = item;
+            return publicItem;
+          });
+        return json({ ok: true, items: visible });
       }
 
       if (request.method === 'POST') {
+        const ipHash = await hashIpShort(request);
+        if (!(await checkRateLimit(env, ipHash, 'post', RATE_LIMIT_POSTS_PER_HOUR))) {
+          return json({ error: 'Rate limit reached. Please try again in an hour.' }, 429);
+        }
         const text = await request.text();
         if (text.length > MAX_BOARD_ITEM_BYTES) {
           return json({ error: 'Listing too large' }, 413);
@@ -122,8 +222,16 @@ export default {
 
         const existingRaw = await env.THREADS_RELAY.get(boardKey);
         const existing = existingRaw ? JSON.parse(existingRaw) : [];
-        const filtered = (Array.isArray(existing) ? existing : []).filter((x) => x && x.id !== item.id);
-        const next = [item, ...filtered].slice(0, MAX_BOARD_ITEMS);
+        const list = Array.isArray(existing) ? existing : [];
+        const prevItem = list.find((x) => x && x.id === item.id);
+        const stampedItem = {
+          ...item,
+          postedAt: (prevItem && prevItem.postedAt) || item.postedAt || Date.now(),
+          flagCount: (prevItem && prevItem.flagCount) || 0,
+          flaggedBy: (prevItem && prevItem.flaggedBy) || [],
+        };
+        const filtered = list.filter((x) => x && x.id !== item.id);
+        const next = [stampedItem, ...filtered].slice(0, MAX_BOARD_ITEMS);
 
         await env.THREADS_RELAY.put(boardKey, JSON.stringify(next), {
           expirationTtl: TTL_SECONDS,

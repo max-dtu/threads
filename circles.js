@@ -4,6 +4,7 @@
   const THEME_KEY = 'threads_theme_v1';
   const LANG_KEY = 'threads_lang_v1';
   const LOCAL_CIRCLES_KEY = 'threads_circles_local_v1';
+  const FLAGGED_KEY = 'threads_flagged_ids_v1';
   const DEFAULT_RELAY_URL = 'https://threads-zk-relay.xthreads.workers.dev';
 
   const COPY = {
@@ -44,6 +45,9 @@
       full: 'Table Full',
       takeSeat: 'Take a Seat (Join Thread)',
       noResults: 'No matching circles in this filter yet.',
+      reportBtn: 'Report',
+      reportConfirm: 'Report this club as spam, misleading, or unsafe? It will be hidden for you immediately.',
+      reportDone: '✓ Reported — thank you for keeping Local Circles safe.',
     },
     ar: {
       backToApp: '← فتح التطبيق',
@@ -82,6 +86,9 @@
       full: 'اكتملت المقاعد',
       takeSeat: 'احجز مقعداً (انضم للمحادثة)',
       noResults: 'لا توجد دوائر مطابقة حالياً.',
+      reportBtn: 'إبلاغ',
+      reportConfirm: 'هل تريد الإبلاغ عن هذه الدائرة كمزعجة أو غير آمنة؟ سيتم إخفاؤها لديك فوراً.',
+      reportDone: '✓ تم الإبلاغ — شكراً لمساعدتك في حماية المجتمع.',
     },
   };
 
@@ -224,9 +231,43 @@
     }
   }
 
+  function getFlaggedSet() {
+    try {
+      const raw = localStorage.getItem(FLAGGED_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return new Set(Array.isArray(arr) ? arr : []);
+    } catch {
+      return new Set();
+    }
+  }
+
+  async function flagCircle(circleId) {
+    if (!window.confirm(c('reportConfirm'))) return;
+    const set = getFlaggedSet();
+    set.add(circleId);
+    try {
+      localStorage.setItem(FLAGGED_KEY, JSON.stringify(Array.from(set)));
+    } catch {
+      // ignore
+    }
+    try {
+      await fetch(`${DEFAULT_RELAY_URL}/board/circles/flag`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: circleId }),
+      });
+    } catch {
+      // hidden locally even if offline
+    }
+    renderGrid();
+    showToast(c('reportDone'));
+  }
+
   function renderGrid() {
+    const flagged = getFlaggedSet();
     const q = searchQuery.trim().toLowerCase();
     const list = (dataset.circles || []).filter((item) => {
+      if (flagged.has(item.id)) return false;
       if (audienceFilter !== 'all' && item.audience !== audienceFilter) return false;
       if (activityFilter !== 'all' && item.activity !== activityFilter) return false;
       if (!q) return true;
@@ -349,6 +390,14 @@
         fullSpan.textContent = c('full');
         actions.appendChild(fullSpan);
       }
+
+      const flagBtn = document.createElement('button');
+      flagBtn.type = 'button';
+      flagBtn.className = 'flag-link-btn';
+      flagBtn.title = c('reportBtn');
+      flagBtn.textContent = `⚑ ${c('reportBtn')}`;
+      flagBtn.addEventListener('click', () => flagCircle(item.id));
+      actions.appendChild(flagBtn);
 
       card.append(top, badges, details, summary, ice, seatWrap, actions);
       el.grid.appendChild(card);

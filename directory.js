@@ -6,6 +6,7 @@
   const CURATOR_KEY = 'threads_curator_v1';
   const LOCAL_BOARD_KEY = 'threads_board_local_v1';
   const LOCAL_CIRCLES_KEY = 'threads_circles_local_v1';
+  const FLAGGED_KEY = 'threads_flagged_ids_v1';
   const DEFAULT_RELAY_URL = 'https://threads-zk-relay.xthreads.workers.dev';
 
   const COPY = {
@@ -75,6 +76,9 @@
       close: 'Close',
       startInApp: 'Create Request in Threads',
       approveBtn: 'Approve & Add to Board',
+      reportBtn: 'Report',
+      reportConfirm: 'Report this listing as spam, misleading, or unsafe? It will be hidden for you immediately.',
+      reportDone: '✓ Reported — thank you for keeping Browse safe.',
     },
     ar: {
       backToApp: '← فتح التطبيق',
@@ -142,6 +146,9 @@
       close: 'إغلاق',
       startInApp: 'إنشاء طلب في خيوط',
       approveBtn: 'اعتماد وإضافة إلى القائمة',
+      reportBtn: 'إبلاغ',
+      reportConfirm: 'هل تريد الإبلاغ عن هذا الإعلان كمزعج أو غير آمن؟ سيتم إخفاؤه لديك فوراً.',
+      reportDone: '✓ تم الإبلاغ — شكراً لمساعدتك في حماية المجتمع.',
     },
   };
 
@@ -490,9 +497,44 @@
     await persistBoard(`Update status for ${req.id} -> ${nextStatus}`);
   }
 
+  function getFlaggedSet() {
+    try {
+      const raw = localStorage.getItem(FLAGGED_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return new Set(Array.isArray(arr) ? arr : []);
+    } catch {
+      return new Set();
+    }
+  }
+
+  async function flagBoardItem(kind, itemId) {
+    if (!window.confirm(c('reportConfirm'))) return;
+    const set = getFlaggedSet();
+    set.add(itemId);
+    try {
+      localStorage.setItem(FLAGGED_KEY, JSON.stringify(Array.from(set)));
+    } catch {
+      // ignore
+    }
+    try {
+      await fetch(`${DEFAULT_RELAY_URL}/board/${kind}/flag`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: itemId }),
+      });
+    } catch {
+      // hidden locally even if offline
+    }
+    renderStats();
+    renderGrid();
+    showToast(c('reportDone'));
+  }
+
   function renderClubsGrid() {
+    const flagged = getFlaggedSet();
     const q = searchQuery.trim().toLowerCase();
     const list = (circlesData.circles || []).filter((item) => {
+      if (flagged.has(item.id)) return false;
       if (clubAudienceFilter !== 'all' && item.audience !== clubAudienceFilter) return false;
       if (clubActivityFilter !== 'all' && item.activity !== clubActivityFilter) return false;
       if (!q) return true;
@@ -597,6 +639,14 @@
         actions.appendChild(fullNote);
       }
 
+      const flagBtn = document.createElement('button');
+      flagBtn.type = 'button';
+      flagBtn.className = 'flag-link-btn';
+      flagBtn.title = c('reportBtn');
+      flagBtn.textContent = `⚑ ${c('reportBtn')}`;
+      flagBtn.addEventListener('click', () => flagBoardItem('circles', item.id));
+      actions.appendChild(flagBtn);
+
       card.append(top, venueBox, summary, ice, trust, seatWrap, actions);
       el.reqGrid.appendChild(card);
     }
@@ -608,8 +658,10 @@
       return;
     }
 
+    const flagged = getFlaggedSet();
     const q = searchQuery.trim().toLowerCase();
     const filtered = (dataset.requests || []).filter((req) => {
+      if (flagged.has(req.id)) return false;
       if (activeSection === 'teachers' && req.category !== 'skills') return false;
       if (activeSection === 'donations' && req.category === 'skills') return false;
       if (statusFilter !== 'all' && req.status !== statusFilter) return false;
@@ -717,6 +769,14 @@
         statusNote.textContent = req.status === 'delivered' ? c('viewDelivered') : c('inTransit');
         actions.appendChild(statusNote);
       }
+
+      const flagBtn = document.createElement('button');
+      flagBtn.type = 'button';
+      flagBtn.className = 'flag-link-btn';
+      flagBtn.title = c('reportBtn');
+      flagBtn.textContent = `⚑ ${c('reportBtn')}`;
+      flagBtn.addEventListener('click', () => flagBoardItem('requests', req.id));
+      actions.appendChild(flagBtn);
 
       card.append(top, needBox, summary, trust, actions);
 
