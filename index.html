@@ -87,6 +87,14 @@
                 </svg>
                 <span data-i18n="menuTemplates">Starter Templates</span>
               </button>
+              <button type="button" class="dropdown-item" data-action="sync-settings" role="menuitem">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="23 4 23 10 17 10"></polyline>
+                  <polyline points="1 20 1 14 7 14"></polyline>
+                  <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+                </svg>
+                <span>Live Sync Relay</span>
+              </button>
               <button type="button" class="dropdown-item" data-action="toggle-lang" role="menuitem">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M5 8l6 6"></path>
@@ -758,6 +766,32 @@
     </div>
   </div>
 
+  <!-- Zero-Knowledge Live Sync Relay Modal -->
+  <div id="sync-modal" class="modal-backdrop" hidden>
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="sync-modal-title">
+      <div class="modal-header">
+        <h3 id="sync-modal-title">Zero-Knowledge Live Sync</h3>
+        <button id="sync-close-btn" class="icon-btn small" type="button" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <form id="sync-form" class="modal-body">
+        <p class="modal-desc">Enable automatic live replies between two browsers. Messages are encrypted with <strong>AES-256-GCM</strong> in your browser before touching the relay—the relay never sees plaintext or keys.</p>
+        <label class="field-label" for="sync-relay-url">Relay Server URL</label>
+        <input id="sync-relay-url" class="text-input" type="url" placeholder="http://localhost:8787 or https://threads-zk-relay.you.workers.dev" autocomplete="off" />
+        <p id="sync-status-msg" class="modal-desc field-gap" style="margin-bottom:0">Run locally with <code>node relay/dev-relay.mjs</code> or deploy <code>relay/worker.js</code> to Cloudflare Workers (free).</p>
+        <div class="modal-actions">
+          <button id="sync-clear-btn" class="btn btn-ghost" type="button">Disable</button>
+          <button id="sync-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
+          <button id="sync-save-btn" class="btn btn-primary" type="submit">Test &amp; Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Hidden file inputs -->
   <input id="attach-file-input" type="file" multiple hidden />
   <input id="import-file-input" type="file" accept="application/json,.json" hidden />
@@ -770,6 +804,7 @@
   <script src="crypto.js"></script>
   <script src="storage.js"></script>
   <script src="chain.js"></script>
+  <script src="sync.js"></script>
   <script src="publish.js"></script>
   <script src="app.js"></script>
 </body>

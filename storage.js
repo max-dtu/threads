@@ -4,89 +4,172 @@
   const DB_NAME = 'threads_local_db';
   const DB_VERSION = 1;
   const LEGACY_STORAGE_KEY = 'threads_app_v1';
+  const FALLBACK_META_PREFIX = 'threads_meta_fb_v1_';
 
   let dbPromise = null;
+  let useFallback = false;
+  const memMeta = new Map();
+  const memMedia = new Map();
   let activeKey = null; // In-memory only; never persisted
   let vaultConfig = null;
 
+  function fallbackMetaGet(key) {
+    if (memMeta.has(key)) return memMeta.get(key);
+    try {
+      const raw = localStorage.getItem(FALLBACK_META_PREFIX + key);
+      if (raw !== null) {
+        const parsed = JSON.parse(raw);
+        memMeta.set(key, parsed);
+        return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return undefined;
+  }
+
+  function fallbackMetaPut(key, value) {
+    memMeta.set(key, value);
+    try {
+      localStorage.setItem(FALLBACK_META_PREFIX + key, JSON.stringify(value));
+    } catch {
+      // ignore
+    }
+  }
+
+  function fallbackMetaDelete(key) {
+    memMeta.delete(key);
+    try {
+      localStorage.removeItem(FALLBACK_META_PREFIX + key);
+    } catch {
+      // ignore
+    }
+  }
+
+  function fallbackMetaClear() {
+    memMeta.clear();
+    try {
+      const toRemove = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith(FALLBACK_META_PREFIX)) toRemove.push(k);
+      }
+      toRemove.forEach((k) => localStorage.removeItem(k));
+    } catch {
+      // ignore
+    }
+  }
+
   function openDB() {
+    if (useFallback) return Promise.resolve(null);
     if (dbPromise) return dbPromise;
-    dbPromise = new Promise((resolve, reject) => {
-      const req = indexedDB.open(DB_NAME, DB_VERSION);
-      req.onupgradeneeded = () => {
-        const db = req.result;
-        if (!db.objectStoreNames.contains('meta')) {
-          db.createObjectStore('meta');
-        }
-        if (!db.objectStoreNames.contains('media')) {
-          db.createObjectStore('media', { keyPath: 'id' });
-        }
-      };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
+    dbPromise = new Promise((resolve) => {
+      if (typeof indexedDB === 'undefined') {
+        useFallback = true;
+        resolve(null);
+        return;
+      }
+      try {
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains('meta')) {
+            db.createObjectStore('meta');
+          }
+          if (!db.objectStoreNames.contains('media')) {
+            db.createObjectStore('media', { keyPath: 'id' });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => {
+          useFallback = true;
+          resolve(null);
+        };
+      } catch {
+        useFallback = true;
+        resolve(null);
+      }
     });
     return dbPromise;
   }
 
   function idbGet(storeName, key) {
-    return openDB().then(
-      (db) =>
-        new Promise((resolve, reject) => {
-          const tx = db.transaction(storeName, 'readonly');
-          const req = tx.objectStore(storeName).get(key);
-          req.onsuccess = () => resolve(req.result);
-          req.onerror = () => reject(req.error);
-        })
-    );
+    return openDB().then((db) => {
+      if (!db) {
+        return storeName === 'meta' ? fallbackMetaGet(key) : memMedia.get(key);
+      }
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readonly');
+        const req = tx.objectStore(storeName).get(key);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    });
   }
 
   function idbPut(storeName, value, key) {
-    return openDB().then(
-      (db) =>
-        new Promise((resolve, reject) => {
-          const tx = db.transaction(storeName, 'readwrite');
-          const store = tx.objectStore(storeName);
-          const req = key !== undefined ? store.put(value, key) : store.put(value);
-          req.onsuccess = () => resolve(req.result);
-          req.onerror = () => reject(req.error);
-        })
-    );
+    return openDB().then((db) => {
+      if (!db) {
+        if (storeName === 'meta') fallbackMetaPut(key, value);
+        else if (value && value.id) memMedia.set(value.id, value);
+        return undefined;
+      }
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readwrite');
+        const store = tx.objectStore(storeName);
+        const req = key !== undefined ? store.put(value, key) : store.put(value);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    });
   }
 
   function idbDelete(storeName, key) {
-    return openDB().then(
-      (db) =>
-        new Promise((resolve, reject) => {
-          const tx = db.transaction(storeName, 'readwrite');
-          const req = tx.objectStore(storeName).delete(key);
-          req.onsuccess = () => resolve();
-          req.onerror = () => reject(req.error);
-        })
-    );
+    return openDB().then((db) => {
+      if (!db) {
+        if (storeName === 'meta') fallbackMetaDelete(key);
+        else memMedia.delete(key);
+        return undefined;
+      }
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readwrite');
+        const req = tx.objectStore(storeName).delete(key);
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+      });
+    });
   }
 
   function idbGetAll(storeName) {
-    return openDB().then(
-      (db) =>
-        new Promise((resolve, reject) => {
-          const tx = db.transaction(storeName, 'readonly');
-          const req = tx.objectStore(storeName).getAll();
-          req.onsuccess = () => resolve(req.result || []);
-          req.onerror = () => reject(req.error);
-        })
-    );
+    return openDB().then((db) => {
+      if (!db) {
+        return storeName === 'meta'
+          ? Array.from(memMeta.values())
+          : Array.from(memMedia.values());
+      }
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readonly');
+        const req = tx.objectStore(storeName).getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+      });
+    });
   }
 
   function idbClear(storeName) {
-    return openDB().then(
-      (db) =>
-        new Promise((resolve, reject) => {
-          const tx = db.transaction(storeName, 'readwrite');
-          const req = tx.objectStore(storeName).clear();
-          req.onsuccess = () => resolve();
-          req.onerror = () => reject(req.error);
-        })
-    );
+    return openDB().then((db) => {
+      if (!db) {
+        if (storeName === 'meta') fallbackMetaClear();
+        else memMedia.clear();
+        return undefined;
+      }
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readwrite');
+        const req = tx.objectStore(storeName).clear();
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+      });
+    });
   }
 
   function defaultState() {
@@ -170,6 +253,31 @@
       await idbPut('meta', encrypted, 'identity');
     } else {
       await idbPut('meta', identityObj, 'identity');
+    }
+  }
+
+  // ---------- Sync Relay Config Read/Write ----------
+  async function getSyncConfig() {
+    const stored = await idbGet('meta', 'sync_config');
+    if (!stored) return null;
+    if (stored.encrypted) {
+      if (!activeKey) return null;
+      return window.ThreadsCrypto.decryptJSON(activeKey, stored);
+    }
+    return stored;
+  }
+
+  async function saveSyncConfig(configObj) {
+    if (!configObj) {
+      await idbDelete('meta', 'sync_config');
+      return;
+    }
+    if (isEncryptionEnabled()) {
+      if (!activeKey) throw new Error('Vault is locked');
+      const encrypted = await window.ThreadsCrypto.encryptJSON(activeKey, configObj);
+      await idbPut('meta', encrypted, 'sync_config');
+    } else {
+      await idbPut('meta', configObj, 'sync_config');
     }
   }
 
@@ -293,6 +401,11 @@
       const encIdent = await window.ThreadsCrypto.encryptJSON(key, ident);
       await idbPut('meta', encIdent, 'identity');
     }
+    const syncCfg = await getSyncConfig();
+    if (syncCfg) {
+      const encSync = await window.ThreadsCrypto.encryptJSON(key, syncCfg);
+      await idbPut('meta', encSync, 'sync_config');
+    }
     await idbPut('meta', config, 'vault');
 
     activeKey = key;
@@ -333,6 +446,10 @@
     const ident = await getIdentity();
     if (ident) {
       await idbPut('meta', ident, 'identity');
+    }
+    const syncCfg = await getSyncConfig();
+    if (syncCfg) {
+      await idbPut('meta', syncCfg, 'sync_config');
     }
     await idbDelete('meta', 'vault');
 
@@ -423,6 +540,8 @@
     saveIdentity,
     getPublishConfig,
     savePublishConfig,
+    getSyncConfig,
+    saveSyncConfig,
     saveMedia,
     getMediaBlob,
     deleteMediaBatch,

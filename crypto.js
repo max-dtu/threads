@@ -241,6 +241,31 @@
     }
   }
 
+  function generateSyncKeyB64Url() {
+    const raw = randomBytes(32);
+    return bytesToBase64(raw).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  }
+
+  async function importRawAesKey(b64Url) {
+    const pad = b64Url.length % 4 === 0 ? '' : '='.repeat(4 - (b64Url.length % 4));
+    const b64 = b64Url.replace(/-/g, '+').replace(/_/g, '/') + pad;
+    const raw = base64ToBytes(b64);
+    return crypto.subtle.importKey('raw', raw, { name: 'AES-GCM', length: 256 }, false, [
+      'encrypt',
+      'decrypt',
+    ]);
+  }
+
+  async function encryptJSONWithRawKey(syncKeyB64Url, obj) {
+    const key = await importRawAesKey(syncKeyB64Url);
+    return encryptJSON(key, obj);
+  }
+
+  async function decryptJSONWithRawKey(syncKeyB64Url, payload) {
+    const key = await importRawAesKey(syncKeyB64Url);
+    return decryptJSON(key, payload);
+  }
+
   window.ThreadsCrypto = {
     isSupported,
     bytesToBase64,
@@ -253,6 +278,9 @@
     generateSigningIdentity,
     signHash,
     verifyHashSignature,
+    generateSyncKeyB64Url,
+    encryptJSONWithRawKey,
+    decryptJSONWithRawKey,
     encryptJSON,
     decryptJSON,
     encryptBlob,

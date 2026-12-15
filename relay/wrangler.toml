@@ -1,0 +1,11 @@
+name = "threads-zk-relay"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+# Create the KV namespace once with:
+#   npx wrangler kv namespace create THREADS_RELAY
+# Then paste the returned id below and deploy with:
+#   npx wrangler deploy
+[[kv_namespaces]]
+binding = "THREADS_RELAY"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"

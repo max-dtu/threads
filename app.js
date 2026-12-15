@@ -112,6 +112,9 @@
   let state = window.ThreadsStorage.defaultState();
   let signingIdentity = null;
   let publishConfig = null;
+  let syncConfig = null;
+  let syncPollTimer = null;
+  let syncInFlight = false;
   let publishMode = 'public'; // 'public' | 'private'
   let composerKind = 'message'; // 'message' | 'ledger' | 'decision'
   let ledgerDirection = 'in'; // 'in' | 'out'
@@ -325,6 +328,15 @@
     redactUndoBtn: document.getElementById('redact-undo-btn'),
     redactResetBtn: document.getElementById('redact-reset-btn'),
     redactSaveBtn: document.getElementById('redact-save-btn'),
+
+    syncModal: document.getElementById('sync-modal'),
+    syncCloseBtn: document.getElementById('sync-close-btn'),
+    syncCancelBtn: document.getElementById('sync-cancel-btn'),
+    syncClearBtn: document.getElementById('sync-clear-btn'),
+    syncForm: document.getElementById('sync-form'),
+    syncRelayUrl: document.getElementById('sync-relay-url'),
+    syncStatusMsg: document.getElementById('sync-status-msg'),
+    syncSaveBtn: document.getElementById('sync-save-btn'),
 
     attachFileInput: document.getElementById('attach-file-input'),
     importFileInput: document.getElementById('import-file-input'),
@@ -673,6 +685,7 @@
     updatePublishButton(thread);
     updateThreadTabUI(thread);
     updateChainBar(thread);
+    restartSyncPolling();
     el.entryTypeBar.hidden = !thread.verifiable;
     if (!thread.verifiable) setComposerKind('message');
 
@@ -1653,6 +1666,9 @@
       thread.updatedAt = now;
     }
     await persistState();
+    if (thread.verifiable && thread.sync) {
+      syncPushThread(thread);
+    }
 
     renderThreadList();
     renderActiveThread({ scrollToBottom: true });
@@ -1912,7 +1928,8 @@
             : anchors.length
               ? ` · Local timestamp`
               : '';
-          el.chainMetaText.textContent = `SHA-256: ${res.tipHash.slice(0, 14)}… · ${res.checkedNodes}${anchorNote}`;
+          const liveNote = thread.sync ? ' · Live E2EE Sync' : '';
+          el.chainMetaText.textContent = `SHA-256: ${res.tipHash.slice(0, 14)}… · ${res.checkedNodes}${anchorNote}${liveNote}`;
 
           // Guided Next Step hint for non-technical users
           const latestAnchor = anchors[anchors.length - 1];
@@ -2007,6 +2024,7 @@
       thread.messages.push(node);
       thread.updatedAt = node.createdAt;
       await persistState();
+      if (thread.sync) syncPushThread(thread);
       renderThreadList();
       renderActiveThread({ scrollToBottom: true });
       showToast(`Proof request ${code} added`);
@@ -2028,6 +2046,7 @@
       thread.messages.push(node);
       thread.updatedAt = node.createdAt;
       await persistState();
+      if (thread.sync) syncPushThread(thread);
       renderThreadList();
       renderActiveThread({ scrollToBottom: true });
       showToast(`Signed off as ${identity.displayName}`);
@@ -2457,6 +2476,134 @@
     el.publishModal.hidden = false;
   }
 
+  // ---------- Zero-Knowledge Live Sync ----------
+  function stopSyncPolling() {
+    if (syncPollTimer) {
+      clearInterval(syncPollTimer);
+      syncPollTimer = null;
+    }
+  }
+
+  function restartSyncPolling() {
+    stopSyncPolling();
+    const thread = getActiveThread();
+    if (!thread || !thread.verifiable || !thread.sync || !window.ThreadsSync) return;
+    syncPullActiveThread({ silent: true });
+    syncPollTimer = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        syncPullActiveThread({ silent: true });
+      }
+    }, 3500);
+  }
+
+  async function saveIncomingBundleMedia(mediaList) {
+    for (const item of mediaList || []) {
+      if (!item || !item.id || !item.base64) continue;
+      const exists = await window.ThreadsStorage.getMediaBlob(item.id);
+      if (exists) continue;
+      const bytes = window.ThreadsCrypto.base64ToBytes(item.base64);
+      const blob = new Blob([bytes], { type: item.mime || 'application/octet-stream' });
+      await window.ThreadsStorage.saveMedia(item, blob);
+    }
+  }
+
+  async function syncPushThread(thread) {
+    if (!thread || !thread.verifiable || !thread.sync || !window.ThreadsSync) return;
+    try {
+      const res = await window.ThreadsSync.pushThread(thread);
+      if (res && res.conflict) {
+        await syncPullActiveThread({ silent: false });
+      } else if (res && res.ok) {
+        await persistState();
+      }
+    } catch {
+      // Non-fatal if offline; local copy is always safely persisted in IndexedDB
+    }
+  }
+
+  async function syncPullActiveThread({ silent = true } = {}) {
+    if (syncInFlight) return;
+    const thread = getActiveThread();
+    if (!thread || !thread.verifiable || !thread.sync || !window.ThreadsSync) return;
+
+    syncInFlight = true;
+    try {
+      const res = await window.ThreadsSync.pullThread(thread);
+      if (!res || !res.changed || !res.bundle) return;
+
+      const mergedCheck = await window.ThreadsChain.validateIncomingSignedThread(
+        res.bundle,
+        state.threads
+      );
+      await saveIncomingBundleMedia(res.bundle.media || []);
+
+      if (mergedCheck.action === 'merge') {
+        mergedCheck.thread.sync = {
+          ...thread.sync,
+          lastVersion: res.version || thread.sync.lastVersion,
+        };
+        state.threads = state.threads.map((t) =>
+          t.id === mergedCheck.thread.id ? mergedCheck.thread : t
+        );
+        await persistState();
+        renderThreadList();
+        renderActiveThread({ scrollToBottom: mergedCheck.addedCount > 0 });
+        if (mergedCheck.addedCount > 0) {
+          showToast(
+            `New verified ${mergedCheck.addedCount === 1 ? 'reply' : 'replies'} synced!`
+          );
+        }
+      }
+    } catch (err) {
+      if (!silent) showToast(err.message || 'Live sync pull failed');
+    } finally {
+      syncInFlight = false;
+    }
+  }
+
+  function openSyncModal() {
+    closeDropdowns();
+    el.syncRelayUrl.value = (syncConfig && syncConfig.relayUrl) || 'http://localhost:8787';
+    el.syncStatusMsg.textContent =
+      'Run locally with "node relay/dev-relay.mjs" or deploy relay/worker.js to Cloudflare Workers (free).';
+    el.syncModal.hidden = false;
+    requestAnimationFrame(() => el.syncRelayUrl.focus());
+  }
+
+  function closeSyncModal() {
+    el.syncModal.hidden = true;
+  }
+
+  async function handleSyncSave(e) {
+    e.preventDefault();
+    const url = window.ThreadsSync.cleanRelayUrl(el.syncRelayUrl.value);
+    if (!url) return;
+    el.syncSaveBtn.disabled = true;
+    el.syncSaveBtn.textContent = 'Testing…';
+    try {
+      const ok = await window.ThreadsSync.checkRelayHealth(url);
+      if (!ok) {
+        el.syncStatusMsg.textContent =
+          'Could not reach relay /health endpoint. Make sure the relay server is running.';
+        return;
+      }
+      syncConfig = { relayUrl: url };
+      await window.ThreadsStorage.saveSyncConfig(syncConfig);
+      closeSyncModal();
+      showToast('Zero-knowledge Live Sync connected!');
+    } finally {
+      el.syncSaveBtn.disabled = false;
+      el.syncSaveBtn.textContent = 'Test & Save';
+    }
+  }
+
+  async function handleSyncClear() {
+    syncConfig = null;
+    await window.ThreadsStorage.saveSyncConfig(null);
+    closeSyncModal();
+    showToast('Live Sync disabled (local-only mode)');
+  }
+
   async function populateEasyShareLinks(thread) {
     const baseAppUrl = `${window.location.origin}${window.location.pathname}`;
     const firstMsg = (thread.messages && thread.messages[0] && thread.messages[0].text) || '';
@@ -2473,19 +2620,41 @@
       'Anyone who taps your link can verify your signature, reply, or sign off directly in Threads.';
 
     const pubRec = getPublishedRecord(thread.id);
-    if (pubRec && pubRec.url) {
-      actionUrl = pubRec.url;
-    } else if (thread.verifiable && window.ThreadsChain && window.ThreadsChain.encodeThreadForLink) {
-      const res = await window.ThreadsChain.encodeThreadForLink(thread);
-      if (res.fitsInUrl && res.encoded) {
-        actionUrl = `${baseAppUrl}#record=${res.encoded}`;
-      } else {
-        hintText =
-          'This record includes photos/audio, so share the message below along with the .vthread.json file.';
+    const activeRelayUrl =
+      (thread.sync && thread.sync.relayUrl) || (syncConfig && syncConfig.relayUrl) || '';
+
+    if (thread.verifiable && activeRelayUrl && window.ThreadsSync) {
+      try {
+        await window.ThreadsSync.ensureThreadSyncMeta(thread, activeRelayUrl);
+        await window.ThreadsSync.pushThread(thread);
+        await persistState();
+        restartSyncPolling();
+        const liveUrl = window.ThreadsSync.createLiveActionLink(baseAppUrl, thread);
+        if (liveUrl) {
+          actionUrl = liveUrl;
+          hintText =
+            '✓ Live E2EE Sync active — replies from the other person will appear in your thread automatically!';
+        }
+      } catch {
+        // Fallback smoothly to offline #record= link if relay unreachable
       }
-    } else if (!thread.verifiable) {
-      hintText =
-        'Tip: Click "Lock & Timestamp" first to turn this into a self-verifying signed Action Link.';
+    }
+
+    if (actionUrl === baseAppUrl) {
+      if (pubRec && pubRec.url) {
+        actionUrl = pubRec.url;
+      } else if (thread.verifiable && window.ThreadsChain && window.ThreadsChain.encodeThreadForLink) {
+        const res = await window.ThreadsChain.encodeThreadForLink(thread);
+        if (res.fitsInUrl && res.encoded) {
+          actionUrl = `${baseAppUrl}#record=${res.encoded}`;
+        } else {
+          hintText =
+            'This record includes photos/audio, so share the message below along with the .vthread.json file.';
+        }
+      } else if (!thread.verifiable) {
+        hintText =
+          'Tip: Click "Lock & Timestamp" first to turn this into a self-verifying signed Action Link.';
+      }
     }
 
     const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
@@ -2508,8 +2677,11 @@
 
   async function handleRecordHashParam() {
     const hash = window.location.hash || '';
-    if (!hash.startsWith('#record=')) return;
-    const encoded = hash.slice('#record='.length).trim();
+    const isLive = hash.startsWith('#live=');
+    const isRecord = hash.startsWith('#record=');
+    if (!isLive && !isRecord) return;
+
+    const encoded = hash.slice(isLive ? '#live='.length : '#record='.length).trim();
     if (!encoded) return;
 
     if (window.history && window.history.replaceState) {
@@ -2517,8 +2689,16 @@
     }
 
     try {
-      const bundle = await window.ThreadsChain.decodeThreadFromLink(encoded);
+      const bundle = isLive
+        ? await window.ThreadsSync.joinFromLiveLink(encoded)
+        : await window.ThreadsChain.decodeThreadFromLink(encoded);
       const res = await window.ThreadsChain.validateIncomingSignedThread(bundle, state.threads);
+      await saveIncomingBundleMedia(bundle.media || []);
+
+      if (isLive && bundle.thread && bundle.thread.sync) {
+        res.thread.sync = bundle.thread.sync;
+      }
+
       if (res.action === 'merge') {
         state.threads = state.threads.map((t) => (t.id === res.thread.id ? res.thread : t));
       } else {
@@ -2530,7 +2710,11 @@
       el.app.setAttribute('data-view', 'chat');
       render();
       renderActiveThread({ scrollToBottom: true });
-      showToast('✓ Verified record opened — ready to review or Sign Off!');
+      showToast(
+        isLive
+          ? '✓ Live encrypted thread joined — your replies will sync automatically!'
+          : '✓ Verified record opened — ready to review or Sign Off!'
+      );
     } catch (err) {
       showToast(err.message || 'Could not verify shared link');
     }
@@ -2816,10 +3000,12 @@
     clearPendingAttachments();
     if (mediaRecorder) stopRecording(false);
 
+    stopSyncPolling();
     revokeRenderedUrls();
     state = window.ThreadsStorage.defaultState();
     signingIdentity = null;
     publishConfig = null;
+    syncConfig = null;
     window.ThreadsStorage.lock();
 
     el.threadList.innerHTML = '';
@@ -2849,6 +3035,7 @@
       state = res.state;
       signingIdentity = await window.ThreadsStorage.getIdentity();
       publishConfig = await window.ThreadsStorage.getPublishConfig();
+      syncConfig = await window.ThreadsStorage.getSyncConfig();
       el.lockScreen.hidden = true;
       el.unlockInput.value = '';
       render();
@@ -3141,6 +3328,7 @@
       if (action === 'identity-settings') openIdentityModal();
       if (action === 'import-vthread') el.importVthreadInput.click();
       if (action === 'open-templates') openModal('create', { showTemplates: true });
+      if (action === 'sync-settings') openSyncModal();
       if (action === 'toggle-lang' && window.ThreadsI18n) {
         window.ThreadsI18n.toggleLang();
         updateLangButton();
@@ -3366,6 +3554,16 @@
       isRedacting = false;
     });
 
+    // Sync Relay Modal
+    el.syncCloseBtn.addEventListener('click', closeSyncModal);
+    el.syncCancelBtn.addEventListener('click', closeSyncModal);
+    el.syncClearBtn.addEventListener('click', handleSyncClear);
+    el.syncForm.addEventListener('submit', handleSyncSave);
+    el.syncModal.addEventListener('click', (e) => {
+      if (e.target === el.syncModal) closeSyncModal();
+    });
+    window.addEventListener('hashchange', handleRecordHashParam);
+
     // Lightbox
     el.lightboxClose.addEventListener('click', closeLightbox);
     el.lightbox.addEventListener('click', (e) => {
@@ -3385,6 +3583,8 @@
           closeSecurityModal();
         } else if (!el.publishModal.hidden) {
           closePublishModal();
+        } else if (!el.syncModal.hidden) {
+          closeSyncModal();
         } else if (!el.redactModal.hidden) {
           closeRedactModal();
         } else if (!el.identityModal.hidden) {
@@ -3481,6 +3681,10 @@
       state = result.state;
       signingIdentity = await window.ThreadsStorage.getIdentity();
       publishConfig = await window.ThreadsStorage.getPublishConfig();
+      syncConfig =
+        typeof window.ThreadsStorage.getSyncConfig === 'function'
+          ? await window.ThreadsStorage.getSyncConfig()
+          : null;
       render();
       if (state.activeThreadId && getActiveThread()) {
         el.app.setAttribute('data-view', 'chat');
@@ -3488,8 +3692,9 @@
       }
       await handleRecordHashParam();
       await handleFulfillParam();
-    } catch {
-      showToast('IndexedDB unavailable in this browser context.');
+    } catch (err) {
+      console.error('Threads init error:', err);
+      showToast((err && err.message) || 'Could not initialize local storage.');
       render();
     }
   }
