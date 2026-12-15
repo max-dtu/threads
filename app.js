@@ -209,6 +209,9 @@
     techDetailsToggle: document.getElementById('tech-details-toggle'),
     techDetailsBox: document.getElementById('tech-details-box'),
     nextStepHint: document.getElementById('next-step-hint'),
+    listedBanner: document.getElementById('listed-banner'),
+    listedBannerText: document.getElementById('listed-banner-text'),
+    listedBannerLink: document.getElementById('listed-banner-link'),
     chainMetaText: document.getElementById('chain-meta-text'),
     cosignBtn: document.getElementById('cosign-btn'),
     challengeBtn: document.getElementById('challenge-btn'),
@@ -537,13 +540,13 @@
     }
   }
 
-  function showToast(message) {
+  function showToast(message, durationMs = 3200) {
     el.toast.textContent = message;
     el.toast.hidden = false;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
       el.toast.hidden = true;
-    }, 2600);
+    }, durationMs);
   }
 
   function updatePrivacyIndicators() {
@@ -1894,7 +1897,8 @@
     showToast(
       isAr
         ? `✓ تم النشر في قائمة التصفّح (${sectionName})! يمكن للآخرين التواصل معك الآن.`
-        : `✓ Now listed on Browse (${sectionName})! People can find and message you.`
+        : `✓ Now listed on Browse (${sectionName})! People can find and message you.`,
+      5000
     );
   }
 
@@ -2105,6 +2109,23 @@
     el.chainStatusPill.classList.remove('is-broken');
     el.chainStatusPill.textContent = 'Verifying…';
     el.chainMetaText.textContent = '';
+
+    if (el.listedBanner) {
+      if (thread.listedOnBoard) {
+        const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+        const isSkills = thread.listingCategory === 'skills';
+        el.listedBanner.hidden = false;
+        el.listedBannerText.textContent = isAr
+          ? `✓ منشور الآن في قائمة التصفّح (${isSkills ? 'خدمات ومنتجات' : 'التبرعات'}) — يمكن للآخرين العثور عليك ومراسلتك.`
+          : `✓ Listed on Browse (${isSkills ? 'Services & Goods' : 'Donations'}) — people can now find and message you.`;
+        el.listedBannerLink.href = isSkills
+          ? './directory.html?tab=teachers'
+          : './directory.html?tab=donations';
+        el.listedBannerLink.textContent = isAr ? 'عرض في التصفّح ←' : 'View on Browse →';
+      } else {
+        el.listedBanner.hidden = true;
+      }
+    }
 
     // Render Ledger Summary Bar
     const ledger = window.ThreadsChain.computeLedgerSummary(thread);
