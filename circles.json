@@ -1,0 +1,147 @@
+{
+  "version": 1,
+  "isDemo": true,
+  "updatedAt": "2026-12-15T08:00:00Z",
+  "circles": [
+    {
+      "id": "aarhus-harbor-walk-2026",
+      "activity": "walk",
+      "audience": "mixed",
+      "seatsTaken": 3,
+      "seatsMax": 5,
+      "weeks": 3,
+      "vouchedBy": "Aarhus University Student Club",
+      "hostName": "Mads N.",
+      "hostFingerprint": "6b2e-4a91-c034",
+      "liveLink": "",
+      "en": {
+        "title": "Sunday 45-Min Harbor Walk & Coffee",
+        "city": "Aarhus, Denmark",
+        "schedule": "3 Sundays · 11:00–12:15 (75 min)",
+        "venue": "Dokk1 entrance → Harbor walk → Public café",
+        "summary": "Zero small-talk pressure. We walk along the harbor for 45 minutes, grab a warm coffee, and wrap up sharply at 12:15. Great for newcomers and quiet locals.",
+        "icebreaker": "What is one small thing that makes Danish winter feel cozy to you?"
+      },
+      "ar": {
+        "title": "مشي الأحد ٤٥ دقيقة وقهوة على المرفأ",
+        "city": "آرهوس، الدنمارك",
+        "schedule": "٣ آحاد متتالية · ١١:٠٠–١٢:١٥ (٧٥ دقيقة)",
+        "venue": "مدخل مكتبة Dokk1 ← مشي على المرفأ ← مقهى عام",
+        "summary": "بلا توتر أو مجاملات محرجة. نمشي ٤٥ دقيقة، نشرب قهوة دافئة، وننتهي تماماً الساعة ١٢:١٥. مثالي للقادمين الجدد والمحليين الهادئين.",
+        "icebreaker": "ما هو الشيء البسيط الذي يجعل شتاء الدنمارك دافئاً بالنسبة لك؟"
+      }
+    },
+    {
+      "id": "aarhus-laptop-purpose-2026",
+      "activity": "purpose",
+      "audience": "mixed",
+      "seatsTaken": 4,
+      "seatsMax": 6,
+      "weeks": 3,
+      "vouchedBy": "Syrian-Danish Education Network",
+      "hostName": "Kasper & Ahmad",
+      "hostFingerprint": "7a4e-9c12-3f08",
+      "liveLink": "",
+      "en": {
+        "title": "Coffee + Wipe & Pack Donated Laptops for Schools",
+        "city": "Aarhus, Denmark",
+        "schedule": "3 Saturdays · 13:00–15:00 (2 hrs)",
+        "venue": "Dokk1 Public Library — Study Room 4",
+        "summary": "Side-by-side purpose table: install Linux, label serial numbers, and pack donated laptops for schools in Aleppo while sharing fika and conversation. No tech experience required!",
+        "icebreaker": "What motivated you to join this Saturday? (Tech skills totally optional!)"
+      },
+      "ar": {
+        "title": "قهوة وتجهيز حواسيب متبرَّع بها لمدارس حلب",
+        "city": "آرهوس، الدنمارك",
+        "schedule": "٣ سبوت متتالية · ١٣:٠٠–١٥:٠٠ (ساعتان)",
+        "venue": "مكتبة Dokk1 العامة — غرفة الدراسة ٤",
+        "summary": "نشاط مشترك هادف: نثبّت النظام ونرقّم ونغلّف الحواسيب المتبرَّع بها لمدارس حلب مع القهوة والتعارف. لا حاجة لخبرة تقنية!",
+        "icebreaker": "ما الذي حمّسك للمشاركة يوم السبت؟ (الخبرة التقنية غير مطلوبة!)"
+      }
+    },
+    {
+      "id": "cph-womens-walk-2026",
+      "activity": "walk",
+      "audience": "women_only",
+      "seatsTaken": 3,
+      "seatsMax": 5,
+      "weeks": 3,
+      "vouchedBy": "Copenhagen Women's Community Circle",
+      "hostName": "Freja & Layla",
+      "hostFingerprint": "9c3d-1e72-5b44",
+      "liveLink": "",
+      "en": {
+        "title": "Women-Only Winter Park Walk & Warm Tea",
+        "city": "Copenhagen, Denmark",
+        "schedule": "3 Sundays · 14:00–15:30 (90 min)",
+        "venue": "Kongens Have main gate → Public tea house",
+        "summary": "A warm, relaxed 5-woman mini-crew for internationals and Danish women who want genuine friendships over a calm Sunday walk and tea.",
+        "icebreaker": "What's your favorite warm drink or winter comfort food?"
+      },
+      "ar": {
+        "title": "مشي نسائي شتوي وشاي دافئ في الحديقة",
+        "city": "كوبنهاغن، الدنمارك",
+        "schedule": "٣ آحاد متتالية · ١٤:٠٠–١٥:٣٠ (٩٠ دقيقة)",
+        "venue": "البوابة الرئيسية لحديقة Kongens Have ← مقهى شاي عام",
+        "summary": "مجموعة نسائية دافئة من ٥ سيدات لصنع صداقات حقيقية عبر مشي هادئ وشاي يوم الأحد.",
+        "icebreaker": "ما هو مشروبك الدافئ المفضل في الشتاء؟"
+      }
+    },
+    {
+      "id": "malmo-silent-cowork-2026",
+      "activity": "cowork",
+      "audience": "mixed",
+      "seatsTaken": 2,
+      "seatsMax": 5,
+      "weeks": 3,
+      "vouchedBy": "Malmö Open Study Group",
+      "hostName": "Erik S.",
+      "hostFingerprint": "2b81-6d44-a901",
+      "liveLink": "",
+      "en": {
+        "title": "Silent Café Co-Working + 15-Min Fika Break",
+        "city": "Malmö, Sweden",
+        "schedule": "3 Wednesdays · 10:00–12:00 (2 hrs)",
+        "venue": "Malmö Stadsbibliotek Café (Public)",
+        "summary": "Bring your laptop or book. 45 min quiet focus, 15 min relaxed fika chat, 45 min focus, 15 min wrap-up. Perfect for remote workers and introverts.",
+        "icebreaker": "What are you quietly working on or reading this week?"
+      },
+      "ar": {
+        "title": "عمل هادئ مشترك في المقهى + استراحة فيكا ١٥ دقيقة",
+        "city": "مالمو، السويد",
+        "schedule": "٣ أربعاءات متتالية · ١٠:٠٠–١٢:٠٠ (ساعتان)",
+        "venue": "مقهى مكتبة مالمو العامة",
+        "summary": "أحضر حاسوبك أو كتابك. ٤٥ دقيقة تركيز هادئ، ١٥ دقيقة دردشة لطيفة، ثم ٤٥ دقيقة تركيز. مثالي للعاملين عن بُعد والهادئين.",
+        "icebreaker": "ما المشروع أو الكتاب الذي تعمل عليه بهدوء هذا الأسبوع؟"
+      }
+    },
+    {
+      "id": "cph-language-swap-2026",
+      "activity": "language",
+      "audience": "mixed",
+      "seatsTaken": 4,
+      "seatsMax": 6,
+      "weeks": 3,
+      "vouchedBy": "Nordic-Arabic Cultural Exchange",
+      "hostName": "Sofie & Rami",
+      "hostFingerprint": "5e09-8a31-d720",
+      "liveLink": "",
+      "en": {
+        "title": "Danish ↔ English / Arabic Language Table",
+        "city": "Copenhagen, Denmark",
+        "schedule": "3 Thursdays · 17:30–19:00 (90 min)",
+        "venue": "Copenhagen Main Library — Floor 2 Tables",
+        "summary": "Practice everyday Danish for 45 min, then English or Arabic for 45 min. Friendly, patient, zero grammar judgment—built for real connection.",
+        "icebreaker": "What's one funny or favorite word you learned in another language?"
+      },
+      "ar": {
+        "title": "طاولة تبادل لغات (دنماركي ↔ عربي / إنجليزي)",
+        "city": "كوبنهاغن، الدنمارك",
+        "schedule": "٣ خميسات متتالية · ١٧:٣٠–١٩:٠٠ (٩٠ دقيقة)",
+        "venue": "مكتبة كوبنهاغن الرئيسية — الطابق الثاني",
+        "summary": "٤٥ دقيقة ممارسة دنماركية يومية ثم ٤٥ دقيقة عربي أو إنجليزي. جو ودي وصبور لبناء صداقات حقيقية.",
+        "icebreaker": "ما هي الكلمة الطريفة أو المفضلة التي تعلمتها في لغة أخرى؟"
+      }
+    }
+  ]
+}

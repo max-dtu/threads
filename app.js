@@ -3732,6 +3732,41 @@
     }
   }
 
+  async function handleCircleParam() {
+    const params = new URLSearchParams(window.location.search);
+    const circleId = params.get('circle');
+    if (!circleId) return;
+
+    if (window.history && window.history.replaceState) {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+
+    try {
+      const res = await fetch('./circles.json');
+      if (!res.ok) return;
+      const data = await res.json();
+      const item = (data.circles || []).find((x) => x.id === circleId);
+      if (!item) return;
+
+      const lang = window.ThreadsI18n ? window.ThreadsI18n.getLang() : 'en';
+      const loc = item[lang] || item.en;
+      const draft =
+        lang === 'ar'
+          ? `أحجز مقعداً في: ${loc.title} (${loc.city})\nالموعد: ${loc.schedule}\nالمكان العام: ${loc.venue}\nإجابتي على سؤال التعارف (${loc.icebreaker}):\n`
+          : `Taking a seat in: ${loc.title} (${loc.city})\nSchedule: ${loc.schedule}\nPublic Venue: ${loc.venue}\nIcebreaker (${loc.icebreaker}):\n`;
+
+      await requireNamedIdentity(async () => {
+        await createThread(loc.title, '#10b981', true, {
+          name: loc.title,
+          starterKind: 'decision',
+          starterDraft: draft,
+        });
+      });
+    } catch {
+      // ignore if offline
+    }
+  }
+
   async function handleIntroParam() {
     const params = new URLSearchParams(window.location.search);
     const introId = params.get('intro');
@@ -3851,6 +3886,7 @@
       await handleRecordHashParam();
       await handleFulfillParam();
       await handleIntroParam();
+      await handleCircleParam();
     } catch (err) {
       console.error('Threads init error:', err);
       showToast((err && err.message) || 'Could not initialize local storage.');
