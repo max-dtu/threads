@@ -228,9 +228,6 @@
         <label class="field-label field-gap" for="h-summary">Short description</label>
         <textarea id="h-summary" class="text-input" style="height:68px;padding:8px 12px;resize:vertical" required maxlength="360"></textarea>
 
-        <label class="field-label field-gap" for="h-livelink">Live Encrypted Group Link (#live=… optional)</label>
-        <input id="h-livelink" class="text-input" type="text" placeholder="Paste #live=... from Threads so members sync live" />
-
         <label class="verifiable-toggle">
           <input id="h-platonic-check" type="checkbox" required />
           <div>
@@ -241,7 +238,7 @@
 
         <div class="modal-actions">
           <button id="host-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
-          <button class="btn btn-primary" type="submit">Publish Circle</button>
+          <button id="host-submit-btn" class="btn btn-primary" type="submit">Publish Circle</button>
         </div>
       </form>
     </div>
@@ -249,6 +246,10 @@
 
   <div id="circle-toast" class="toast" role="status" aria-live="polite" hidden></div>
 
+  <script src="crypto.js"></script>
+  <script src="storage.js"></script>
+  <script src="chain.js"></script>
+  <script src="sync.js"></script>
   <script src="circles.js"></script>
 </body>
 </html>

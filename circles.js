@@ -4,6 +4,7 @@
   const THEME_KEY = 'threads_theme_v1';
   const LANG_KEY = 'threads_lang_v1';
   const LOCAL_CIRCLES_KEY = 'threads_circles_local_v1';
+  const DEFAULT_RELAY_URL = 'https://threads-zk-relay.xthreads.workers.dev';
 
   const COPY = {
     en: {
@@ -122,8 +123,8 @@
     hVoucher: document.getElementById('h-voucher'),
     hIcebreaker: document.getElementById('h-icebreaker'),
     hSummary: document.getElementById('h-summary'),
-    hLiveLink: document.getElementById('h-livelink'),
     hPlatonicCheck: document.getElementById('h-platonic-check'),
+    hostSubmitBtn: document.getElementById('host-submit-btn'),
     toast: document.getElementById('circle-toast'),
   };
 
@@ -354,10 +355,100 @@
     }
   }
 
-  function handleHostSubmit(e) {
+  async function createAutoLiveGroupThread({ title, city, schedule, venue, hostName, vouchedBy, icebreaker, summary }) {
+    const initRes = await window.ThreadsStorage.init();
+    const state = initRes.state;
+    let identity = await window.ThreadsStorage.getIdentity();
+    if (!identity) {
+      identity = await window.ThreadsCrypto.generateSigningIdentity(hostName, `Host · ${vouchedBy}`);
+      identity.nameConfirmed = true;
+      await window.ThreadsStorage.saveIdentity(identity);
+    }
+
+    const syncCfg = await window.ThreadsStorage.getSyncConfig();
+    const relayUrl =
+      (syncCfg && !syncCfg.disabled && syncCfg.relayUrl) || DEFAULT_RELAY_URL;
+
+    const now = Date.now();
+    const threadId =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `club-${now.toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+    const thread = {
+      id: threadId,
+      title,
+      color: '#10b981',
+      pinned: false,
+      verifiable: true,
+      createdAt: now,
+      updatedAt: now,
+      messages: [],
+      anchors: [],
+    };
+    thread.genesisHash = await window.ThreadsChain.computeGenesisHash(thread);
+
+    const welcomeText =
+      `${title} (${city})\n` +
+      `Schedule: ${schedule}\n` +
+      `Public Venue: ${venue}\n` +
+      `Host: ${hostName} · Vouched by: ${vouchedBy}\n` +
+      `Strictly Platonic · 3-Week Mini-Crew\n\n` +
+      `${summary}\n\n` +
+      `Icebreaker: ${icebreaker}`;
+
+    const node1 = await window.ThreadsChain.createSignedNode({
+      thread,
+      identity,
+      kind: 'decision',
+      text: welcomeText,
+      attachments: [],
+      id: `m-${now.toString(36)}`,
+    });
+    thread.messages.push(node1);
+    thread.updatedAt = node1.createdAt;
+
+    await window.ThreadsSync.ensureThreadSyncMeta(thread, relayUrl);
+    await window.ThreadsSync.pushThread(thread);
+
+    if (!initRes.locked) {
+      state.threads.unshift(thread);
+      state.activeThreadId = thread.id;
+      await window.ThreadsStorage.saveState(state);
+    }
+
+    const baseAppUrl = new URL('./index.html', window.location.href).href;
+    return window.ThreadsSync.createLiveActionLink(baseAppUrl, thread);
+  }
+
+  async function handleHostSubmit(e) {
     e.preventDefault();
     if (!el.hPlatonicCheck.checked) return;
     const seatsMax = Math.min(6, Math.max(4, parseInt(el.hSeats.value, 10) || 5));
+
+    const formVals = {
+      title: el.hTitle.value.trim(),
+      city: el.hCity.value.trim(),
+      schedule: el.hSchedule.value.trim(),
+      venue: el.hVenue.value.trim(),
+      hostName: el.hHost.value.trim(),
+      vouchedBy: el.hVoucher.value.trim(),
+      icebreaker: el.hIcebreaker.value.trim(),
+      summary: el.hSummary.value.trim(),
+    };
+
+    el.hostSubmitBtn.disabled = true;
+    el.hostSubmitBtn.textContent = 'Creating live group…';
+    let liveLink = '';
+    try {
+      liveLink = await createAutoLiveGroupThread(formVals);
+    } catch {
+      liveLink = '';
+    } finally {
+      el.hostSubmitBtn.disabled = false;
+      el.hostSubmitBtn.textContent = 'Publish Circle';
+    }
+
     const entry = {
       id: `circle-${Date.now().toString(36)}`,
       activity: el.hActivity.value,
@@ -365,25 +456,25 @@
       seatsTaken: 1,
       seatsMax,
       weeks: 3,
-      vouchedBy: el.hVoucher.value.trim(),
-      hostName: el.hHost.value.trim(),
+      vouchedBy: formVals.vouchedBy,
+      hostName: formVals.hostName,
       hostFingerprint: '',
-      liveLink: el.hLiveLink.value.trim(),
+      liveLink,
       en: {
-        title: el.hTitle.value.trim(),
-        city: el.hCity.value.trim(),
-        schedule: el.hSchedule.value.trim(),
-        venue: el.hVenue.value.trim(),
-        summary: el.hSummary.value.trim(),
-        icebreaker: el.hIcebreaker.value.trim(),
+        title: formVals.title,
+        city: formVals.city,
+        schedule: formVals.schedule,
+        venue: formVals.venue,
+        summary: formVals.summary,
+        icebreaker: formVals.icebreaker,
       },
       ar: {
-        title: el.hTitle.value.trim(),
-        city: el.hCity.value.trim(),
-        schedule: el.hSchedule.value.trim(),
-        venue: el.hVenue.value.trim(),
-        summary: el.hSummary.value.trim(),
-        icebreaker: el.hIcebreaker.value.trim(),
+        title: formVals.title,
+        city: formVals.city,
+        schedule: formVals.schedule,
+        venue: formVals.venue,
+        summary: formVals.summary,
+        icebreaker: formVals.icebreaker,
       },
     };
 
@@ -398,7 +489,11 @@
     el.hostModal.hidden = true;
     el.hostForm.reset();
     renderGrid();
-    showToast('Circle published! Share your #live= link so members sync.');
+    showToast(
+      liveLink
+        ? '✓ Circle live! Encrypted group thread created & added to your app.'
+        : 'Circle saved locally (relay offline).'
+    );
   }
 
   async function init() {
