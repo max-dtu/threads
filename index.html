@@ -3,11 +3,27 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Threads — Local Private Notes</title>
-  <meta name="description" content="A clean, privacy-first, local-only threaded messaging app." />
+  <title>Threads — Private Messaging &amp; Verified Community Trust</title>
+  <meta name="description" content="Private local-first threads, verified school donations, direct services &amp; goods, and 4–6 person local clubs. Zero fees, end-to-end encrypted, English &amp; Arabic." />
   <meta name="theme-color" content="#10b981" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Threads" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Threads" />
+  <meta property="og:title" content="Threads — Private Messaging &amp; Verified Community Trust" />
+  <meta property="og:description" content="Verified school donations, direct services &amp; goods, and 4–6 person local clubs. End-to-end encrypted, zero fees, English &amp; Arabic." />
+  <meta property="og:url" content="https://max-dtu.github.io/threads/" />
+  <meta property="og:image" content="https://max-dtu.github.io/threads/og-card.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Threads — Private Messaging &amp; Verified Community Trust" />
+  <meta name="twitter:description" content="Verified school donations, direct services &amp; goods, and 4–6 person local clubs. End-to-end encrypted, zero fees." />
+  <meta name="twitter:image" content="https://max-dtu.github.io/threads/og-card.png" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -866,6 +882,19 @@
   <input id="attach-file-input" type="file" multiple hidden />
   <input id="import-file-input" type="file" accept="application/json,.json" hidden />
   <input id="import-vthread-input" type="file" accept="application/json,.json,.vthread.json" hidden />
+
+  <!-- Mobile PWA Install & First-Visit Language Banner -->
+  <div id="pwa-install-banner" class="pwa-install-banner" role="region" aria-label="Install Threads" hidden>
+    <div class="pwa-banner-text">
+      <strong id="pwa-banner-title">Install Threads</strong>
+      <span id="pwa-banner-sub">Add to your Home Screen for fast offline access.</span>
+    </div>
+    <div class="pwa-banner-actions">
+      <button id="pwa-lang-btn" class="jump-pill-btn" type="button">العربية</button>
+      <button id="pwa-install-btn" class="btn btn-primary small-btn" type="button" hidden>Install</button>
+      <button id="pwa-dismiss-btn" class="icon-btn small" type="button" aria-label="Dismiss">✕</button>
+    </div>
+  </div>
 
   <!-- Subtle toast notification -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>

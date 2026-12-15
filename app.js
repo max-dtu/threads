@@ -4346,6 +4346,124 @@
     }
   }
 
+  // ---------- PWA Install & First-Visit Language Banner ----------
+  function initPwaInstallBanner() {
+    const banner = document.getElementById('pwa-install-banner');
+    if (!banner) return;
+    const titleEl = document.getElementById('pwa-banner-title');
+    const subEl = document.getElementById('pwa-banner-sub');
+    const installBtn = document.getElementById('pwa-install-btn');
+    const langBtn = document.getElementById('pwa-lang-btn');
+    const dismissBtn = document.getElementById('pwa-dismiss-btn');
+
+    const DISMISS_KEY = 'threads_pwa_banner_dismissed_v1';
+    const isStandalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      Boolean(window.navigator.standalone);
+    const isIos = /iphone|ipad|ipod/i.test(window.navigator.userAgent || '');
+    let deferredPrompt = null;
+
+    function isDismissedRecently() {
+      try {
+        const ts = Number(localStorage.getItem(DISMISS_KEY) || '0');
+        return ts > 0 && Date.now() - ts < 14 * 24 * 60 * 60 * 1000;
+      } catch {
+        return false;
+      }
+    }
+
+    function updateBannerCopy() {
+      const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+      if (langBtn) {
+        langBtn.textContent = isAr ? 'English' : 'العربية';
+      }
+      if (deferredPrompt) {
+        titleEl.textContent = isAr ? 'ثبّت تطبيق Threads' : 'Install Threads App';
+        subEl.textContent = isAr
+          ? 'أضفه للشاشة الرئيسية للوصول السريع والعمل بدون إنترنت.'
+          : 'Add to your Home Screen for fast offline access.';
+        installBtn.textContent = isAr ? 'تثبيت' : 'Install';
+        installBtn.hidden = false;
+      } else if (isIos && !isStandalone) {
+        titleEl.textContent = isAr ? 'ثبّت تطبيق Threads' : 'Install Threads on iPhone';
+        subEl.textContent = isAr
+          ? 'اضغط زر المشاركة (⎋) ثم «إضافة إلى الشاشة الرئيسية».'
+          : 'Tap Share (⎋) then "Add to Home Screen".';
+        installBtn.hidden = true;
+      } else {
+        titleEl.textContent = isAr ? 'مرحباً بك في Threads' : 'Welcome to Threads';
+        subEl.textContent = isAr
+          ? 'محادثات خاصة وتبرعات وخدمات موثّقة.'
+          : 'Private threads, verified donations & direct services.';
+        installBtn.hidden = true;
+      }
+    }
+
+    function maybeShowBanner() {
+      if (isDismissedRecently()) return;
+      const hasChosenLang = (() => {
+        try {
+          return Boolean(localStorage.getItem('threads_lang_v1'));
+        } catch {
+          return true;
+        }
+      })();
+      if (deferredPrompt || (isIos && !isStandalone) || !hasChosenLang) {
+        updateBannerCopy();
+        banner.hidden = false;
+      }
+    }
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      maybeShowBanner();
+    });
+
+    window.addEventListener('appinstalled', () => {
+      deferredPrompt = null;
+      banner.hidden = true;
+    });
+
+    if (installBtn) {
+      installBtn.addEventListener('click', async () => {
+        if (!deferredPrompt) return;
+        deferredPrompt.prompt();
+        try {
+          await deferredPrompt.userChoice;
+        } catch {
+          // ignore
+        }
+        deferredPrompt = null;
+        banner.hidden = true;
+      });
+    }
+
+    if (langBtn) {
+      langBtn.addEventListener('click', () => {
+        if (!window.ThreadsI18n) return;
+        const next = window.ThreadsI18n.getLang() === 'ar' ? 'en' : 'ar';
+        window.ThreadsI18n.setLang(next);
+        updateLangButton();
+        updateBannerCopy();
+        render();
+      });
+    }
+
+    if (dismissBtn) {
+      dismissBtn.addEventListener('click', () => {
+        banner.hidden = true;
+        try {
+          localStorage.setItem(DISMISS_KEY, String(Date.now()));
+        } catch {
+          // ignore
+        }
+      });
+    }
+
+    maybeShowBanner();
+  }
+
   // ---------- Init ----------
   async function init() {
     initTheme();
@@ -4356,6 +4474,7 @@
     }
     bindEvents();
     registerServiceWorker();
+    initPwaInstallBanner();
 
     try {
       const result = await window.ThreadsStorage.init();

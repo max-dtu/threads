@@ -1,4 +1,4 @@
-const CACHE_NAME = 'threads-pwa-v44';
+const CACHE_NAME = 'threads-pwa-v45';
 const ASSETS = [
   './',
   './index.html',
@@ -22,6 +22,8 @@ const ASSETS = [
   './circles.json',
   './manifest.json',
   './icon.svg',
+  './apple-touch-icon.png',
+  './og-card.png',
 ];
 
 self.addEventListener('install', (event) => {
