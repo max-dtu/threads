@@ -2217,6 +2217,13 @@ textarea:focus-visible {
   background: rgba(220, 38, 38, 0.08);
 }
 
+a.btn {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .message-author {
   display: flex;
   align-items: center;

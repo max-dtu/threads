@@ -759,7 +759,7 @@
 
       const inspectBtn = document.createElement('button');
       inspectBtn.type = 'button';
-      inspectBtn.className = 'btn btn-ghost small-btn';
+      inspectBtn.className = 'btn btn-primary small-btn';
       inspectBtn.textContent = c('inspectProof');
       inspectBtn.addEventListener('click', () => openProofModal(req));
       actions.appendChild(inspectBtn);
