@@ -1,4 +1,7 @@
 # How to add a new voucher (trusted organization / school)
+
+A Threads Verification ID (e.g. 9f21-c8e4-77b1) is generated locally in the browser the first time a person opens Threads — it isn't something that exists beforehand.
+
 **Note:** Only trust the reply if it comes from their **official organization email domain** (e.g., `@ngo.dk` or `@school.edu`), **or** confirm the 12-character ID in a 15-second phone/video call so no one can spoof their email.
 
 ---
