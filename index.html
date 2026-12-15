@@ -558,14 +558,26 @@
 
       <!-- Zero-Account Easy Share Panel (Default when GitHub is not connected) -->
       <div id="publish-easy-panel" class="modal-body" hidden>
-        <p class="modal-desc">Share or submit this thread with <strong>no account and no setup</strong>.</p>
+        <p class="modal-desc">Share your verified record with a ready-to-send message and clickable action link—<strong>no account needed</strong>.</p>
 
         <div class="share-option-card is-featured">
           <div class="share-option-body">
-            <strong>1. Send to Voucher or Verified Board</strong>
-            <span>Send your signed record via WhatsApp or Email so your local voucher (e.g. a school or NGO) can sign off and list you on the Verified Board.</span>
+            <strong>1. Share with Action Link (WhatsApp · Email · Facebook)</strong>
+            <span id="easy-link-hint">Anyone who taps your link can verify your signature, reply, or sign off directly in Threads.</span>
           </div>
-          <button id="easy-send-voucher-btn" class="btn btn-primary small-btn" type="button">Send Signed Record</button>
+
+          <textarea id="easy-share-preview" class="share-preview-box" rows="4" readonly aria-label="Share message preview"></textarea>
+
+          <div class="social-share-row">
+            <a id="share-whatsapp-btn" class="social-btn is-whatsapp" href="#" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+            <a id="share-email-btn" class="social-btn is-email" href="#">Email</a>
+            <a id="share-facebook-btn" class="social-btn is-facebook" href="#" target="_blank" rel="noopener noreferrer">Facebook</a>
+            <button id="share-copy-msg-btn" class="social-btn" type="button">Copy Message</button>
+          </div>
+
+          <div class="easy-file-row">
+            <button id="easy-send-voucher-btn" class="jump-pill-btn" type="button">Or send file (.vthread.json)</button>
+          </div>
         </div>
 
         <div class="share-option-card">

@@ -277,6 +277,12 @@
     publishModal: document.getElementById('publish-modal'),
     publishCloseBtn: document.getElementById('publish-close-btn'),
     publishEasyPanel: document.getElementById('publish-easy-panel'),
+    easyLinkHint: document.getElementById('easy-link-hint'),
+    easySharePreview: document.getElementById('easy-share-preview'),
+    shareWhatsappBtn: document.getElementById('share-whatsapp-btn'),
+    shareEmailBtn: document.getElementById('share-email-btn'),
+    shareFacebookBtn: document.getElementById('share-facebook-btn'),
+    shareCopyMsgBtn: document.getElementById('share-copy-msg-btn'),
     easySendVoucherBtn: document.getElementById('easy-send-voucher-btn'),
     easyPrivateCheckbox: document.getElementById('easy-private-checkbox'),
     easyPassRow: document.getElementById('easy-pass-row'),
@@ -2408,6 +2414,7 @@
       el.easyPassRow.hidden = true;
       el.easyPassInput.value = '';
       el.publishModal.hidden = false;
+      populateEasyShareLinks(thread);
       return;
     }
 
@@ -2448,6 +2455,85 @@
     }
 
     el.publishModal.hidden = false;
+  }
+
+  async function populateEasyShareLinks(thread) {
+    const baseAppUrl = `${window.location.origin}${window.location.pathname}`;
+    const firstMsg = (thread.messages && thread.messages[0] && thread.messages[0].text) || '';
+    const snippet = firstMsg
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .slice(0, 4)
+      .join('\n')
+      .slice(0, 240);
+
+    let actionUrl = baseAppUrl;
+    let hintText =
+      'Anyone who taps your link can verify your signature, reply, or sign off directly in Threads.';
+
+    const pubRec = getPublishedRecord(thread.id);
+    if (pubRec && pubRec.url) {
+      actionUrl = pubRec.url;
+    } else if (thread.verifiable && window.ThreadsChain && window.ThreadsChain.encodeThreadForLink) {
+      const res = await window.ThreadsChain.encodeThreadForLink(thread);
+      if (res.fitsInUrl && res.encoded) {
+        actionUrl = `${baseAppUrl}#record=${res.encoded}`;
+      } else {
+        hintText =
+          'This record includes photos/audio, so share the message below along with the .vthread.json file.';
+      }
+    } else if (!thread.verifiable) {
+      hintText =
+        'Tip: Click "Lock & Timestamp" first to turn this into a self-verifying signed Action Link.';
+    }
+
+    const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+    const headerLine = isAr
+      ? `${thread.title} — سجل موثّق`
+      : `${thread.title} — Verified Record`;
+    const ctaLine = isAr
+      ? `للتحقق والتوقيع أو الرد افتح الرابط:\n${actionUrl}`
+      : `Verify, sign off, or reply here:\n${actionUrl}`;
+
+    const fullText = [headerLine, snippet, '', ctaLine].filter((p, i) => i === 2 || Boolean(p)).join('\n');
+    const shortQuote = snippet ? `${headerLine}\n${snippet}` : headerLine;
+
+    el.easyLinkHint.textContent = hintText;
+    el.easySharePreview.value = fullText;
+    el.shareWhatsappBtn.href = `https://wa.me/?text=${encodeURIComponent(fullText)}`;
+    el.shareEmailBtn.href = `mailto:?subject=${encodeURIComponent(headerLine)}&body=${encodeURIComponent(fullText)}`;
+    el.shareFacebookBtn.href = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(actionUrl)}&quote=${encodeURIComponent(shortQuote)}`;
+  }
+
+  async function handleRecordHashParam() {
+    const hash = window.location.hash || '';
+    if (!hash.startsWith('#record=')) return;
+    const encoded = hash.slice('#record='.length).trim();
+    if (!encoded) return;
+
+    if (window.history && window.history.replaceState) {
+      window.history.replaceState({}, '', window.location.pathname + window.location.search);
+    }
+
+    try {
+      const bundle = await window.ThreadsChain.decodeThreadFromLink(encoded);
+      const res = await window.ThreadsChain.validateIncomingSignedThread(bundle, state.threads);
+      if (res.action === 'merge') {
+        state.threads = state.threads.map((t) => (t.id === res.thread.id ? res.thread : t));
+      } else {
+        state.threads.unshift(res.thread);
+      }
+      state.activeThreadId = res.thread.id;
+      activeThreadTab = 'messages';
+      await persistState();
+      el.app.setAttribute('data-view', 'chat');
+      render();
+      renderActiveThread({ scrollToBottom: true });
+      showToast('✓ Verified record opened — ready to review or Sign Off!');
+    } catch (err) {
+      showToast(err.message || 'Could not verify shared link');
+    }
   }
 
   async function handleEasySendVoucher() {
@@ -3217,6 +3303,9 @@
 
     // Publish & Share Modal
     el.publishCloseBtn.addEventListener('click', closePublishModal);
+    el.shareCopyMsgBtn.addEventListener('click', () => {
+      if (el.easySharePreview.value) copyMessage(el.easySharePreview.value);
+    });
     el.easySendVoucherBtn.addEventListener('click', handleEasySendVoucher);
     el.easyPrivateCheckbox.addEventListener('change', () => {
       const on = el.easyPrivateCheckbox.checked;
@@ -3397,6 +3486,7 @@
         el.app.setAttribute('data-view', 'chat');
         renderActiveThread({ scrollToBottom: true });
       }
+      await handleRecordHashParam();
       await handleFulfillParam();
     } catch {
       showToast('IndexedDB unavailable in this browser context.');

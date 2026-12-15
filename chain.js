@@ -476,6 +476,76 @@
     return thread;
   }
 
+  function bytesToBase64Url(bytes) {
+    return window.ThreadsCrypto.bytesToBase64(bytes)
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/g, '');
+  }
+
+  function base64UrlToBytes(str) {
+    const pad = str.length % 4 === 0 ? '' : '='.repeat(4 - (str.length % 4));
+    const b64 = str.replace(/-/g, '+').replace(/_/g, '/') + pad;
+    return window.ThreadsCrypto.base64ToBytes(b64);
+  }
+
+  async function encodeThreadForLink(thread) {
+    // Strip heavy binary media from URL-encoded link; keep full signed thread structure
+    const payload = {
+      format: 'threads-verifiable-v1',
+      exportedAt: Date.now(),
+      thread,
+      media: [],
+    };
+    const jsonBytes = new TextEncoder().encode(JSON.stringify(payload));
+
+    let encoded;
+    if (typeof CompressionStream !== 'undefined') {
+      try {
+        const cs = new CompressionStream('gzip');
+        const writer = cs.writable.getWriter();
+        writer.write(jsonBytes);
+        writer.close();
+        const compressed = new Uint8Array(await new Response(cs.readable).arrayBuffer());
+        encoded = 'z.' + bytesToBase64Url(compressed);
+      } catch {
+        encoded = 'p.' + bytesToBase64Url(jsonBytes);
+      }
+    } else {
+      encoded = 'p.' + bytesToBase64Url(jsonBytes);
+    }
+
+    // Keep URLs safely within WhatsApp/Facebook/browser limits
+    const hasMedia = (thread.messages || []).some((m) => (m.attachments || []).length > 0);
+    if (hasMedia || encoded.length > 6500) {
+      return { fitsInUrl: false, encoded: null };
+    }
+    return { fitsInUrl: true, encoded };
+  }
+
+  async function decodeThreadFromLink(encoded) {
+    if (!encoded || typeof encoded !== 'string') {
+      throw new Error('Invalid action link.');
+    }
+    let jsonBytes;
+    if (encoded.startsWith('z.')) {
+      if (typeof DecompressionStream === 'undefined') {
+        throw new Error('Browser does not support compressed links.');
+      }
+      const compressed = base64UrlToBytes(encoded.slice(2));
+      const ds = new DecompressionStream('gzip');
+      const writer = ds.writable.getWriter();
+      writer.write(compressed);
+      writer.close();
+      jsonBytes = new Uint8Array(await new Response(ds.readable).arrayBuffer());
+    } else if (encoded.startsWith('p.')) {
+      jsonBytes = base64UrlToBytes(encoded.slice(2));
+    } else {
+      throw new Error('Unsupported link format.');
+    }
+    return JSON.parse(new TextDecoder().decode(jsonBytes));
+  }
+
   window.ThreadsChain = {
     computeGenesisHash,
     computeNodeHash,
@@ -488,5 +558,7 @@
     anchorToBitcoin,
     exportSignedThreadBundle,
     validateIncomingSignedThread,
+    encodeThreadForLink,
+    decodeThreadFromLink,
   };
 })();

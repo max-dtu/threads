@@ -2682,3 +2682,69 @@ textarea:focus-visible {
   border-top: 1px solid var(--border-subtle);
   text-align: center;
 }
+
+/* Social Share Buttons & Preview Box */
+.share-preview-box {
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  resize: none;
+}
+
+.social-share-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.social-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  font-size: 0.82rem;
+  font-weight: 650;
+  text-decoration: none;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  transition: opacity 0.14s ease, transform 0.1s ease;
+}
+
+.social-btn:hover {
+  opacity: 0.9;
+}
+
+.social-btn:active {
+  transform: scale(0.97);
+}
+
+.social-btn.is-whatsapp {
+  background: #25d366;
+  border-color: #25d366;
+  color: #ffffff;
+}
+
+.social-btn.is-email {
+  background: #0ea5e9;
+  border-color: #0ea5e9;
+  color: #ffffff;
+}
+
+.social-btn.is-facebook {
+  background: #1877f2;
+  border-color: #1877f2;
+  color: #ffffff;
+}
+
+.easy-file-row {
+  display: flex;
+  justify-content: flex-start;
+}
