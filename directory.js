@@ -52,11 +52,13 @@
       tierTrusted: '✓ Trusted Partner Verified',
       tierCommunity: '✓ Community Vouched',
       tierUnvouched: '⚠ Not yet vouched',
-      verifyChecklistTitle: 'How to verify before donating:',
+      verifyChecklistTitle: 'How to verify & donate safely:',
       verifyStep1: 'Check the badge above — green means a known partner NGO or school office has already verified this request.',
-      verifyStep2: 'Ask for a fresh photo or short video holding today\'s unique code by the school sign, classroom, or school stamp.',
-      verifyStep3: 'Check the school on Google Maps or a quick video call, and ship in small batches (verify delivery of batch 1 before sending more).',
+      verifyStep2: 'Ask for a fresh photo/video holding today\'s unique code by the school sign, plus a link to a video from inside the school posted on the school\'s Facebook/Instagram and a link to their village\'s active Facebook group.',
+      verifyStep3: 'Milestone-gated shipping: For laptops or gear, ship a small first batch (e.g. 3–5 units) and confirm signed delivery photos before sending the rest.',
+      verifyStep4: 'Direct vendor payment: For supplies or funds, consider paying a verified local shop/vendor directly and having the school co-sign the receipt in the thread.',
       askProofQuickBtn: 'Ask for Live Proof',
+      askSocialQuickBtn: 'Ask for Social / Village Links',
       askVoucherQuickBtn: 'Ask for Voucher',
       checkMapsBtn: 'Check on Maps ↗',
       timestamped: '✓ Timestamped',
@@ -125,11 +127,13 @@
       tierTrusted: '✓ معتمد من شريك موثوق',
       tierCommunity: '✓ اعتماد مجتمعي موقّع',
       tierUnvouched: '⚠ غير معتمد بعد',
-      verifyChecklistTitle: 'كيف تتحقق قبل التبرع:',
+      verifyChecklistTitle: 'كيف تتحقق وتتبرع بأمان:',
       verifyStep1: 'تحقق من الشارة أعلاه — الأخضر يعني أن جمعية شريكة أو مكتباً تعليمياً معروفاً قد وثّق هذا الطلب.',
-      verifyStep2: 'اطلب صورة أو فيديو قصيراً حديثاً يحمل رمز التحقق اليومي أمام لافتة المدرسة أو الصف أو الختم الرسمي.',
-      verifyStep3: 'تحقق من المدرسة على خرائط غوغل أو بمكالمة فيديو قصيرة، وأرسل التبرع على دفعات صغيرة بعد تأكيد استلام الدفعة الأولى.',
+      verifyStep2: 'اطلب صورة أو فيديو حديثاً يحمل رمز التحقق اليومي أمام لافتة المدرسة، إضافةً إلى رابط فيديو من داخل المدرسة منشور على صفحتها في فيسبوك/إنستغرام، ورابط مجموعة القرية أو الحي النشطة على فيسبوك.',
+      verifyStep3: 'الشحن على دفعات (مراحل): للمعدات والحواسيب، أرسل دفعة أولى صغيرة (مثلاً ٣–٥ أجهزة) وتأكد من صور الاستلام الموقّعة قبل إرسال الباقي.',
+      verifyStep4: 'الدفع المباشر للمورّد: للتمويل أو المستلزمات، يمكنك الدفع مباشرة لمحل أو مورّد محلي موثوق على أن توقّع المدرسة إيصال الاستلام داخل المحادثة.',
       askProofQuickBtn: 'اطلب إثباتاً مباشراً',
+      askSocialQuickBtn: 'اطلب روابط فيسبوك والقرية',
       askVoucherQuickBtn: 'اطلب جهة ضامنة',
       checkMapsBtn: 'تحقق على الخريطة ↗',
       timestamped: '✓ موثّق زمنياً',
@@ -831,7 +835,7 @@
     const clTitle = document.createElement('strong');
     clTitle.textContent = c('verifyChecklistTitle');
     const clList = document.createElement('ol');
-    for (const key of ['verifyStep1', 'verifyStep2', 'verifyStep3']) {
+    for (const key of ['verifyStep1', 'verifyStep2', 'verifyStep3', 'verifyStep4']) {
       const li = document.createElement('li');
       li.textContent = c(key);
       clList.appendChild(li);
@@ -854,6 +858,13 @@
       proofActionLink.href = `${baseThreadHref}${joinSep}action=proof`;
       proofActionLink.textContent = c('askProofQuickBtn');
       quickBar.appendChild(proofActionLink);
+
+      const socialActionLink = document.createElement('a');
+      socialActionLink.className = 'jump-pill-btn';
+      socialActionLink.style.textDecoration = 'none';
+      socialActionLink.href = `${baseThreadHref}${joinSep}action=ask_social`;
+      socialActionLink.textContent = c('askSocialQuickBtn');
+      quickBar.appendChild(socialActionLink);
 
       if (!fp) {
         const voucherActionLink = document.createElement('a');
