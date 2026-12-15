@@ -11,6 +11,8 @@ const CORS_HEADERS = {
 };
 
 const MAX_BODY_BYTES = 10 * 1024 * 1024; // 10 MB per encrypted envelope
+const MAX_BOARD_ITEM_BYTES = 32 * 1024; // 32 KB per public listing/club
+const MAX_BOARD_ITEMS = 200;
 const TTL_SECONDS = 60 * 60 * 24 * 90; // 90 days
 
 function json(data, status = 200) {
@@ -29,6 +31,47 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === '/health') {
       return json({ ok: true, service: 'threads-zk-relay' });
+    }
+
+    // Public Browse & Clubs shared board endpoints (private threads stay E2EE on /relay/:id)
+    const boardMatch = url.pathname.match(/^\/board\/(requests|circles)$/);
+    if (boardMatch) {
+      const boardKey = `board:${boardMatch[1]}`;
+
+      if (request.method === 'GET') {
+        const raw = await env.THREADS_RELAY.get(boardKey);
+        const items = raw ? JSON.parse(raw) : [];
+        return json({ ok: true, items: Array.isArray(items) ? items : [] });
+      }
+
+      if (request.method === 'POST') {
+        const text = await request.text();
+        if (text.length > MAX_BOARD_ITEM_BYTES) {
+          return json({ error: 'Listing too large' }, 413);
+        }
+        let body;
+        try {
+          body = JSON.parse(text);
+        } catch {
+          return json({ error: 'Invalid JSON' }, 400);
+        }
+        const item = body && body.item;
+        if (!item || typeof item !== 'object' || !item.id || typeof item.id !== 'string') {
+          return json({ error: 'Missing valid item.id' }, 400);
+        }
+
+        const existingRaw = await env.THREADS_RELAY.get(boardKey);
+        const existing = existingRaw ? JSON.parse(existingRaw) : [];
+        const filtered = (Array.isArray(existing) ? existing : []).filter((x) => x && x.id !== item.id);
+        const next = [item, ...filtered].slice(0, MAX_BOARD_ITEMS);
+
+        await env.THREADS_RELAY.put(boardKey, JSON.stringify(next), {
+          expirationTtl: TTL_SECONDS,
+        });
+        return json({ ok: true, count: next.length });
+      }
+
+      return json({ error: 'Method not allowed' }, 405);
     }
 
     const match = url.pathname.match(/^\/relay\/([a-f0-9]{32,64})$/);

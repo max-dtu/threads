@@ -1921,6 +1921,19 @@
       ],
     };
 
+    // Publish to shared Cloudflare board so other browsers/devices see it immediately
+    if (relayUrl) {
+      try {
+        await fetch(`${relayUrl.replace(/\/+$/, '')}/board/requests`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ item: listing }),
+        });
+      } catch {
+        // localStorage fallback already saved below
+      }
+    }
+
     board.requests = [listing, ...board.requests];
     board.updatedAt = new Date().toISOString();
     try {

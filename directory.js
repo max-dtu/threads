@@ -5,6 +5,8 @@
   const LANG_KEY = 'threads_lang_v1';
   const CURATOR_KEY = 'threads_curator_v1';
   const LOCAL_BOARD_KEY = 'threads_board_local_v1';
+  const LOCAL_CIRCLES_KEY = 'threads_circles_local_v1';
+  const DEFAULT_RELAY_URL = 'https://threads-zk-relay.xthreads.workers.dev';
 
   const COPY = {
     en: {
@@ -390,11 +392,42 @@
     }
   }
 
-  async function persistBoard(commitMessage) {
+  function mergeById(...lists) {
+    const seen = new Set();
+    const merged = [];
+    for (const list of lists) {
+      if (!Array.isArray(list)) continue;
+      for (const item of list) {
+        if (!item || !item.id || seen.has(item.id)) continue;
+        seen.add(item.id);
+        merged.push(item);
+      }
+    }
+    return merged;
+  }
+
+  async function publishBoardItemRemote(item) {
+    if (!item || !item.id) return false;
+    try {
+      const res = await fetch(`${DEFAULT_RELAY_URL}/board/requests`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ item }),
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  async function persistBoard(commitMessage, changedItem = null) {
     dataset.updatedAt = new Date().toISOString();
     saveLocalBoard();
     renderStats();
     renderGrid();
+
+    const itemToSync = changedItem || (dataset.requests && dataset.requests[0]) || null;
+    const syncedRemote = itemToSync ? await publishBoardItemRemote(itemToSync) : false;
 
     if (curatorCfg.token && curatorCfg.owner && curatorCfg.repo) {
       try {
@@ -405,12 +438,14 @@
           dataset,
           commitMessage,
         });
-        showToast('Published live to GitHub requests.json!');
+        showToast('Published live to GitHub & Browse!');
       } catch (err) {
-        showToast(`Saved locally (GitHub sync failed: ${err.message})`);
+        showToast(syncedRemote ? 'Published live to Browse!' : `Saved locally (GitHub sync failed: ${err.message})`);
       }
+    } else if (syncedRemote) {
+      showToast('Published live to Browse!');
     } else {
-      showToast('Board updated locally (connect Curator GitHub to publish live)');
+      showToast('Board updated locally (offline)');
     }
   }
 
@@ -1024,24 +1059,68 @@
       }
     });
 
-    const localSaved = loadLocalBoard();
-    if (localSaved && Array.isArray(localSaved.requests)) {
-      dataset = localSaved;
-    } else {
-      try {
-        const res = await fetch('./requests.json');
-        if (res.ok) dataset = await res.json();
-      } catch {
-        // ignore
-      }
-    }
-
+    let staticBoard = { version: 1, isDemo: true, requests: [] };
     try {
-      const cRes = await fetch('./circles.json');
-      if (cRes.ok) circlesData = await cRes.json();
+      const res = await fetch('./requests.json');
+      if (res.ok) staticBoard = await res.json();
     } catch {
       // ignore
     }
+
+    let remoteRequests = [];
+    try {
+      const rRes = await fetch(`${DEFAULT_RELAY_URL}/board/requests`);
+      if (rRes.ok) {
+        const rData = await rRes.json();
+        if (Array.isArray(rData.items)) remoteRequests = rData.items;
+      }
+    } catch {
+      // ignore offline
+    }
+
+    const localSaved = loadLocalBoard();
+    const localRequests = localSaved && Array.isArray(localSaved.requests) ? localSaved.requests : [];
+    dataset = {
+      version: 1,
+      isDemo: remoteRequests.length === 0 && localRequests.length === 0 && Boolean(staticBoard.isDemo),
+      requests: mergeById(remoteRequests, localRequests, staticBoard.requests || []),
+    };
+
+    let staticCircles = { version: 1, isDemo: true, circles: [] };
+    try {
+      const cRes = await fetch('./circles.json');
+      if (cRes.ok) staticCircles = await cRes.json();
+    } catch {
+      // ignore
+    }
+
+    let remoteCircles = [];
+    try {
+      const rcRes = await fetch(`${DEFAULT_RELAY_URL}/board/circles`);
+      if (rcRes.ok) {
+        const rcData = await rcRes.json();
+        if (Array.isArray(rcData.items)) remoteCircles = rcData.items;
+      }
+    } catch {
+      // ignore offline
+    }
+
+    let localCircles = [];
+    try {
+      const rawC = localStorage.getItem(LOCAL_CIRCLES_KEY);
+      if (rawC) {
+        const parsedC = JSON.parse(rawC);
+        if (parsedC && Array.isArray(parsedC.circles)) localCircles = parsedC.circles;
+      }
+    } catch {
+      // ignore
+    }
+
+    circlesData = {
+      version: 1,
+      isDemo: remoteCircles.length === 0 && localCircles.length === 0 && Boolean(staticCircles.isDemo),
+      circles: mergeById(remoteCircles, localCircles, staticCircles.circles || []),
+    };
 
     const params = new URLSearchParams(window.location.search);
     const urlTab = params.get('tab');

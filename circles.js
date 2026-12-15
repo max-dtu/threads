@@ -478,6 +478,17 @@
       },
     };
 
+    // Publish club to shared Cloudflare board so everyone sees it across devices
+    try {
+      await fetch(`${DEFAULT_RELAY_URL}/board/circles`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ item: entry }),
+      });
+    } catch {
+      // localStorage fallback below
+    }
+
     dataset.circles = [entry, ...(dataset.circles || [])];
     dataset.isDemo = false;
     el.demoBanner.hidden = true;
@@ -530,24 +541,50 @@
       if (e.key === 'Escape') el.hostModal.hidden = true;
     });
 
-    let localSaved = null;
+    let staticCircles = { version: 1, isDemo: true, circles: [] };
     try {
-      const raw = localStorage.getItem(LOCAL_CIRCLES_KEY);
-      if (raw) localSaved = JSON.parse(raw);
+      const res = await fetch('./circles.json');
+      if (res.ok) staticCircles = await res.json();
     } catch {
       // ignore
     }
 
-    if (localSaved && Array.isArray(localSaved.circles)) {
-      dataset = localSaved;
-    } else {
-      try {
-        const res = await fetch('./circles.json');
-        if (res.ok) dataset = await res.json();
-      } catch {
-        // ignore
+    let remoteCircles = [];
+    try {
+      const rRes = await fetch(`${DEFAULT_RELAY_URL}/board/circles`);
+      if (rRes.ok) {
+        const rData = await rRes.json();
+        if (Array.isArray(rData.items)) remoteCircles = rData.items;
+      }
+    } catch {
+      // ignore offline
+    }
+
+    let localCircles = [];
+    try {
+      const raw = localStorage.getItem(LOCAL_CIRCLES_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.circles)) localCircles = parsed.circles;
+      }
+    } catch {
+      // ignore
+    }
+
+    const seen = new Set();
+    const merged = [];
+    for (const list of [remoteCircles, localCircles, staticCircles.circles || []]) {
+      for (const item of list) {
+        if (!item || !item.id || seen.has(item.id)) continue;
+        seen.add(item.id);
+        merged.push(item);
       }
     }
+    dataset = {
+      version: 1,
+      isDemo: remoteCircles.length === 0 && localCircles.length === 0 && Boolean(staticCircles.isDemo),
+      circles: merged,
+    };
 
     el.demoBanner.hidden = !dataset.isDemo;
     renderFilters();
