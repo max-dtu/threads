@@ -781,22 +781,26 @@
         <label class="field-label field-gap" for="identity-role-input" data-i18n="yourRoleLabel">Your role or organization (optional)</label>
         <input id="identity-role-input" class="text-input" type="text" data-i18n-placeholder="yourRolePlaceholder" placeholder="e.g. Al-Noor School, Treasurer, Witness" maxlength="40" autocomplete="off" />
 
-        <details class="tech-disclosure">
-          <summary data-i18n="showVerificationCode">Show verification code (for auditors)</summary>
-          <div class="fingerprint-box">
-            <div>
-              <span class="site-banner-label" data-i18n="uniqueVerId">Unique verification ID</span>
-              <code id="identity-fingerprint" class="fingerprint-code">Generating…</code>
-            </div>
-            <button id="copy-fingerprint-btn" class="jump-pill-btn" type="button" data-i18n="copy">Copy</button>
-          </div>
-        </details>
-
         <div class="modal-actions">
           <button id="identity-cancel-btn" class="btn btn-ghost" type="button" data-i18n="cancel">Cancel</button>
           <button class="btn btn-primary" type="submit" data-i18n="saveContinue">Save &amp; Continue</button>
         </div>
       </form>
+      <div id="identity-saved-view" class="modal-body" hidden>
+        <p id="identity-saved-summary" class="modal-desc"></p>
+        <div class="fingerprint-box">
+          <div>
+            <span class="site-banner-label" data-i18n="uniqueVerId">Unique verification ID</span>
+            <code id="identity-fingerprint" class="fingerprint-code">Generating…</code>
+          </div>
+          <button id="copy-fingerprint-btn" class="jump-pill-btn" type="button" data-i18n="copy">Copy</button>
+        </div>
+        <p id="identity-saved-hint" class="field-hint">Share this public ID with donors or the board curator to be listed as a Trusted Voucher. Your private key never leaves this device.</p>
+        <div class="modal-actions">
+          <button id="identity-edit-btn" class="btn btn-ghost" type="button">Edit</button>
+          <button id="identity-done-btn" class="btn btn-primary" type="button">Done</button>
+        </div>
+      </div>
     </div>
   </div>
 

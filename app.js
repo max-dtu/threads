@@ -266,6 +266,11 @@
     identityCloseBtn: document.getElementById('identity-close-btn'),
     identityCancelBtn: document.getElementById('identity-cancel-btn'),
     identityForm: document.getElementById('identity-form'),
+    identitySavedView: document.getElementById('identity-saved-view'),
+    identitySavedSummary: document.getElementById('identity-saved-summary'),
+    identitySavedHint: document.getElementById('identity-saved-hint'),
+    identityEditBtn: document.getElementById('identity-edit-btn'),
+    identityDoneBtn: document.getElementById('identity-done-btn'),
     identityNameInput: document.getElementById('identity-name-input'),
     identityRoleInput: document.getElementById('identity-role-input'),
     identityFingerprint: document.getElementById('identity-fingerprint'),
@@ -2146,6 +2151,8 @@
     el.identityNameInput.value = ident.nameConfirmed ? ident.displayName : '';
     el.identityRoleInput.value = ident.role || '';
     el.identityFingerprint.textContent = ident.fingerprint;
+    el.identityForm.hidden = false;
+    if (el.identitySavedView) el.identitySavedView.hidden = true;
     el.identityModal.hidden = false;
     requestAnimationFrame(() => {
       el.identityNameInput.focus();
@@ -2171,10 +2178,31 @@
     await window.ThreadsStorage.saveIdentity(signingIdentity);
     const nextAction = pendingAfterIdentity;
     pendingAfterIdentity = null;
-    el.identityModal.hidden = true;
-    showToast(`Saved as "${name}"`);
+
     if (nextAction) {
+      el.identityModal.hidden = true;
+      showToast(`Saved as "${name}" · ID: ${ident.fingerprint}`);
       await nextAction(signingIdentity);
+      return;
+    }
+
+    const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+    el.identityFingerprint.textContent = ident.fingerprint;
+    el.identityForm.hidden = true;
+    if (el.identitySavedView) {
+      const rolePart = role ? ` · ${role}` : '';
+      el.identitySavedSummary.textContent = isAr
+        ? `✓ تم الحفظ باسم: ${name}${rolePart}`
+        : `✓ Saved as ${name}${rolePart}`;
+      el.identitySavedHint.textContent = isAr
+        ? 'شارك هذا المعرّف العام مع المتبرعين أو منسّق القائمة لاعتمادك كجهة ضامنة موثوقة. مفتاح التوقيع الخاص بك لا يغادر جهازك أبداً.'
+        : 'Share this public ID with donors or the board curator to be listed as a Trusted Voucher. Your private signing key never leaves this device.';
+      el.identityEditBtn.textContent = isAr ? 'تعديل' : 'Edit';
+      el.identityDoneBtn.textContent = isAr ? 'تم' : 'Done';
+      el.identitySavedView.hidden = false;
+    } else {
+      el.identityModal.hidden = true;
+      showToast(`Saved as "${name}" · ID: ${ident.fingerprint}`);
     }
   }
 
@@ -3955,6 +3983,14 @@
     });
     el.identityCloseBtn.addEventListener('click', closeIdentityModal);
     el.identityCancelBtn.addEventListener('click', closeIdentityModal);
+    if (el.identityDoneBtn) el.identityDoneBtn.addEventListener('click', closeIdentityModal);
+    if (el.identityEditBtn) {
+      el.identityEditBtn.addEventListener('click', () => {
+        if (el.identitySavedView) el.identitySavedView.hidden = true;
+        el.identityForm.hidden = false;
+        el.identityNameInput.focus();
+      });
+    }
     el.identityForm.addEventListener('submit', handleIdentitySubmit);
     el.copyFingerprintBtn.addEventListener('click', () => {
       if (signingIdentity && signingIdentity.fingerprint) {
