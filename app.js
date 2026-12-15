@@ -593,12 +593,49 @@
     el.threadList.innerHTML = '';
 
     if (threads.length === 0) {
+      if (searchQuery.trim()) {
+        const empty = document.createElement('div');
+        empty.className = 'thread-list-empty';
+        empty.textContent = t('noMatches');
+        el.threadList.appendChild(empty);
+        return;
+      }
+
       const empty = document.createElement('div');
       empty.className = 'thread-list-empty';
-      empty.textContent = searchQuery.trim()
-        ? 'No matching threads or messages.'
-        : 'No threads yet. Tap + to start one.';
+      empty.textContent = t('noThreads');
       el.threadList.appendChild(empty);
+
+      // On mobile first use, show all 5 solutions immediately in the list view
+      const hub = document.createElement('div');
+      hub.className = 'sidebar-pillars';
+      const items = [
+        { title: t('pillar1Title'), sub: t('pillar1Sub'), action: createInstantPrivateThread, primary: true },
+        { title: t('pillar2Title'), sub: t('pillar2Sub'), href: './directory.html?cat=equipment' },
+        { title: t('pillar3Title'), sub: t('pillar3Sub'), href: './directory.html?cat=skills' },
+        { title: t('pillar4Title'), sub: t('pillar4Sub'), href: './intros.html' },
+        { title: t('pillar5Title'), sub: t('pillar5Sub'), href: './circles.html' },
+      ];
+      for (const it of items) {
+        const card = document.createElement(it.href ? 'a' : 'button');
+        card.className = `pillar-card${it.primary ? ' is-primary' : ''}`;
+        if (it.href) {
+          card.href = it.href;
+        } else {
+          card.type = 'button';
+          card.addEventListener('click', it.action);
+        }
+        const txt = document.createElement('span');
+        txt.className = 'pillar-text';
+        const st = document.createElement('strong');
+        st.textContent = it.title;
+        const sp = document.createElement('span');
+        sp.textContent = it.sub;
+        txt.append(st, sp);
+        card.appendChild(txt);
+        hub.appendChild(card);
+      }
+      el.threadList.appendChild(hub);
       return;
     }
 

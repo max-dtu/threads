@@ -815,6 +815,11 @@
       }
     }
 
+    const urlCat = new URLSearchParams(window.location.search).get('cat');
+    if (urlCat === 'equipment' || urlCat === 'funds' || urlCat === 'skills') {
+      categoryFilter = urlCat;
+    }
+
     el.demoBanner.hidden = !dataset.isDemo;
     renderStats();
     renderFilters();
