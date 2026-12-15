@@ -4,6 +4,8 @@
   const THEME_KEY = 'threads_theme_v1';
   const LANG_KEY = 'threads_lang_v1';
   const LOCAL_INTROS_KEY = 'threads_intros_local_v1';
+  const INVITE_SESSION_KEY = 'threads_intros_unlocked_v1';
+  const COMMUNITY_INVITE_CODE = 'FAMILY2026';
 
   const COPY = {
     en: {
@@ -106,6 +108,10 @@
     vProf: document.getElementById('v-prof'),
     vSummary: document.getElementById('v-summary'),
     vLiveLink: document.getElementById('v-livelink'),
+    inviteGate: document.getElementById('invite-gate'),
+    gateForm: document.getElementById('gate-form'),
+    gateInput: document.getElementById('gate-input'),
+    gateError: document.getElementById('gate-error'),
     toast: document.getElementById('intro-toast'),
   };
 
@@ -380,9 +386,58 @@
     showToast('Vouched profile added!');
   }
 
+  function initInviteGate() {
+    const urlCode = new URLSearchParams(window.location.search).get('code');
+    if (urlCode && urlCode.trim().toUpperCase() === COMMUNITY_INVITE_CODE) {
+      try {
+        sessionStorage.setItem(INVITE_SESSION_KEY, '1');
+      } catch {
+        // ignore
+      }
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+      return;
+    }
+
+    let unlocked = false;
+    try {
+      unlocked = sessionStorage.getItem(INVITE_SESSION_KEY) === '1';
+    } catch {
+      unlocked = false;
+    }
+    if (!unlocked && el.inviteGate) {
+      el.inviteGate.hidden = false;
+      requestAnimationFrame(() => el.gateInput && el.gateInput.focus());
+    }
+  }
+
   async function init() {
     initTheme();
     applyLang();
+    initInviteGate();
+
+    if (el.gateForm) {
+      el.gateForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        el.gateError.hidden = true;
+        if (el.gateInput.value.trim().toUpperCase() !== COMMUNITY_INVITE_CODE) {
+          el.gateError.textContent =
+            lang === 'ar'
+              ? 'رمز الدعوة غير صحيح. اطلب الرمز من الجهة العائلية الموثوقة.'
+              : 'Incorrect invite code. Ask your trusted family or community voucher.';
+          el.gateError.hidden = false;
+          el.gateInput.select();
+          return;
+        }
+        try {
+          sessionStorage.setItem(INVITE_SESSION_KEY, '1');
+        } catch {
+          // ignore
+        }
+        el.inviteGate.hidden = true;
+      });
+    }
 
     el.themeToggle.addEventListener('click', toggleTheme);
     el.langToggle.addEventListener('click', () => {

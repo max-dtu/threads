@@ -113,6 +113,50 @@
       gap: 10px;
       flex-wrap: wrap;
     }
+    .browse-tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+      flex-wrap: wrap;
+    }
+    .browse-tab {
+      height: 36px;
+      padding: 0 14px;
+      border-radius: var(--radius-full);
+      font-size: 0.88rem;
+      font-weight: 650;
+      color: var(--text-secondary);
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      transition: all 0.14s ease;
+    }
+    .browse-tab:hover {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
+    .browse-tab.is-active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .seat-wrap { display: flex; flex-direction: column; gap: 5px; }
+    .seat-label-row { display: flex; justify-content: space-between; font-size: 0.78rem; font-weight: 650; color: var(--text-secondary); }
+    .seat-track { height: 7px; border-radius: 999px; background: var(--bg-input); overflow: hidden; }
+    .seat-fill { height: 100%; border-radius: 999px; background: var(--accent); }
+    .icebreaker-box {
+      padding: 8px 11px; border-radius: var(--radius-sm);
+      border-inline-start: 3px solid var(--accent);
+      background: var(--accent-soft); font-size: 0.8rem; color: var(--text-primary);
+    }
+    .badge-women {
+      padding: 2px 8px; border-radius: var(--radius-full);
+      background: rgba(236, 72, 153, 0.14); color: #be185d;
+      font-size: 0.72rem; font-weight: 700;
+    }
+    [data-theme="dark"] .badge-women { color: #f472b6; }
     .dir-filters {
       display: flex;
       align-items: center;
@@ -374,6 +418,12 @@
       </div>
       <div id="dir-stats" class="dir-stats"></div>
     </section>
+
+    <div id="browse-tabs" class="browse-tabs" role="tablist" aria-label="Marketplace sections">
+      <button type="button" class="browse-tab is-active" role="tab" aria-selected="true" data-section="donations">Donations</button>
+      <button type="button" class="browse-tab" role="tab" aria-selected="false" data-section="teachers">Find a Teacher</button>
+      <button type="button" class="browse-tab" role="tab" aria-selected="false" data-section="clubs">Find a Club</button>
+    </div>
 
     <div id="demo-banner" class="demo-banner" hidden>
       <span id="demo-banner-text">Showing sample pilot requests. Edit requests.json in your repository to list your real vetted schools.</span>

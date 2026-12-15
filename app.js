@@ -607,15 +607,14 @@
       empty.textContent = t('noThreads');
       el.threadList.appendChild(empty);
 
-      // On mobile first use, show all 5 solutions immediately in the list view
+      // On mobile first use, show the public Browse options cleanly (Family Intros stays quiet under More)
       const hub = document.createElement('div');
       hub.className = 'sidebar-pillars';
       const items = [
         { title: t('pillar1Title'), sub: t('pillar1Sub'), action: createInstantPrivateThread, primary: true },
-        { title: t('pillar2Title'), sub: t('pillar2Sub'), href: './directory.html?cat=equipment' },
-        { title: t('pillar3Title'), sub: t('pillar3Sub'), href: './directory.html?cat=skills' },
-        { title: t('pillar4Title'), sub: t('pillar4Sub'), href: './intros.html' },
-        { title: t('pillar5Title'), sub: t('pillar5Sub'), href: './circles.html' },
+        { title: t('pillar2Title'), sub: t('pillar2Sub'), href: './directory.html?tab=donations' },
+        { title: t('pillar3Title'), sub: t('pillar3Sub'), href: './directory.html?tab=teachers' },
+        { title: t('pillar5Title'), sub: t('pillar5Sub'), href: './directory.html?tab=clubs' },
       ];
       for (const it of items) {
         const card = document.createElement(it.href ? 'a' : 'button');

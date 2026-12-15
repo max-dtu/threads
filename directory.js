@@ -9,12 +9,30 @@
   const COPY = {
     en: {
       backToApp: '← Open App',
-      navTitle: 'Verified Requests',
+      navTitle: 'Browse',
       curatorBtn: 'Curator',
-      heroTitle: 'Verified School & Community Requests',
+      tabDonations: 'Donations',
+      tabTeachers: 'Find a Teacher',
+      tabClubs: 'Find a Club',
+      heroTitle: 'Browse Verified Community Marketplace',
       heroSub:
-        'Every request below is signed by the school or coordinator, vouched for by an independent partner, and timestamped so donors can track delivery all the way to the classroom.',
-      submitBtn: 'Vet & Add Request',
+        'Support vetted schools & relief funds, book direct online teachers & skill circles, or join a 4–6 person local club—100% transparent and zero platform fees.',
+      submitBtn: 'Vet & Add Listing',
+      hostClubBtn: 'Host a Club',
+      mixed: 'Mixed',
+      women_only: 'Women-Only',
+      walk: 'Walk & Coffee',
+      purpose: 'Do Good Together',
+      cowork: 'Co-Working',
+      language: 'Language Swap',
+      platonic: 'Strictly Platonic',
+      miniCrew: '3-Week Mini-Crew',
+      icebreaker: 'Icebreaker',
+      seatsFilled: 'seats filled',
+      spotsLeft: 'spots left',
+      spotLeft: 'spot left',
+      full: 'Table Full',
+      takeSeat: 'Take a Seat',
       demoBanner:
         'Showing sample pilot requests. Use "Vet & Add Request" to verify a .vthread.json and publish it to the board.',
       searchPlaceholder: 'Search schools, cities, or equipment...',
@@ -51,12 +69,30 @@
     },
     ar: {
       backToApp: '← فتح التطبيق',
-      navTitle: 'الطلبات الموثّقة',
+      navTitle: 'تصفّح',
       curatorBtn: 'إدارة القائمة',
-      heroTitle: 'طلبات المدارس والمجتمع الموثّقة',
+      tabDonations: 'تبرعات',
+      tabTeachers: 'ابحث عن معلم',
+      tabClubs: 'ابحث عن نادٍ / مجموعة',
+      heroTitle: 'تصفّح السوق المجتمعي الموثّق',
       heroSub:
-        'كل طلب هنا موقّع من المدرسة أو المنسّق، ومعتمد من شريك محلي مستقل، وموثّق زمنياً ليتمكن المتبرعون من متابعة التسليم حتى وصوله للطلاب.',
+        'ادعم المدارس وصناديق الإغاثة الموثّقة، تواصل مباشرة مع معلمات عن بُعد، أو انضم إلى مجموعة محلية صغيرة من ٤–٦ أشخاص—بشفافية كاملة وبدون عمولات.',
       submitBtn: 'فحص وإضافة طلب',
+      hostClubBtn: 'استضافة مجموعة',
+      mixed: 'مختلط',
+      women_only: 'للنساء فقط',
+      walk: 'مشي وقهوة',
+      purpose: 'عمل خيري مشترك',
+      cowork: 'عمل هادئ',
+      language: 'تبادل لغات',
+      platonic: 'صداقة فقط',
+      miniCrew: '٣ أسابيع',
+      icebreaker: 'سؤال التعارف',
+      seatsFilled: 'مقاعد محجوزة',
+      spotsLeft: 'مقاعد متبقية',
+      spotLeft: 'مقعد متبقٍ',
+      full: 'اكتملت المقاعد',
+      takeSeat: 'احجز مقعداً',
       demoBanner:
         'يتم عرض طلبات تجريبية. استخدم "فحص وإضافة طلب" للتحقق من ملف .vthread.json وإضافته تلقائياً إلى القائمة.',
       searchPlaceholder: 'ابحث عن مدرسة أو مدينة أو معدات...',
@@ -94,10 +130,14 @@
   };
 
   let lang = detectLang();
+  let activeSection = 'donations'; // 'donations' | 'teachers' | 'clubs'
   let statusFilter = 'all';
   let categoryFilter = 'all';
+  let clubAudienceFilter = 'all';
+  let clubActivityFilter = 'all';
   let searchQuery = '';
   let dataset = { version: 1, isDemo: false, requests: [] };
+  let circlesData = { version: 1, isDemo: true, circles: [] };
   let curatorCfg = loadCuratorConfig();
   let vettedCandidate = null; // { thread, verification }
   let toastTimer = null;
@@ -115,6 +155,7 @@
     demoBanner: document.getElementById('demo-banner'),
     demoBannerText: document.getElementById('demo-banner-text'),
     dirSearch: document.getElementById('dir-search'),
+    browseTabs: Array.from(document.querySelectorAll('.browse-tab')),
     statusFilters: document.getElementById('status-filters'),
     categoryFilters: document.getElementById('category-filters'),
     reqGrid: document.getElementById('req-grid'),
@@ -247,7 +288,16 @@
     el.curatorBtn.textContent = c('curatorBtn');
     el.heroTitle.textContent = c('heroTitle');
     el.heroSubtitle.textContent = c('heroSub');
-    el.submitReqBtn.textContent = c('submitBtn');
+    el.submitReqBtn.textContent = activeSection === 'clubs' ? c('hostClubBtn') : c('submitBtn');
+    el.browseTabs.forEach((tab) => {
+      const sec = tab.dataset.section;
+      if (sec === 'donations') tab.textContent = c('tabDonations');
+      if (sec === 'teachers') tab.textContent = c('tabTeachers');
+      if (sec === 'clubs') tab.textContent = c('tabClubs');
+      const isAct = sec === activeSection;
+      tab.classList.toggle('is-active', isAct);
+      tab.setAttribute('aria-selected', String(isAct));
+    });
     el.demoBannerText.textContent = c('demoBanner');
     el.dirSearch.placeholder = c('searchPlaceholder');
     el.proofModalTitle.textContent = c('proofTitle');
@@ -281,6 +331,36 @@
 
   function renderFilters() {
     el.statusFilters.innerHTML = '';
+    el.categoryFilters.innerHTML = '';
+
+    if (activeSection === 'clubs') {
+      for (const val of ['all', 'mixed', 'women_only']) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `entry-pill${clubAudienceFilter === val ? ' is-active' : ''}`;
+        btn.textContent = c(val);
+        btn.addEventListener('click', () => {
+          clubAudienceFilter = val;
+          renderFilters();
+          renderGrid();
+        });
+        el.statusFilters.appendChild(btn);
+      }
+      for (const val of ['all', 'walk', 'purpose', 'cowork', 'language']) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `entry-pill${clubActivityFilter === val ? ' is-active' : ''}`;
+        btn.textContent = c(val);
+        btn.addEventListener('click', () => {
+          clubActivityFilter = val;
+          renderFilters();
+          renderGrid();
+        });
+        el.categoryFilters.appendChild(btn);
+      }
+      return;
+    }
+
     for (const val of ['all', 'open', 'in_progress', 'delivered']) {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -294,18 +374,19 @@
       el.statusFilters.appendChild(btn);
     }
 
-    el.categoryFilters.innerHTML = '';
-    for (const val of ['all', 'equipment', 'funds', 'skills']) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `entry-pill${categoryFilter === val ? ' is-active' : ''}`;
-      btn.textContent = c(val);
-      btn.addEventListener('click', () => {
-        categoryFilter = val;
-        renderFilters();
-        renderGrid();
-      });
-      el.categoryFilters.appendChild(btn);
+    if (activeSection === 'donations') {
+      for (const val of ['all', 'equipment', 'funds']) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `entry-pill${categoryFilter === val ? ' is-active' : ''}`;
+        btn.textContent = c(val);
+        btn.addEventListener('click', () => {
+          categoryFilter = val;
+          renderFilters();
+          renderGrid();
+        });
+        el.categoryFilters.appendChild(btn);
+      }
     }
   }
 
@@ -359,11 +440,130 @@
     await persistBoard(`Update status for ${req.id} -> ${nextStatus}`);
   }
 
+  function renderClubsGrid() {
+    const q = searchQuery.trim().toLowerCase();
+    const list = (circlesData.circles || []).filter((item) => {
+      if (clubAudienceFilter !== 'all' && item.audience !== clubAudienceFilter) return false;
+      if (clubActivityFilter !== 'all' && item.activity !== clubActivityFilter) return false;
+      if (!q) return true;
+      const loc = item[lang] || item.en;
+      const hay = `${loc.title} ${loc.city} ${loc.venue} ${loc.summary} ${item.vouchedBy || ''}`.toLowerCase();
+      return hay.includes(q);
+    });
+
+    el.reqGrid.innerHTML = '';
+    if (list.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'media-empty';
+      empty.textContent = c('noResults');
+      el.reqGrid.appendChild(empty);
+      return;
+    }
+
+    for (const item of list) {
+      const loc = item[lang] || item.en;
+      const left = Math.max(0, (item.seatsMax || 5) - (item.seatsTaken || 0));
+      const pct = Math.min(100, Math.round(((item.seatsTaken || 0) / (item.seatsMax || 5)) * 100));
+
+      const card = document.createElement('article');
+      card.className = 'req-card';
+
+      const top = document.createElement('div');
+      top.className = 'req-card-top';
+      const head = document.createElement('div');
+      const title = document.createElement('h2');
+      title.className = 'req-title';
+      title.textContent = loc.title;
+      const city = document.createElement('div');
+      city.className = 'req-location';
+      city.textContent = `${loc.city} · ${loc.schedule}`;
+      head.append(title, city);
+      const badge = document.createElement('span');
+      badge.className = 'status-badge open';
+      badge.textContent = c('platonic');
+      top.append(head, badge);
+
+      const venueBox = document.createElement('div');
+      venueBox.className = 'req-need-box';
+      venueBox.textContent = loc.venue;
+
+      const summary = document.createElement('p');
+      summary.className = 'req-summary';
+      summary.textContent = loc.summary;
+
+      const ice = document.createElement('div');
+      ice.className = 'icebreaker-box';
+      ice.textContent = `${c('icebreaker')}: ${loc.icebreaker}`;
+
+      const trust = document.createElement('div');
+      trust.className = 'req-trust-strip';
+      const vChip = document.createElement('span');
+      vChip.className = 'participant-chip';
+      vChip.textContent = `✓ ${c('vouchedBy')}: ${item.vouchedBy}`;
+      trust.appendChild(vChip);
+      const crewChip = document.createElement('span');
+      crewChip.className = 'participant-chip';
+      crewChip.textContent = c('miniCrew');
+      trust.appendChild(crewChip);
+      if (item.audience === 'women_only') {
+        const wb = document.createElement('span');
+        wb.className = 'badge-women';
+        wb.textContent = c('women_only');
+        trust.appendChild(wb);
+      }
+
+      const seatWrap = document.createElement('div');
+      seatWrap.className = 'seat-wrap';
+      const seatRow = document.createElement('div');
+      seatRow.className = 'seat-label-row';
+      const sL = document.createElement('span');
+      sL.textContent = `${item.seatsTaken} / ${item.seatsMax} ${c('seatsFilled')}`;
+      const sR = document.createElement('span');
+      sR.textContent = left === 0 ? c('full') : `${left} ${left === 1 ? c('spotLeft') : c('spotsLeft')}`;
+      seatRow.append(sL, sR);
+      const track = document.createElement('div');
+      track.className = 'seat-track';
+      const fill = document.createElement('div');
+      fill.className = 'seat-fill';
+      fill.style.width = `${pct}%`;
+      track.appendChild(fill);
+      seatWrap.append(seatRow, track);
+
+      const actions = document.createElement('div');
+      actions.className = 'req-actions';
+      if (left > 0) {
+        const joinLink = document.createElement('a');
+        joinLink.className = 'btn btn-primary small-btn';
+        joinLink.textContent = c('takeSeat');
+        joinLink.href =
+          item.liveLink && item.liveLink.includes('#live=')
+            ? item.liveLink
+            : `./index.html?circle=${encodeURIComponent(item.id)}`;
+        actions.appendChild(joinLink);
+      } else {
+        const fullNote = document.createElement('span');
+        fullNote.className = 'published-time';
+        fullNote.textContent = c('full');
+        actions.appendChild(fullNote);
+      }
+
+      card.append(top, venueBox, summary, ice, trust, seatWrap, actions);
+      el.reqGrid.appendChild(card);
+    }
+  }
+
   function renderGrid() {
+    if (activeSection === 'clubs') {
+      renderClubsGrid();
+      return;
+    }
+
     const q = searchQuery.trim().toLowerCase();
     const filtered = (dataset.requests || []).filter((req) => {
+      if (activeSection === 'teachers' && req.category !== 'skills') return false;
+      if (activeSection === 'donations' && req.category === 'skills') return false;
       if (statusFilter !== 'all' && req.status !== statusFilter) return false;
-      if (categoryFilter !== 'all' && req.category !== categoryFilter) return false;
+      if (activeSection === 'donations' && categoryFilter !== 'all' && req.category !== categoryFilter) return false;
       if (!q) return true;
       const loc = req[lang] || req.en;
       const hay = `${loc.title} ${loc.location} ${loc.need} ${loc.summary} ${req.vouchedBy || ''}`.toLowerCase();
@@ -760,7 +960,22 @@
       renderGrid();
     });
 
-    el.submitReqBtn.addEventListener('click', openSubmitModal);
+    el.submitReqBtn.addEventListener('click', () => {
+      if (activeSection === 'clubs') {
+        window.location.href = './circles.html';
+        return;
+      }
+      openSubmitModal();
+    });
+
+    el.browseTabs.forEach((tab) => {
+      tab.addEventListener('click', () => {
+        activeSection = tab.dataset.section || 'donations';
+        applyLang();
+        renderFilters();
+        renderGrid();
+      });
+    });
     el.submitCloseBtn.addEventListener('click', () => (el.submitModal.hidden = true));
     el.submitDoneBtn.addEventListener('click', () => (el.submitModal.hidden = true));
     el.vetCancelBtn.addEventListener('click', () => (el.submitModal.hidden = true));
@@ -815,11 +1030,26 @@
       }
     }
 
-    const urlCat = new URLSearchParams(window.location.search).get('cat');
-    if (urlCat === 'equipment' || urlCat === 'funds' || urlCat === 'skills') {
+    try {
+      const cRes = await fetch('./circles.json');
+      if (cRes.ok) circlesData = await cRes.json();
+    } catch {
+      // ignore
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const urlTab = params.get('tab');
+    const urlCat = params.get('cat');
+    if (urlTab === 'donations' || urlTab === 'teachers' || urlTab === 'clubs') {
+      activeSection = urlTab;
+    } else if (urlCat === 'skills') {
+      activeSection = 'teachers';
+    } else if (urlCat === 'equipment' || urlCat === 'funds') {
+      activeSection = 'donations';
       categoryFilter = urlCat;
     }
 
+    applyLang();
     el.demoBanner.hidden = !dataset.isDemo;
     renderStats();
     renderFilters();
