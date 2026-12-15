@@ -1780,6 +1780,20 @@
 
     if (thread.verifiable) {
       const identity = await ensureIdentity();
+      if (!identity.nameConfirmed && (!identity.displayName || identity.displayName === 'Me')) {
+        const extractedName = parseLabeledField(text, [
+          /^School\s*\/\s*Organization[^:]*:\s*(.+)$/i,
+          /^Seller\s*\/\s*Teacher[^:]*:\s*(.+)$/i,
+          /^Circle\s*\/\s*Cooperative[^:]*:\s*(.+)$/i,
+          /^(?:Your\s+)?Name[^:]*:\s*(.+)$/i,
+        ]);
+        if (extractedName) {
+          identity.displayName = extractedName.slice(0, 40);
+          identity.nameConfirmed = true;
+          signingIdentity = identity;
+          await window.ThreadsStorage.saveIdentity(signingIdentity);
+        }
+      }
       const node = await window.ThreadsChain.createSignedNode({
         thread,
         identity,
@@ -3862,12 +3876,10 @@
     }
   }
 
-  function startFromTemplate(templateId) {
+  async function startFromTemplate(templateId) {
     const tpl = THREAD_TEMPLATES.find((x) => x.id === templateId);
     if (!tpl) return;
-    requireNamedIdentity(async () => {
-      await createThread(tpl.defaultTitle || t(`tpl_${tpl.id}_name`), tpl.color, tpl.verifiable, tpl);
-    });
+    await createThread(tpl.defaultTitle || t(`tpl_${tpl.id}_name`), tpl.color, tpl.verifiable, tpl);
   }
 
   // ---------- Events ----------
