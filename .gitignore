@@ -1,0 +1,21 @@
+# Cloudflare Wrangler local state & secrets
+.wrangler/
+.dev.vars
+.dev.vars.*
+
+# Environment & credentials
+.env
+.env.*
+*.pem
+*.key
+*.p12
+
+# Local backups & exported private threads
+threads-backup-*.json
+*.vthread.json
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+*.log
+node_modules/
