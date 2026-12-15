@@ -6,7 +6,7 @@ Everything is stored **100% locally on your device** (IndexedDB with automatic S
 
 ---
 
-## Four Real-World Solutions in One Clean App
+## Five Real-World Solutions in One Clean App
 
 1. **Private Local Threads (`index.html`)**
    - WhatsApp-style threaded notes and messages stored exclusively on your device.
@@ -14,15 +14,18 @@ Everything is stored **100% locally on your device** (IndexedDB with automatic S
    - **Tamper-Proof Records**: Lock any thread into an append-only `SHA-256` hash chain signed with your local `ECDSA P-256` key—supporting **Ledger (`+ In` / `- Out`)** running totals, **Decisions**, **Sign-Offs**, **Ask for Proof** (`CHECK-xxxx`), **Bitcoin OpenTimestamps**, and printable **PDF Audit Reports**.
    - **Zero-Account Sharing**: Share via **WhatsApp, Email, or Facebook** with ready-to-send text and clickable `#record=` / `#live=` Action Links, standalone `.html` webpages (plain or password-encrypted), or 1-click **GitHub Pages** website publishing.
 
-2. **Verified Schools, Funds & Women's Skills Board (`directory.html`)**
-   - Connects vetted **schools and community funds** (e.g., laptop donations from European universities to schools in Syria) and **women-led tutoring & craft circles** directly with donors and families—100% direct, zero platform cut.
-   - Built-in **Vet & Add Request** automatically verifies cryptographic signatures, independent voucher sign-offs, and timestamps before listing.
+2. **Transparent Donation Solution (`directory.html` — Equipment & Funds)**
+   - Connects vetted **schools and community relief funds** (such as retired laptops from European universities to schools in Syria) directly with donors.
+   - Full tamper-proof chain of custody: live **Ask for Proof** photo verification, independent local NGO voucher sign-off, serialized hardware manifests, anonymous donor receipt codes (`REF-xxxx`), and printable **PDF Audit Certificates**.
 
-3. **Private Vouched Introductions (`intros.html`)**
-   - Unindexed (`noindex,nofollow`), dignified, family-respectful introductions.
+3. **Women's Employment & Skills Solution (`directory.html` — Skills & Tutoring)**
+   - Connects **women-led tutoring circles and craft cooperatives** (e.g., online Arabic & math tutoring for diaspora children in Europe, translation, and handmade crafts) directly with families—100% of earnings go straight to the women with zero platform cut.
+
+4. **Dignified Vouched Introductions (`intros.html`)**
+   - Unindexed (`noindex,nofollow`), family-respectful marriage introductions with zero swiping and zero public exposure.
    - Supports **vouched men's profiles** and **strictly anonymous, zero-photo women's listings** (`Profile #W-101`, no real names or identifiable info), with family/guardian participation in end-to-end encrypted threads.
 
-4. **Local Circles for Northern Europe (`circles.html`)**
+5. **Northern Europe Local Circles (`circles.html`)**
    - Solves adult loneliness with **4–6 seat micro-tables** (never 1-on-1, never crowded), **public venues only**, **fixed end times**, **strictly platonic** rules (Mixed & Women-Only), **3-week mini-crews**, and **Do Good Together** purpose tables.
 
 ---
