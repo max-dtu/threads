@@ -127,6 +127,65 @@
         { "date": "2026-11-24", "labelEn": "12 laptop serials logged by Copenhagen Tech Alumni", "labelAr": "تم تسجيل الأرقام التسلسلية لـ ١٢ حاسوباً" },
         { "date": "2026-12-03", "labelEn": "Arrival & classroom photos verified + teacher sign-off", "labelAr": "تم التحقق من صور الوصول والصف مع توقيع المعلمين" }
       ]
+    },
+    {
+      "id": "nour-women-tutoring-2026",
+      "status": "open",
+      "category": "skills",
+      "quantity": "6 Tutors · Online Arabic & School Help",
+      "studentsImpacted": 6,
+      "timestamped": true,
+      "vouchedBy": "Syrian-Danish Education Network",
+      "voucherFingerprint": "7a4e-9c12-3f08",
+      "requesterName": "Coordinator Reem Al-Khatib",
+      "requesterFingerprint": "3e7b-5a19-9d24",
+      "tipHash": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
+      "createdAt": "2026-12-14",
+      "en": {
+        "title": "Nour Women's Tutoring Circle",
+        "location": "Damascus & Online (CET friendly)",
+        "need": "1-on-1 Arabic reading, Quran & math tutoring for diaspora kids",
+        "summary": "A women-led circle of 6 qualified teachers offering patient online lessons for Syrian & Arab families in Europe. 100% of lesson fees go directly to the teachers—no platform cut."
+      },
+      "ar": {
+        "title": "حلقة نور النسائية للتعليم عن بُعد",
+        "location": "دمشق وعبر الإنترنت (مناسب لتوقيت أوروبا)",
+        "need": "دروس فردية في القراءة العربية والرياضيات لأطفال المغتربين",
+        "summary": "مجموعة نسائية من ٦ معلمات مؤهلات يقدّمن دروساً فردية عبر الإنترنت للعائلات في أوروبا. تذهب ١٠٠٪ من رسوم الدروس مباشرة للمعلمات دون أي عمولة."
+      },
+      "milestones": [
+        { "date": "2026-12-14", "labelEn": "6 teachers verified & circle charter signed", "labelAr": "تم التحقق من ٦ معلمات وتوقيع ميثاق الحلقة" },
+        { "date": "2026-12-14", "labelEn": "Vouched by Syrian-Danish Education Network", "labelAr": "تم الاعتماد من شبكة التعليم السورية الدنماركية" }
+      ]
+    },
+    {
+      "id": "yasmin-craft-coop-2026",
+      "status": "open",
+      "category": "skills",
+      "quantity": "8 Women Artisans · Translation & Crafts",
+      "studentsImpacted": 8,
+      "timestamped": true,
+      "vouchedBy": "Hope Bridge NGO",
+      "voucherFingerprint": "5e09-8a31-d720",
+      "requesterName": "Coordinator Huda Mansour",
+      "requesterFingerprint": "8c14-2f67-4e02",
+      "tipHash": "b2c3d4e5f6a71829304b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f",
+      "createdAt": "2026-12-13",
+      "en": {
+        "title": "Al-Yasmin Women's Skill Cooperative",
+        "location": "Homs, Syria",
+        "need": "Arabic–English translation, data entry & handmade embroidery orders",
+        "summary": "Eight women working together from a safe neighborhood cooperative. Families and small businesses in Europe can commission translation, design, or traditional crafts with transparent ledger tracking."
+      },
+      "ar": {
+        "title": "تعاونية الياسمين النسائية للمهارات",
+        "location": "حمص، سوريا",
+        "need": "خدمات ترجمة (عربي–إنجليزي) وتطريز يدوي تقليدي",
+        "summary": "ثماني نساء يعملن معاً في تعاونية آمنة. يمكن للعائلات والشركات الصغيرة في أوروبا طلب خدمات الترجمة أو الأشغال اليدوية بسجل شفاف ومباشر."
+      },
+      "milestones": [
+        { "date": "2026-12-13", "labelEn": "Cooperative members registered & vouched by Hope Bridge NGO", "labelAr": "تم تسجيل العضوات واعتمادهن من منظمة جسر الأمل" }
+      ]
     }
   ]
 }

@@ -24,13 +24,16 @@
       delivered: 'Delivered',
       equipment: 'Equipment',
       funds: 'Funds',
+      skills: 'Skills & Tutoring',
       students: 'students',
+      members: 'members',
       vouchedBy: 'Vouched by',
       timestamped: '✓ Timestamped',
       claimedBy: 'Donor',
       inspectProof: 'Inspect Proof',
       openProofPage: 'Open Proof Page ↗',
       fulfillBtn: 'Fulfill Request',
+      connectSkillBtn: 'Connect / Book',
       viewDelivered: 'Verified Delivered',
       inTransit: 'Claimed & In Progress',
       noResults: 'No matching requests found.',
@@ -63,13 +66,16 @@
       delivered: 'تم التسليم',
       equipment: 'معدات',
       funds: 'تبرعات مالية',
+      skills: 'مهارات وتعليم',
       students: 'طالب وطالبة',
+      members: 'عضوات',
       vouchedBy: 'معتمد من',
       timestamped: '✓ موثّق زمنياً',
       claimedBy: 'المتبرع',
       inspectProof: 'فحص الإثبات',
       openProofPage: 'فتح صفحة الإثبات ↗',
       fulfillBtn: 'تلبية هذا الطلب',
+      connectSkillBtn: 'تواصل وحجز',
       viewDelivered: 'تم التسليم والتحقق',
       inTransit: 'تم التبنّي وقيد الشحن',
       noResults: 'لا توجد طلبات مطابقة.',
@@ -289,7 +295,7 @@
     }
 
     el.categoryFilters.innerHTML = '';
-    for (const val of ['all', 'equipment', 'funds']) {
+    for (const val of ['all', 'equipment', 'funds', 'skills']) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `entry-pill${categoryFilter === val ? ' is-active' : ''}`;
@@ -387,7 +393,8 @@
       title.textContent = loc.title;
       const locLine = document.createElement('div');
       locLine.className = 'req-location';
-      locLine.textContent = `${loc.location} · ${req.studentsImpacted} ${c('students')}`;
+      const unitLabel = req.category === 'skills' ? c('members') : c('students');
+      locLine.textContent = `${loc.location} · ${req.studentsImpacted} ${unitLabel}`;
       headLeft.append(title, locLine);
 
       const badge = document.createElement('span');
@@ -439,7 +446,7 @@
         const fulfillLink = document.createElement('a');
         fulfillLink.className = 'btn btn-primary small-btn';
         fulfillLink.href = `./index.html?fulfill=${encodeURIComponent(req.id)}`;
-        fulfillLink.textContent = c('fulfillBtn');
+        fulfillLink.textContent = req.category === 'skills' ? c('connectSkillBtn') : c('fulfillBtn');
         actions.appendChild(fulfillLink);
       } else {
         const statusNote = document.createElement('span');
@@ -659,7 +666,12 @@
     const newReq = {
       id: `${thread.id.slice(0, 12)}-${Date.now().toString(36)}`,
       status: 'open',
-      category: el.vetCategory.value === 'funds' ? 'funds' : 'equipment',
+      category:
+        el.vetCategory.value === 'funds'
+          ? 'funds'
+          : el.vetCategory.value === 'skills'
+            ? 'skills'
+            : 'equipment',
       studentsImpacted: studentsVal,
       timestamped: (thread.anchors || []).length > 0,
       vouchedBy: voucherPart.role ? `${voucherPart.name} (${voucherPart.role})` : voucherPart.name,

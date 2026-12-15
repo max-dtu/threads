@@ -85,6 +85,17 @@
         'School / Organization Name:\nLocation (City / Region):\nEquipment Requested (Qty & Specs):\nContact Person & Role:\nLocal Voucher / Reference (if any):',
     },
     {
+      id: 'skills',
+      name: 'Skill / Tutoring Circle',
+      subtitle: 'Women-led tutoring & crafts',
+      defaultTitle: "Women's Tutoring & Skills Circle",
+      color: '#8b5cf6',
+      verifiable: true,
+      starterKind: 'decision',
+      starterDraft:
+        'Circle / Cooperative Name:\nLocation & Timezone:\nSkills / Subjects Offered (e.g. Arabic tutoring, translation, crafts):\nAvailability & Fair Rate:\nLocal Voucher / Community Reference:',
+    },
+    {
       id: 'evidence',
       name: 'Evidence / Witness',
       subtitle: 'Timestamped proof log',
@@ -3238,11 +3249,16 @@
       const lang = window.ThreadsI18n ? window.ThreadsI18n.getLang() : 'en';
       const loc = req[lang] || req.en;
       const draft =
-        `Fulfilling Verified Request: ${loc.title} (${loc.location})\n` +
-        `Need: ${loc.need}\n` +
-        `Vouched by: ${req.vouchedBy} (${req.voucherFingerprint})\n` +
-        `Equipment Serial Numbers / Manifest:\n` +
-        `1. \n2. `;
+        req.category === 'skills'
+          ? `Connecting with Verified Circle: ${loc.title} (${loc.location})\n` +
+            `Service / Lessons: ${loc.need}\n` +
+            `Vouched by: ${req.vouchedBy} (${req.voucherFingerprint})\n` +
+            `Preferred Schedule & Details:\n`
+          : `Fulfilling Verified Request: ${loc.title} (${loc.location})\n` +
+            `Need: ${loc.need}\n` +
+            `Vouched by: ${req.vouchedBy} (${req.voucherFingerprint})\n` +
+            `Equipment Serial Numbers / Manifest:\n` +
+            `1. \n2. `;
 
       await requireNamedIdentity(async () => {
         await createThread(loc.title, '#0ea5e9', true, {
