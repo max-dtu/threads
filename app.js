@@ -1469,10 +1469,36 @@
     el.messageInput.focus();
   }
 
+  async function createInstantPrivateThread() {
+    closeDropdowns();
+    const color = COLORS[state.threads.length % COLORS.length];
+    const now = Date.now();
+    const thread = {
+      id: createId(),
+      title: t('newThread'),
+      autoTitle: true,
+      color,
+      pinned: false,
+      verifiable: false,
+      createdAt: now,
+      updatedAt: now,
+      messages: [],
+    };
+    state.threads.unshift(thread);
+    state.activeThreadId = thread.id;
+    activeThreadTab = 'messages';
+    await persistState();
+    el.app.setAttribute('data-view', 'chat');
+    renderThreadList();
+    renderActiveThread({ scrollToBottom: true });
+    el.messageInput.focus();
+  }
+
   function renameActiveThread(newTitle, newColor) {
     const thread = getActiveThread();
     if (!thread) return;
     thread.title = newTitle.trim();
+    thread.autoTitle = false;
     thread.color = newColor || thread.color;
     persistState();
     render();
@@ -1591,6 +1617,13 @@
         createdAt: now,
         ...(savedMeta.length > 0 ? { attachments: savedMeta } : {}),
       });
+      if (thread.autoTitle) {
+        const firstLine = (text || '').split(/\r?\n/)[0].trim();
+        if (firstLine) {
+          thread.title = firstLine.length > 42 ? `${firstLine.slice(0, 42).trim()}…` : firstLine;
+          thread.autoTitle = false;
+        }
+      }
       thread.updatedAt = now;
     }
     await persistState();
@@ -2806,28 +2839,28 @@
     }
   }
 
-  function openModal(mode) {
+  function openModal(mode, { showTemplates = false } = {}) {
     closeDropdowns();
     modalMode = mode;
     if (mode === 'rename') {
       const thread = getActiveThread();
       if (!thread) return;
-      el.modalTitle.textContent = 'Rename thread';
-      el.modalSubmitBtn.textContent = 'Save';
+      el.modalTitle.textContent = t('modalRenameThread');
+      el.modalSubmitBtn.textContent = t('save');
       el.threadNameInput.value = thread.title;
       modalSelectedColor = thread.color || COLORS[0];
       el.templatePickerGroup.hidden = true;
       el.verifiableToggleWrap.hidden = true;
     } else {
-      el.modalTitle.textContent = 'New thread';
-      el.modalSubmitBtn.textContent = 'Create';
+      el.modalTitle.textContent = showTemplates ? t('starterTemplate') : t('modalNewThread');
+      el.modalSubmitBtn.textContent = t('create');
       el.threadNameInput.value = '';
       modalSelectedTemplate = 'blank';
       modalSelectedColor = COLORS[state.threads.length % COLORS.length];
       el.verifiableCheckbox.checked = false;
-      el.templatePickerGroup.hidden = false;
+      el.templatePickerGroup.hidden = !showTemplates;
       el.verifiableToggleWrap.hidden = false;
-      renderTemplateGrid();
+      if (showTemplates) renderTemplateGrid();
     }
     renderColorSwatches();
     el.modalBackdrop.hidden = false;
@@ -2886,8 +2919,8 @@
     el.privacyBadge.addEventListener('click', openSecurityModal);
     el.quickLockBtn.addEventListener('click', lockAppNow);
 
-    el.newThreadBtn.addEventListener('click', () => openModal('create'));
-    el.emptyNewThreadBtn.addEventListener('click', () => openModal('create'));
+    el.newThreadBtn.addEventListener('click', createInstantPrivateThread);
+    el.emptyNewThreadBtn.addEventListener('click', createInstantPrivateThread);
 
     el.threadSearch.addEventListener('input', (e) => {
       searchQuery = e.target.value;
@@ -2926,6 +2959,7 @@
       if (action === 'publish-settings') openPublishModal();
       if (action === 'identity-settings') openIdentityModal();
       if (action === 'import-vthread') el.importVthreadInput.click();
+      if (action === 'open-templates') openModal('create', { showTemplates: true });
       if (action === 'toggle-lang' && window.ThreadsI18n) {
         window.ThreadsI18n.toggleLang();
         updateLangButton();
