@@ -17,7 +17,7 @@
       rules: [
         '✓ 4–6 seats max',
         '✓ Public venues only',
-        '✓ Strictly platonic',
+        '✓ Activity-first & respectful',
         '✓ 3-week mini-crews',
         '✓ Vouched hosts',
       ],
@@ -31,7 +31,7 @@
       purpose: 'Do Good Together',
       cowork: 'Co-Working',
       language: 'Language Swap',
-      platonic: 'Strictly Platonic',
+      platonic: 'Activity-First',
       miniCrew: '3-Week Mini-Crew',
       when: 'When',
       where: 'Public Venue',
@@ -55,7 +55,7 @@
       rules: [
         '✓ ٤–٦ مقاعد كحد أقصى',
         '✓ أماكن عامة فقط',
-        '✓ صداقة محترمة فقط (غير مخصصة للمواعدة)',
+        '✓ نشاط هادف ومحترم (ليس للمواعدة)',
         '✓ ٣ أسابيع متتالية',
         '✓ مضيفون معتمدون',
       ],
@@ -69,7 +69,7 @@
       purpose: 'عمل خيري مشترك',
       cowork: 'عمل هادئ مشترك',
       language: 'تبادل لغات',
-      platonic: 'صداقة فقط',
+      platonic: 'نشاط هادف',
       miniCrew: '٣ أسابيع',
       when: 'الموعد',
       where: 'المكان العام',
@@ -393,7 +393,7 @@
       `Schedule: ${schedule}\n` +
       `Public Venue: ${venue}\n` +
       `Host: ${hostName} · Vouched by: ${vouchedBy}\n` +
-      `Strictly Platonic · 3-Week Mini-Crew\n\n` +
+      `Activity-First & Respectful · 3-Week Mini-Crew\n\n` +
       `${summary}\n\n` +
       `Icebreaker: ${icebreaker}`;
 
