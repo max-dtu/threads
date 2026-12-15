@@ -96,6 +96,19 @@
         'Circle / Cooperative Name:\nLocation & Timezone:\nSkills / Subjects Offered (e.g. Arabic tutoring, translation, crafts):\nAvailability & Fair Rate:\nLocal Voucher / Community Reference:',
     },
     {
+      id: 'intro',
+      name: 'Vouched Introduction',
+      subtitle: 'Private, family-respectful intro',
+      defaultTitle: 'Private Vouched Introduction',
+      color: '#ec4899',
+      verifiable: true,
+      starterKind: 'message',
+      starterDraft:
+        'Private Introduction (Not for Public Posting):\nName / First Name:\nCity & Age Range:\nEducation & Profession:\nCore Values & Family Expectations:\nOpenness to Relocating (e.g. Europe / Local):\nFamily / Community Voucher:',
+      starterDraftAr:
+        'بطاقة تعارف عائلية خاصة (ليست للنشر العام):\nالاسم الأول:\nالمدينة والفئة العمرية:\nالتعليم والعمل:\nالقيم والتوقعات العائلية:\nالاستعداد للانتقال / السفر:\nالجهة العائلية أو المعرّف الموثوق:',
+    },
+    {
       id: 'evidence',
       name: 'Evidence / Witness',
       subtitle: 'Timestamped proof log',
@@ -1520,10 +1533,11 @@
       if (thread.verifiable && template.starterKind) {
         setComposerKind(template.starterKind);
       }
-      el.messageInput.value = template.starterDraft;
+      const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+      el.messageInput.value = (isAr && template.starterDraftAr) || template.starterDraft;
       resizeComposer();
       updateSendButton();
-      showToast(`"${template.name}" initialized — edit & send Node #1`);
+      showToast(`"${t(`tpl_${template.id}_name`) || template.name}" initialized — edit & send`);
     }
     el.messageInput.focus();
   }
