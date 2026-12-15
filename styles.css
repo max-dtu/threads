@@ -2624,3 +2624,61 @@ textarea:focus-visible {
     margin-inline-start: auto;
   }
 }
+
+/* Zero-Account Easy Share Cards inside Publish Modal */
+.share-option-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  margin-bottom: 10px;
+}
+
+.share-option-card.is-featured {
+  border-color: rgba(16, 185, 129, 0.45);
+  background: var(--accent-soft);
+}
+
+.share-option-body strong {
+  display: block;
+  font-size: 0.9rem;
+  color: var(--text-primary);
+  margin-bottom: 2px;
+}
+
+.share-option-body span {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.easy-html-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.easy-pass-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.easy-pass-toggle input {
+  accent-color: var(--accent);
+}
+
+.easy-advanced-row {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+  text-align: center;
+}

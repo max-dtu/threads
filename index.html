@@ -556,7 +556,44 @@
         </button>
       </div>
 
-      <!-- Setup Website Form (First-time GitHub Pages setup) -->
+      <!-- Zero-Account Easy Share Panel (Default when GitHub is not connected) -->
+      <div id="publish-easy-panel" class="modal-body" hidden>
+        <p class="modal-desc">Share or submit this thread with <strong>no account and no setup</strong>.</p>
+
+        <div class="share-option-card is-featured">
+          <div class="share-option-body">
+            <strong>1. Send to Voucher or Verified Board</strong>
+            <span>Send your signed record via WhatsApp or Email so your local voucher (e.g. a school or NGO) can sign off and list you on the Verified Board.</span>
+          </div>
+          <button id="easy-send-voucher-btn" class="btn btn-primary small-btn" type="button">Send Signed Record</button>
+        </div>
+
+        <div class="share-option-card">
+          <div class="share-option-body">
+            <strong>2. Share as a Standalone Webpage (.html)</strong>
+            <span>Works offline in any browser. Optionally protect it with a password for family.</span>
+          </div>
+          <div class="easy-html-controls">
+            <label class="easy-pass-toggle">
+              <input id="easy-private-checkbox" type="checkbox" />
+              <span>Password-protect (Private)</span>
+            </label>
+            <div id="easy-pass-row" class="input-with-btn" hidden>
+              <input id="easy-pass-input" class="text-input" type="text" placeholder="Passphrase" autocomplete="off" />
+              <button id="easy-pass-gen" class="btn btn-ghost small-btn" type="button">Generate</button>
+            </div>
+            <button id="easy-share-html-btn" class="btn btn-ghost small-btn" style="border:1px solid var(--border);align-self:flex-start" type="button">Share / Save Webpage (.html)</button>
+          </div>
+        </div>
+
+        <p id="publish-easy-error" class="form-error" hidden></p>
+
+        <div class="easy-advanced-row">
+          <button id="open-gh-setup-btn" class="text-link" style="margin-top:0" type="button">Advanced: Auto-publish to my own website (GitHub Pages) →</button>
+        </div>
+      </div>
+
+      <!-- Setup Website Form (Optional GitHub Pages setup for orgs/curators) -->
       <form id="publish-setup-form" class="modal-body" hidden>
         <p class="modal-desc">
           Create your own free personal website on <strong>GitHub Pages</strong> directly from your browser—no middleman servers. Your token is stored only on this device.

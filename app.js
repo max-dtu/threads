@@ -276,6 +276,15 @@
 
     publishModal: document.getElementById('publish-modal'),
     publishCloseBtn: document.getElementById('publish-close-btn'),
+    publishEasyPanel: document.getElementById('publish-easy-panel'),
+    easySendVoucherBtn: document.getElementById('easy-send-voucher-btn'),
+    easyPrivateCheckbox: document.getElementById('easy-private-checkbox'),
+    easyPassRow: document.getElementById('easy-pass-row'),
+    easyPassInput: document.getElementById('easy-pass-input'),
+    easyPassGen: document.getElementById('easy-pass-gen'),
+    easyShareHtmlBtn: document.getElementById('easy-share-html-btn'),
+    publishEasyError: document.getElementById('publish-easy-error'),
+    openGhSetupBtn: document.getElementById('open-gh-setup-btn'),
     publishSetupForm: document.getElementById('publish-setup-form'),
     ghSiteTitle: document.getElementById('gh-site-title'),
     ghRepoName: document.getElementById('gh-repo-name'),
@@ -2385,8 +2394,25 @@
     closeDropdowns();
     el.publishSetupError.hidden = true;
     el.publishActionError.hidden = true;
+    el.publishEasyError.hidden = true;
 
-    const needsSetup = forceSetup || !publishConfig || !publishConfig.token;
+    const hasGithub = Boolean(publishConfig && publishConfig.token);
+    const thread = getActiveThread();
+
+    // Default for regular users without GitHub: clean zero-account Easy Share panel
+    if (!forceSetup && !hasGithub && thread) {
+      el.publishEasyPanel.hidden = false;
+      el.publishSetupForm.hidden = true;
+      el.publishMainPanel.hidden = true;
+      el.easyPrivateCheckbox.checked = false;
+      el.easyPassRow.hidden = true;
+      el.easyPassInput.value = '';
+      el.publishModal.hidden = false;
+      return;
+    }
+
+    const needsSetup = forceSetup || !hasGithub;
+    el.publishEasyPanel.hidden = true;
     el.publishSetupForm.hidden = !needsSetup;
     el.publishMainPanel.hidden = needsSetup;
 
@@ -2403,7 +2429,6 @@
     el.publishSiteUrl.href = publishConfig.siteUrl;
     el.publishSiteUrl.textContent = publishConfig.siteUrl.replace(/^https?:\/\//, '');
 
-    const thread = getActiveThread();
     el.publishThreadSection.hidden = !thread;
 
     if (thread) {
@@ -2423,6 +2448,65 @@
     }
 
     el.publishModal.hidden = false;
+  }
+
+  async function handleEasySendVoucher() {
+    const thread = getActiveThread();
+    if (!thread) return;
+    el.publishEasyError.hidden = true;
+
+    if (!thread.verifiable) {
+      closePublishModal();
+      await requireNamedIdentity(async (identity) => {
+        try {
+          cancelEdit();
+          await window.ThreadsChain.sealThreadToChain(thread, identity);
+          const res = await window.ThreadsChain.anchorToBitcoin(thread);
+          thread.anchors.push(res.anchor);
+          await persistState();
+          renderThreadList();
+          renderActiveThread({ scrollToBottom: false });
+          await handlePassSignedThread();
+        } catch (err) {
+          showToast(err.message || 'Could not prepare signed record');
+        }
+      });
+      return;
+    }
+
+    closePublishModal();
+    await handlePassSignedThread();
+  }
+
+  async function handleEasyShareHtml() {
+    const thread = getActiveThread();
+    if (!thread) return;
+    el.publishEasyError.hidden = true;
+    const isPriv = el.easyPrivateCheckbox.checked;
+    const passphrase = isPriv ? el.easyPassInput.value.trim() : null;
+    if (isPriv && (!passphrase || passphrase.length < 4)) {
+      el.publishEasyError.textContent = 'Enter a password (at least 4 characters) or click Generate.';
+      el.publishEasyError.hidden = false;
+      return;
+    }
+    try {
+      const html = await window.ThreadsPublish.generateOfflineHtml(thread, { passphrase });
+      const slug = thread.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'thread';
+      const suffix = passphrase ? '-private' : '';
+      const outcome = await shareOrDownloadFile(
+        `${slug}${suffix}.html`,
+        html,
+        'text/html',
+        thread.title,
+        passphrase ? 'Open this password-protected webpage in any browser.' : 'Open this webpage in any browser.'
+      );
+      closePublishModal();
+      if (outcome === 'shared') showToast('Webpage shared!');
+      else if (outcome === 'downloaded') showToast('Webpage (.html) saved — send via WhatsApp or Email');
+    } catch (err) {
+      el.publishEasyError.textContent = err.message || 'Could not generate webpage.';
+      el.publishEasyError.hidden = false;
+    }
   }
 
   function closePublishModal() {
@@ -2967,7 +3051,7 @@
       closeDropdowns();
       const action = item.dataset.action;
       if (action === 'security-settings') openSecurityModal();
-      if (action === 'publish-settings') openPublishModal();
+      if (action === 'publish-settings') openPublishModal({ forceSetup: !(publishConfig && publishConfig.token) });
       if (action === 'identity-settings') openIdentityModal();
       if (action === 'import-vthread') el.importVthreadInput.click();
       if (action === 'open-templates') openModal('create', { showTemplates: true });
@@ -3133,6 +3217,19 @@
 
     // Publish & Share Modal
     el.publishCloseBtn.addEventListener('click', closePublishModal);
+    el.easySendVoucherBtn.addEventListener('click', handleEasySendVoucher);
+    el.easyPrivateCheckbox.addEventListener('change', () => {
+      const on = el.easyPrivateCheckbox.checked;
+      el.easyPassRow.hidden = !on;
+      if (on && !el.easyPassInput.value.trim()) {
+        el.easyPassInput.value = window.ThreadsPublish.generatePassphrase();
+      }
+    });
+    el.easyPassGen.addEventListener('click', () => {
+      el.easyPassInput.value = window.ThreadsPublish.generatePassphrase();
+    });
+    el.easyShareHtmlBtn.addEventListener('click', handleEasyShareHtml);
+    el.openGhSetupBtn.addEventListener('click', () => openPublishModal({ forceSetup: true }));
     el.publishSetupCancel.addEventListener('click', closePublishModal);
     el.publishSetupForm.addEventListener('submit', handlePublishSetupSubmit);
     el.publishReconfigBtn.addEventListener('click', () => openPublishModal({ forceSetup: true }));
