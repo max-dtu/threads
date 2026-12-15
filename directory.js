@@ -645,7 +645,10 @@
       if (req.status === 'open') {
         const fulfillLink = document.createElement('a');
         fulfillLink.className = 'btn btn-primary small-btn';
-        fulfillLink.href = `./index.html?fulfill=${encodeURIComponent(req.id)}`;
+        fulfillLink.href =
+          req.liveLink && req.liveLink.includes('#live=')
+            ? req.liveLink
+            : `./index.html?fulfill=${encodeURIComponent(req.id)}`;
         fulfillLink.textContent = req.category === 'skills' ? c('connectSkillBtn') : c('fulfillBtn');
         actions.appendChild(fulfillLink);
       } else {
@@ -747,8 +750,11 @@
     if (req.status === 'open') {
       const fulfillLink = document.createElement('a');
       fulfillLink.className = 'btn btn-primary';
-      fulfillLink.href = `./index.html?fulfill=${encodeURIComponent(req.id)}`;
-      fulfillLink.textContent = c('fulfillBtn');
+      fulfillLink.href =
+        req.liveLink && req.liveLink.includes('#live=')
+          ? req.liveLink
+          : `./index.html?fulfill=${encodeURIComponent(req.id)}`;
+      fulfillLink.textContent = req.category === 'skills' ? c('connectSkillBtn') : c('fulfillBtn');
       actions.appendChild(fulfillLink);
     }
 

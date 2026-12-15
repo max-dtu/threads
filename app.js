@@ -1550,6 +1550,17 @@
       color: color || COLORS[0],
       pinned: false,
       verifiable: Boolean(verifiable),
+      ...(template && (template.id === 'skills' || template.id === 'aid' || template.id === 'donation')
+        ? {
+            listingCategory:
+              template.id === 'skills'
+                ? 'skills'
+                : template.id === 'donation'
+                  ? 'funds'
+                  : 'equipment',
+            listedOnBoard: false,
+          }
+        : {}),
       createdAt: now,
       updatedAt: now,
       messages: [],
@@ -1738,12 +1749,153 @@
       thread.updatedAt = now;
     }
     await persistState();
-    if (thread.verifiable && thread.sync) {
+    if (thread.verifiable && thread.listingCategory && !thread.listedOnBoard) {
+      await autoListThreadOnBrowseBoard(thread, text);
+    } else if (thread.verifiable && thread.sync) {
       syncPushThread(thread);
     }
 
     renderThreadList();
     renderActiveThread({ scrollToBottom: true });
+  }
+
+  function parseLabeledField(text, patterns) {
+    const lines = String(text || '').split(/\r?\n/);
+    for (const line of lines) {
+      for (const re of patterns) {
+        const m = line.match(re);
+        if (m && m[1] && m[1].trim()) return m[1].trim();
+      }
+    }
+    return '';
+  }
+
+  async function autoListThreadOnBrowseBoard(thread, firstText) {
+    const BOARD_KEY = 'threads_board_local_v1';
+    const cat = thread.listingCategory || 'equipment';
+
+    const nameVal =
+      parseLabeledField(firstText, [
+        /^Seller\s*\/\s*Teacher[^:]*:\s*(.+)$/i,
+        /^School\s*\/\s*Organization[^:]*:\s*(.+)$/i,
+        /^Circle\s*\/\s*Cooperative[^:]*:\s*(.+)$/i,
+      ]) || thread.title;
+    const locVal =
+      parseLabeledField(firstText, [/^Location[^:]*:\s*(.+)$/i]) || 'Local / Online';
+    const needVal =
+      parseLabeledField(firstText, [
+        /^Service or Product[^:]*:\s*(.+)$/i,
+        /^Equipment Requested[^:]*:\s*(.+)$/i,
+        /^Goal[^:]*:\s*(.+)$/i,
+      ]) || nameVal;
+    const priceVal = parseLabeledField(firstText, [/^Price[^:]*:\s*(.+)$/i]);
+    const voucherVal =
+      parseLabeledField(firstText, [/^Local Voucher[^:]*:\s*(.+)$/i]) ||
+      'Pending local voucher sign-off';
+
+    // Update thread title to the user's real name/service if still default
+    if (nameVal && nameVal !== thread.title && !thread.messages.length <= 1) {
+      // keep genesisHash intact (verifiable threads never mutate title after genesis)
+    }
+
+    // Auto-enable live E2EE sync so anyone clicking Connect/Fulfill lands directly in this thread
+    let liveLink = '';
+    const relayUrl = getEffectiveRelayUrl();
+    if (relayUrl && window.ThreadsSync) {
+      try {
+        await window.ThreadsSync.ensureThreadSyncMeta(thread, relayUrl);
+        await window.ThreadsSync.pushThread(thread);
+        const baseAppUrl = `${window.location.origin}${window.location.pathname}`;
+        liveLink = window.ThreadsSync.createLiveActionLink(baseAppUrl, thread) || '';
+      } catch {
+        liveLink = '';
+      }
+    }
+
+    // Load existing board (localStorage or fallback to requests.json)
+    let board = null;
+    try {
+      const raw = localStorage.getItem(BOARD_KEY);
+      if (raw) board = JSON.parse(raw);
+    } catch {
+      board = null;
+    }
+    if (!board || !Array.isArray(board.requests)) {
+      try {
+        const res = await fetch('./requests.json');
+        if (res.ok) board = await res.json();
+      } catch {
+        // ignore
+      }
+    }
+    if (!board || !Array.isArray(board.requests)) {
+      board = { version: 1, isDemo: false, requests: [] };
+    }
+
+    const identity = await ensureIdentity();
+    const today = new Date().toISOString().slice(0, 10);
+    const needLine = priceVal ? `${needVal} · ${priceVal}` : needVal;
+
+    const listing = {
+      id: `${thread.id.slice(0, 12)}-${Date.now().toString(36)}`,
+      status: 'open',
+      category: cat,
+      studentsImpacted: 1,
+      timestamped: (thread.anchors || []).length > 0,
+      vouchedBy: voucherVal,
+      voucherFingerprint: '',
+      requesterName: identity.displayName || nameVal,
+      requesterFingerprint: identity.fingerprint || '',
+      tipHash: (thread.messages[thread.messages.length - 1] && thread.messages[thread.messages.length - 1].nodeHash) || '',
+      ...(liveLink ? { liveLink } : {}),
+      createdAt: today,
+      en: {
+        title: nameVal,
+        location: locVal,
+        need: needLine,
+        summary: firstText.slice(0, 380),
+      },
+      ar: {
+        title: nameVal,
+        location: locVal,
+        need: needLine,
+        summary: firstText.slice(0, 380),
+      },
+      milestones: [
+        {
+          date: today,
+          labelEn: `Signed by ${identity.displayName || nameVal} & added to Browse`,
+          labelAr: `تم التوقيع من ${identity.displayName || nameVal} والإضافة إلى قائمة التصفّح`,
+        },
+      ],
+    };
+
+    board.requests = [listing, ...board.requests];
+    board.updatedAt = new Date().toISOString();
+    try {
+      localStorage.setItem(BOARD_KEY, JSON.stringify(board));
+    } catch {
+      // ignore
+    }
+
+    thread.listedOnBoard = true;
+    await persistState();
+    restartSyncPolling();
+
+    const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+    const sectionName =
+      cat === 'skills'
+        ? isAr
+          ? 'خدمات ومنتجات'
+          : 'Services & Goods'
+        : isAr
+          ? 'التبرعات'
+          : 'Donations';
+    showToast(
+      isAr
+        ? `✓ تم النشر في قائمة التصفّح (${sectionName})! يمكن للآخرين التواصل معك الآن.`
+        : `✓ Now listed on Browse (${sectionName})! People can find and message you.`
+    );
   }
 
   async function handleComposerSubmit(e) {
