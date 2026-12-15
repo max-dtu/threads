@@ -925,38 +925,6 @@
       ul.appendChild(li);
     }
     el.proofModalBody.appendChild(ul);
-
-    const actions = document.createElement('div');
-    actions.className = 'modal-actions';
-    const closeBtn = document.createElement('button');
-    closeBtn.type = 'button';
-    closeBtn.className = 'btn btn-ghost';
-    closeBtn.textContent = c('close');
-    closeBtn.addEventListener('click', () => (el.proofModal.hidden = true));
-    actions.appendChild(closeBtn);
-
-    if (req.proofUrl) {
-      const proofLink = document.createElement('a');
-      proofLink.className = 'btn btn-ghost';
-      proofLink.href = req.proofUrl;
-      proofLink.target = '_blank';
-      proofLink.rel = 'noopener noreferrer';
-      proofLink.textContent = c('openProofPage');
-      actions.appendChild(proofLink);
-    }
-
-    if (req.status === 'open') {
-      const fulfillLink = document.createElement('a');
-      fulfillLink.className = 'btn btn-primary';
-      fulfillLink.href =
-        req.liveLink && req.liveLink.includes('#live=')
-          ? req.liveLink
-          : `./index.html?fulfill=${encodeURIComponent(req.id)}`;
-      fulfillLink.textContent = req.category === 'skills' ? c('connectSkillBtn') : c('fulfillBtn');
-      actions.appendChild(fulfillLink);
-    }
-
-    el.proofModalBody.appendChild(actions);
     el.proofModal.hidden = false;
   }
 
