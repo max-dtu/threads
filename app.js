@@ -630,13 +630,28 @@
 
       bottom.appendChild(preview);
 
+      const badges = document.createElement('span');
+      badges.className = 'thread-item-badges';
+
       if (thread.pinned) {
         const pin = document.createElement('span');
         pin.className = 'pin-indicator';
         pin.title = 'Pinned';
         pin.innerHTML =
           '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 3a1 1 0 0 1 .117 1.993L16 5h-1v4.76l1.78.9A3 3 0 0 1 18.44 13.34V16a1 1 0 0 1-1 1h-4.4v4a1 1 0 0 1-2 0v-4H6.6a1 1 0 0 1-1-1v-2.66a3 3 0 0 1 1.66-2.68L9 9.76V5H8a1 1 0 0 1 0-2h8z"/></svg>';
-        bottom.appendChild(pin);
+        badges.appendChild(pin);
+      }
+
+      if (thread.unreadCount > 0) {
+        const ub = document.createElement('span');
+        ub.className = 'unread-badge';
+        ub.textContent = thread.unreadCount > 99 ? '99+' : String(thread.unreadCount);
+        ub.setAttribute('aria-label', `${thread.unreadCount} unread`);
+        badges.appendChild(ub);
+      }
+
+      if (badges.childNodes.length > 0) {
+        bottom.appendChild(badges);
       }
 
       body.append(top, bottom);
@@ -1462,6 +1477,11 @@
     if (mediaRecorder) stopRecording(false);
     activeThreadTab = 'messages';
     state.activeThreadId = threadId;
+    const chosen = getActiveThread();
+    if (chosen && chosen.unreadCount) {
+      chosen.unreadCount = 0;
+      updateDocumentTitleUnread();
+    }
     persistState();
     el.app.setAttribute('data-view', 'chat');
     renderThreadList();
@@ -2476,7 +2496,45 @@
     el.publishModal.hidden = false;
   }
 
-  // ---------- Zero-Knowledge Live Sync ----------
+  // ---------- Zero-Knowledge Live Sync & Notifications ----------
+  function updateDocumentTitleUnread() {
+    const totalUnread = (state.threads || []).reduce(
+      (sum, th) => sum + (Number(th.unreadCount) || 0),
+      0
+    );
+    const baseTitle = `${t('appTitle')} — Local Private Notes`;
+    document.title = totalUnread > 0 ? `(${totalUnread}) ${baseTitle}` : baseTitle;
+  }
+
+  function requestNotificationPermissionIfNeeded() {
+    if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+      Notification.requestPermission().catch(() => {});
+    }
+  }
+
+  function notifyIncomingReply(thread, addedMessages) {
+    const last = addedMessages[addedMessages.length - 1];
+    const sender = last && last.author ? last.author.name : thread.title;
+    const body = last ? getMessagePreviewText(last) : 'New verified message';
+
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      try {
+        const n = new Notification(thread.title, {
+          body: `${sender}: ${body}`,
+          icon: './icon.svg',
+          tag: `threads-${thread.id}`,
+        });
+        n.onclick = () => {
+          window.focus();
+          selectThread(thread.id);
+          n.close();
+        };
+      } catch {
+        // ignore if OS blocks notification
+      }
+    }
+  }
+
   function stopSyncPolling() {
     if (syncPollTimer) {
       clearInterval(syncPollTimer);
@@ -2486,13 +2544,11 @@
 
   function restartSyncPolling() {
     stopSyncPolling();
-    const thread = getActiveThread();
-    if (!thread || !thread.verifiable || !thread.sync || !window.ThreadsSync) return;
-    syncPullActiveThread({ silent: true });
+    const hasAnySynced = (state.threads || []).some((th) => th.verifiable && th.sync);
+    if (!hasAnySynced || !window.ThreadsSync) return;
+    syncPullAllSyncedThreads({ silent: true });
     syncPollTimer = setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        syncPullActiveThread({ silent: true });
-      }
+      syncPullAllSyncedThreads({ silent: true });
     }, 3500);
   }
 
@@ -2512,7 +2568,7 @@
     try {
       const res = await window.ThreadsSync.pushThread(thread);
       if (res && res.conflict) {
-        await syncPullActiveThread({ silent: false });
+        await syncPullAllSyncedThreads({ silent: false });
       } else if (res && res.ok) {
         await persistState();
       }
@@ -2521,37 +2577,69 @@
     }
   }
 
-  async function syncPullActiveThread({ silent = true } = {}) {
-    if (syncInFlight) return;
-    const thread = getActiveThread();
-    if (!thread || !thread.verifiable || !thread.sync || !window.ThreadsSync) return;
+  async function syncPullAllSyncedThreads({ silent = true } = {}) {
+    if (syncInFlight || !window.ThreadsSync) return;
+    const syncedThreads = (state.threads || []).filter((th) => th.verifiable && th.sync);
+    if (syncedThreads.length === 0) return;
 
     syncInFlight = true;
     try {
-      const res = await window.ThreadsSync.pullThread(thread);
-      if (!res || !res.changed || !res.bundle) return;
+      let anyChanged = false;
+      let activeUpdated = false;
 
-      const mergedCheck = await window.ThreadsChain.validateIncomingSignedThread(
-        res.bundle,
-        state.threads
-      );
-      await saveIncomingBundleMedia(res.bundle.media || []);
+      for (const thread of syncedThreads) {
+        const res = await window.ThreadsSync.pullThread(thread);
+        if (!res || !res.changed || !res.bundle) continue;
 
-      if (mergedCheck.action === 'merge') {
-        mergedCheck.thread.sync = {
-          ...thread.sync,
-          lastVersion: res.version || thread.sync.lastVersion,
-        };
-        state.threads = state.threads.map((t) =>
-          t.id === mergedCheck.thread.id ? mergedCheck.thread : t
+        const mergedCheck = await window.ThreadsChain.validateIncomingSignedThread(
+          res.bundle,
+          state.threads
         );
-        await persistState();
-        renderThreadList();
-        renderActiveThread({ scrollToBottom: mergedCheck.addedCount > 0 });
-        if (mergedCheck.addedCount > 0) {
-          showToast(
-            `New verified ${mergedCheck.addedCount === 1 ? 'reply' : 'replies'} synced!`
+        await saveIncomingBundleMedia(res.bundle.media || []);
+
+        if (mergedCheck.action === 'merge') {
+          const isOpenAndVisible =
+            thread.id === state.activeThreadId &&
+            document.visibilityState === 'visible' &&
+            el.app.getAttribute('data-view') === 'chat';
+
+          const prevUnread = Number(thread.unreadCount) || 0;
+          const nextUnread =
+            isOpenAndVisible || mergedCheck.addedCount <= 0
+              ? prevUnread
+              : prevUnread + mergedCheck.addedCount;
+
+          mergedCheck.thread.unreadCount = nextUnread;
+          mergedCheck.thread.sync = {
+            ...thread.sync,
+            lastVersion: res.version || thread.sync.lastVersion,
+          };
+
+          state.threads = state.threads.map((t) =>
+            t.id === mergedCheck.thread.id ? mergedCheck.thread : t
           );
+          anyChanged = true;
+          if (thread.id === state.activeThreadId) activeUpdated = true;
+
+          if (mergedCheck.addedCount > 0) {
+            const addedMsgs = mergedCheck.thread.messages.slice(-mergedCheck.addedCount);
+            if (!isOpenAndVisible) {
+              notifyIncomingReply(mergedCheck.thread, addedMsgs);
+            } else {
+              showToast(
+                `New verified ${mergedCheck.addedCount === 1 ? 'reply' : 'replies'} synced!`
+              );
+            }
+          }
+        }
+      }
+
+      if (anyChanged) {
+        await persistState();
+        updateDocumentTitleUnread();
+        renderThreadList();
+        if (activeUpdated) {
+          renderActiveThread({ scrollToBottom: true });
         }
       }
     } catch (err) {
@@ -2589,6 +2677,7 @@
       }
       syncConfig = { relayUrl: url };
       await window.ThreadsStorage.saveSyncConfig(syncConfig);
+      requestNotificationPermissionIfNeeded();
       closeSyncModal();
       showToast('Zero-knowledge Live Sync connected!');
     } finally {
@@ -3039,6 +3128,8 @@
       el.lockScreen.hidden = true;
       el.unlockInput.value = '';
       render();
+      updateDocumentTitleUnread();
+      restartSyncPolling();
       if (state.activeThreadId && getActiveThread()) {
         el.app.setAttribute('data-view', 'chat');
         renderActiveThread({ scrollToBottom: true });
@@ -3563,6 +3654,18 @@
       if (e.target === el.syncModal) closeSyncModal();
     });
     window.addEventListener('hashchange', handleRecordHashParam);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        const cur = getActiveThread();
+        if (cur && cur.unreadCount) {
+          cur.unreadCount = 0;
+          persistState();
+          updateDocumentTitleUnread();
+          renderThreadList();
+        }
+        syncPullAllSyncedThreads({ silent: true });
+      }
+    });
 
     // Lightbox
     el.lightboxClose.addEventListener('click', closeLightbox);
@@ -3686,6 +3789,8 @@
           ? await window.ThreadsStorage.getSyncConfig()
           : null;
       render();
+      updateDocumentTitleUnread();
+      restartSyncPolling();
       if (state.activeThreadId && getActiveThread()) {
         el.app.setAttribute('data-view', 'chat');
         renderActiveThread({ scrollToBottom: true });
