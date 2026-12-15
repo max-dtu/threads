@@ -3750,8 +3750,12 @@
 
       const lang = window.ThreadsI18n ? window.ThreadsI18n.getLang() : 'en';
       const loc = prof[lang] || prof.en;
-      const draft =
-        lang === 'ar'
+      const isAnon = Boolean(prof.anonymous || prof.gender === 'women');
+      const draft = isAnon
+        ? lang === 'ar'
+          ? `السلام عليكم ورحمة الله (بخصوص ${loc.name} — المعتمد من: ${prof.vouchedBy}):\nاسمي:\nمدينتي وعملي:\nجهة التعريف / المعرّف الموثوق:\nأرغب بطلب تعارف جاد عبر الأهل:`
+          : `Assalamu Alaikum (regarding ${loc.name} — vouched by: ${prof.vouchedBy}):\nMy Name:\nCity & Profession:\nMy Family / Community Voucher:\nI would like to respectfully request a family introduction:`
+        : lang === 'ar'
           ? `السلام عليكم ${loc.name}،\nاطلعتُ على ملفك الموثّق (المعتمد من: ${prof.vouchedBy}).\nأرغب بالتعارف الجاد وبمشاركة الأهل:`
           : `Assalamu Alaikum ${loc.name},\nI saw your vouched introduction (vouched by: ${prof.vouchedBy}).\nI would like to start a respectful, family-open introduction:`;
 

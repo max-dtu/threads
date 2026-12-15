@@ -14,20 +14,24 @@
         'A dignified, women-first space. Women and families browse privately without ever posting a public profile—and initiate an end-to-end encrypted conversation only if values align.',
       addBtn: 'Vet & Add Profile',
       promises: [
-        '✓ No public women profiles',
-        '✓ Every man vouched by a community/family reference',
+        '✓ Zero photos & zero identifiable info on women\'s listings',
+        '✓ Every profile vouched by a family/community reference',
         '✓ End-to-end encrypted private chat',
-        '✓ Family / guardian welcome in thread',
+        '✓ Family / guardian welcome in every thread',
       ],
       demoBanner:
         'Showing sample vouched profiles. Use "Vet & Add Profile" to verify a signed introduction (.vthread.json) with voucher sign-off.',
       searchPlaceholder: 'Search city, profession, or origin...',
       all: 'All',
+      men: 'Men',
+      women: 'Women (Anonymous)',
       europe: 'Europe',
       syria: 'Syria',
       yearsOld: 'yrs',
       vouchedBy: 'Vouched by',
+      anonBadge: 'Anonymous · Family-Filtered',
       messageBtn: 'Start Private Message',
+      requestFamilyBtn: 'Request Family Intro',
       noResults: 'No matching profiles found.',
     },
     ar: {
@@ -38,25 +42,30 @@
         'مساحة محترمة تحمي خصوصية المرأة بالكامل. تتصفح المرأة أو أهلها الملفات الموثّقة بخصوصية تامة دون نشر أي ملف أو صورة، وتبدأ محادثة مشفّرة فقط عند التوافق.',
       addBtn: 'فحص وإضافة ملف',
       promises: [
-        '✓ لا توجد ملفات عامة للنساء',
-        '✓ كل شاب معتمد من جهة عائلية أو مجتمعية',
+        '✓ بدون صور أو معلومات شخصية لملفات النساء',
+        '✓ كل ملف معتمد من جهة عائلية أو مجتمعية',
         '✓ محادثة خاصة ومشفّرة بالكامل',
-        '✓ يرحّب بمشاركة الأهل والولي في المحادثة',
+        '✓ يرحّب بمشاركة الأهل والولي في كل محادثة',
       ],
       demoBanner:
         'يتم عرض ملفات تجريبية. استخدم "فحص وإضافة ملف" للتحقق من سجل تعارف موقّع (.vthread.json) ومعتمد من جهة ضامنة.',
       searchPlaceholder: 'ابحث بالمدينة أو المهنة أو الأصل...',
       all: 'الكل',
+      men: 'رجال',
+      women: 'نساء (مجهول الهوية)',
       europe: 'أوروبا',
       syria: 'سوريا',
       yearsOld: 'سنة',
       vouchedBy: 'معتمد من',
+      anonBadge: 'مجهول الهوية · بإشراف الأهل',
       messageBtn: 'بدء محادثة خاصة ومشفّرة',
+      requestFamilyBtn: 'طلب تعارف عبر الأهل',
       noResults: 'لا توجد ملفات مطابقة.',
     },
   };
 
   let lang = detectLang();
+  let genderFilter = 'all';
   let regionFilter = 'all';
   let searchQuery = '';
   let dataset = { version: 1, isDemo: true, profiles: [] };
@@ -75,6 +84,7 @@
     demoBanner: document.getElementById('demo-banner'),
     demoBannerText: document.getElementById('demo-banner-text'),
     search: document.getElementById('intro-search'),
+    genderFilters: document.getElementById('gender-filters'),
     regionFilters: document.getElementById('region-filters'),
     grid: document.getElementById('intro-grid'),
 
@@ -87,6 +97,7 @@
     vetChecks: document.getElementById('vet-checks'),
     vetForm: document.getElementById('vet-form'),
     vetNofileFooter: document.getElementById('vet-nofile-footer'),
+    vGender: document.getElementById('v-gender'),
     vName: document.getElementById('v-name'),
     vAge: document.getElementById('v-age'),
     vLocation: document.getElementById('v-location'),
@@ -165,6 +176,20 @@
   }
 
   function renderFilters() {
+    el.genderFilters.innerHTML = '';
+    for (const val of ['all', 'men', 'women']) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `entry-pill${genderFilter === val ? ' is-active' : ''}`;
+      btn.textContent = c(val);
+      btn.addEventListener('click', () => {
+        genderFilter = val;
+        renderFilters();
+        renderGrid();
+      });
+      el.genderFilters.appendChild(btn);
+    }
+
     el.regionFilters.innerHTML = '';
     for (const val of ['all', 'europe', 'syria']) {
       const btn = document.createElement('button');
@@ -183,6 +208,7 @@
   function renderGrid() {
     const q = searchQuery.trim().toLowerCase();
     const list = (dataset.profiles || []).filter((p) => {
+      if (genderFilter !== 'all' && (p.gender || 'men') !== genderFilter) return false;
       if (regionFilter !== 'all' && p.region !== regionFilter) return false;
       if (!q) return true;
       const loc = p[lang] || p.en;
@@ -216,6 +242,13 @@
       head.append(name, meta);
       top.appendChild(head);
 
+      if (p.anonymous || p.gender === 'women') {
+        const ab = document.createElement('span');
+        ab.className = 'privacy-badge';
+        ab.textContent = c('anonBadge');
+        top.appendChild(ab);
+      }
+
       const prof = document.createElement('div');
       prof.className = 'intro-prof';
       prof.textContent = loc.profession;
@@ -238,7 +271,7 @@
 
       const msgLink = document.createElement('a');
       msgLink.className = 'btn btn-primary small-btn';
-      msgLink.textContent = c('messageBtn');
+      msgLink.textContent = p.anonymous || p.gender === 'women' ? c('requestFamilyBtn') : c('messageBtn');
       if (p.liveLink && p.liveLink.includes('#live=')) {
         msgLink.href = p.liveLink;
       } else {
@@ -306,10 +339,13 @@
     const p0 = verification.participants[0] || { name: el.vName.value.trim(), fingerprint: '' };
     const p1 = verification.participants[1] || { name: 'Community Curator', fingerprint: p0.fingerprint };
 
+    const isWoman = el.vGender.value === 'women';
     const entry = {
       id: `intro-${Date.now().toString(36)}`,
+      gender: isWoman ? 'women' : 'men',
+      anonymous: isWoman,
       region: el.vRegion.value === 'syria' ? 'syria' : 'europe',
-      age: parseInt(el.vAge.value, 10) || 30,
+      age: el.vAge.value.trim() || '30',
       vouchedBy: p1.role ? `${p1.name} (${p1.role})` : p1.name,
       voucherFingerprint: p1.fingerprint,
       signerFingerprint: p0.fingerprint,

@@ -5,6 +5,7 @@
   "profiles": [
     {
       "id": "omar-aarhus-2026",
+      "gender": "men",
       "region": "europe",
       "age": 31,
       "vouchedBy": "Syrian-Danish Community Council (Aarhus)",
@@ -29,6 +30,7 @@
     },
     {
       "id": "karim-berlin-2026",
+      "gender": "men",
       "region": "europe",
       "age": 34,
       "vouchedBy": "Dr. Tariq Al-Hassan (Family Reference · Berlin)",
@@ -53,6 +55,7 @@
     },
     {
       "id": "yousef-malmo-2026",
+      "gender": "men",
       "region": "europe",
       "age": 29,
       "vouchedBy": "Malmö Mosque Community Elder",
@@ -77,6 +80,7 @@
     },
     {
       "id": "tariq-damascus-2026",
+      "gender": "men",
       "region": "syria",
       "age": 33,
       "vouchedBy": "Al-Noor Neighborhood Committee (Damascus)",
@@ -97,6 +101,58 @@
         "origin": "دمشق",
         "profession": "طبيب أسنان · عيادة خاصة",
         "summary": "مستقر في دمشق بعيادتي الخاصة ومنزلي. أبحث عن شريكة حياة واعية وطيبة تفضل الاستقرار بالقرب من أهلها في سوريا."
+      }
+    },
+    {
+      "id": "w-101-aleppo-2026",
+      "gender": "women",
+      "anonymous": true,
+      "region": "syria",
+      "age": "26–29",
+      "vouchedBy": "Family & Community Reference (Aleppo)",
+      "voucherFingerprint": "4c2e-8a19-6b04",
+      "signerFingerprint": "7d11-3f90-2a88",
+      "timestamped": true,
+      "liveLink": "",
+      "en": {
+        "name": "Profile #W-101",
+        "location": "Aleppo Region, Syria",
+        "origin": "Open to relocating (Europe or local)",
+        "profession": "University Graduate · Education Field",
+        "summary": "Kind, family-centered, practicing, values honesty and a peaceful home. Introductions are reviewed privately with family first—no personal details or photos shared until mutual comfort."
+      },
+      "ar": {
+        "name": "ملف رقم #W-101",
+        "location": "منطقة حلب، سوريا",
+        "origin": "منفتحة على الانتقال (أوروبا أو محلياً)",
+        "profession": "خريجة جامعية · مجال التعليم",
+        "summary": "طيبة، محبة للعائلة، ملتزمة وتقدّر الصدق والهدوء الأسري. تُراجع طلبات التعارف بخصوصية مع الأهل أولاً دون مشاركة أي صور أو معلومات شخصية قبل التوافق."
+      }
+    },
+    {
+      "id": "w-102-damascus-2026",
+      "gender": "women",
+      "anonymous": true,
+      "region": "syria",
+      "age": "30–33",
+      "vouchedBy": "Community Women's Reference (Damascus)",
+      "voucherFingerprint": "9a3b-5e10-1c77",
+      "signerFingerprint": "2e64-8d05-4f19",
+      "timestamped": true,
+      "liveLink": "",
+      "en": {
+        "name": "Profile #W-102",
+        "location": "Damascus Region, Syria",
+        "origin": "Open to Europe or staying in Syria",
+        "profession": "University Graduate · Healthcare Field",
+        "summary": "Thoughtful, calm, and serious about building a respectful, supportive marriage. Requests go through family/guardian first."
+      },
+      "ar": {
+        "name": "ملف رقم #W-102",
+        "location": "منطقة دمشق، سوريا",
+        "origin": "منفتحة على أوروبا أو الاستقرار في سوريا",
+        "profession": "خريجة جامعية · المجال الصحي",
+        "summary": "واعية وهادئة وجادة في بناء زواج قائم على الاحترام والمودة. يتم التواصل المبدئي عبر الأهل والولي."
       }
     }
   ]

@@ -132,6 +132,7 @@
 
     <div class="dir-filters">
       <input id="intro-search" class="dir-search" type="search" placeholder="Search city, profession, or origin..." autocomplete="off" />
+      <div id="gender-filters" class="filter-group" role="group" aria-label="Filter by listing type"></div>
       <div id="region-filters" class="filter-group" role="group" aria-label="Filter by region"></div>
     </div>
 
@@ -162,14 +163,19 @@
         <form id="vet-form" hidden>
           <div class="form-grid-2">
             <div>
-              <label class="field-label" for="v-name">First Name / Initials</label>
-              <input id="v-name" class="text-input" type="text" required maxlength="40" />
+              <label class="field-label" for="v-gender">Listing Type</label>
+              <select id="v-gender" class="text-input">
+                <option value="men">Man (Vouched)</option>
+                <option value="women">Woman (Anonymous — no real name)</option>
+              </select>
             </div>
             <div>
-              <label class="field-label" for="v-age">Age</label>
-              <input id="v-age" class="text-input" type="number" min="18" max="80" value="30" required />
+              <label class="field-label" for="v-age">Age / Age Range</label>
+              <input id="v-age" class="text-input" type="text" placeholder="e.g. 31 or 26–29" value="30" required maxlength="16" />
             </div>
           </div>
+          <label class="field-label field-gap" for="v-name">Display Label (use a code like Profile #W-103 for anonymous women)</label>
+          <input id="v-name" class="text-input" type="text" required maxlength="40" />
           <div class="form-grid-2 field-gap">
             <div>
               <label class="field-label" for="v-location">Current City &amp; Country</label>
