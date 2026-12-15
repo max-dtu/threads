@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "isDemo": true,
+  "updatedAt": "2026-12-15T07:35:00Z",
+  "profiles": [
+    {
+      "id": "omar-aarhus-2026",
+      "region": "europe",
+      "age": 31,
+      "vouchedBy": "Syrian-Danish Community Council (Aarhus)",
+      "voucherFingerprint": "7a4e-9c12-3f08",
+      "signerFingerprint": "4a1d-8f30-c912",
+      "timestamped": true,
+      "liveLink": "",
+      "en": {
+        "name": "Omar M.",
+        "location": "Aarhus, Denmark",
+        "origin": "Originally from Aleppo",
+        "profession": "Software Engineer · M.Sc.",
+        "summary": "Calm, family-oriented, practicing, non-smoker. Looking for a kind, educated partner to build a warm home in Denmark. Welcomes full family involvement from the very first conversation."
+      },
+      "ar": {
+        "name": "عمر م.",
+        "location": "آرهوس، الدنمارك",
+        "origin": "من حلب أصلاً",
+        "profession": "مهندس برمجيات · ماجستير",
+        "summary": "هادئ، محب للعائلة، ملتزم وغير مدخن. أبحث عن شريكة حياة طيبة ومتعلمة لبناء بيت دافئ في الدنمارك، وأرحب بمشاركة الأهل منذ أول محادثة."
+      }
+    },
+    {
+      "id": "karim-berlin-2026",
+      "region": "europe",
+      "age": 34,
+      "vouchedBy": "Dr. Tariq Al-Hassan (Family Reference · Berlin)",
+      "voucherFingerprint": "2b81-6d44-a901",
+      "signerFingerprint": "9e4c-1b77-3a05",
+      "timestamped": true,
+      "liveLink": "",
+      "en": {
+        "name": "Karim S.",
+        "location": "Berlin, Germany",
+        "origin": "Originally from Damascus",
+        "profession": "Civil Engineer",
+        "summary": "Stable career, values mutual respect, honesty, and a peaceful household. Open to supporting my partner's education or career in Germany. Happy to speak with family/guardian directly."
+      },
+      "ar": {
+        "name": "كريم س.",
+        "location": "برلين، ألمانيا",
+        "origin": "من دمشق أصلاً",
+        "profession": "مهندس مدني",
+        "summary": "عمل مستقر، أقدّر الاحترام المتبادل والصدق وبناء أسرة هادئة. أرحب بدعم دراسة أو عمل شريكتي في ألمانيا، ويسعدني التواصل المباشر مع الأهل."
+      }
+    },
+    {
+      "id": "yousef-malmo-2026",
+      "region": "europe",
+      "age": 29,
+      "vouchedBy": "Malmö Mosque Community Elder",
+      "voucherFingerprint": "5e09-8a31-d720",
+      "signerFingerprint": "6f22-0c84-5d19",
+      "timestamped": true,
+      "liveLink": "",
+      "en": {
+        "name": "Yousef A.",
+        "location": "Malmö, Sweden",
+        "origin": "Originally from Homs",
+        "profession": "Pharmacist",
+        "summary": "Warm, patient, close to my parents and sisters. Looking for a sincere marriage built on kindness, shared faith, and clear communication."
+      },
+      "ar": {
+        "name": "يوسف أ.",
+        "location": "مالمو، السويد",
+        "origin": "من حمص أصلاً",
+        "profession": "صيدلي",
+        "summary": "شخص هادئ وصبور وقريب من أهلي. أبحث عن زواج جاد قائم على المودة والرحمة والوضوح واحترام الأهل."
+      }
+    },
+    {
+      "id": "tariq-damascus-2026",
+      "region": "syria",
+      "age": 33,
+      "vouchedBy": "Al-Noor Neighborhood Committee (Damascus)",
+      "voucherFingerprint": "8d10-4c92-e114",
+      "signerFingerprint": "3b71-9a40-2e68",
+      "timestamped": true,
+      "liveLink": "",
+      "en": {
+        "name": "Tariq K.",
+        "location": "Damascus, Syria",
+        "origin": "Damascus",
+        "profession": "Dentist · Private Clinic",
+        "summary": "Established locally in Damascus with my own clinic and home. Looking for a thoughtful, kind partner who prefers staying near family in Syria."
+      },
+      "ar": {
+        "name": "طارق ك.",
+        "location": "دمشق، سوريا",
+        "origin": "دمشق",
+        "profession": "طبيب أسنان · عيادة خاصة",
+        "summary": "مستقر في دمشق بعيادتي الخاصة ومنزلي. أبحث عن شريكة حياة واعية وطيبة تفضل الاستقرار بالقرب من أهلها في سوريا."
+      }
+    }
+  ]
+}

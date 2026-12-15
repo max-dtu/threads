@@ -3732,6 +3732,41 @@
     }
   }
 
+  async function handleIntroParam() {
+    const params = new URLSearchParams(window.location.search);
+    const introId = params.get('intro');
+    if (!introId) return;
+
+    if (window.history && window.history.replaceState) {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+
+    try {
+      const res = await fetch('./intros.json');
+      if (!res.ok) return;
+      const data = await res.json();
+      const prof = (data.profiles || []).find((p) => p.id === introId);
+      if (!prof) return;
+
+      const lang = window.ThreadsI18n ? window.ThreadsI18n.getLang() : 'en';
+      const loc = prof[lang] || prof.en;
+      const draft =
+        lang === 'ar'
+          ? `السلام عليكم ${loc.name}،\nاطلعتُ على ملفك الموثّق (المعتمد من: ${prof.vouchedBy}).\nأرغب بالتعارف الجاد وبمشاركة الأهل:`
+          : `Assalamu Alaikum ${loc.name},\nI saw your vouched introduction (vouched by: ${prof.vouchedBy}).\nI would like to start a respectful, family-open introduction:`;
+
+      await requireNamedIdentity(async () => {
+        await createThread(loc.name, '#ec4899', true, {
+          name: loc.name,
+          starterKind: 'message',
+          starterDraft: draft,
+        });
+      });
+    } catch {
+      // ignore if offline
+    }
+  }
+
   async function handleFulfillParam() {
     const params = new URLSearchParams(window.location.search);
     const reqId = params.get('fulfill');
@@ -3811,6 +3846,7 @@
       }
       await handleRecordHashParam();
       await handleFulfillParam();
+      await handleIntroParam();
     } catch (err) {
       console.error('Threads init error:', err);
       showToast((err && err.message) || 'Could not initialize local storage.');
