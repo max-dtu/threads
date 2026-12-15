@@ -49,13 +49,16 @@
       students: 'students',
       members: 'members',
       vouchedBy: 'Vouched by',
-      tierTrusted: '✓ Trusted Voucher Verified',
+      tierTrusted: '✓ Trusted Partner Verified',
       tierCommunity: '✓ Community Vouched',
-      tierUnvouched: '⚠ Unvouched — Ask for Live Proof',
-      verifyChecklistTitle: 'How to verify a school before donating (60 sec):',
-      verifyStep1: 'Check the voucher badge above (green = curated NGO/coordinator key in vouchers.json).',
-      verifyStep2: 'Open the thread and tap "Ask for Proof" — ask for a fresh photo/video holding today\'s random CHECK code by the school sign or classroom.',
-      verifyStep3: 'Confirm the school\'s location on Google Maps or existing public page before shipping, or ship in small milestone batches.',
+      tierUnvouched: '⚠ Not yet vouched',
+      verifyChecklistTitle: 'How to verify before donating:',
+      verifyStep1: 'Check the badge above — green means a known partner NGO or school office has already verified this request.',
+      verifyStep2: 'Ask for a fresh photo or short video holding today\'s unique code by the school sign, classroom, or school stamp.',
+      verifyStep3: 'Check the school on Google Maps or a quick video call, and ship in small batches (verify delivery of batch 1 before sending more).',
+      askProofQuickBtn: 'Ask for Live Proof',
+      askVoucherQuickBtn: 'Ask for Voucher',
+      checkMapsBtn: 'Check on Maps ↗',
       timestamped: '✓ Timestamped',
       claimedBy: 'Donor',
       inspectProof: 'Inspect Proof',
@@ -119,13 +122,16 @@
       students: 'طالب وطالبة',
       members: 'عضوات',
       vouchedBy: 'معتمد من',
-      tierTrusted: '✓ معتمد من جهة موثوقة',
+      tierTrusted: '✓ معتمد من شريك موثوق',
       tierCommunity: '✓ اعتماد مجتمعي موقّع',
-      tierUnvouched: '⚠ غير معتمد بعد — اطلب إثباتاً مباشراً',
-      verifyChecklistTitle: 'كيف تتحقق من المدرسة قبل التبرع (٦٠ ثانية):',
-      verifyStep1: 'تحقق من شارة الجهة الضامنة أعلاه (الأخضر = منظمة أو منسّق معتمد في سجل الضامنين).',
-      verifyStep2: 'افتح المحادثة واضغط "اطلب إثباتاً" لطلب صورة أو فيديو حديث يحمل رمز التحقق العشوائي أمام لافتة المدرسة أو الصف.',
-      verifyStep3: 'تأكد من موقع المدرسة على الخريطة أو صفحتها العامة قبل الشحن، أو أرسل على دفعات موثّقة.',
+      tierUnvouched: '⚠ غير معتمد بعد',
+      verifyChecklistTitle: 'كيف تتحقق قبل التبرع:',
+      verifyStep1: 'تحقق من الشارة أعلاه — الأخضر يعني أن جمعية شريكة أو مكتباً تعليمياً معروفاً قد وثّق هذا الطلب.',
+      verifyStep2: 'اطلب صورة أو فيديو قصيراً حديثاً يحمل رمز التحقق اليومي أمام لافتة المدرسة أو الصف أو الختم الرسمي.',
+      verifyStep3: 'تحقق من المدرسة على خرائط غوغل أو بمكالمة فيديو قصيرة، وأرسل التبرع على دفعات صغيرة بعد تأكيد استلام الدفعة الأولى.',
+      askProofQuickBtn: 'اطلب إثباتاً مباشراً',
+      askVoucherQuickBtn: 'اطلب جهة ضامنة',
+      checkMapsBtn: 'تحقق على الخريطة ↗',
       timestamped: '✓ موثّق زمنياً',
       claimedBy: 'المتبرع',
       inspectProof: 'فحص الإثبات',
@@ -831,6 +837,47 @@
       clList.appendChild(li);
     }
     checklist.append(clTitle, clList);
+
+    if (req.status === 'open') {
+      const quickBar = document.createElement('div');
+      quickBar.className = 'verify-quick-actions';
+
+      const baseThreadHref =
+        req.liveLink && req.liveLink.includes('#live=')
+          ? req.liveLink
+          : `./index.html?fulfill=${encodeURIComponent(req.id)}`;
+      const joinSep = baseThreadHref.includes('#live=') ? '&' : '&';
+
+      const proofActionLink = document.createElement('a');
+      proofActionLink.className = 'jump-pill-btn';
+      proofActionLink.style.textDecoration = 'none';
+      proofActionLink.href = `${baseThreadHref}${joinSep}action=proof`;
+      proofActionLink.textContent = c('askProofQuickBtn');
+      quickBar.appendChild(proofActionLink);
+
+      if (!fp) {
+        const voucherActionLink = document.createElement('a');
+        voucherActionLink.className = 'jump-pill-btn';
+        voucherActionLink.style.textDecoration = 'none';
+        voucherActionLink.href = `${baseThreadHref}${joinSep}action=ask_voucher`;
+        voucherActionLink.textContent = c('askVoucherQuickBtn');
+        quickBar.appendChild(voucherActionLink);
+      }
+
+      if (loc.location && loc.location !== 'Local / Online') {
+        const mapsLink = document.createElement('a');
+        mapsLink.className = 'jump-pill-btn';
+        mapsLink.style.textDecoration = 'none';
+        mapsLink.target = '_blank';
+        mapsLink.rel = 'noopener noreferrer';
+        mapsLink.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${loc.title} ${loc.location}`)}`;
+        mapsLink.textContent = c('checkMapsBtn');
+        quickBar.appendChild(mapsLink);
+      }
+
+      checklist.appendChild(quickBar);
+    }
+
     el.proofModalBody.appendChild(checklist);
 
     if (req.tipHash) {

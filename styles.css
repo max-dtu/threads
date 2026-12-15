@@ -2150,6 +2150,13 @@ textarea:focus-visible {
   margin-bottom: 4px;
 }
 
+.verify-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
 .pwa-install-banner {
   position: fixed;
   left: 14px;

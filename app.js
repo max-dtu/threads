@@ -3264,6 +3264,8 @@
 
     const rawAfter = hash.slice(isLive ? '#live='.length : '#record='.length).trim();
     const isVouchInvite = /(?:^|&)vouch=1(?:&|$)/.test(rawAfter);
+    const actionMatch = rawAfter.match(/(?:^|&)action=([a-z_]+)(?:&|$)/);
+    const quickAction = actionMatch ? actionMatch[1] : '';
     const encoded = rawAfter.split('&')[0].trim();
     if (!encoded) return;
 
@@ -3307,6 +3309,17 @@
           ? '✓ Live encrypted thread joined — your replies will sync automatically!'
           : '✓ Verified record opened — ready to review or Sign Off!'
       );
+      if (quickAction === 'proof') {
+        setTimeout(() => handleChallengeThread(), 250);
+      } else if (quickAction === 'ask_voucher') {
+        const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+        el.messageInput.value = isAr
+          ? 'مرحباً، قبل المتابعة هل يمكنك دعوة جهة ضامنة معروفة (مدير المدرسة أو جمعية محلية أو منسّق تعليمي) عبر زر «دعوة ضامن» لتوثيق هذا الطلب؟ شكراً لك!'
+          : 'Hi! Before we proceed, could you please tap "Invite Voucher" above and ask a school principal, local NGO, or known community coordinator to vouch & sign off on this request? Thank you!';
+        resizeComposer();
+        updateSendButton();
+        el.messageInput.focus();
+      }
     } catch (err) {
       showToast(err.message || 'Could not verify shared link');
     }
