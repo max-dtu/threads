@@ -87,14 +87,14 @@
     },
     {
       id: 'skills',
-      name: 'Skill / Tutoring Circle',
-      subtitle: 'Women-led tutoring & crafts',
-      defaultTitle: "Women's Tutoring & Skills Circle",
+      name: 'Offer Service / Sell',
+      subtitle: 'Teaching, skills & handmade goods',
+      defaultTitle: 'Service / Goods Listing',
       color: '#8b5cf6',
       verifiable: true,
       starterKind: 'decision',
       starterDraft:
-        'Circle / Cooperative Name:\nLocation & Timezone:\nSkills / Subjects Offered (e.g. Arabic tutoring, translation, crafts):\nAvailability & Fair Rate:\nLocal Voucher / Community Reference:',
+        'Seller / Teacher / Cooperative Name:\nLocation & Timezone:\nService or Product Offered (e.g. Arabic tutoring, translation, handmade goods):\nPrice & Availability / Delivery:\nLocal Voucher / Community Reference:',
     },
     {
       id: 'intro',

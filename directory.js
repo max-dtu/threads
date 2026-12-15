@@ -12,7 +12,7 @@
       navTitle: 'Browse',
       curatorBtn: 'Curator',
       tabDonations: 'Donations',
-      tabTeachers: 'Teachers & Skill Circles',
+      tabTeachers: 'Services & Goods',
       tabClubs: 'Find a Club',
       heroTitle: 'Browse Verified Community Marketplace',
       heroSub:
@@ -72,7 +72,7 @@
       navTitle: 'تصفّح',
       curatorBtn: 'إدارة القائمة',
       tabDonations: 'تبرعات',
-      tabTeachers: 'المعلمون وحلقات المهارات',
+      tabTeachers: 'خدمات ومنتجات',
       tabClubs: 'ابحث عن نادٍ / مجموعة',
       heroTitle: 'تصفّح السوق المجتمعي الموثّق',
       heroSub:
