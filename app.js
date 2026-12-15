@@ -2,6 +2,7 @@
   'use strict';
 
   const THEME_KEY = 'threads_theme_v1';
+  const DEFAULT_RELAY_URL = 'https://threads-zk-relay.xthreads.workers.dev';
 
   const COLORS = [
     '#10b981', // emerald
@@ -2700,11 +2701,18 @@
     }
   }
 
+  function getEffectiveRelayUrl() {
+    if (syncConfig && syncConfig.disabled) return '';
+    if (syncConfig && syncConfig.relayUrl) return syncConfig.relayUrl;
+    return DEFAULT_RELAY_URL;
+  }
+
   function openSyncModal() {
     closeDropdowns();
-    el.syncRelayUrl.value = (syncConfig && syncConfig.relayUrl) || 'http://localhost:8787';
-    el.syncStatusMsg.textContent =
-      'Run locally with "node relay/dev-relay.mjs" or deploy relay/worker.js to Cloudflare Workers (free).';
+    el.syncRelayUrl.value = getEffectiveRelayUrl() || DEFAULT_RELAY_URL;
+    el.syncStatusMsg.textContent = syncConfig && syncConfig.disabled
+      ? 'Live Sync is currently disabled (local-only mode).'
+      : 'Connected to zero-knowledge E2EE relay. Only encrypted ciphertext ever leaves your device.';
     el.syncModal.hidden = false;
     requestAnimationFrame(() => el.syncRelayUrl.focus());
   }
@@ -2738,8 +2746,8 @@
   }
 
   async function handleSyncClear() {
-    syncConfig = null;
-    await window.ThreadsStorage.saveSyncConfig(null);
+    syncConfig = { disabled: true, relayUrl: '' };
+    await window.ThreadsStorage.saveSyncConfig(syncConfig);
     closeSyncModal();
     showToast('Live Sync disabled (local-only mode)');
   }
@@ -2761,7 +2769,7 @@
 
     const pubRec = getPublishedRecord(thread.id);
     const activeRelayUrl =
-      (thread.sync && thread.sync.relayUrl) || (syncConfig && syncConfig.relayUrl) || '';
+      (thread.sync && thread.sync.relayUrl) || getEffectiveRelayUrl();
 
     if (thread.verifiable && activeRelayUrl && window.ThreadsSync) {
       try {
