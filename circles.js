@@ -457,6 +457,13 @@
     el.demoBanner.hidden = !dataset.isDemo;
     renderFilters();
     renderGrid();
+
+    if (new URLSearchParams(window.location.search).get('host') === '1') {
+      el.hostModal.hidden = false;
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+    }
   }
 
   init();

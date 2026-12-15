@@ -166,11 +166,12 @@
   // ---------- DOM Elements ----------
   const el = {
     app: document.getElementById('app'),
-    privacyBadge: document.getElementById('privacy-badge'),
     privacyBadgeText: document.getElementById('privacy-badge-text'),
     langMenuLabel: document.getElementById('lang-menu-label'),
     themeMenuLabel: document.getElementById('theme-menu-label'),
     quickLockBtn: document.getElementById('quick-lock-btn'),
+    quickOfferBtn: document.getElementById('quick-offer-btn'),
+    quickDonationBtn: document.getElementById('quick-donation-btn'),
     dataMenuBtn: document.getElementById('data-menu-btn'),
     dataMenu: document.getElementById('data-menu'),
     newThreadBtn: document.getElementById('new-thread-btn'),
@@ -3431,13 +3432,24 @@
     }
   }
 
+  function startFromTemplate(templateId) {
+    const tpl = THREAD_TEMPLATES.find((x) => x.id === templateId);
+    if (!tpl) return;
+    requireNamedIdentity(async () => {
+      await createThread(tpl.defaultTitle || t(`tpl_${tpl.id}_name`), tpl.color, tpl.verifiable, tpl);
+    });
+  }
+
   // ---------- Events ----------
   function bindEvents() {
-    el.privacyBadge.addEventListener('click', openSecurityModal);
-    el.quickLockBtn.addEventListener('click', lockAppNow);
-
     el.newThreadBtn.addEventListener('click', createInstantPrivateThread);
     el.emptyNewThreadBtn.addEventListener('click', createInstantPrivateThread);
+    if (el.quickOfferBtn) {
+      el.quickOfferBtn.addEventListener('click', () => startFromTemplate('skills'));
+    }
+    if (el.quickDonationBtn) {
+      el.quickDonationBtn.addEventListener('click', () => startFromTemplate('aid'));
+    }
 
     el.threadSearch.addEventListener('input', (e) => {
       searchQuery = e.target.value;
@@ -3472,6 +3484,7 @@
       if (!item) return;
       closeDropdowns();
       const action = item.dataset.action;
+      if (action === 'lock-now') lockAppNow();
       if (action === 'security-settings') openSecurityModal();
       if (action === 'publish-settings') openPublishModal({ forceSetup: !(publishConfig && publishConfig.token) });
       if (action === 'identity-settings') openIdentityModal();
