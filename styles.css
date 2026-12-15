@@ -2045,6 +2045,32 @@ textarea:focus-visible {
   color: var(--text-muted);
 }
 
+.message-bubble.is-system-feedback {
+  background: var(--accent-soft, rgba(16, 185, 129, 0.1));
+  border-color: var(--accent);
+}
+
+.system-feedback-actions {
+  margin-top: 8px;
+}
+
+.system-feedback-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.system-feedback-link:hover {
+  opacity: 0.92;
+}
+
 .message-author {
   display: flex;
   align-items: center;

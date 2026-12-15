@@ -209,9 +209,6 @@
     techDetailsToggle: document.getElementById('tech-details-toggle'),
     techDetailsBox: document.getElementById('tech-details-box'),
     nextStepHint: document.getElementById('next-step-hint'),
-    listedBanner: document.getElementById('listed-banner'),
-    listedBannerText: document.getElementById('listed-banner-text'),
-    listedBannerLink: document.getElementById('listed-banner-link'),
     chainMetaText: document.getElementById('chain-meta-text'),
     cosignBtn: document.getElementById('cosign-btn'),
     challengeBtn: document.getElementById('challenge-btn'),
@@ -775,7 +772,8 @@
     const gallery = [];
     const documents = [];
     const audio = [];
-    for (const msg of thread.messages) {
+    for (let msgIdx = 0; msgIdx < thread.messages.length; msgIdx += 1) {
+      const msg = thread.messages[msgIdx];
       for (const att of msg.attachments || []) {
         const entry = {
           att,
@@ -1074,7 +1072,8 @@
     let lastDateKey = null;
     let prevTs = 0;
 
-    for (const msg of thread.messages) {
+    for (let msgIdx = 0; msgIdx < thread.messages.length; msgIdx += 1) {
+      const msg = thread.messages[msgIdx];
       const dateObj = new Date(msg.createdAt);
       const dateKey = `${dateObj.getFullYear()}-${dateObj.getMonth()}-${dateObj.getDate()}`;
 
@@ -1236,6 +1235,55 @@
       bubble.appendChild(meta);
       row.append(actions, bubble);
       fragment.appendChild(row);
+
+      if (msgIdx === 0 && thread.listedOnBoard) {
+        const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+        const isSkills = thread.listingCategory === 'skills';
+        const sectionName = isSkills
+          ? isAr
+            ? 'خدمات ومنتجات'
+            : 'Services & Goods'
+          : isAr
+            ? 'التبرعات'
+            : 'Donations';
+        const browseHref = isSkills
+          ? './directory.html?tab=teachers'
+          : './directory.html?tab=donations';
+
+        const fbRow = document.createElement('div');
+        fbRow.className = 'message-row is-other is-system-feedback';
+
+        const fbBubble = document.createElement('div');
+        fbBubble.className = 'message-bubble is-system-feedback';
+
+        const fbAuthor = document.createElement('div');
+        fbAuthor.className = 'message-author';
+        fbAuthor.textContent = isAr ? 'Threads · التصفّح' : 'Threads · Browse';
+
+        const fbText = document.createElement('div');
+        fbText.className = 'message-text';
+        fbText.textContent = isAr
+          ? `✓ تم نشر إعلانك الآن في قائمة التصفّح (${sectionName}). يمكن للآخرين العثور عليه ومراسلتك مباشرة في هذه المحادثة.`
+          : `✓ Your listing is now live on Browse (${sectionName}). People can find it and message you directly in this thread.`;
+
+        const fbActionWrap = document.createElement('div');
+        fbActionWrap.className = 'system-feedback-actions';
+        const fbLink = document.createElement('a');
+        fbLink.className = 'system-feedback-link';
+        fbLink.href = browseHref;
+        fbLink.textContent = isAr ? 'عرض في التصفّح ←' : 'View on Browse →';
+        fbActionWrap.appendChild(fbLink);
+
+        const fbMeta = document.createElement('div');
+        fbMeta.className = 'message-meta';
+        const fbTime = document.createElement('span');
+        fbTime.textContent = formatTime(thread.listedAt || msg.createdAt);
+        fbMeta.appendChild(fbTime);
+
+        fbBubble.append(fbAuthor, fbText, fbActionWrap, fbMeta);
+        fbRow.appendChild(fbBubble);
+        fragment.appendChild(fbRow);
+      }
     }
 
     el.messagesList.appendChild(fragment);
@@ -1669,7 +1717,8 @@
     const thread = getActiveThread();
     if (!thread) return;
     const lines = [`# ${thread.title}`, ''];
-    for (const msg of thread.messages) {
+    for (let msgIdx = 0; msgIdx < thread.messages.length; msgIdx += 1) {
+      const msg = thread.messages[msgIdx];
       const stamp = new Date(msg.createdAt).toLocaleString();
       lines.push(`**${stamp}**${msg.editedAt ? ' *(edited)*' : ''}`);
       if (msg.text) lines.push(msg.text);
@@ -1882,24 +1931,9 @@
     }
 
     thread.listedOnBoard = true;
+    thread.listedAt = Date.now();
     await persistState();
     restartSyncPolling();
-
-    const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
-    const sectionName =
-      cat === 'skills'
-        ? isAr
-          ? 'خدمات ومنتجات'
-          : 'Services & Goods'
-        : isAr
-          ? 'التبرعات'
-          : 'Donations';
-    showToast(
-      isAr
-        ? `✓ تم النشر في قائمة التصفّح (${sectionName})! يمكن للآخرين التواصل معك الآن.`
-        : `✓ Now listed on Browse (${sectionName})! People can find and message you.`,
-      5000
-    );
   }
 
   async function handleComposerSubmit(e) {
@@ -2109,23 +2143,6 @@
     el.chainStatusPill.classList.remove('is-broken');
     el.chainStatusPill.textContent = 'Verifying…';
     el.chainMetaText.textContent = '';
-
-    if (el.listedBanner) {
-      if (thread.listedOnBoard) {
-        const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
-        const isSkills = thread.listingCategory === 'skills';
-        el.listedBanner.hidden = false;
-        el.listedBannerText.textContent = isAr
-          ? `✓ منشور الآن في قائمة التصفّح (${isSkills ? 'خدمات ومنتجات' : 'التبرعات'}) — يمكن للآخرين العثور عليك ومراسلتك.`
-          : `✓ Listed on Browse (${isSkills ? 'Services & Goods' : 'Donations'}) — people can now find and message you.`;
-        el.listedBannerLink.href = isSkills
-          ? './directory.html?tab=teachers'
-          : './directory.html?tab=donations';
-        el.listedBannerLink.textContent = isAr ? 'عرض في التصفّح ←' : 'View on Browse →';
-      } else {
-        el.listedBanner.hidden = true;
-      }
-    }
 
     // Render Ledger Summary Bar
     const ledger = window.ThreadsChain.computeLedgerSummary(thread);
