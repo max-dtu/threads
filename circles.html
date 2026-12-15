@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -9,95 +10,298 @@
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="stylesheet" href="styles.css" />
   <style>
-    body { height: auto; min-height: 100dvh; overflow-y: auto; }
+    body {
+      height: auto;
+      min-height: 100dvh;
+      overflow-y: auto;
+    }
+
     .dir-nav {
-      position: sticky; top: 0; z-index: 20;
+      position: sticky;
+      top: 0;
+      z-index: 20;
       height: var(--header-height);
       background: var(--bg-sidebar);
       border-bottom: 1px solid var(--border);
       padding: 0 20px;
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
     }
-    .dir-nav-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+
+    .dir-nav-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
     .dir-back-link {
-      display: inline-flex; align-items: center; gap: 6px;
-      font-size: 0.86rem; font-weight: 600; color: var(--text-secondary);
-      text-decoration: none; padding: 6px 10px;
-      border-radius: var(--radius-full); background: var(--bg-input);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-decoration: none;
+      padding: 6px 10px;
+      border-radius: var(--radius-full);
+      background: var(--bg-input);
     }
-    .dir-back-link:hover { background: var(--bg-hover); color: var(--text-primary); }
-    .dir-main { max-width: 960px; margin: 0 auto; padding: 28px 20px 64px; }
+
+    .dir-back-link:hover {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
+
+    .dir-main {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 28px 20px 64px;
+    }
+
     .dir-hero {
-      background: var(--bg-surface); border: 1px solid var(--border);
-      border-radius: var(--radius-lg); padding: 26px 24px;
-      box-shadow: var(--shadow-sm); margin-bottom: 18px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 26px 24px;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 18px;
     }
-    .dir-hero-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-    .dir-hero h1 { margin: 0 0 6px; font-size: 1.48rem; letter-spacing: -0.02em; }
-    .dir-hero p { margin: 0; max-width: 620px; color: var(--text-muted); font-size: 0.93rem; line-height: 1.55; }
-    .rules-strip { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+
+    .dir-hero-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .dir-hero h1 {
+      margin: 0 0 6px;
+      font-size: 1.48rem;
+      letter-spacing: -0.02em;
+    }
+
+    .dir-hero p {
+      margin: 0;
+      max-width: 620px;
+      color: var(--text-muted);
+      font-size: 0.93rem;
+      line-height: 1.55;
+    }
+
+    .rules-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 16px;
+    }
+
     .demo-banner {
-      margin-bottom: 16px; padding: 9px 14px; border-radius: var(--radius-md);
-      background: var(--accent-soft); color: var(--text-primary); font-size: 0.82rem;
+      margin-bottom: 16px;
+      padding: 9px 14px;
+      border-radius: var(--radius-md);
+      background: var(--accent-soft);
+      color: var(--text-primary);
+      font-size: 0.82rem;
     }
-    .dir-filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; }
+
+    .dir-filters {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+
     .dir-search {
-      flex: 1; min-width: 220px; height: 38px; padding: 0 14px;
-      border-radius: var(--radius-md); border: 1px solid var(--border);
-      background: var(--bg-surface); font-size: 0.9rem;
+      flex: 1;
+      min-width: 220px;
+      height: 38px;
+      padding: 0 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      font-size: 0.9rem;
     }
-    .dir-search:focus { outline: none; border-color: var(--accent); }
-    .filter-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .circle-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(410px, 1fr)); gap: 16px; }
+
+    .dir-search:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .filter-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .circle-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(410px, 1fr));
+      gap: 16px;
+    }
+
     .circle-card {
-      background: var(--bg-surface); border: 1px solid var(--border);
-      border-radius: var(--radius-lg); padding: 20px;
-      box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 11px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
     }
-    .circle-card:hover { border-color: rgba(16, 185, 129, 0.45); box-shadow: var(--shadow-md); }
-    .circle-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-    .circle-title { margin: 0; font-size: 1.05rem; font-weight: 700; }
-    .circle-city { font-size: 0.82rem; color: var(--text-muted); margin-top: 2px; }
-    .circle-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+
+    .circle-card:hover {
+      border-color: rgba(16, 185, 129, 0.45);
+      box-shadow: var(--shadow-md);
+    }
+
+    .circle-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .circle-title {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+
+    .circle-city {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .circle-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
     .badge-women {
-      padding: 2px 8px; border-radius: var(--radius-full);
-      background: rgba(236, 72, 153, 0.14); color: #be185d;
-      font-size: 0.72rem; font-weight: 700;
+      padding: 2px 8px;
+      border-radius: var(--radius-full);
+      background: rgba(236, 72, 153, 0.14);
+      color: #be185d;
+      font-size: 0.72rem;
+      font-weight: 700;
     }
-    [data-theme="dark"] .badge-women { color: #f472b6; }
+
+    [data-theme="dark"] .badge-women {
+      color: #f472b6;
+    }
+
     .badge-purpose {
-      padding: 2px 8px; border-radius: var(--radius-full);
-      background: rgba(14, 165, 233, 0.14); color: #0369a1;
-      font-size: 0.72rem; font-weight: 700;
+      padding: 2px 8px;
+      border-radius: var(--radius-full);
+      background: rgba(14, 165, 233, 0.14);
+      color: #0369a1;
+      font-size: 0.72rem;
+      font-weight: 700;
     }
-    [data-theme="dark"] .badge-purpose { color: #38bdf8; }
+
+    [data-theme="dark"] .badge-purpose {
+      color: #38bdf8;
+    }
+
     .circle-details {
-      padding: 9px 12px; border-radius: var(--radius-sm);
-      background: var(--bg-input); font-size: 0.83rem;
-      display: flex; flex-direction: column; gap: 3px; color: var(--text-secondary);
+      padding: 9px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-input);
+      font-size: 0.83rem;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      color: var(--text-secondary);
     }
-    .circle-details strong { color: var(--text-primary); }
-    .circle-summary { margin: 0; font-size: 0.87rem; color: var(--text-secondary); line-height: 1.5; }
+
+    .circle-details strong {
+      color: var(--text-primary);
+    }
+
+    .circle-summary {
+      margin: 0;
+      font-size: 0.87rem;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+
     .icebreaker-box {
-      padding: 8px 11px; border-radius: var(--radius-sm);
+      padding: 8px 11px;
+      border-radius: var(--radius-sm);
       border-inline-start: 3px solid var(--accent);
-      background: var(--accent-soft); font-size: 0.8rem; color: var(--text-primary);
+      background: var(--accent-soft);
+      font-size: 0.8rem;
+      color: var(--text-primary);
     }
-    .seat-wrap { display: flex; flex-direction: column; gap: 5px; }
-    .seat-label-row { display: flex; justify-content: space-between; font-size: 0.78rem; font-weight: 650; color: var(--text-secondary); }
-    .seat-track { height: 7px; border-radius: 999px; background: var(--bg-input); overflow: hidden; }
-    .seat-fill { height: 100%; border-radius: 999px; background: var(--accent); transition: width 0.2s ease; }
+
+    .seat-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .seat-label-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      font-weight: 650;
+      color: var(--text-secondary);
+    }
+
+    .seat-track {
+      height: 7px;
+      border-radius: 999px;
+      background: var(--bg-input);
+      overflow: hidden;
+    }
+
+    .seat-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--accent);
+      transition: width 0.2s ease;
+    }
+
     .circle-actions {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      padding-top: 10px; border-top: 1px solid var(--border-subtle); margin-top: auto; flex-wrap: wrap;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border-subtle);
+      margin-top: auto;
+      flex-wrap: wrap;
     }
-    .form-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    .form-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
     @media (max-width: 600px) {
-      .circle-grid, .form-grid-2 { grid-template-columns: 1fr; }
-      .dir-main { padding: 16px 14px 48px; }
+
+      .circle-grid,
+      .form-grid-2 {
+        grid-template-columns: 1fr;
+      }
+
+      .dir-main {
+        padding: 16px 14px 48px;
+      }
     }
   </style>
 </head>
+
 <body>
   <header class="dir-nav">
     <div class="dir-nav-left">
@@ -107,7 +311,8 @@
     <div class="header-actions">
       <button id="circle-lang-toggle" class="lang-btn" type="button" aria-label="Switch language">AR</button>
       <button id="circle-theme-toggle" class="icon-btn" type="button" aria-label="Toggle color theme">
-        <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="5"></circle>
           <line x1="12" y1="1" x2="12" y2="3"></line>
           <line x1="12" y1="21" x2="12" y2="23"></line>
@@ -118,7 +323,8 @@
           <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
           <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
         </svg>
-        <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
         </svg>
       </button>
@@ -130,7 +336,8 @@
       <div class="dir-hero-top">
         <div>
           <h1 id="hero-title">Local Circles — Small 4–6 Person Mini-Crews</h1>
-          <p id="hero-subtitle">Real friendships grow from shared activities, small safe groups, and seeing the same 4–5 people three times—never awkward 1-on-1 random chat or crowded events.</p>
+          <p id="hero-subtitle">Real friendships grow from shared activities, small safe groups, and seeing the same 4–5
+            people three times—never awkward 1-on-1 random chat or crowded events.</p>
         </div>
         <button id="host-circle-btn" class="btn btn-primary" type="button">Host a Circle</button>
       </div>
@@ -138,11 +345,13 @@
     </section>
 
     <div id="demo-banner" class="demo-banner" hidden>
-      <span id="demo-banner-text">Showing sample Northern Europe circles. Click "Host a Circle" to start a real 4–6 seat mini-crew in your city.</span>
+      <span id="demo-banner-text">Showing sample Northern Europe circles. Click "Host a Circle" to start a real 4–6 seat
+        mini-crew in your city.</span>
     </div>
 
     <div class="dir-filters">
-      <input id="circle-search" class="dir-search" type="search" placeholder="Search city, walk, coffee, language, library..." autocomplete="off" />
+      <input id="circle-search" class="dir-search" type="search"
+        placeholder="Search city, walk, coffee, language, library..." autocomplete="off" />
       <div id="audience-filters" class="filter-group" role="group" aria-label="Filter by audience"></div>
       <div id="activity-filters" class="filter-group" role="group" aria-label="Filter by activity"></div>
     </div>
@@ -152,11 +361,13 @@
 
   <!-- Host a Circle Modal -->
   <div id="host-modal" class="modal-backdrop" hidden>
-    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="host-modal-title" style="max-height:90vh;overflow-y:auto">
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="host-modal-title"
+      style="max-height:90vh;overflow-y:auto">
       <div class="modal-header">
         <h3 id="host-modal-title">Host a 4–6 Seat Mini-Crew</h3>
         <button id="host-close-btn" class="icon-btn small" type="button" aria-label="Close">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+            stroke-linecap="round" stroke-linejoin="round">
             <line x1="18" y1="6" x2="6" y2="18"></line>
             <line x1="6" y1="6" x2="18" y2="18"></line>
           </svg>
@@ -164,7 +375,8 @@
       </div>
       <form id="host-form" class="modal-body">
         <label class="field-label" for="h-title">Activity title</label>
-        <input id="h-title" class="text-input" type="text" placeholder="e.g. Sunday 45-Min Walk & Coffee" required maxlength="80" />
+        <input id="h-title" class="text-input" type="text" placeholder="e.g. Sunday 45-Min Walk & Coffee" required
+          maxlength="80" />
 
         <div class="form-grid-2 field-gap">
           <div>
@@ -223,16 +435,19 @@
         </div>
 
         <label class="field-label field-gap" for="h-icebreaker">Warm Icebreaker Question</label>
-        <input id="h-icebreaker" class="text-input" type="text" placeholder="e.g. What's one cozy winter spot in town?" required maxlength="140" />
+        <input id="h-icebreaker" class="text-input" type="text" placeholder="e.g. What's one cozy winter spot in town?"
+          required maxlength="140" />
 
         <label class="field-label field-gap" for="h-summary">Short description</label>
-        <textarea id="h-summary" class="text-input" style="height:68px;padding:8px 12px;resize:vertical" required maxlength="360"></textarea>
+        <textarea id="h-summary" class="text-input" style="height:68px;padding:8px 12px;resize:vertical" required
+          maxlength="360"></textarea>
 
         <label class="verifiable-toggle">
           <input id="h-platonic-check" type="checkbox" required />
           <div>
-            <strong>Respectful &amp; Activity-First Pledge</strong>
-            <span>First meetups are always in public places with a clear end time—focused on the activity or doing good together, never pressure or cold flirting.</span>
+            <strong>Activity-First</strong>
+            <span>First meetups are always in public places with a clear end time—focused on the activity or doing good
+              together.</span>
           </div>
         </label>
 
@@ -252,4 +467,5 @@
   <script src="sync.js"></script>
   <script src="circles.js"></script>
 </body>
+
 </html>
