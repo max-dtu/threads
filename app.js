@@ -1122,6 +1122,54 @@
         continue;
       }
 
+      if (thread.verifiable && msg.kind === 'system') {
+        const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+        const isSkills = thread.listingCategory === 'skills';
+        const browseHref = isSkills
+          ? './directory.html?tab=teachers'
+          : './directory.html?tab=donations';
+
+        const fbRow = document.createElement('div');
+        fbRow.className = 'message-row is-other is-system-feedback';
+        fbRow.dataset.messageId = msg.id;
+
+        const fbBubble = document.createElement('div');
+        fbBubble.className = 'message-bubble is-system-feedback';
+
+        const fbAuthor = document.createElement('div');
+        fbAuthor.className = 'message-author';
+        fbAuthor.textContent = isAr ? 'Threads · التصفّح' : 'Threads · Browse';
+
+        const fbText = document.createElement('div');
+        fbText.className = 'message-text';
+        fbText.textContent = msg.text;
+
+        const fbActionWrap = document.createElement('div');
+        fbActionWrap.className = 'system-feedback-actions';
+        const fbLink = document.createElement('a');
+        fbLink.className = 'system-feedback-link';
+        fbLink.href = browseHref;
+        fbLink.textContent = isAr ? 'عرض في التصفّح ←' : 'View on Browse →';
+        fbActionWrap.appendChild(fbLink);
+
+        const fbMeta = document.createElement('div');
+        fbMeta.className = 'message-meta';
+        if (msg.index) {
+          const nodeTag = document.createElement('span');
+          nodeTag.textContent = `#${msg.index}`;
+          nodeTag.title = `Entry hash: ${msg.nodeHash || ''}`;
+          fbMeta.appendChild(nodeTag);
+        }
+        const fbTime = document.createElement('span');
+        fbTime.textContent = formatTime(msg.createdAt);
+        fbMeta.appendChild(fbTime);
+
+        fbBubble.append(fbAuthor, fbText, fbActionWrap, fbMeta);
+        fbRow.appendChild(fbBubble);
+        fragment.appendChild(fbRow);
+        continue;
+      }
+
       const row = document.createElement('div');
       row.className = 'message-row';
       if (isGrouped) row.classList.add('is-grouped');
@@ -1235,55 +1283,6 @@
       bubble.appendChild(meta);
       row.append(actions, bubble);
       fragment.appendChild(row);
-
-      if (msgIdx === 0 && thread.listedOnBoard) {
-        const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
-        const isSkills = thread.listingCategory === 'skills';
-        const sectionName = isSkills
-          ? isAr
-            ? 'خدمات ومنتجات'
-            : 'Services & Goods'
-          : isAr
-            ? 'التبرعات'
-            : 'Donations';
-        const browseHref = isSkills
-          ? './directory.html?tab=teachers'
-          : './directory.html?tab=donations';
-
-        const fbRow = document.createElement('div');
-        fbRow.className = 'message-row is-other is-system-feedback';
-
-        const fbBubble = document.createElement('div');
-        fbBubble.className = 'message-bubble is-system-feedback';
-
-        const fbAuthor = document.createElement('div');
-        fbAuthor.className = 'message-author';
-        fbAuthor.textContent = isAr ? 'Threads · التصفّح' : 'Threads · Browse';
-
-        const fbText = document.createElement('div');
-        fbText.className = 'message-text';
-        fbText.textContent = isAr
-          ? `✓ تم نشر إعلانك الآن في قائمة التصفّح (${sectionName}). يمكن للآخرين العثور عليه ومراسلتك مباشرة في هذه المحادثة.`
-          : `✓ Your listing is now live on Browse (${sectionName}). People can find it and message you directly in this thread.`;
-
-        const fbActionWrap = document.createElement('div');
-        fbActionWrap.className = 'system-feedback-actions';
-        const fbLink = document.createElement('a');
-        fbLink.className = 'system-feedback-link';
-        fbLink.href = browseHref;
-        fbLink.textContent = isAr ? 'عرض في التصفّح ←' : 'View on Browse →';
-        fbActionWrap.appendChild(fbLink);
-
-        const fbMeta = document.createElement('div');
-        fbMeta.className = 'message-meta';
-        const fbTime = document.createElement('span');
-        fbTime.textContent = formatTime(thread.listedAt || msg.createdAt);
-        fbMeta.appendChild(fbTime);
-
-        fbBubble.append(fbAuthor, fbText, fbActionWrap, fbMeta);
-        fbRow.appendChild(fbBubble);
-        fragment.appendChild(fbRow);
-      }
     }
 
     el.messagesList.appendChild(fragment);
@@ -1930,9 +1929,36 @@
       // ignore
     }
 
+    const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+    const sectionName =
+      cat === 'skills'
+        ? isAr
+          ? 'خدمات ومنتجات'
+          : 'Services & Goods'
+        : isAr
+          ? 'التبرعات'
+          : 'Donations';
+    const confirmText = isAr
+      ? `✓ تم نشر إعلانك الآن في قائمة التصفّح (${sectionName}). يمكن للآخرين العثور عليه ومراسلتك مباشرة في هذه المحادثة.`
+      : `✓ Your listing is now live on Browse (${sectionName}). People can find it and message you directly in this thread.`;
+
+    const noticeNode = await window.ThreadsChain.createSignedNode({
+      thread,
+      identity,
+      text: confirmText,
+      attachments: [],
+      kind: 'system',
+      ledger: null,
+      id: createId(),
+    });
+    thread.messages.push(noticeNode);
+    thread.updatedAt = noticeNode.createdAt;
     thread.listedOnBoard = true;
-    thread.listedAt = Date.now();
+    thread.listedAt = noticeNode.createdAt;
     await persistState();
+    if (thread.sync) {
+      syncPushThread(thread);
+    }
     restartSyncPolling();
   }
 
