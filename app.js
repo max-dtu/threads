@@ -211,6 +211,10 @@
     nextStepHint: document.getElementById('next-step-hint'),
     chainMetaText: document.getElementById('chain-meta-text'),
     cosignBtn: document.getElementById('cosign-btn'),
+    inviteVoucherBtn: document.getElementById('invite-voucher-btn'),
+    vouchBanner: document.getElementById('vouch-banner'),
+    vouchBannerText: document.getElementById('vouch-banner-text'),
+    vouchBannerBtn: document.getElementById('vouch-banner-btn'),
     challengeBtn: document.getElementById('challenge-btn'),
     anchorBtcBtn: document.getElementById('anchor-btc-btn'),
     passThreadBtn: document.getElementById('pass-thread-btn'),
@@ -1966,6 +1970,7 @@
     });
     thread.messages.push(noticeNode);
     thread.updatedAt = noticeNode.createdAt;
+    thread.listingId = listing.id;
     thread.listedOnBoard = true;
     thread.listedAt = noticeNode.createdAt;
     await persistState();
@@ -2183,6 +2188,24 @@
     el.chainStatusPill.textContent = 'Verifying…';
     el.chainMetaText.textContent = '';
 
+    if (el.vouchBanner) {
+      const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+      if (thread.vouchInvited && !thread.vouchedByMe) {
+        el.vouchBanner.hidden = false;
+        el.vouchBannerText.textContent = isAr
+          ? 'تمت دعوتك لاعتماد وتوثيق هذا الطلب. راجع التفاصيل ثم اضغط "اعتماد وتوقيع" لتحديثه في قائمة التصفّح.'
+          : 'You were invited to vouch for this listing. Review the thread and tap "Vouch & Sign Off" to verify it on Browse.';
+        el.vouchBannerBtn.textContent = isAr ? '✓ اعتماد وتوقيع' : '✓ Vouch & Sign Off';
+      } else {
+        el.vouchBanner.hidden = true;
+      }
+    }
+
+    if (el.inviteVoucherBtn) {
+      const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+      el.inviteVoucherBtn.textContent = isAr ? 'دعوة ضامن' : 'Invite Voucher';
+    }
+
     // Render Ledger Summary Bar
     const ledger = window.ThreadsChain.computeLedgerSummary(thread);
     el.ledgerSummaryBar.innerHTML = '';
@@ -2332,6 +2355,123 @@
     });
   }
 
+  async function upgradeBoardListingWithVouch(thread, identity, tipHash) {
+    const relayUrl = getEffectiveRelayUrl();
+    const label = identity.role
+      ? `${identity.displayName} (${identity.role})`
+      : identity.displayName;
+    const today = new Date().toISOString().slice(0, 10);
+
+    // Update localStorage board if present on this device
+    try {
+      const BOARD_KEY = 'threads_board_local_v1';
+      const raw = localStorage.getItem(BOARD_KEY);
+      if (raw) {
+        const board = JSON.parse(raw);
+        if (board && Array.isArray(board.requests)) {
+          const prefix = `${thread.id.slice(0, 12)}-`;
+          board.requests = board.requests.map((item) => {
+            if (!item || !item.id) return item;
+            const matches =
+              (thread.listingId && item.id === thread.listingId) ||
+              item.id.startsWith(prefix);
+            if (!matches) return item;
+            const milestones = Array.isArray(item.milestones) ? [...item.milestones] : [];
+            milestones.push({
+              date: today,
+              labelEn: `Vouched & signed off by ${label} (${identity.fingerprint})`,
+              labelAr: `تم الاعتماد والتوقيع من ${label} (${identity.fingerprint})`,
+            });
+            return {
+              ...item,
+              vouchedBy: label,
+              voucherFingerprint: identity.fingerprint,
+              vouchedAt: today,
+              ...(tipHash ? { tipHash } : {}),
+              milestones,
+            };
+          });
+          localStorage.setItem(BOARD_KEY, JSON.stringify(board));
+        }
+      }
+    } catch {
+      // ignore
+    }
+
+    // Upgrade shared Cloudflare board globally
+    if (!relayUrl) return false;
+    try {
+      const res = await fetch(`${relayUrl.replace(/\/+$/, '')}/board/requests/vouch`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          listingId: thread.listingId || '',
+          threadId: thread.id,
+          voucherName: identity.displayName,
+          voucherRole: identity.role || '',
+          voucherFingerprint: identity.fingerprint,
+          tipHash: tipHash || '',
+        }),
+      });
+      if (!res.ok) return false;
+      const data = await res.json();
+      return Boolean(data && data.updated);
+    } catch {
+      return false;
+    }
+  }
+
+  async function handleInviteVoucher() {
+    const thread = getActiveThread();
+    if (!thread || !thread.verifiable) return;
+    const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+
+    const relayUrl = getEffectiveRelayUrl();
+    let vouchLink = '';
+    if (relayUrl && window.ThreadsSync) {
+      try {
+        await window.ThreadsSync.ensureThreadSyncMeta(thread, relayUrl);
+        await window.ThreadsSync.pushThread(thread);
+        await persistState();
+        const baseAppUrl = `${window.location.origin}${window.location.pathname}`;
+        const liveUrl = window.ThreadsSync.createLiveActionLink(baseAppUrl, thread);
+        if (liveUrl) vouchLink = `${liveUrl}&vouch=1`;
+      } catch {
+        vouchLink = '';
+      }
+    }
+
+    if (!vouchLink) {
+      showToast(isAr ? 'تعذّر إنشاء رابط الضامن — تأكد من الاتصال.' : 'Could not create voucher link — check connection.');
+      return;
+    }
+
+    const shareMsg = isAr
+      ? `مرحباً، أحتاج اعتمادك كجهة ضامنة لطلبي "${thread.title}" على تطبيق Threads. افتح الرابط واضغط "اعتماد وتوقيع":\n${vouchLink}`
+      : `Hi, could you please vouch & sign off for "${thread.title}" on Threads so donors can verify it? Open this encrypted link and tap "Vouch & Sign Off":\n${vouchLink}`;
+
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: thread.title, text: shareMsg, url: vouchLink });
+        return;
+      } catch {
+        // fall back to clipboard
+      }
+    }
+
+    try {
+      await navigator.clipboard.writeText(shareMsg);
+      showToast(
+        isAr
+          ? '✓ تم نسخ رسالة ورابط الضامن — أرسلها عبر واتساب لمدير المدرسة أو الجمعية.'
+          : '✓ Voucher invite message & link copied — paste into WhatsApp for the school principal or NGO!',
+        5000
+      );
+    } catch {
+      window.prompt(isAr ? 'انسخ رابط الضامن:' : 'Copy voucher link:', shareMsg);
+    }
+  }
+
   async function handleCosignThread() {
     const thread = getActiveThread();
     if (!thread || !thread.verifiable) return;
@@ -2346,11 +2486,33 @@
       });
       thread.messages.push(node);
       thread.updatedAt = node.createdAt;
+      if (thread.vouchInvited) {
+        thread.vouchedByMe = true;
+      }
       await persistState();
       if (thread.sync) syncPushThread(thread);
+
+      // If co-signing a listed thread (or invited as voucher), upgrade Browse listing live
+      const firstAuthorFp =
+        thread.messages[0] && thread.messages[0].author
+          ? thread.messages[0].author.fingerprint
+          : '';
+      const isIndependentVoucher =
+        Boolean(thread.vouchInvited) ||
+        (firstAuthorFp && firstAuthorFp !== identity.fingerprint);
+      let upgradedBoard = false;
+      if (isIndependentVoucher) {
+        upgradedBoard = await upgradeBoardListingWithVouch(thread, identity, node.nodeHash);
+      }
+
       renderThreadList();
       renderActiveThread({ scrollToBottom: true });
-      showToast(`Signed off as ${identity.displayName}`);
+      showToast(
+        upgradedBoard
+          ? `✓ Vouched & signed off as ${identity.displayName} — Browse badge upgraded!`
+          : `Signed off as ${identity.displayName}`,
+        4500
+      );
     });
   }
 
@@ -3058,7 +3220,9 @@
     const isRecord = hash.startsWith('#record=');
     if (!isLive && !isRecord) return;
 
-    const encoded = hash.slice(isLive ? '#live='.length : '#record='.length).trim();
+    const rawAfter = hash.slice(isLive ? '#live='.length : '#record='.length).trim();
+    const isVouchInvite = /(?:^|&)vouch=1(?:&|$)/.test(rawAfter);
+    const encoded = rawAfter.split('&')[0].trim();
     if (!encoded) return;
 
     if (window.history && window.history.replaceState) {
@@ -3074,6 +3238,15 @@
 
       if (isLive && bundle.thread && bundle.thread.sync) {
         res.thread.sync = bundle.thread.sync;
+      }
+      if (bundle.thread && bundle.thread.listingId) {
+        res.thread.listingId = bundle.thread.listingId;
+      }
+      if (bundle.thread && bundle.thread.listingCategory) {
+        res.thread.listingCategory = bundle.thread.listingCategory;
+      }
+      if (isVouchInvite) {
+        res.thread.vouchInvited = true;
       }
 
       if (res.action === 'merge') {
@@ -3764,6 +3937,8 @@
       el.techDetailsToggle.textContent = opening ? 'Hide technical details' : 'Technical details';
     });
     el.cosignBtn.addEventListener('click', handleCosignThread);
+    if (el.inviteVoucherBtn) el.inviteVoucherBtn.addEventListener('click', handleInviteVoucher);
+    if (el.vouchBannerBtn) el.vouchBannerBtn.addEventListener('click', handleCosignThread);
     el.challengeBtn.addEventListener('click', handleChallengeThread);
     el.anchorBtcBtn.addEventListener('click', handleAnchorBitcoin);
     el.passThreadBtn.addEventListener('click', handlePassSignedThread);

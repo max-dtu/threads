@@ -1,4 +1,4 @@
-const CACHE_NAME = 'threads-pwa-v42';
+const CACHE_NAME = 'threads-pwa-v43';
 const ASSETS = [
   './',
   './index.html',
@@ -17,6 +17,7 @@ const ASSETS = [
   './intros.js',
   './circles.js',
   './requests.json',
+  './vouchers.json',
   './intros.json',
   './circles.json',
   './manifest.json',

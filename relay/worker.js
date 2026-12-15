@@ -33,6 +33,66 @@ export default {
       return json({ ok: true, service: 'threads-zk-relay' });
     }
 
+    // Cryptographic voucher sign-off upgrade for a public Browse listing
+    if (url.pathname === '/board/requests/vouch' && request.method === 'POST') {
+      const text = await request.text();
+      if (text.length > MAX_BOARD_ITEM_BYTES) {
+        return json({ error: 'Payload too large' }, 413);
+      }
+      let body;
+      try {
+        body = JSON.parse(text);
+      } catch {
+        return json({ error: 'Invalid JSON' }, 400);
+      }
+      const { listingId, threadId, voucherName, voucherRole, voucherFingerprint, tipHash } = body || {};
+      if (!voucherName || !voucherFingerprint || (!listingId && !threadId)) {
+        return json({ error: 'Missing required vouch fields' }, 400);
+      }
+
+      const boardKey = 'board:requests';
+      const existingRaw = await env.THREADS_RELAY.get(boardKey);
+      const existing = existingRaw ? JSON.parse(existingRaw) : [];
+      if (!Array.isArray(existing)) {
+        return json({ ok: false, updated: false });
+      }
+
+      const prefix = threadId ? `${String(threadId).slice(0, 12)}-` : '';
+      let updated = false;
+      const today = new Date().toISOString().slice(0, 10);
+      const label = voucherRole ? `${voucherName} (${voucherRole})` : String(voucherName);
+
+      const next = existing.map((item) => {
+        if (!item || !item.id) return item;
+        const matches =
+          (listingId && item.id === listingId) ||
+          (prefix && item.id.startsWith(prefix));
+        if (!matches) return item;
+        updated = true;
+        const milestones = Array.isArray(item.milestones) ? [...item.milestones] : [];
+        milestones.push({
+          date: today,
+          labelEn: `Vouched & signed off by ${label} (${voucherFingerprint})`,
+          labelAr: `تم الاعتماد والتوقيع من ${label} (${voucherFingerprint})`,
+        });
+        return {
+          ...item,
+          vouchedBy: label,
+          voucherFingerprint: String(voucherFingerprint),
+          vouchedAt: today,
+          ...(tipHash ? { tipHash: String(tipHash) } : {}),
+          milestones,
+        };
+      });
+
+      if (updated) {
+        await env.THREADS_RELAY.put(boardKey, JSON.stringify(next), {
+          expirationTtl: TTL_SECONDS,
+        });
+      }
+      return json({ ok: true, updated });
+    }
+
     // Public Browse & Clubs shared board endpoints (private threads stay E2EE on /relay/:id)
     const boardMatch = url.pathname.match(/^\/board\/(requests|circles)$/);
     if (boardMatch) {

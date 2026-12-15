@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-15",
+  "description": "Curated registry of known community organizations, NGOs, and education coordinators whose Threads signing key fingerprints have been independently verified.",
+  "vouchers": [
+    {
+      "fingerprint": "9f21-c8e4-77b1",
+      "name": "Nordic-Syria Education Bridge",
+      "role": "Diaspora NGO · Copenhagen",
+      "verifiedBy": "Threads Pilot Registry"
+    },
+    {
+      "fingerprint": "4a0e-b3d9-11f6",
+      "name": "Aleppo Local Education Council",
+      "role": "School Verification Office",
+      "verifiedBy": "Threads Pilot Registry"
+    }
+  ]
+}

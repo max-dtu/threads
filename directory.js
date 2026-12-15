@@ -48,6 +48,13 @@
       students: 'students',
       members: 'members',
       vouchedBy: 'Vouched by',
+      tierTrusted: '✓ Trusted Voucher Verified',
+      tierCommunity: '✓ Community Vouched',
+      tierUnvouched: '⚠ Unvouched — Ask for Live Proof',
+      verifyChecklistTitle: 'How to verify a school before donating (60 sec):',
+      verifyStep1: 'Check the voucher badge above (green = curated NGO/coordinator key in vouchers.json).',
+      verifyStep2: 'Open the thread and tap "Ask for Proof" — ask for a fresh photo/video holding today\'s random CHECK code by the school sign or classroom.',
+      verifyStep3: 'Confirm the school\'s location on Google Maps or existing public page before shipping, or ship in small milestone batches.',
       timestamped: '✓ Timestamped',
       claimedBy: 'Donor',
       inspectProof: 'Inspect Proof',
@@ -108,6 +115,13 @@
       students: 'طالب وطالبة',
       members: 'عضوات',
       vouchedBy: 'معتمد من',
+      tierTrusted: '✓ معتمد من جهة موثوقة',
+      tierCommunity: '✓ اعتماد مجتمعي موقّع',
+      tierUnvouched: '⚠ غير معتمد بعد — اطلب إثباتاً مباشراً',
+      verifyChecklistTitle: 'كيف تتحقق من المدرسة قبل التبرع (٦٠ ثانية):',
+      verifyStep1: 'تحقق من شارة الجهة الضامنة أعلاه (الأخضر = منظمة أو منسّق معتمد في سجل الضامنين).',
+      verifyStep2: 'افتح المحادثة واضغط "اطلب إثباتاً" لطلب صورة أو فيديو حديث يحمل رمز التحقق العشوائي أمام لافتة المدرسة أو الصف.',
+      verifyStep3: 'تأكد من موقع المدرسة على الخريطة أو صفحتها العامة قبل الشحن، أو أرسل على دفعات موثّقة.',
       timestamped: '✓ موثّق زمنياً',
       claimedBy: 'المتبرع',
       inspectProof: 'فحص الإثبات',
@@ -140,6 +154,7 @@
   let searchQuery = '';
   let dataset = { version: 1, isDemo: false, requests: [] };
   let circlesData = { version: 1, isDemo: true, circles: [] };
+  let trustedVouchersMap = new Map();
   let curatorCfg = loadCuratorConfig();
   let vettedCandidate = null; // { thread, verification }
   let toastTimer = null;
@@ -648,10 +663,20 @@
       const trust = document.createElement('div');
       trust.className = 'req-trust-strip';
 
-      const vChip = document.createElement('span');
-      vChip.className = 'participant-chip';
-      vChip.textContent = `✓ ${c('vouchedBy')}: ${req.vouchedBy}`;
-      trust.appendChild(vChip);
+      const fp = (req.voucherFingerprint || '').trim();
+      const trustedMatch = fp ? trustedVouchersMap.get(fp) : null;
+      const tierBadge = document.createElement('span');
+      if (trustedMatch) {
+        tierBadge.className = 'trust-tier-badge is-trusted';
+        tierBadge.textContent = `${c('tierTrusted')}: ${trustedMatch.name}`;
+      } else if (fp) {
+        tierBadge.className = 'trust-tier-badge is-community';
+        tierBadge.textContent = `${c('tierCommunity')}: ${req.vouchedBy}`;
+      } else {
+        tierBadge.className = 'trust-tier-badge is-unvouched';
+        tierBadge.textContent = c('tierUnvouched');
+      }
+      trust.appendChild(tierBadge);
 
       if (req.timestamped) {
         const tChip = document.createElement('span');
@@ -723,10 +748,30 @@
     const st = document.createElement('strong');
     st.textContent = loc.title;
     const sp = document.createElement('span');
-    sp.textContent = `${c('requester')}: ${req.requesterName} (${req.requesterFingerprint}) · ${c('voucher')}: ${req.vouchedBy} (${req.voucherFingerprint})`;
+    const fp = (req.voucherFingerprint || '').trim();
+    const trustedMatch = fp ? trustedVouchersMap.get(fp) : null;
+    const voucherSummary = trustedMatch
+      ? `${c('tierTrusted')}: ${trustedMatch.name} (${fp})`
+      : fp
+        ? `${c('tierCommunity')}: ${req.vouchedBy} (${fp})`
+        : c('tierUnvouched');
+    sp.textContent = `${c('requester')}: ${req.requesterName}${req.requesterFingerprint ? ` (${req.requesterFingerprint})` : ''} · ${voucherSummary}`;
     boxDiv.append(st, sp);
     statusBox.appendChild(boxDiv);
     el.proofModalBody.appendChild(statusBox);
+
+    const checklist = document.createElement('div');
+    checklist.className = 'verify-checklist-box';
+    const clTitle = document.createElement('strong');
+    clTitle.textContent = c('verifyChecklistTitle');
+    const clList = document.createElement('ol');
+    for (const key of ['verifyStep1', 'verifyStep2', 'verifyStep3']) {
+      const li = document.createElement('li');
+      li.textContent = c(key);
+      clList.appendChild(li);
+    }
+    checklist.append(clTitle, clList);
+    el.proofModalBody.appendChild(checklist);
 
     if (req.tipHash) {
       const hashLine = document.createElement('div');
@@ -1060,6 +1105,17 @@
     });
 
     let staticBoard = { version: 1, isDemo: true, requests: [] };
+    try {
+      const vRes = await fetch('./vouchers.json');
+      if (vRes.ok) {
+        const vData = await vRes.json();
+        for (const v of vData.vouchers || []) {
+          if (v && v.fingerprint) trustedVouchersMap.set(v.fingerprint.trim(), v);
+        }
+      }
+    } catch {
+      // ignore
+    }
     try {
       const res = await fetch('./requests.json');
       if (res.ok) staticBoard = await res.json();
