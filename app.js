@@ -42,6 +42,19 @@
         'Fund Charter & Rules:\nGoal:\nHow funds will be spent:\nAudit / Co-Sign schedule:',
     },
     {
+      id: 'family_essentials',
+      name: 'Family Essentials (Anonymous)',
+      subtitle: 'Voucher-mediated · No real names or photos',
+      defaultTitle: 'Family Essentials (Anonymous)',
+      color: '#ec4899',
+      verifiable: true,
+      starterKind: 'decision',
+      starterDraft:
+        'Family Code (NO real name, e.g. Family #F-101): \nCity / Area (no street address): \nHousehold & Monthly Essentials (e.g. Mother of 3 · Rent & Groceries · $120/mo): \nTrusted Female Voucher / Cooperative / NGO: \nLocal Vendor (Grocery / Pharmacy / Landlord — optional): \nPrivacy Rule: Zero real names, zero face photos; all donor contact is mediated by the voucher.',
+      starterDraftAr:
+        'رمز الأسرة (بدون اسم حقيقي، مثلاً أسرة #F-101): \nالمدينة / المنطقة (بدون عنوان تفصيلي): \nالاحتياجات الشهرية الأساسية (مثلاً أم لـ ٣ أطفال · إيجار ومواد غذائية · $120/شهرياً): \nالجهة الضامنة / الجمعية النسائية الموثوقة: \nالمورّد المحلي (بقالة / صيدلية / مالك المنزل — اختياري): \nقاعدة الخصوصية: بدون أسماء حقيقية أو صور وجوه، وجميع تواصل المتبرعين يتم عبر الجهة الضامنة فقط.',
+    },
+    {
       id: 'agreement',
       name: '2-Party Agreement',
       subtitle: 'Terms & mutual co-sign',
@@ -1609,14 +1622,16 @@
       color: color || COLORS[0],
       pinned: false,
       verifiable: Boolean(verifiable),
-      ...(template && (template.id === 'skills' || template.id === 'aid' || template.id === 'donation')
+      ...(template && (template.id === 'skills' || template.id === 'aid' || template.id === 'donation' || template.id === 'family_essentials')
         ? {
             listingCategory:
               template.id === 'skills'
                 ? 'skills'
-                : template.id === 'donation'
-                  ? 'funds'
-                  : 'equipment',
+                : template.id === 'family_essentials'
+                  ? 'family_essentials'
+                  : template.id === 'donation'
+                    ? 'funds'
+                    : 'equipment',
             listedOnBoard: false,
           }
         : {}),
@@ -1864,21 +1879,29 @@
 
     const nameVal =
       parseLabeledField(firstText, [
+        /^Family Code[^:]*:\s*(.+)$/i,
+        /^رمز الأسرة[^:]*:\s*(.+)$/i,
         /^Seller\s*\/\s*Teacher[^:]*:\s*(.+)$/i,
         /^School\s*\/\s*Organization[^:]*:\s*(.+)$/i,
         /^Circle\s*\/\s*Cooperative[^:]*:\s*(.+)$/i,
       ]) || thread.title;
     const locVal =
-      parseLabeledField(firstText, [/^Location[^:]*:\s*(.+)$/i]) || 'Local / Online';
+      parseLabeledField(firstText, [/^City\s*\/\s*Area[^:]*:\s*(.+)$/i, /^المدينة[^:]*:\s*(.+)$/i, /^Location[^:]*:\s*(.+)$/i]) || 'Local / Online';
     const needVal =
       parseLabeledField(firstText, [
+        /^Household[^:]*:\s*(.+)$/i,
+        /^الاحتياجات الشهرية[^:]*:\s*(.+)$/i,
         /^Service or Product[^:]*:\s*(.+)$/i,
         /^Equipment Requested[^:]*:\s*(.+)$/i,
         /^Goal[^:]*:\s*(.+)$/i,
       ]) || nameVal;
     const priceVal = parseLabeledField(firstText, [/^Price[^:]*:\s*(.+)$/i]);
     const voucherVal =
-      parseLabeledField(firstText, [/^Local Voucher[^:]*:\s*(.+)$/i]) ||
+      parseLabeledField(firstText, [
+        /^Trusted Female Voucher[^:]*:\s*(.+)$/i,
+        /^الجهة الضامنة[^:]*:\s*(.+)$/i,
+        /^Local Voucher[^:]*:\s*(.+)$/i,
+      ]) ||
       'Pending local voucher sign-off';
 
     // Update thread title to the user's real name/service if still default
@@ -1935,6 +1958,7 @@
       voucherFingerprint: '',
       requesterName: identity.displayName || nameVal,
       requesterFingerprint: identity.fingerprint || '',
+      ...(cat === 'family_essentials' ? { anonymousFamily: true } : {}),
       ...(devGithub ? { isDevTest: true, devGithub } : {}),
       tipHash: (thread.messages[thread.messages.length - 1] && thread.messages[thread.messages.length - 1].nodeHash) || '',
       ...(liveLink ? { liveLink } : {}),
@@ -3355,6 +3379,22 @@
         el.messageInput.value = isAr
           ? 'مرحباً! نفضّل إرسال التبرع أو الدفع عبر طرف ثالث موثوق (محل محلي معروف أو جمعية شريكة) يقوم بالتسليم وتوقيع الإيصال هنا في المحادثة. هل لديكم طرف ثالث موثوق تقترحونه؟'
           : 'Hi! We prefer to send the donation or payment through a trusted third party (a verified local shop, NGO, or partner) who can hand it over and co-sign the receipt here. Could you share a trusted third party we can coordinate with?';
+        resizeComposer();
+        updateSendButton();
+        el.messageInput.focus();
+      } else if (quickAction === 'verify_voucher') {
+        const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+        el.messageInput.value = isAr
+          ? 'مرحباً، أقدّر خصوصية الأسرة تماماً (لا أطلب أي أسماء حقيقية أو صور وجوه). هل يمكنك كجهة ضامنة تأكيد آلية تسليم الاحتياجات وتوقيع إيصال الاستلام هنا في المحادثة؟ شكراً لك!'
+          : 'Hi! I completely respect the family\'s privacy (no real names or face photos needed). As the trusted voucher, could you please confirm how essentials are delivered and co-signed in this thread? Thank you!';
+        resizeComposer();
+        updateSendButton();
+        el.messageInput.focus();
+      } else if (quickAction === 'monthly_circle') {
+        const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+        el.messageInput.value = isAr
+          ? 'مرحباً! أرغب في الانضمام إلى دائرة كفالة شهرية لهذه الأسرة (مثلاً $25 شهرياً عبر المورّد المحلي أو الجهة الضامنة) مع توثيق كل دفعة في سجل المحادثة.'
+          : 'Hi! I would like to join a monthly sponsorship circle for this family (e.g. $25/month via the local vendor or trusted voucher), tracked transparently in this thread\'s ledger.';
         resizeComposer();
         updateSendButton();
         el.messageInput.focus();

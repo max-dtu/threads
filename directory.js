@@ -45,20 +45,27 @@
       delivered: 'Met',
       equipment: 'Equipment',
       funds: 'Funds',
+      family_essentials: 'Family Essentials',
       skills: 'Skills & Tutoring',
       students: 'students',
+      families: 'family (anonymous)',
       members: 'members',
       vouchedBy: 'Vouched by',
+      anonymousShield: '🔒 Anonymous · Voucher-Mediated (No Direct Contact)',
       tierTrusted: '✓ Trusted Partner Verified',
       tierCommunity: '✓ Community Vouched',
       tierUnvouched: '⚠ Not yet vouched',
       verifyBtnLabel: 'Verify',
       verifyGroupLabel: 'Verify first',
       sendGroupLabel: 'Send donation',
+      sponsorGroupLabel: 'Sponsor safely (via voucher / vendor)',
       verifyChecklistTitle: 'Verify & Donate Safely',
       askProofQuickBtn: 'Ask for Live Proof',
       askSocialQuickBtn: 'Ask for Social / Village Links',
       askVoucherQuickBtn: 'Ask for Voucher',
+      verifyWithVoucherBtn: 'Verify with Voucher',
+      payLocalVendorBtn: 'Pay Local Vendor / Landlord',
+      joinMonthlyCircleBtn: 'Join Monthly Circle ($25/mo)',
       sendSampleBtn: 'Send Them a Sample',
       sendThirdPartyBtn: 'Send to a Trusted Third Party',
       sendDirectlyBtn: 'Send Directly',
@@ -122,20 +129,27 @@
       delivered: 'تمت التلبية',
       equipment: 'معدات',
       funds: 'تبرعات مالية',
+      family_essentials: 'احتياجات أسر (سري)',
       skills: 'مهارات وتعليم',
       students: 'طالب وطالبة',
+      families: 'أسرة (بسرّية)',
       members: 'عضوات',
       vouchedBy: 'معتمد من',
+      anonymousShield: '🔒 سرّي · عبر جهة ضامنة فقط (بلا تواصل مباشر)',
       tierTrusted: '✓ معتمد من شريك موثوق',
       tierCommunity: '✓ اعتماد مجتمعي موقّع',
       tierUnvouched: '⚠ غير معتمد بعد',
       verifyBtnLabel: 'تحقّق',
       verifyGroupLabel: 'تحقّق أولاً',
       sendGroupLabel: 'إرسال التبرع',
+      sponsorGroupLabel: 'كفالة آمنة (عبر الضامن أو المورّد)',
       verifyChecklistTitle: 'تحقّق وتبرّع بأمان',
       askProofQuickBtn: 'اطلب إثباتاً مباشراً',
       askSocialQuickBtn: 'اطلب روابط فيسبوك والقرية',
       askVoucherQuickBtn: 'اطلب جهة ضامنة',
+      verifyWithVoucherBtn: 'تحقّق مع الجهة الضامنة',
+      payLocalVendorBtn: 'ادفع للمورّد المحلي / الإيجار',
+      joinMonthlyCircleBtn: 'انضم لكفالة شهرية ($25/شهرياً)',
       sendSampleBtn: 'أرسل دفعة تجريبية (عيّنة)',
       sendThirdPartyBtn: 'أرسل عبر طرف ثالث موثوق',
       sendDirectlyBtn: 'أرسل مباشرة',
@@ -427,7 +441,7 @@
     }
 
     if (activeSection === 'donations') {
-      for (const val of ['all', 'equipment', 'funds']) {
+      for (const val of ['all', 'equipment', 'funds', 'family_essentials']) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = `entry-pill${categoryFilter === val ? ' is-active' : ''}`;
@@ -762,7 +776,12 @@
       title.textContent = loc.title;
       const locLine = document.createElement('div');
       locLine.className = 'req-location';
-      const unitLabel = req.category === 'skills' ? c('members') : c('students');
+      const unitLabel =
+        req.category === 'skills'
+          ? c('members')
+          : req.category === 'family_essentials'
+            ? c('families')
+            : c('students');
       locLine.textContent = `${loc.location} · ${req.studentsImpacted} ${unitLabel}`;
       headLeft.append(title, locLine);
 
@@ -785,6 +804,13 @@
       const reqDev = resolveDevInfo(req, req.requesterFingerprint);
       if (reqDev) {
         trust.appendChild(createDevTestBadge(reqDev, req.requesterFingerprint));
+      }
+
+      if (req.category === 'family_essentials' || req.anonymousFamily) {
+        const shield = document.createElement('span');
+        shield.className = 'privacy-shield-badge';
+        shield.textContent = c('anonymousShield');
+        trust.appendChild(shield);
       }
 
       const fp = (req.voucherFingerprint || '').trim();
@@ -918,6 +944,8 @@
           ? req.liveLink
           : `./index.html?fulfill=${encodeURIComponent(req.id)}`;
 
+      const isAnonFamily = req.category === 'family_essentials' || req.anonymousFamily;
+
       const verifyLabel = document.createElement('strong');
       verifyLabel.textContent = c('verifyGroupLabel');
       const verifyBar = document.createElement('div');
@@ -931,23 +959,30 @@
         verifyBar.appendChild(a);
       };
 
-      addVerifyAction('proof', c('askProofQuickBtn'));
-      if (!fp) {
-        addVerifyAction('ask_voucher', c('askVoucherQuickBtn'));
-      }
-      if (loc.location && loc.location !== 'Local / Online') {
-        const mapsLink = document.createElement('a');
-        mapsLink.className = 'action-verify';
-        mapsLink.target = '_blank';
-        mapsLink.rel = 'noopener noreferrer';
-        mapsLink.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${loc.title} ${loc.location}`)}`;
-        mapsLink.textContent = c('checkMapsBtn');
-        verifyBar.appendChild(mapsLink);
+      if (isAnonFamily) {
+        addVerifyAction('verify_voucher', c('verifyWithVoucherBtn'));
+        if (!fp) {
+          addVerifyAction('ask_voucher', c('askVoucherQuickBtn'));
+        }
+      } else {
+        addVerifyAction('proof', c('askProofQuickBtn'));
+        if (!fp) {
+          addVerifyAction('ask_voucher', c('askVoucherQuickBtn'));
+        }
+        if (loc.location && loc.location !== 'Local / Online') {
+          const mapsLink = document.createElement('a');
+          mapsLink.className = 'action-verify';
+          mapsLink.target = '_blank';
+          mapsLink.rel = 'noopener noreferrer';
+          mapsLink.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${loc.title} ${loc.location}`)}`;
+          mapsLink.textContent = c('checkMapsBtn');
+          verifyBar.appendChild(mapsLink);
+        }
       }
 
       const sendLabel = document.createElement('strong');
       sendLabel.className = 'action-group-gap';
-      sendLabel.textContent = c('sendGroupLabel');
+      sendLabel.textContent = isAnonFamily ? c('sponsorGroupLabel') : c('sendGroupLabel');
       const sendBar = document.createElement('div');
       sendBar.className = 'verify-quick-actions';
 
@@ -959,9 +994,14 @@
         sendBar.appendChild(a);
       };
 
-      addSendAction('send_sample', c('sendSampleBtn'));
-      addSendAction('third_party', c('sendThirdPartyBtn'));
-      addSendAction('send_direct', c('sendDirectlyBtn'));
+      if (isAnonFamily) {
+        addSendAction('third_party', c('payLocalVendorBtn'));
+        addSendAction('monthly_circle', c('joinMonthlyCircleBtn'));
+      } else {
+        addSendAction('send_sample', c('sendSampleBtn'));
+        addSendAction('third_party', c('sendThirdPartyBtn'));
+        addSendAction('send_direct', c('sendDirectlyBtn'));
+      }
 
       checklist.append(verifyLabel, verifyBar, sendLabel, sendBar);
       el.proofModalBody.appendChild(checklist);

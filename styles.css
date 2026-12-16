@@ -2317,6 +2317,25 @@ a.btn {
   border-color: rgba(167, 139, 250, 0.55);
 }
 
+.privacy-shield-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: rgba(236, 72, 153, 0.14);
+  color: #be185d;
+  border: 1px solid rgba(236, 72, 153, 0.45);
+}
+
+[data-theme="dark"] .privacy-shield-badge {
+  background: rgba(236, 72, 153, 0.2);
+  color: #f9a8d4;
+  border-color: rgba(244, 114, 182, 0.55);
+}
+
 .message-author {
   display: flex;
   align-items: center;
