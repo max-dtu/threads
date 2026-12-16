@@ -122,9 +122,9 @@
       verifiable: true,
       starterKind: 'message',
       starterDraft:
-        '--- Private Introduction (Not for Public Posting) ---\nName / First Name (or anonymous code for women): \nCity & Age Range: \nEducation & Profession: \nCore Values & Family Expectations: \nOpenness to Relocating (e.g. Europe / Local): \nFamily / Community Voucher: ',
+        '--- Private Introduction (Not for Public Posting) ---\nListing Type (Man / Woman Anonymous): \nName / First Name (or anonymous code for women): \nCity & Age Range: \nEducation & Profession: \nCore Values & Family Expectations: \nOpenness to Relocating (e.g. Europe / Local): \nFamily / Community Voucher: ',
       starterDraftAr:
-        '--- بطاقة تعارف عائلية خاصة (ليست للنشر العام) ---\nالاسم الأول (أو رمز سري للنساء): \nالمدينة والفئة العمرية: \nالتعليم والعمل: \nالقيم والتوقعات العائلية: \nالاستعداد للانتقال / السفر: \nالجهة العائلية أو المعرّف الموثوق: ',
+        '--- بطاقة تعارف عائلية خاصة (ليست للنشر العام) ---\nنوع الملف (رجل / امرأة بسرّية): \nالاسم الأول (أو رمز سري للنساء): \nالمدينة والفئة العمرية: \nالتعليم والعمل: \nالقيم والتوقعات العائلية: \nالاستعداد للانتقال / السفر: \nالجهة العائلية أو المعرّف الموثوق: ',
     },
     {
       id: 'evidence',
@@ -860,6 +860,9 @@
     if (cat === 'club' || String(pubId).startsWith('circle-')) {
       return isAr ? `نادٍ ${pubId}` : `club ${pubId}`;
     }
+    if (cat === 'intro') {
+      return isAr ? `تعارف ${pubId}` : `intro ${pubId}`;
+    }
     return isAr ? `تبرّع ${pubId}` : `donation ${pubId}`;
   }
 
@@ -1386,9 +1389,12 @@
       if (thread.verifiable && msg.kind === 'system') {
         const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
         const isSkills = thread.listingCategory === 'skills';
-        const browseHref = isSkills
-          ? './directory.html?tab=teachers'
-          : './directory.html?tab=donations';
+        const isIntro = thread.listingCategory === 'intro';
+        const browseHref = isIntro
+          ? './intros.html'
+          : isSkills
+            ? './directory.html?tab=teachers'
+            : './directory.html?tab=donations';
 
         const fbRow = document.createElement('div');
         fbRow.className = 'message-row is-other is-system-feedback';
@@ -1399,7 +1405,13 @@
 
         const fbAuthor = document.createElement('div');
         fbAuthor.className = 'message-author';
-        fbAuthor.textContent = isAr ? 'Threads · التصفّح' : 'Threads · Browse';
+        fbAuthor.textContent = isIntro
+          ? isAr
+            ? 'Threads · تعارف عائلي خاص'
+            : 'Threads · Family Introductions'
+          : isAr
+            ? 'Threads · التصفّح'
+            : 'Threads · Browse';
 
         const fbText = document.createElement('div');
         fbText.className = 'message-text';
@@ -1410,7 +1422,13 @@
         const fbLink = document.createElement('a');
         fbLink.className = 'system-feedback-link';
         fbLink.href = browseHref;
-        fbLink.textContent = isAr ? 'عرض في التصفّح ←' : 'View on Browse →';
+        fbLink.textContent = isIntro
+          ? isAr
+            ? 'عرض في التعارف العائلي ←'
+            : 'View in Family Introductions →'
+          : isAr
+            ? 'عرض في التصفّح ←'
+            : 'View on Browse →';
         fbActionWrap.appendChild(fbLink);
 
         const fbMeta = document.createElement('div');
@@ -1861,22 +1879,27 @@
         (template.id === 'skills' ||
           template.id === 'aid' ||
           template.id === 'donation' ||
-          template.id === 'family_essentials')
+          template.id === 'family_essentials' ||
+          template.id === 'intro')
     );
     const listingCat = isListingTpl
       ? template.id === 'skills'
         ? 'skills'
-        : template.id === 'family_essentials'
-          ? 'family_essentials'
-          : template.id === 'donation'
-            ? 'funds'
-            : 'equipment'
+        : template.id === 'intro'
+          ? 'intro'
+          : template.id === 'family_essentials'
+            ? 'family_essentials'
+            : template.id === 'donation'
+              ? 'funds'
+              : 'equipment'
       : '';
     const preListingId = isListingTpl ? `${threadId.slice(0, 8)}-${now.toString(36).slice(-4)}` : '';
     const initialTitle = isListingTpl
       ? listingCat === 'skills'
         ? `service/sell ${preListingId}`
-        : `donation ${preListingId}`
+        : listingCat === 'intro'
+          ? `intro ${preListingId}`
+          : `donation ${preListingId}`
       : title.trim();
 
     const thread = {
@@ -2177,8 +2200,120 @@
   }
 
   async function autoListThreadOnBrowseBoard(thread, firstText) {
-    const BOARD_KEY = 'threads_board_local_v1';
     const cat = thread.listingCategory || 'equipment';
+    const relayUrl = getEffectiveRelayUrl();
+
+    // Private Family Introductions publish to /board/intros (invite-gated intros.html, never public Browse)
+    if (cat === 'intro') {
+      const INTROS_KEY = 'threads_intros_local_v1';
+      const typeRaw = parseLabeledField(firstText, [/^Listing Type[^:]*:\s*(.+)$/i, /^نوع الملف[^:]*:\s*(.+)$/i]).toLowerCase();
+      const nameVal =
+        parseLabeledField(firstText, [/^Name\s*\/\s*First Name[^:]*:\s*(.+)$/i, /^الاسم الأول[^:]*:\s*(.+)$/i]) ||
+        `Profile #${thread.id.slice(0, 4).toUpperCase()}`;
+      const isWoman = /woman|women|female|امرأة|أنثى|#w-/i.test(`${typeRaw} ${nameVal}`);
+      const cityAgeVal =
+        parseLabeledField(firstText, [/^City\s*&\s*Age[^:]*:\s*(.+)$/i, /^المدينة والفئة[^:]*:\s*(.+)$/i]) || 'Local';
+      const profVal =
+        parseLabeledField(firstText, [/^Education\s*&\s*Profession[^:]*:\s*(.+)$/i, /^التعليم والعمل[^:]*:\s*(.+)$/i]) || '';
+      const valuesVal =
+        parseLabeledField(firstText, [/^Core Values[^:]*:\s*(.+)$/i, /^القيم والتوقعات[^:]*:\s*(.+)$/i]) || firstText.slice(0, 320);
+      const relocVal =
+        parseLabeledField(firstText, [/^Openness to Relocating[^:]*:\s*(.+)$/i, /^الاستعداد للانتقال[^:]*:\s*(.+)$/i]) || '';
+      const voucherVal =
+        parseLabeledField(firstText, [/^Family\s*\/\s*Community Voucher[^:]*:\s*(.+)$/i, /^الجهة العائلية[^:]*:\s*(.+)$/i]) ||
+        'Pending family voucher sign-off';
+      const ageMatch = cityAgeVal.match(/\b(\d{2}(?:\s*[-–]\s*\d{2})?)\b/);
+      const ageVal = ageMatch ? ageMatch[1] : '—';
+      const regionVal = /syria|aleppo|damascus|homs|idlib|سوريا|حلب|دمشق|حمص/i.test(cityAgeVal) ? 'syria' : 'europe';
+
+      let liveLink = '';
+      if (relayUrl && window.ThreadsSync) {
+        try {
+          await window.ThreadsSync.ensureThreadSyncMeta(thread, relayUrl);
+          await window.ThreadsSync.pushThread(thread);
+          const baseAppUrl = `${window.location.origin}${window.location.pathname}`;
+          liveLink = window.ThreadsSync.createLiveActionLink(baseAppUrl, thread, { includeWrite: false }) || '';
+        } catch {
+          liveLink = '';
+        }
+      }
+
+      const identity = await ensureIdentity();
+      const devGithub = getActiveDevGithub();
+      const introItem = {
+        id: thread.listingId || `intro-${thread.id.slice(0, 8)}`,
+        gender: isWoman ? 'women' : 'men',
+        region: regionVal,
+        age: ageVal,
+        vouchedBy: voucherVal,
+        voucherFingerprint: '',
+        signerFingerprint: identity.fingerprint || '',
+        timestamped: true,
+        ...(devGithub ? { isDevTest: true, devGithub } : {}),
+        ...(liveLink ? { liveLink } : {}),
+        en: {
+          name: nameVal,
+          location: cityAgeVal,
+          origin: relocVal || cityAgeVal,
+          profession: profVal || 'Shared in private chat',
+          summary: valuesVal,
+        },
+        ar: {
+          name: nameVal,
+          location: cityAgeVal,
+          origin: relocVal || cityAgeVal,
+          profession: profVal || 'يُشارك في المحادثة الخاصة',
+          summary: valuesVal,
+        },
+      };
+
+      if (relayUrl) {
+        try {
+          await fetch(`${relayUrl.replace(/\/+$/, '')}/board/intros`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ item: introItem }),
+          });
+        } catch {
+          // offline fallback below
+        }
+      }
+
+      try {
+        const raw = localStorage.getItem(INTROS_KEY);
+        const parsed = raw ? JSON.parse(raw) : { version: 1, isDemo: false, profiles: [] };
+        const prev = Array.isArray(parsed.profiles) ? parsed.profiles.filter((p) => p && p.id !== introItem.id) : [];
+        localStorage.setItem(INTROS_KEY, JSON.stringify({ version: 1, isDemo: false, profiles: [introItem, ...prev] }));
+      } catch {
+        // ignore
+      }
+
+      const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+      const confirmText = isAr
+        ? '✓ تم إدراج ملفك الآن في قائمة التعارف العائلي الخاصة (غير مفهرسة ومحمية برمز الدعوة).'
+        : '✓ Your profile is now listed in Family Introductions (Private — unindexed & invite-code gated).';
+
+      const noticeNode = await window.ThreadsChain.createSignedNode({
+        thread,
+        identity,
+        text: confirmText,
+        attachments: [],
+        kind: 'system',
+        ledger: null,
+        id: createId(),
+      });
+      thread.messages.push(noticeNode);
+      thread.updatedAt = noticeNode.createdAt;
+      thread.listingId = introItem.id;
+      thread.listedOnBoard = true;
+      thread.listedAt = noticeNode.createdAt;
+      await persistState();
+      if (thread.sync) syncPushThread(thread);
+      restartSyncPolling();
+      return;
+    }
+
+    const BOARD_KEY = 'threads_board_local_v1';
 
     const nameVal =
       parseLabeledField(firstText, [
@@ -2224,7 +2359,6 @@
 
     // Auto-enable live E2EE sync so anyone clicking Connect/Fulfill lands directly in this thread
     let liveLink = '';
-    const relayUrl = getEffectiveRelayUrl();
     if (relayUrl && window.ThreadsSync) {
       try {
         await window.ThreadsSync.ensureThreadSyncMeta(thread, relayUrl);

@@ -6,6 +6,7 @@
   const LOCAL_INTROS_KEY = 'threads_intros_local_v1';
   const INVITE_SESSION_KEY = 'threads_intros_unlocked_v1';
   const COMMUNITY_INVITE_CODE = 'FAMILY2026';
+  const DEFAULT_RELAY_URL = 'https://threads-zk-relay.xthreads.workers.dev';
 
   const COPY = {
     en: {
@@ -474,23 +475,51 @@
       if (e.key === 'Escape') el.vetModal.hidden = true;
     });
 
-    let loadedLocal = null;
+    let staticIntros = { version: 1, isDemo: false, profiles: [] };
     try {
-      const raw = localStorage.getItem(LOCAL_INTROS_KEY);
-      if (raw) loadedLocal = JSON.parse(raw);
+      const res = await fetch('./intros.json', { cache: 'no-store' });
+      if (res.ok) staticIntros = await res.json();
     } catch {
       // ignore
     }
 
-    if (loadedLocal && Array.isArray(loadedLocal.profiles)) {
-      dataset = loadedLocal;
-    } else {
+    let remoteProfiles = null;
+    try {
+      const rRes = await fetch(`${DEFAULT_RELAY_URL}/board/intros`, { cache: 'no-store' });
+      if (rRes.ok) {
+        const rData = await rRes.json();
+        if (Array.isArray(rData.items)) remoteProfiles = rData.items;
+      }
+    } catch {
+      remoteProfiles = null;
+    }
+
+    if (remoteProfiles !== null) {
+      const seen = new Set();
+      const merged = [];
+      for (const item of [...remoteProfiles, ...(staticIntros.profiles || [])]) {
+        if (!item || !item.id || seen.has(item.id)) continue;
+        seen.add(item.id);
+        merged.push(item);
+      }
+      dataset = { version: 1, isDemo: false, profiles: merged };
       try {
-        const res = await fetch('./intros.json');
-        if (res.ok) dataset = await res.json();
+        localStorage.setItem(LOCAL_INTROS_KEY, JSON.stringify(dataset));
       } catch {
         // ignore
       }
+    } else {
+      let loadedLocal = null;
+      try {
+        const raw = localStorage.getItem(LOCAL_INTROS_KEY);
+        if (raw) loadedLocal = JSON.parse(raw);
+      } catch {
+        // ignore
+      }
+      dataset =
+        loadedLocal && Array.isArray(loadedLocal.profiles)
+          ? loadedLocal
+          : { version: 1, isDemo: false, profiles: staticIntros.profiles || [] };
     }
 
     el.demoBanner.hidden = !dataset.isDemo;

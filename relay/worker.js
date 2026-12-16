@@ -146,7 +146,7 @@ export default {
     }
 
     // One-tap Report / Flag endpoint for public boards (auto-hides after 3 distinct reporters)
-    const flagMatch = url.pathname.match(/^\/board\/(requests|circles)\/flag$/);
+    const flagMatch = url.pathname.match(/^\/board\/(requests|circles|intros)\/flag$/);
     if (flagMatch && request.method === 'POST') {
       const ipHash = await hashIpShort(request);
       if (!(await checkRateLimit(env, ipHash, 'flag', RATE_LIMIT_FLAGS_PER_HOUR))) {
@@ -192,7 +192,7 @@ export default {
     }
 
     // Public Browse & Clubs shared board endpoints (private threads stay E2EE on /relay/:id)
-    const boardMatch = url.pathname.match(/^\/board\/(requests|circles)$/);
+    const boardMatch = url.pathname.match(/^\/board\/(requests|circles|intros)$/);
     if (boardMatch) {
       const boardKey = `board:${boardMatch[1]}`;
 
