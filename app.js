@@ -2249,8 +2249,8 @@
         ? `✓ تم الحفظ باسم: ${name}${rolePart}`
         : `✓ Saved as ${name}${rolePart}`;
       el.identitySavedHint.textContent = isAr
-        ? 'شارك هذا المعرّف العام مع المتبرعين أو منسّق القائمة لاعتمادك كجهة ضامنة موثوقة. مفتاح التوقيع الخاص بك لا يغادر جهازك أبداً.'
-        : 'Share this public ID with donors or the board curator to be listed as a Trusted Voucher. Your private signing key never leaves this device.';
+        ? 'شارك هذا المعرّف العام مع منسّق إقليمي موثوق أو انشره مرة واحدة في منشور عام على صفحة المسجد/الكنيسة/المدرسة في فيسبوك لاعتمادك فوراً. مفتاحك الخاص لا يغادر جهازك أبداً.'
+        : 'Share this public ID with a trusted regional coordinator or post it once on your public Facebook page/website to get verified without joining closed groups. Your private key never leaves this device.';
       el.identityEditBtn.textContent = isAr ? 'تعديل' : 'Edit';
       el.identityDoneBtn.textContent = isAr ? 'تم' : 'Done';
       el.identitySavedView.hidden = false;
@@ -3361,8 +3361,8 @@
       } else if (quickAction === 'ask_voucher') {
         const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
         el.messageInput.value = isAr
-          ? 'مرحباً، قبل المتابعة هل يمكنك دعوة جهة ضامنة معروفة (مثل مسجد/كنيسة القرية، مدير المدرسة، أو جمعية محلية) عبر زر «دعوة ضامن» لتوثيق هذا الطلب؟ شكراً لك!'
-          : 'Hi! Before we proceed, could you please tap "Invite Voucher" above and ask a trusted local reference (e.g. village mosque/church, school principal, or local NGO) to vouch & sign off on this request? Thank you!';
+          ? 'مرحباً، قبل المتابعة هل يمكنك دعوة جهة ضامنة معروفة (مثل مسجد/كنيسة القرية، مدير المدرسة، أو منسّق إقليمي موثوق) عبر زر «دعوة ضامن» لتوثيق هذا الطلب؟ وإذا كانت للجهة صفحة عامة على فيسبوك يمكنها نشر معرّفها المكون من ١٢ حرفاً مرة واحدة في منشور عام لتسهيل التحقق. شكراً لك!'
+          : 'Hi! Before we proceed, could you please tap "Invite Voucher" above and ask a trusted local reference (e.g. village mosque/church, school principal, or regional coordinator) to vouch & sign off? If they have a public Facebook page, posting their 12-char ID publicly once makes verification instant. Thank you!';
         resizeComposer();
         updateSendButton();
         el.messageInput.focus();

@@ -72,6 +72,8 @@
       sendThirdPartyBtn: 'Send to a Trusted Third Party (e.g. local shop / NGO)',
       sendDirectlyBtn: 'Send Directly (if you know them)',
       checkMapsBtn: 'Check on Maps ↗',
+      publicProofBtn: 'Public ID Post ↗',
+      regionalChainPrefix: 'Confirmed via Regional Coordinator',
       timestamped: '✓ Timestamped',
       claimedBy: 'Donor',
       inspectProof: 'Inspect Proof',
@@ -158,6 +160,8 @@
       sendThirdPartyBtn: 'أرسل عبر طرف ثالث موثوق (مثلاً محل محلي أو جمعية)',
       sendDirectlyBtn: 'أرسل مباشرة (إن كنت تعرفهم)',
       checkMapsBtn: 'تحقق على الخريطة ↗',
+      publicProofBtn: 'منشور التحقق العام ↗',
+      regionalChainPrefix: 'معتمد عبر منسّق إقليمي',
       timestamped: '✓ موثّق زمنياً',
       claimedBy: 'المتبرع',
       inspectProof: 'فحص الإثبات',
@@ -947,7 +951,7 @@
     const fp = (req.voucherFingerprint || '').trim();
     const trustedMatch = fp ? trustedVouchersMap.get(fp) : null;
     const voucherSummary = trustedMatch
-      ? `${c('tierTrusted')}: ${trustedMatch.name} (${fp})`
+      ? `${c('tierTrusted')}: ${trustedMatch.name} (${fp})${trustedMatch.confirmedBy ? ` · ${c('regionalChainPrefix')}: ${trustedMatch.confirmedBy}` : ''}`
       : fp
         ? `${c('tierCommunity')}: ${req.vouchedBy} (${fp})`
         : c('tierUnvouched');
@@ -1019,6 +1023,16 @@
           mapsLink.textContent = c('checkMapsBtn');
           verifyBar.appendChild(mapsLink);
         }
+      }
+
+      if (trustedMatch && trustedMatch.publicProofUrl && /^https?:\/\//i.test(trustedMatch.publicProofUrl)) {
+        const pubProof = document.createElement('a');
+        pubProof.className = 'action-verify';
+        pubProof.target = '_blank';
+        pubProof.rel = 'noopener noreferrer';
+        pubProof.href = trustedMatch.publicProofUrl;
+        pubProof.textContent = c('publicProofBtn');
+        verifyBar.appendChild(pubProof);
       }
 
       const sendLabel = document.createElement('strong');
