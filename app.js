@@ -3361,8 +3361,8 @@
       } else if (quickAction === 'ask_voucher') {
         const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
         el.messageInput.value = isAr
-          ? 'مرحباً، قبل المتابعة هل يمكنك دعوة جهة ضامنة معروفة (مدير المدرسة أو جمعية محلية أو منسّق تعليمي) عبر زر «دعوة ضامن» لتوثيق هذا الطلب؟ شكراً لك!'
-          : 'Hi! Before we proceed, could you please tap "Invite Voucher" above and ask a school principal, local NGO, or known community coordinator to vouch & sign off on this request? Thank you!';
+          ? 'مرحباً، قبل المتابعة هل يمكنك دعوة جهة ضامنة معروفة (مثل مسجد/كنيسة القرية، مدير المدرسة، أو جمعية محلية) عبر زر «دعوة ضامن» لتوثيق هذا الطلب؟ شكراً لك!'
+          : 'Hi! Before we proceed, could you please tap "Invite Voucher" above and ask a trusted local reference (e.g. village mosque/church, school principal, or local NGO) to vouch & sign off on this request? Thank you!';
         resizeComposer();
         updateSendButton();
         el.messageInput.focus();
