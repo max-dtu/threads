@@ -133,7 +133,9 @@
       verifiable: true,
       starterKind: 'message',
       starterDraft:
-        'Date & Location:\nObservation / Summary:\nAttached Photos, Audio, or Documents:',
+        'Date & Location: \nObservation / Summary: \nLink to Google Drive Folder (optional — or attach key files directly): ',
+      starterDraftAr:
+        'التاريخ والموقع: \nالملاحظة / الملخّص: \nرابط مجلد Google Drive (اختياري — أو أرفق الملفات الأساسية مباشرة): ',
     },
   ];
 
