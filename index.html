@@ -511,14 +511,13 @@
       </div>
       <form id="thread-modal-form" class="modal-body">
         <div id="template-picker-group" class="template-picker-group">
-          <span class="field-label" data-i18n="starterTemplate">Starter template</span>
           <div id="template-grid" class="template-grid" role="radiogroup" aria-label="Thread template"></div>
         </div>
 
         <label class="field-label" for="thread-name-input" data-i18n="threadNameLabel">Thread name</label>
         <input id="thread-name-input" class="text-input" type="text" data-i18n-placeholder="threadNamePlaceholder" placeholder="e.g. Ideas, Groceries, Reading List" maxlength="60" required autocomplete="off" />
 
-        <div class="color-picker-group">
+        <div class="color-picker-group" hidden>
           <span class="field-label" data-i18n="accentLabel">Accent</span>
           <div id="color-swatches" class="color-swatches" role="radiogroup" aria-label="Thread color"></div>
         </div>

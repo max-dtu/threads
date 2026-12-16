@@ -4357,7 +4357,9 @@
   // ---------- Thread Modal ----------
   function renderTemplateGrid() {
     el.templateGrid.innerHTML = '';
+    const TOP_BAR_TPL_IDS = new Set(['blank', 'aid', 'skills']);
     for (const tpl of THREAD_TEMPLATES) {
+      if (TOP_BAR_TPL_IDS.has(tpl.id)) continue;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'template-card';
@@ -4424,10 +4426,18 @@
     } else {
       el.modalTitle.textContent = showTemplates ? t('starterTemplate') : t('modalNewThread');
       el.modalSubmitBtn.textContent = t('create');
-      el.threadNameInput.value = '';
-      modalSelectedTemplate = 'blank';
-      modalSelectedColor = COLORS[state.threads.length % COLORS.length];
-      el.verifiableCheckbox.checked = false;
+      if (showTemplates) {
+        modalSelectedTemplate = 'family_essentials';
+        const defaultTpl = THREAD_TEMPLATES.find((x) => x.id === modalSelectedTemplate);
+        el.threadNameInput.value = (defaultTpl && defaultTpl.defaultTitle) || '';
+        modalSelectedColor = (defaultTpl && defaultTpl.color) || COLORS[0];
+        el.verifiableCheckbox.checked = Boolean(defaultTpl && defaultTpl.verifiable);
+      } else {
+        el.threadNameInput.value = '';
+        modalSelectedTemplate = 'blank';
+        modalSelectedColor = COLORS[state.threads.length % COLORS.length];
+        el.verifiableCheckbox.checked = false;
+      }
       el.templatePickerGroup.hidden = !showTemplates;
       el.verifiableToggleWrap.hidden = false;
       if (showTemplates) renderTemplateGrid();
