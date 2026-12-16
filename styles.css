@@ -737,13 +737,27 @@ textarea:focus-visible {
   max-width: 780px;
   margin: 0 auto;
   display: flex;
-  align-items: flex-end;
-  gap: 6px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
   background: var(--bg-input);
   border: 1px solid transparent;
-  border-radius: 18px;
-  padding: 5px 6px 5px 10px;
+  border-radius: 16px;
+  padding: 6px 8px 6px 10px;
   transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.composer-actions-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.composer-actions-left {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .composer-form:focus-within {
@@ -752,12 +766,12 @@ textarea:focus-visible {
 }
 
 .composer-input {
-  flex: 1;
+  width: 100%;
   border: none;
   background: transparent;
   resize: none;
-  max-height: 150px;
-  padding: 6px 0;
+  max-height: 180px;
+  padding: 4px 2px;
   font-size: 0.95rem;
   line-height: 1.4;
 }
@@ -3390,12 +3404,4 @@ a.btn {
   color: #ffffff;
 }
 
-/* Maximize horizontal input width when typing */
-.composer-form.has-text #attach-btn,
-.composer-form.has-text #record-btn {
-  display: none;
-}
-
-.composer-form.has-text {
-  padding-inline-start: 10px;
-}
+/* Full-width composer input with bottom action row */
