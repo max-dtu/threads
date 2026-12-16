@@ -397,7 +397,6 @@
     cAge: document.getElementById('c-age'),
     cCountry: document.getElementById('c-country'),
     cCity: document.getElementById('c-city'),
-    cCityOther: document.getElementById('c-city-other'),
     cReloc: document.getElementById('c-reloc'),
     cProf: document.getElementById('c-prof'),
     cValues: document.getElementById('c-values'),
@@ -666,11 +665,6 @@
     const code = String(countryCode || '').trim().toUpperCase();
     const isAr = lang === 'ar';
     el.cCity.innerHTML = '';
-    if (el.cCityOther) {
-      el.cCityOther.hidden = true;
-      el.cCityOther.required = false;
-      el.cCityOther.value = '';
-    }
     if (!code) {
       el.cCity.disabled = true;
       const opt = document.createElement('option');
@@ -683,7 +677,7 @@
     const list = CITIES_BY_COUNTRY[code] || [];
     const blank = document.createElement('option');
     blank.value = '';
-    blank.textContent = isAr ? 'اختر المدينة…' : 'Select city…';
+    blank.textContent = isAr ? 'اختر أقرب مدينة رئيسية…' : 'Select nearest major city…';
     el.cCity.appendChild(blank);
     for (const city of list) {
       const opt = document.createElement('option');
@@ -691,10 +685,6 @@
       opt.textContent = city;
       el.cCity.appendChild(opt);
     }
-    const otherOpt = document.createElement('option');
-    otherOpt.value = '__OTHER__';
-    otherOpt.textContent = isAr ? 'مدينة أخرى…' : 'Other city…';
-    el.cCity.appendChild(otherOpt);
   }
 
   function getProfileCountryCode(p) {
@@ -1099,10 +1089,7 @@
     const countryCode = el.cCountry.value.trim().toUpperCase();
     const countryEn = getCountryName(countryCode, 'en');
     const countryAr = getCountryName(countryCode, 'ar');
-    const cityVal =
-      el.cCity.value === '__OTHER__'
-        ? ((el.cCityOther && el.cCityOther.value.trim()) || '')
-        : el.cCity.value.trim();
+    const cityVal = el.cCity.value.trim();
     const locationEn = `${cityVal}, ${countryEn}`;
     const locationAr = `${cityVal}، ${countryAr}`;
     const relocVal = el.cReloc.value.trim() || locationEn;
@@ -1753,16 +1740,6 @@
     el.createForm.addEventListener('submit', handleCreateSubmit);
     if (el.cCountry) {
       el.cCountry.addEventListener('change', (e) => updateCitySelect(e.target.value));
-    }
-    if (el.cCity) {
-      el.cCity.addEventListener('change', (e) => {
-        const isOther = e.target.value === '__OTHER__';
-        if (el.cCityOther) {
-          el.cCityOther.hidden = !isOther;
-          el.cCityOther.required = isOther;
-          if (isOther) el.cCityOther.focus();
-        }
-      });
     }
 
     if (el.myIdBtn) {
