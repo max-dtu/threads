@@ -63,6 +63,7 @@
   // ---------- GitHub REST API ----------
   async function ghRequest(token, path, options = {}) {
     const res = await fetch(`${GH_API}${path}`, {
+      cache: 'no-store',
       ...options,
       headers: {
         Accept: 'application/vnd.github+json',
@@ -88,30 +89,34 @@
   async function getFileSha(config, filePath) {
     const res = await ghRequest(
       config.token,
-      `/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}/contents/${filePath}?ref=${encodeURIComponent(config.branch)}`
+      `/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}/contents/${filePath}?ref=${encodeURIComponent(config.branch)}&_=${Date.now()}`
     );
     if (res.ok && res.data && res.data.sha) return res.data.sha;
     return null;
   }
 
   async function putFile(config, filePath, utf8Content, commitMessage) {
-    const sha = await getFileSha(config, filePath);
-    const body = {
-      message: commitMessage,
-      content: utf8ToBase64(utf8Content),
-      branch: config.branch,
-      ...(sha ? { sha } : {}),
-    };
-    const res = await ghRequest(
-      config.token,
-      `/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}/contents/${filePath}`,
-      { method: 'PUT', body: JSON.stringify(body) }
-    );
-    if (!res.ok) {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const sha = await getFileSha(config, filePath);
+      const body = {
+        message: commitMessage,
+        content: utf8ToBase64(utf8Content),
+        branch: config.branch,
+        ...(sha ? { sha } : {}),
+      };
+      const res = await ghRequest(
+        config.token,
+        `/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}/contents/${filePath}`,
+        { method: 'PUT', body: JSON.stringify(body) }
+      );
+      if (res.ok) return res.data;
+      if (res.status === 409 && attempt === 0) {
+        await sleep(450);
+        continue;
+      }
       const msg = (res.data && res.data.message) || `GitHub upload failed (${res.status})`;
       throw new Error(msg);
     }
-    return res.data;
   }
 
   async function deleteFile(config, filePath, commitMessage) {
