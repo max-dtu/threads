@@ -2336,6 +2336,25 @@ a.btn {
   border-color: rgba(244, 114, 182, 0.55);
 }
 
+.track-record-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: rgba(234, 179, 8, 0.16);
+  color: #a16207;
+  border: 1px solid rgba(234, 179, 8, 0.5);
+}
+
+[data-theme="dark"] .track-record-badge {
+  background: rgba(234, 179, 8, 0.2);
+  color: #fde047;
+  border-color: rgba(250, 204, 21, 0.55);
+}
+
 .message-author {
   display: flex;
   align-items: center;

@@ -55,6 +55,8 @@
       tierTrusted: '✓ Trusted Partner Verified',
       tierCommunity: '✓ Community Vouched',
       tierUnvouched: '⚠ Not yet vouched',
+      pastDeliveryOne: '★ 1 past delivery vouched',
+      pastDeliveriesMany: '★ {n} past deliveries vouched',
       verifyBtnLabel: 'Verify',
       verifyGroupLabel: 'Verify first',
       sendGroupLabel: 'Send donation',
@@ -139,6 +141,8 @@
       tierTrusted: '✓ معتمد من شريك موثوق',
       tierCommunity: '✓ اعتماد مجتمعي موقّع',
       tierUnvouched: '⚠ غير معتمد بعد',
+      pastDeliveryOne: '★ وثّق تسليماً سابقاً (١)',
+      pastDeliveriesMany: '★ وثّق {n} تسليمات سابقة',
       verifyBtnLabel: 'تحقّق',
       verifyGroupLabel: 'تحقّق أولاً',
       sendGroupLabel: 'إرسال التبرع',
@@ -606,6 +610,23 @@
     return badge;
   }
 
+  function getVoucherDeliveredCount(fp) {
+    const clean = (fp || '').trim();
+    if (!clean) return 0;
+    let count = 0;
+    for (const r of dataset.requests || []) {
+      if (r && r.status === 'delivered' && (r.voucherFingerprint || '').trim() === clean) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  function formatTrackRecord(count) {
+    if (count === 1) return c('pastDeliveryOne');
+    return c('pastDeliveriesMany').replace('{n}', String(count));
+  }
+
   function renderClubsGrid() {
     const flagged = getFlaggedSet();
     const q = searchQuery.trim().toLowerCase();
@@ -828,6 +849,14 @@
       }
       trust.appendChild(tierBadge);
 
+      const pastCount = fp ? getVoucherDeliveredCount(fp) : 0;
+      if (pastCount > 0) {
+        const trBadge = document.createElement('span');
+        trBadge.className = 'track-record-badge';
+        trBadge.textContent = formatTrackRecord(pastCount);
+        trust.appendChild(trBadge);
+      }
+
       if (req.timestamped) {
         const tChip = document.createElement('span');
         tChip.className = 'participant-chip';
@@ -928,11 +957,23 @@
     el.proofModalBody.appendChild(statusBox);
 
     const modalDev = resolveDevInfo(req, req.requesterFingerprint);
-    if (modalDev) {
-      const devWrap = document.createElement('div');
-      devWrap.style.marginTop = '10px';
-      devWrap.appendChild(createDevTestBadge(modalDev, req.requesterFingerprint));
-      el.proofModalBody.appendChild(devWrap);
+    const modalPastCount = fp ? getVoucherDeliveredCount(fp) : 0;
+    if (modalDev || modalPastCount > 0) {
+      const badgeRow = document.createElement('div');
+      badgeRow.style.display = 'flex';
+      badgeRow.style.flexWrap = 'wrap';
+      badgeRow.style.gap = '6px';
+      badgeRow.style.marginTop = '10px';
+      if (modalDev) {
+        badgeRow.appendChild(createDevTestBadge(modalDev, req.requesterFingerprint));
+      }
+      if (modalPastCount > 0) {
+        const trBadge = document.createElement('span');
+        trBadge.className = 'track-record-badge';
+        trBadge.textContent = formatTrackRecord(modalPastCount);
+        badgeRow.appendChild(trBadge);
+      }
+      el.proofModalBody.appendChild(badgeRow);
     }
 
     if (req.status === 'open') {
