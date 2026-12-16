@@ -31,9 +31,19 @@ Open `vouchers.json` in the repo root and add an entry inside the `"vouchers"` a
 }
 ```
 
-- **`fingerprint`** *(required)*: Exact 12-char Public ID they copied (`XXXX-XXXX-XXXX`).
-- **`name`** *(required)*: Public name shown on the `✓ Voucher:` badge on verified listings.
+- **`fingerprint`** *(required)*: Exact 12-char Public ID they copied (`XXXX-XXXX-XXXX`). Technically, `{ "fingerprint": "XXXX-XXXX-XXXX" }` alone works — the Worker only checks `fingerprint`, and the app falls back to the name the coordinator entered on their own phone if `name` is omitted.
+- **`name`** *(recommended)*: Public name shown on the `✓ Voucher:` badge on verified listings.
 - **`role`**, **`region`**, **`verifiedBy`**, **`publicProofUrl`** *(optional)*: Helpful transparency metadata.
+
+#### Should you include `name` / `region` anyway?
+- **Yes — add `"name"` yourself** (you don't even need to ask them if you already know who they are on WhatsApp), e.g.:
+  ```json
+  { "fingerprint": "XXXX-XXXX-XXXX", "name": "Abu Ahmad — Aleppo" }
+  ```
+- **Why it helps**:
+  1. **Accountability**: Months later, you'll immediately know who owns each ID in `vouchers.json` if you ever need to revoke one.
+  2. **Consistent public badge**: Families always see the trusted name/village you verified (rather than a nickname or typo from their phone).
+  3. **`role` and `region` are completely optional** — include them only if useful for your own records.
 
 ### Step 2 — Commit & push to `main`
 ```bash
