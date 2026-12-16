@@ -353,6 +353,21 @@
                   </svg>
                   Export as Markdown
                 </button>
+                <button type="button" class="dropdown-item" data-action="pass-thread" role="menuitem" hidden>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="22" y1="2" x2="11" y2="13"></line>
+                    <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                  </svg>
+                  <span data-i18n="sendForReply">Send for Reply</span> (.vthread.json)
+                </button>
+                <button type="button" class="dropdown-item" data-action="pdf-report" role="menuitem" hidden>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="6 9 6 2 18 2 18 9"></polyline>
+                    <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+                    <rect x="6" y="14" width="12" height="8"></rect>
+                  </svg>
+                  <span data-i18n="pdfReport">PDF Report</span>
+                </button>
                 <div class="dropdown-divider"></div>
                 <button type="button" class="dropdown-item danger" data-action="delete-thread" role="menuitem">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -383,15 +398,12 @@
 
         <div id="chain-bar" class="chain-bar" hidden>
           <div class="chain-bar-status">
-            <span id="chain-status-pill" class="chain-pill" data-i18n="checking">Checking…</span>
-            <button id="tech-details-toggle" class="tech-toggle-btn" type="button" aria-expanded="false" data-i18n="techDetails">Technical details</button>
+            <button id="chain-status-pill" class="chain-pill" type="button" title="Click for technical details &amp; participants" style="cursor:pointer" data-i18n="checking">Checking…</button>
           </div>
           <div class="chain-bar-actions">
             <button id="cosign-btn" class="jump-pill-btn" type="button" title="Add your official sign-off to this record" data-i18n="signOff">Sign Off</button>
             <button id="invite-voucher-btn" class="jump-pill-btn" type="button" title="Copy a one-click link for a school principal or NGO to vouch for this listing">Invite Voucher</button>
             <button id="challenge-btn" class="jump-pill-btn" type="button" title="Ask the other person for a fresh photo/video proof with a unique code" data-i18n="askForProof">Ask for Proof</button>
-            <button id="pass-thread-btn" class="jump-pill-btn" type="button" title="Save a file to send via WhatsApp or Email so another person can reply and sign" data-i18n="sendForReply">Send for Reply</button>
-            <button id="certificate-btn" class="jump-pill-btn" type="button" title="Open printable PDF report" data-i18n="pdfReport">PDF Report</button>
           </div>
           <div id="vouch-banner" class="vouch-banner" hidden>
             <span id="vouch-banner-text">You were invited to vouch for this listing. Review the thread and tap Sign Off to verify it on Browse.</span>
@@ -404,13 +416,12 @@
             <summary id="donor-inbox-summary">Incoming Donor Inquiries (0)</summary>
             <div id="donor-inbox-list" class="donor-inbox-list"></div>
           </details>
-          <div id="next-step-hint" class="next-step-hint" hidden></div>
           <div id="chain-details-row" class="chain-details-row" hidden>
             <div id="ledger-summary-bar" class="ledger-summary-bar" hidden></div>
-            <div id="participants-strip" class="participants-strip" hidden></div>
           </div>
           <div id="tech-details-box" class="tech-details-box" hidden>
             <span id="chain-meta-text" class="chain-meta-text"></span>
+            <div id="participants-strip" class="participants-strip" hidden></div>
             <button id="anchor-btc-btn" class="jump-pill-btn" type="button" title="Submit SHA-256 hash to Bitcoin OpenTimestamps" data-i18n="reTimestamp">Re-timestamp now</button>
           </div>
         </div>

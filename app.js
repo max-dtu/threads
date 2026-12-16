@@ -891,6 +891,10 @@
 
     const renameMenuItem = el.threadMenu.querySelector('[data-action="rename-thread"]');
     if (renameMenuItem) renameMenuItem.hidden = Boolean(thread.verifiable);
+    const passMenuItem = el.threadMenu.querySelector('[data-action="pass-thread"]');
+    if (passMenuItem) passMenuItem.hidden = !thread.verifiable;
+    const pdfMenuItem = el.threadMenu.querySelector('[data-action="pdf-report"]');
+    if (pdfMenuItem) pdfMenuItem.hidden = !thread.verifiable;
 
     el.pinThreadBtn.classList.toggle('is-active', Boolean(thread.pinned));
     el.pinThreadBtn.title = thread.pinned ? 'Unpin thread' : 'Pin thread';
@@ -2567,27 +2571,7 @@
           const liveNote = thread.sync ? ' · Live E2EE Sync' : '';
           el.chainMetaText.textContent = `SHA-256: ${res.tipHash.slice(0, 14)}… · ${res.checkedNodes}${anchorNote}${liveNote}`;
 
-          // Guided Next Step hint for non-technical users
-          const latestAnchor = anchors[anchors.length - 1];
-          const isTimestampedNow =
-            latestAnchor && latestAnchor.nodeIndex === thread.messages.length && thread.messages.length > 0;
-          if (thread.messages.length === 0) {
-            el.nextStepHint.hidden = false;
-            el.nextStepHint.textContent = t('step1Hint');
-          } else if (waitingForProof) {
-            el.nextStepHint.hidden = false;
-            el.nextStepHint.textContent = t('stepWaitingHint');
-          } else if (!isTimestampedNow) {
-            el.nextStepHint.hidden = false;
-            el.nextStepHint.textContent = t('stepTimestampHint');
-          } else if (res.participants.length < 2) {
-            el.nextStepHint.hidden = false;
-            el.nextStepHint.textContent = t('stepShareHint');
-          } else {
-            el.nextStepHint.hidden = true;
-          }
-
-          // Render Participants strip (clean human view; fingerprint in tooltip)
+          // Render Participants strip inside Technical Details (toggled by clicking ✓ Verified)
           el.participantsStrip.innerHTML = '';
           if (res.participants.length > 0) {
             el.participantsStrip.hidden = false;
@@ -2609,10 +2593,9 @@
           el.chainStatusPill.classList.add('is-broken');
           el.chainStatusPill.textContent = '⚠ Warning — Record was altered';
           el.chainMetaText.textContent = res.reason || 'Integrity check failed';
-          el.nextStepHint.hidden = true;
           el.participantsStrip.hidden = true;
         }
-        el.chainDetailsRow.hidden = el.ledgerSummaryBar.hidden && el.participantsStrip.hidden;
+        el.chainDetailsRow.hidden = el.ledgerSummaryBar.hidden;
       })
       .catch(() => {
         el.chainStatusPill.classList.add('is-broken');
@@ -4331,6 +4314,8 @@
       const action = item.dataset.action;
       if (action === 'rename-thread') openModal('rename');
       if (action === 'export-thread') exportActiveThreadMarkdown();
+      if (action === 'pass-thread') handlePassSignedThread();
+      if (action === 'pdf-report') handleOpenCertificate();
       if (action === 'delete-thread') deleteActiveThread();
     });
 
@@ -4346,20 +4331,22 @@
       e.target.value = '';
     });
 
-    // Verifiable Chain Bar & Signing Identity
-    el.techDetailsToggle.addEventListener('click', () => {
-      const opening = el.techDetailsBox.hidden;
-      el.techDetailsBox.hidden = !opening;
-      el.techDetailsToggle.setAttribute('aria-expanded', String(opening));
-      el.techDetailsToggle.textContent = opening ? 'Hide technical details' : 'Technical details';
+    // Verifiable Chain Bar & Signing Identity (clicking ✓ Verified toggles technical details)
+    el.chainStatusPill.addEventListener('click', () => {
+      el.techDetailsBox.hidden = !el.techDetailsBox.hidden;
     });
+    if (el.techDetailsToggle) {
+      el.techDetailsToggle.addEventListener('click', () => {
+        el.techDetailsBox.hidden = !el.techDetailsBox.hidden;
+      });
+    }
     el.cosignBtn.addEventListener('click', handleCosignThread);
     if (el.inviteVoucherBtn) el.inviteVoucherBtn.addEventListener('click', handleInviteVoucher);
     if (el.vouchBannerBtn) el.vouchBannerBtn.addEventListener('click', handleCosignThread);
     el.challengeBtn.addEventListener('click', handleChallengeThread);
     el.anchorBtcBtn.addEventListener('click', handleAnchorBitcoin);
-    el.passThreadBtn.addEventListener('click', handlePassSignedThread);
-    el.certificateBtn.addEventListener('click', handleOpenCertificate);
+    if (el.passThreadBtn) el.passThreadBtn.addEventListener('click', handlePassSignedThread);
+    if (el.certificateBtn) el.certificateBtn.addEventListener('click', handleOpenCertificate);
 
     for (const pill of el.entryPills) {
       pill.addEventListener('click', () => setComposerKind(pill.dataset.kind));
