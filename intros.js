@@ -6,6 +6,7 @@
   const LOCAL_INTROS_KEY = 'threads_intros_local_v1';
   const MY_THREADS_KEY = 'threads_intros_my_threads_v1';
   const IDENTITY_KEY = 'threads_intros_identity_v1';
+  const DEVICE_ID_KEY = 'threads_intros_device_id_v1';
   const DEFAULT_RELAY_URL = 'https://threads-zk-relay.xthreads.workers.dev';
 
   // Complete ISO 3166-1 alpha-2 country list (all 195 sovereign countries) — rendered in EN & AR via Intl.DisplayNames
@@ -410,6 +411,7 @@
     idFpBox: document.getElementById('id-fp-box'),
     idFpLbl: document.getElementById('id-fp-lbl'),
     idFpCode: document.getElementById('id-fp-code'),
+    idDeviceInfo: document.getElementById('id-device-info'),
     idCopyBtn: document.getElementById('id-copy-btn'),
 
     inquiryModal: document.getElementById('inquiry-modal'),
@@ -520,6 +522,78 @@
   function updateMyTabCount() {
     const count = myThreads.length;
     el.tabMy.textContent = count > 0 ? `${c('tabMy')} (${count})` : c('tabMy');
+  }
+
+  function getOrCreateDeviceId() {
+    try {
+      const saved = localStorage.getItem(DEVICE_ID_KEY);
+      if (saved) return saved;
+      const bytes = new Uint8Array(4);
+      window.crypto.getRandomValues(bytes);
+      const id = 'DEV-' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+      localStorage.setItem(DEVICE_ID_KEY, id);
+      return id;
+    } catch {
+      return 'DEV-LOCAL';
+    }
+  }
+
+  async function getDeviceSummary() {
+    const deviceId = getOrCreateDeviceId();
+    const ua = navigator.userAgent || '';
+    const browser = /SamsungBrowser/i.test(ua)
+      ? 'Samsung Internet'
+      : /EdgA?|Edge/i.test(ua)
+        ? 'Edge'
+        : /Firefox|FxiOS/i.test(ua)
+          ? 'Firefox'
+          : /Chrome|CriOS/i.test(ua)
+            ? 'Chrome'
+            : /Safari/i.test(ua)
+              ? 'Safari'
+              : 'Browser';
+
+    let model = '';
+    let platform = '';
+    if (navigator.userAgentData && typeof navigator.userAgentData.getHighEntropyValues === 'function') {
+      try {
+        const hints = await navigator.userAgentData.getHighEntropyValues(['model', 'platform']);
+        if (hints && hints.model) model = String(hints.model).trim();
+        if (hints && hints.platform) platform = String(hints.platform).trim();
+      } catch {
+        // ignore
+      }
+    }
+    if (!model) {
+      const androidMatch = ua.match(/Android[^;]*;\s*([^;)]+?)(?:\s+Build\/|\))/i);
+      if (androidMatch && androidMatch[1] && androidMatch[1].trim() !== 'K') {
+        model = androidMatch[1].trim();
+      } else if (/iPhone/i.test(ua)) {
+        model = 'iPhone';
+      } else if (/iPad/i.test(ua)) {
+        model = 'iPad';
+      } else if (/Macintosh/i.test(ua)) {
+        model = 'Mac';
+      } else if (/Windows/i.test(ua)) {
+        model = 'Windows PC';
+      } else if (/Android/i.test(ua)) {
+        model = 'Android Phone';
+      } else {
+        model = 'Unknown Device';
+      }
+    }
+    if (!platform) {
+      platform = /Android/i.test(ua)
+        ? 'Android'
+        : /iPhone|iPad|iPod/i.test(ua)
+          ? 'iOS'
+          : /Macintosh/i.test(ua)
+            ? 'macOS'
+            : /Windows/i.test(ua)
+              ? 'Windows'
+              : 'Web';
+    }
+    return { deviceId, model, platform, browser, label: `${model} (${platform} · ${browser})` };
   }
 
   async function loadStoredIdentity() {
@@ -1965,13 +2039,21 @@
           existing = await window.ThreadsCrypto.generateSigningIdentity('Coordinator', '');
           await saveIdentity(existing);
         }
+        const dev = await getDeviceSummary();
         const isAr = lang === 'ar';
         el.idName.value = existing.displayName === 'Coordinator' ? '' : existing.displayName || '';
         el.idRole.value = existing.role || '';
         if (el.idFpBox && el.idFpCode) {
           el.idFpCode.textContent = existing.fingerprint;
-          if (el.idFpLbl) el.idFpLbl.textContent = isAr ? 'مفتاحك العام (12 خانة):' : 'Your Public Key (12-char):';
-          if (el.idCopyBtn) el.idCopyBtn.textContent = isAr ? 'نسخ مفتاحي العام' : 'Copy My Public Key';
+          if (el.idFpLbl) el.idFpLbl.textContent = isAr ? 'المفتاح العام (12 خانة):' : 'Public ID (12-char):';
+          if (el.idDeviceInfo) {
+            el.idDeviceInfo.textContent = isAr
+              ? `معرّف الجهاز: ${dev.deviceId} · ${dev.label}`
+              : `Device ID: ${dev.deviceId} · ${dev.label}`;
+          }
+          if (el.idCopyBtn) {
+            el.idCopyBtn.textContent = isAr ? 'نسخ المفتاح العام ومعلومات الجهاز' : 'Copy Public ID & Device Info';
+          }
           el.idFpBox.hidden = false;
         }
         el.idModal.hidden = false;
@@ -1981,11 +2063,17 @@
       el.idCopyBtn.addEventListener('click', async () => {
         const fp = (el.idFpCode && el.idFpCode.textContent.trim()) || '';
         if (!fp) return;
+        const dev = await getDeviceSummary();
+        const copyBlock = `Public ID: ${fp}\nDevice ID: ${dev.deviceId}\nDevice: ${dev.label}`;
         try {
-          await navigator.clipboard.writeText(fp);
-          showToast(lang === 'ar' ? `✓ تم نسخ المعرّف: ${fp}` : `✓ Copied ID: ${fp}`);
+          await navigator.clipboard.writeText(copyBlock);
+          showToast(
+            lang === 'ar'
+              ? `✓ تم نسخ المفتاح العام ومعلومات الجهاز (${dev.model})`
+              : `✓ Copied Public ID & Device Info (${dev.model})`
+          );
         } catch {
-          window.prompt(lang === 'ar' ? 'انسخ المعرّف:' : 'Copy ID:', fp);
+          window.prompt(lang === 'ar' ? 'انسخ المعلومات:' : 'Copy info:', copyBlock);
         }
       });
     }

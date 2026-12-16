@@ -21,6 +21,8 @@ Open `vouchers.json` in the repo root and add an entry inside the `"vouchers"` a
     {
       "fingerprint": "A1B2-C3D4-E5F6",
       "name": "Sheikh Ahmad — Al-Noor Mosque",
+      "deviceId": "DEV-7A3F9B12",
+      "device": "moto g24 power (Android · Chrome)",
       "role": "Village Imam / Family Coordinator",
       "region": "Aleppo, Syria",
       "verifiedBy": "Founder / Regional Coordinator",
@@ -78,9 +80,9 @@ Remove their entry from `vouchers.json`, commit, and push to `main`. Within ~2 m
 ### Arabic (WhatsApp)
 > السلام عليكم، لاعتمادك كموثّق في تطبيق **التعارف العائلي**:
 > 1. افتح الرابط: https://max-dtu.github.io/threads/intros.html?install=1
-> 2. اضغط **«هويّتي»** بالأعلى ثم **«نسخ مفتاحي العام»** وأرسله لي هنا.
+> 2. اضغط **«هويّتي»** بالأعلى ثم **«نسخ المفتاح العام ومعلومات الجهاز»** وأرسلها لي هنا.
 
 ### English
 > Hi, to register you as a Trusted Voucher in **Family Introductions**:
 > 1. Open: https://max-dtu.github.io/threads/intros.html?install=1
-> 2. Tap **My ID** at the top, then **Copy My Public Key**, and send it to me here.
+> 2. Tap **My ID** at the top, then **Copy Public ID & Device Info**, and send it to me here.
