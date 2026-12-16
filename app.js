@@ -2829,7 +2829,7 @@
     if (!thread.verifiable) {
       el.putOnChainBtn.classList.remove('is-published');
       el.putOnChainLabel.textContent = t('lockAndTimestamp');
-      el.putOnChainBtn.title = 'Make this thread tamper-proof and record a permanent timestamp';
+      el.putOnChainBtn.title = 'Make this thread tamper-proof and prove today\'s date (stays private on your device)';
       return;
     }
     const anchors = thread.anchors || [];
@@ -3538,7 +3538,7 @@
         }
       } else if (!thread.verifiable) {
         hintText =
-          'Tip: Click "Lock & Timestamp" first to turn this into a self-verifying signed Action Link.';
+          'Tip: Click "Seal Record" first to turn this into a self-verifying signed Action Link.';
       }
     }
 
