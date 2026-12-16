@@ -96,9 +96,9 @@
       verifiable: true,
       starterKind: 'decision',
       starterDraft:
-        'School / Organization Name: \nLocation (City / Region): \nEquipment Requested (Qty & Specs): \nContact Person & Role: \nLocal Voucher / Reference (e.g. village mosque/church, NGO): \nSchool Social / Classroom Video Link (Facebook / Instagram): \nVillage / Town Active Facebook Group Link: ',
+        'School / Organization Name: \nLocation (City / Region): \nEquipment Requested (Qty & Specs): \nContact Person & Role: \n\n--- Proof Fields (the more the better) ---\nLocal Voucher / Reference (e.g. village mosque/church, NGO): \nSchool Social / Classroom Video Link (Facebook / Instagram): \nVillage / Town Active Facebook Group Link: ',
       starterDraftAr:
-        'اسم المدرسة / المؤسسة: \nالمدينة / المنطقة: \nالمعدات المطلوبة (العدد والمواصفات): \nالشخص المسؤول وصفته: \nالجهة الضامنة المحلية (مثلاً مسجد/كنيسة القرية أو جمعية): \nرابط فيديو من داخل المدرسة (فيسبوك / إنستغرام): \nرابط مجموعة القرية أو الحي النشطة على فيسبوك: ',
+        'اسم المدرسة / المؤسسة: \nالمدينة / المنطقة: \nالمعدات المطلوبة (العدد والمواصفات): \nالشخص المسؤول وصفته: \n\n--- حقول الإثبات (كلما زادت كان أفضل) ---\nالجهة الضامنة المحلية (مثلاً مسجد/كنيسة القرية أو جمعية): \nرابط فيديو من داخل المدرسة (فيسبوك / إنستغرام): \nرابط مجموعة القرية أو الحي النشطة على فيسبوك: ',
     },
     {
       id: 'skills',
