@@ -1,4 +1,4 @@
-# Threads — Local-First Private Messaging & Verifiable Trust
+# Threads — Open Source, Local-First Private Messaging & Verifiable Trust
 
 **Threads** is a zero-framework, zero-dependency, offline-first web app (vanilla HTML, CSS, and JavaScript) built for **privacy, trust, and real-world human connection**—in **English and Arabic (full RTL)**.
 
@@ -105,23 +105,3 @@ Threads uses **100% native browser Web Crypto API (`crypto.subtle`)** with **zer
 
 - **`vouchers.json`**: Public, git-audited registry of verified partner NGOs, local mosques/churches, school offices, and regional coordinators (public 12-char Verification IDs only — zero private keys).
 - **`developers.json`**: Public registry of developer Verification IDs so any test/demo listing created by a developer is automatically flagged as **`🛠 Demo / Test Item`** with their GitHub username and ID.
-
----
-
-## Project Structure
-
-| File | Purpose |
-| --- | --- |
-| `index.html`, `styles.css`, `app.js` | Main Threads PWA (messaging, media tabs, photo blur, publishing, notifications) |
-| `i18n.js` | English & Arabic (`dir="rtl"`) translations |
-| `crypto.js` | Native Web Crypto (`AES-256-GCM`, `PBKDF2`, `SHA-256`, `ECDSA P-256`) |
-| `storage.js` | IndexedDB storage with automatic `localStorage` fallback & vault encryption |
-| `chain.js` | Append-only hash chain, verifier, Bitcoin OpenTimestamps, `#record=` links |
-| `sync.js` | Zero-knowledge E2EE live sync client & `#live=` (plain + Link+Password) action links |
-| `publish.js` | GitHub Pages publisher, standalone HTML generator, printable PDF Audit Certificate |
-| `directory.html`, `directory.js`, `requests.json` | Unified **Browse** Marketplace (Donations, Family Essentials, Services & Goods, Clubs) |
-| `vouchers.json`, `developers.json` | Public Trusted Vouchers registry & Developer Test Item registry |
-| `intros.html`, `intros.js`, `intros.json` | Private Vouched Introductions (`noindex,nofollow`, invite-gated) |
-| `circles.html`, `circles.js`, `circles.json` | Northern Europe 4–6 Seat Activity-First Local Circles |
-| `relay/worker.js`, `relay/wrangler.toml`, `relay/dev-relay.mjs` | Zero-knowledge Cloudflare Worker & local Node dev relay |
-| `manifest.json`, `sw.js`, `icon.svg`, `og-card.png`, `apple-touch-icon.png` | Offline PWA support & WhatsApp/Facebook OpenGraph link previews |
