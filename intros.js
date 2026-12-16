@@ -352,7 +352,6 @@
     viewThread: document.getElementById('view-thread'),
 
     heroTitle: document.getElementById('hero-title'),
-    heroSubtitle: document.getElementById('hero-subtitle'),
     addProfileBtn: document.getElementById('add-profile-btn'),
     privacyPromises: document.getElementById('privacy-promises'),
     search: document.getElementById('intro-search'),
@@ -722,7 +721,6 @@
     if (el.myIdBtn) el.myIdBtn.textContent = lang === 'ar' ? 'هويّتي' : 'My ID';
     updateMyTabCount();
     el.heroTitle.textContent = c('heroTitle');
-    el.heroSubtitle.textContent = c('heroSub');
     el.addProfileBtn.textContent = c('addBtn');
     el.myAddBtn.textContent = c('addBtn');
     el.myTitle.textContent = c('myTitle');
