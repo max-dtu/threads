@@ -2150,11 +2150,15 @@ textarea:focus-visible {
   margin-bottom: 4px;
 }
 
+.verify-checklist-box strong.action-group-gap {
+  margin-top: 14px;
+}
+
 .verify-quick-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 12px;
+  margin-top: 8px;
 }
 
 .verify-quick-actions a {
@@ -2163,29 +2167,59 @@ textarea:focus-visible {
   gap: 6px;
   padding: 8px 13px;
   border-radius: 10px;
-  background: rgba(16, 185, 129, 0.16);
-  border: 1px solid rgba(16, 185, 129, 0.55);
-  color: #047857;
   font-size: 0.82rem;
   font-weight: 700;
   text-decoration: none;
   transition: background 0.15s ease, transform 0.12s ease, border-color 0.15s ease;
 }
 
-.verify-quick-actions a:hover {
+/* Verify group: Blue */
+.verify-quick-actions a.action-verify {
+  background: rgba(59, 130, 246, 0.14);
+  border: 1px solid rgba(59, 130, 246, 0.55);
+  color: #1d4ed8;
+}
+
+.verify-quick-actions a.action-verify:hover {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #fff;
+  transform: translateY(-1px);
+}
+
+[data-theme="dark"] .verify-quick-actions a.action-verify {
+  background: rgba(59, 130, 246, 0.18);
+  border-color: rgba(96, 165, 250, 0.6);
+  color: #93c5fd;
+}
+
+[data-theme="dark"] .verify-quick-actions a.action-verify:hover {
+  background: #3b82f6;
+  border-color: #3b82f6;
+  color: #eff6ff;
+}
+
+/* Send group: Emerald Green */
+.verify-quick-actions a.action-send {
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.55);
+  color: #047857;
+}
+
+.verify-quick-actions a.action-send:hover {
   background: var(--accent);
   border-color: var(--accent);
   color: #fff;
   transform: translateY(-1px);
 }
 
-[data-theme="dark"] .verify-quick-actions a {
+[data-theme="dark"] .verify-quick-actions a.action-send {
   background: rgba(16, 185, 129, 0.18);
   border-color: rgba(52, 211, 153, 0.6);
   color: #6ee7b7;
 }
 
-[data-theme="dark"] .verify-quick-actions a:hover {
+[data-theme="dark"] .verify-quick-actions a.action-send:hover {
   background: var(--accent);
   border-color: var(--accent);
   color: #052e16;

@@ -53,6 +53,8 @@
       tierCommunity: '✓ Community Vouched',
       tierUnvouched: '⚠ Not yet vouched',
       verifyBtnLabel: 'Verify',
+      verifyGroupLabel: 'Verify first',
+      sendGroupLabel: 'Send donation',
       verifyChecklistTitle: 'Verify & Donate Safely',
       askProofQuickBtn: 'Ask for Live Proof',
       askSocialQuickBtn: 'Ask for Social / Village Links',
@@ -128,6 +130,8 @@
       tierCommunity: '✓ اعتماد مجتمعي موقّع',
       tierUnvouched: '⚠ غير معتمد بعد',
       verifyBtnLabel: 'تحقّق',
+      verifyGroupLabel: 'تحقّق أولاً',
+      sendGroupLabel: 'إرسال التبرع',
       verifyChecklistTitle: 'تحقّق وتبرّع بأمان',
       askProofQuickBtn: 'اطلب إثباتاً مباشراً',
       askSocialQuickBtn: 'اطلب روابط فيسبوك والقرية',
@@ -908,45 +912,59 @@
     if (req.status === 'open') {
       const checklist = document.createElement('div');
       checklist.className = 'verify-checklist-box';
-      const clTitle = document.createElement('strong');
-      clTitle.textContent = c('verifyChecklistTitle');
-      checklist.appendChild(clTitle);
-
-      const quickBar = document.createElement('div');
-      quickBar.className = 'verify-quick-actions';
 
       const baseThreadHref =
         req.liveLink && req.liveLink.includes('#live=')
           ? req.liveLink
           : `./index.html?fulfill=${encodeURIComponent(req.id)}`;
-      const joinSep = '&';
 
-      const addAction = (actionParam, label) => {
+      const verifyLabel = document.createElement('strong');
+      verifyLabel.textContent = c('verifyGroupLabel');
+      const verifyBar = document.createElement('div');
+      verifyBar.className = 'verify-quick-actions';
+
+      const addVerifyAction = (actionParam, label) => {
         const a = document.createElement('a');
-        a.href = `${baseThreadHref}${joinSep}action=${actionParam}`;
+        a.className = 'action-verify';
+        a.href = `${baseThreadHref}&action=${actionParam}`;
         a.textContent = label;
-        quickBar.appendChild(a);
+        verifyBar.appendChild(a);
       };
 
-      addAction('proof', c('askProofQuickBtn'));
-      addAction('ask_social', c('askSocialQuickBtn'));
+      addVerifyAction('proof', c('askProofQuickBtn'));
+      addVerifyAction('ask_social', c('askSocialQuickBtn'));
       if (!fp) {
-        addAction('ask_voucher', c('askVoucherQuickBtn'));
+        addVerifyAction('ask_voucher', c('askVoucherQuickBtn'));
       }
-      addAction('send_sample', c('sendSampleBtn'));
-      addAction('third_party', c('sendThirdPartyBtn'));
-      addAction('send_direct', c('sendDirectlyBtn'));
-
       if (loc.location && loc.location !== 'Local / Online') {
         const mapsLink = document.createElement('a');
+        mapsLink.className = 'action-verify';
         mapsLink.target = '_blank';
         mapsLink.rel = 'noopener noreferrer';
         mapsLink.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${loc.title} ${loc.location}`)}`;
         mapsLink.textContent = c('checkMapsBtn');
-        quickBar.appendChild(mapsLink);
+        verifyBar.appendChild(mapsLink);
       }
 
-      checklist.appendChild(quickBar);
+      const sendLabel = document.createElement('strong');
+      sendLabel.className = 'action-group-gap';
+      sendLabel.textContent = c('sendGroupLabel');
+      const sendBar = document.createElement('div');
+      sendBar.className = 'verify-quick-actions';
+
+      const addSendAction = (actionParam, label) => {
+        const a = document.createElement('a');
+        a.className = 'action-send';
+        a.href = `${baseThreadHref}&action=${actionParam}`;
+        a.textContent = label;
+        sendBar.appendChild(a);
+      };
+
+      addSendAction('send_sample', c('sendSampleBtn'));
+      addSendAction('third_party', c('sendThirdPartyBtn'));
+      addSendAction('send_direct', c('sendDirectlyBtn'));
+
+      checklist.append(verifyLabel, verifyBar, sendLabel, sendBar);
       el.proofModalBody.appendChild(checklist);
     }
 
