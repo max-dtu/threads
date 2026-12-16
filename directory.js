@@ -37,7 +37,7 @@
       tabClubs: 'Find a Club',
       heroTitle: 'Browse Verified Community Marketplace',
       heroSub:
-        'Support vetted schools & relief funds, book direct online teachers & skill circles, or join a 4–6 person local club—100% transparent and zero platform fees.',
+        'Support vetted schools & relief funds, book direct online teachers & skill circles, or join a 4–6 person local club—100% transparent.',
       submitBtn: 'Vet & Add Listing',
       hostClubBtn: 'Host a Club',
       mixed: 'Mixed',
@@ -391,7 +391,7 @@
     el.openAppLink.textContent = c('backToApp');
     el.navBrandTitle.textContent = c('navTitle');
     if (el.vouchersBtn) el.vouchersBtn.textContent = c('vouchersBtn');
-    el.curatorBtn.textContent = c('curatorBtn');
+    if (el.curatorBtn) el.curatorBtn.textContent = c('curatorBtn');
     el.heroTitle.textContent = c('heroTitle');
     el.heroSubtitle.textContent = c('heroSub');
     if (el.submitReqBtn) {
@@ -699,7 +699,7 @@
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(itemId).then(() => showToast(`${c('copiedIdToast')}: ${itemId}`)).catch(() => {});
+        navigator.clipboard.writeText(itemId).then(() => showToast(`${c('copiedIdToast')}: ${itemId}`)).catch(() => { });
       }
     });
     return btn;
@@ -1250,7 +1250,7 @@
       copyBtn.textContent = lang === 'ar' ? 'نسخ' : 'Copy';
       copyBtn.addEventListener('click', () => {
         if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(req.id).then(() => showToast(`${c('copiedIdToast')}: ${req.id}`)).catch(() => {});
+          navigator.clipboard.writeText(req.id).then(() => showToast(`${c('copiedIdToast')}: ${req.id}`)).catch(() => { });
         }
       });
       idLine.append(inner, copyBtn);
@@ -1632,7 +1632,7 @@
     });
     el.vetForm.addEventListener('submit', handleVetApprove);
 
-    el.curatorBtn.addEventListener('click', openCuratorModal);
+    if (el.curatorBtn) el.curatorBtn.addEventListener('click', openCuratorModal);
     el.curatorCloseBtn.addEventListener('click', () => (el.curatorModal.hidden = true));
     el.curatorCancelBtn.addEventListener('click', () => (el.curatorModal.hidden = true));
     el.curatorForm.addEventListener('submit', handleCuratorSave);
