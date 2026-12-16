@@ -441,7 +441,7 @@ audio{width:100%;min-width:220px;height:36px}
   </header>
   ${cardsHtml}
   <footer class="site-contact-footer">
-    <span>© ${year} ${escapeHtml(config.siteTitle || 'My Threads')} · All rights reserved</span>
+    <span>© ${year} ${escapeHtml(config.siteTitle || 'My Threads')} · Free threads: <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> · Subscriber threads: All rights reserved</span>
   </footer>
 </div>
 </body>
@@ -504,7 +504,17 @@ audio{width:100%;min-width:220px;height:36px}
   ${isSubscribers ? `<p class="copyright-note">© ${year} ${escapeHtml(siteTitle)} · Members-only — please do not redistribute.</p>` : ''}
 </div>
 <div id="reader" class="wrap" ${isEncrypted ? 'hidden' : ''}></div>
-${contactHtml || supportBtnHtml || isSubscribers ? `<div class="wrap" style="padding-top:0"><footer class="site-contact-footer">${supportBtnHtml}${contactHtml ? `<span>Enjoyed this thread? Send feedback: ${contactHtml}</span>` : ''}<span class="copyright-note" style="margin-top:0">© ${year} ${escapeHtml(siteTitle)}${isSubscribers ? ' · Members-only — do not redistribute' : ''}</span></footer></div>` : ''}
+${
+  !isEncrypted || isSubscribers
+    ? `<div class="wrap" style="padding-top:0"><footer class="site-contact-footer">${supportBtnHtml}${
+        contactHtml ? `<span>Enjoyed this thread? Send feedback: ${contactHtml}</span>` : ''
+      }<span class="copyright-note" style="margin-top:0">${
+        isSubscribers
+          ? `© ${year} ${escapeHtml(siteTitle)} · All rights reserved · Members-only — do not redistribute`
+          : `© ${year} ${escapeHtml(siteTitle)} · Licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> (free to share with attribution)`
+      }</span></footer></div>`
+    : ''
+}
 <div id="lb" class="lb" hidden><img id="lb-img" alt="" /></div>
 <script>
 const DATA = ${safeEmbedJson(embeddedData)};
