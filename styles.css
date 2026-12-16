@@ -2258,6 +2258,31 @@ a.btn {
   justify-content: center;
 }
 
+.dev-test-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: rgba(139, 92, 246, 0.16);
+  color: #6d28d9;
+  border: 1px solid rgba(139, 92, 246, 0.45);
+}
+
+.dev-test-badge a {
+  color: inherit;
+  text-decoration: underline;
+  font-weight: 800;
+}
+
+[data-theme="dark"] .dev-test-badge {
+  background: rgba(139, 92, 246, 0.22);
+  color: #c4b5fd;
+  border-color: rgba(167, 139, 250, 0.55);
+}
+
 .message-author {
   display: flex;
   align-items: center;

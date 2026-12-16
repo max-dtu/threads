@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-16",
+  "description": "Public registry of developer Verification IDs. Any listing or club created by a listed ID is automatically flagged as a Demo / Test Item.",
+  "developers": [
+    {
+      "github": "max-dtu",
+      "name": "Kak",
+      "fingerprints": [
+        "01df-d436-fdc7"
+      ]
+    }
+  ]
+}

@@ -170,6 +170,7 @@
   let dataset = { version: 1, isDemo: false, requests: [] };
   let circlesData = { version: 1, isDemo: true, circles: [] };
   let trustedVouchersMap = new Map();
+  let developersMap = new Map();
   let curatorCfg = loadCuratorConfig();
   let vettedCandidate = null; // { thread, verification }
   let toastTimer = null;
@@ -553,6 +554,38 @@
     showToast(c('reportDone'));
   }
 
+  function resolveDevInfo(item, fp) {
+    const cleanFp = (fp || '').trim();
+    if (cleanFp && developersMap.has(cleanFp)) {
+      return developersMap.get(cleanFp);
+    }
+    if (item && item.isDevTest) {
+      return { github: item.devGithub || 'developer', name: '' };
+    }
+    return null;
+  }
+
+  function createDevTestBadge(devInfo, fp) {
+    const badge = document.createElement('span');
+    badge.className = 'dev-test-badge';
+    const label = lang === 'ar' ? '🛠 عنصر تجريبي من مطوّر · ' : '🛠 Demo / Test Item · ';
+    badge.appendChild(document.createTextNode(label));
+    if (devInfo.github && /^[a-zA-Z0-9-]{1,39}$/.test(devInfo.github)) {
+      const link = document.createElement('a');
+      link.href = `https://github.com/${devInfo.github}`;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = `@${devInfo.github}`;
+      badge.appendChild(link);
+    } else {
+      badge.appendChild(document.createTextNode(devInfo.name || 'dev'));
+    }
+    if (fp) {
+      badge.appendChild(document.createTextNode(` (${fp})`));
+    }
+    return badge;
+  }
+
   function renderClubsGrid() {
     const flagged = getFlaggedSet();
     const q = searchQuery.trim().toLowerCase();
@@ -625,6 +658,11 @@
         wb.className = 'badge-women';
         wb.textContent = c('women_only');
         trust.appendChild(wb);
+      }
+
+      const clubDev = resolveDevInfo(item, item.hostFingerprint);
+      if (clubDev) {
+        trust.appendChild(createDevTestBadge(clubDev, item.hostFingerprint));
       }
 
       const seatWrap = document.createElement('div');
@@ -737,6 +775,11 @@
 
       const trust = document.createElement('div');
       trust.className = 'req-trust-strip';
+
+      const reqDev = resolveDevInfo(req, req.requesterFingerprint);
+      if (reqDev) {
+        trust.appendChild(createDevTestBadge(reqDev, req.requesterFingerprint));
+      }
 
       const fp = (req.voucherFingerprint || '').trim();
       const trustedMatch = fp ? trustedVouchersMap.get(fp) : null;
@@ -851,6 +894,14 @@
     boxDiv.append(st, sp);
     statusBox.appendChild(boxDiv);
     el.proofModalBody.appendChild(statusBox);
+
+    const modalDev = resolveDevInfo(req, req.requesterFingerprint);
+    if (modalDev) {
+      const devWrap = document.createElement('div');
+      devWrap.style.marginTop = '10px';
+      devWrap.appendChild(createDevTestBadge(modalDev, req.requesterFingerprint));
+      el.proofModalBody.appendChild(devWrap);
+    }
 
     if (req.status === 'open') {
       const checklist = document.createElement('div');
@@ -1202,6 +1253,25 @@
         const vData = await vRes.json();
         for (const v of vData.vouchers || []) {
           if (v && v.fingerprint) trustedVouchersMap.set(v.fingerprint.trim(), v);
+        }
+      }
+    } catch {
+      // ignore
+    }
+    try {
+      const dRes = await fetch('./developers.json');
+      if (dRes.ok) {
+        const dData = await dRes.json();
+        for (const dev of dData.developers || []) {
+          if (!dev) continue;
+          const fps = Array.isArray(dev.fingerprints)
+            ? dev.fingerprints
+            : dev.fingerprint
+              ? [dev.fingerprint]
+              : [];
+          for (const f of fps) {
+            if (f) developersMap.set(String(f).trim(), dev);
+          }
         }
       }
     } catch {

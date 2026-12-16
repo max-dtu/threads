@@ -1844,6 +1844,20 @@
     return '';
   }
 
+  function getActiveDevGithub() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const fromUrl = (params.get('dev') || '').trim().replace(/^@/, '');
+      if (fromUrl && /^[a-zA-Z0-9-]{1,39}$/.test(fromUrl)) {
+        sessionStorage.setItem('threads_dev_github_v1', fromUrl);
+        return fromUrl;
+      }
+      return sessionStorage.getItem('threads_dev_github_v1') || '';
+    } catch {
+      return '';
+    }
+  }
+
   async function autoListThreadOnBrowseBoard(thread, firstText) {
     const BOARD_KEY = 'threads_board_local_v1';
     const cat = thread.listingCategory || 'equipment';
@@ -1907,6 +1921,7 @@
     }
 
     const identity = await ensureIdentity();
+    const devGithub = getActiveDevGithub();
     const today = new Date().toISOString().slice(0, 10);
     const needLine = priceVal ? `${needVal} · ${priceVal}` : needVal;
 
@@ -1920,6 +1935,7 @@
       voucherFingerprint: '',
       requesterName: identity.displayName || nameVal,
       requesterFingerprint: identity.fingerprint || '',
+      ...(devGithub ? { isDevTest: true, devGithub } : {}),
       tipHash: (thread.messages[thread.messages.length - 1] && thread.messages[thread.messages.length - 1].nodeHash) || '',
       ...(liveLink ? { liveLink } : {}),
       createdAt: today,
@@ -4497,6 +4513,10 @@
     bindEvents();
     registerServiceWorker();
     initPwaInstallBanner();
+    const activeDev = getActiveDevGithub();
+    if (activeDev) {
+      showToast(`🛠 Developer Test Mode active (@${activeDev})`, 4000);
+    }
 
     try {
       const result = await window.ThreadsStorage.init();

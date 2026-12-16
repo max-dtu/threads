@@ -97,7 +97,48 @@
   let activityFilter = 'all';
   let searchQuery = '';
   let dataset = { version: 1, isDemo: true, circles: [] };
+  let developersMap = new Map();
   let toastTimer = null;
+
+  function getActiveDevGithub() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const fromUrl = (params.get('dev') || '').trim().replace(/^@/, '');
+      if (fromUrl && /^[a-zA-Z0-9-]{1,39}$/.test(fromUrl)) {
+        sessionStorage.setItem('threads_dev_github_v1', fromUrl);
+        return fromUrl;
+      }
+      return sessionStorage.getItem('threads_dev_github_v1') || '';
+    } catch {
+      return '';
+    }
+  }
+
+  function resolveDevInfo(item, fp) {
+    const cleanFp = (fp || '').trim();
+    if (cleanFp && developersMap.has(cleanFp)) return developersMap.get(cleanFp);
+    if (item && item.isDevTest) return { github: item.devGithub || 'developer', name: '' };
+    return null;
+  }
+
+  function createDevTestBadge(devInfo, fp) {
+    const badge = document.createElement('span');
+    badge.className = 'dev-test-badge';
+    const label = lang === 'ar' ? '🛠 عنصر تجريبي من مطوّر · ' : '🛠 Demo / Test Item · ';
+    badge.appendChild(document.createTextNode(label));
+    if (devInfo.github && /^[a-zA-Z0-9-]{1,39}$/.test(devInfo.github)) {
+      const link = document.createElement('a');
+      link.href = `https://github.com/${devInfo.github}`;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = `@${devInfo.github}`;
+      badge.appendChild(link);
+    } else {
+      badge.appendChild(document.createTextNode(devInfo.name || 'dev'));
+    }
+    if (fp) badge.appendChild(document.createTextNode(` (${fp})`));
+    return badge;
+  }
 
   const el = {
     openAppLink: document.getElementById('open-app-link'),
@@ -332,6 +373,11 @@
         badges.appendChild(pb);
       }
 
+      const devInfo = resolveDevInfo(item, item.hostFingerprint);
+      if (devInfo) {
+        badges.appendChild(createDevTestBadge(devInfo, item.hostFingerprint));
+      }
+
       const details = document.createElement('div');
       details.className = 'circle-details';
       const row1 = document.createElement('div');
@@ -498,6 +544,15 @@
       el.hostSubmitBtn.textContent = 'Publish Circle';
     }
 
+    const devGithub = getActiveDevGithub();
+    let hostFp = '';
+    try {
+      const ident = await window.ThreadsStorage.getIdentity();
+      if (ident && ident.fingerprint) hostFp = ident.fingerprint;
+    } catch {
+      // ignore
+    }
+
     const entry = {
       id: `circle-${Date.now().toString(36)}`,
       activity: el.hActivity.value,
@@ -507,7 +562,8 @@
       weeks: 3,
       vouchedBy: formVals.vouchedBy,
       hostName: formVals.hostName,
-      hostFingerprint: '',
+      hostFingerprint: hostFp,
+      ...(devGithub ? { isDevTest: true, devGithub } : {}),
       liveLink,
       en: {
         title: formVals.title,
@@ -589,6 +645,26 @@
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') el.hostModal.hidden = true;
     });
+
+    try {
+      const dRes = await fetch('./developers.json');
+      if (dRes.ok) {
+        const dData = await dRes.json();
+        for (const dev of dData.developers || []) {
+          if (!dev) continue;
+          const fps = Array.isArray(dev.fingerprints)
+            ? dev.fingerprints
+            : dev.fingerprint
+              ? [dev.fingerprint]
+              : [];
+          for (const f of fps) {
+            if (f) developersMap.set(String(f).trim(), dev);
+          }
+        }
+      }
+    } catch {
+      // ignore
+    }
 
     let staticCircles = { version: 1, isDemo: true, circles: [] };
     try {
