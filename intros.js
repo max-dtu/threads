@@ -2065,16 +2065,30 @@
         const fp = (el.idFpCode && el.idFpCode.textContent.trim()) || '';
         if (!fp) return;
         const dev = await getDeviceSummary();
-        const copyBlock = `Public ID: ${fp}\nDevice: ${dev.model}\nOS: ${dev.os}\nBrowser: ${dev.browser}`;
+        const nameVal = (el.idName && el.idName.value.trim()) || '';
+        const roleVal = (el.idRole && el.idRole.value.trim()) || '';
+        const voucherObj = {
+          fingerprint: fp.toLowerCase(),
+          name: nameVal,
+          role: roleVal,
+          region: '',
+          device: dev.model,
+          os: dev.os,
+          browser: dev.browser,
+          verifiedBy: '',
+          publicProofUrl: '',
+          verifiedAt: new Date().toISOString().slice(0, 10),
+        };
+        const copyBlock = JSON.stringify(voucherObj, null, 2);
         try {
           await navigator.clipboard.writeText(copyBlock);
           showToast(
             lang === 'ar'
-              ? `✓ تم نسخ المفتاح العام ومعلومات الجهاز (${dev.model})`
-              : `✓ Copied Public ID & Device Info (${dev.model})`
+              ? `✓ تم نسخ بيانات الموثّق (${dev.model})`
+              : `✓ Copied voucher JSON (${dev.model})`
           );
         } catch {
-          window.prompt(lang === 'ar' ? 'انسخ المعلومات:' : 'Copy info:', copyBlock);
+          window.prompt(lang === 'ar' ? 'انسخ المعلومات:' : 'Copy JSON:', copyBlock);
         }
       });
     }
