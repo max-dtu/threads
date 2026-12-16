@@ -8,6 +8,9 @@
       "name": "max-dtu",
       "role": "developer",
       "region": "copenhagen",
+      "device": "moto g24 power",
+      "os": "Android 14",
+      "browser": "Chrome",
       "verifiedBy": "",
       "publicProofUrl": "",
       "verifiedAt": "2026-12-16"
