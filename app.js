@@ -633,7 +633,7 @@
         title: isAr ? 'منشور في قائمة التصفّح العامة' : 'Publicly listed on Browse',
       };
     }
-    if (thread.sync || thread.verifiable) {
+    if (thread.sync || thread.joinedAsViewer) {
       const hasPw = Boolean(thread.sync && thread.sync.passwordProtected);
       return {
         cls: 'is-invite',
@@ -656,7 +656,13 @@
     return {
       cls: 'is-private',
       label: isAr ? '🔒 خاص' : '🔒 Private',
-      title: isAr ? 'محادثة خاصة — تبقى على جهازك فقط' : 'Private — stays only on this device',
+      title: thread.verifiable
+        ? isAr
+          ? 'خاص — رسائلك تبقى على جهازك فقط (بصمة الإثبات فقط موثّقة على السلسلة)'
+          : 'Private — your messages stay only on this device (only a proof hash is anchored on-chain)'
+        : isAr
+          ? 'محادثة خاصة — تبقى على جهازك فقط'
+          : 'Private — stays only on this device',
     };
   }
 
@@ -2829,7 +2835,7 @@
     if (!thread.verifiable) {
       el.putOnChainBtn.classList.remove('is-published');
       el.putOnChainLabel.textContent = t('lockAndTimestamp');
-      el.putOnChainBtn.title = 'Make this thread tamper-proof and prove today\'s date (stays private on your device)';
+      el.putOnChainBtn.title = 'Anchor only a private SHA-256 proof hash on Bitcoin — your messages stay private on this device';
       return;
     }
     const anchors = thread.anchors || [];
@@ -3538,7 +3544,7 @@
         }
       } else if (!thread.verifiable) {
         hintText =
-          'Tip: Click "Seal Record" first to turn this into a self-verifying signed Action Link.';
+          'Tip: Click "Save Proof to Chain" first to turn this into a self-verifying signed Action Link.';
       }
     }
 
