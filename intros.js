@@ -4,24 +4,25 @@
   const THEME_KEY = 'threads_theme_v1';
   const LANG_KEY = 'threads_lang_v1';
   const LOCAL_INTROS_KEY = 'threads_intros_local_v1';
+  const MY_THREADS_KEY = 'threads_intros_my_threads_v1';
+  const IDENTITY_KEY = 'threads_intros_identity_v1';
   const DEFAULT_RELAY_URL = 'https://threads-zk-relay.xthreads.workers.dev';
 
   const COPY = {
     en: {
-      backToApp: 'My Threads',
       navTitle: 'Family Introductions',
+      tabBrowse: 'Browse',
+      tabMy: 'My Threads',
       heroTitle: 'Vouched Family Introductions',
       heroSub:
-        'A dignified, women-first space. Women and families browse privately without ever posting a public profile—and initiate an end-to-end encrypted conversation only if values align.',
-      addBtn: 'Add Profile',
+        'Open to browse. Every listed profile is mutually signed by the family (Person ↔ Wali) and verified by a Trusted Village Coordinator / Imam / Elder.',
+      addBtn: '+ Add Profile',
       promises: [
         '✓ Open to browse · Everyone can see listed posts',
         '✓ Zero photos & zero identifiable info on women\'s listings',
         '✓ Mutual Family sign-off (Person ↔ Wali) required',
         '✓ Trusted Coordinator / Imam / Elder verification required',
       ],
-      demoBanner:
-        'Showing sample vouched profiles. Use "Vet & Add Profile" to verify a signed introduction (.vthread.json) with voucher sign-off.',
       searchPlaceholder: 'Search city, profession, or origin...',
       all: 'All',
       men: 'Men',
@@ -29,27 +30,42 @@
       europe: 'Europe',
       syria: 'Syria',
       yearsOld: 'yrs',
-      vouchedBy: 'Vouched by',
       anonBadge: 'Anonymous · Family-Filtered',
-      messageBtn: 'Start Private Message',
+      messageBtn: 'Send Private Inquiry',
       requestFamilyBtn: 'Request Family Intro',
-      noResults: 'No matching profiles found.',
+      noResults: 'No verified profiles listed yet.',
+      myTitle: 'My Family Threads',
+      mySub: 'Your private family introduction threads and incoming encrypted inquiries.',
+      myEmpty: 'No family threads yet. Tap "+ Add Profile" to start one.',
+      backBtn: '← Back',
+      sendWali: 'Send to Wali to Sign',
+      sendVoucher: 'Send to Voucher to Sign',
+      waliSigned: '✓ Wali signed:',
+      voucherSigned: '✓ Voucher signed:',
+      verifiedOk: '✓ Verified — Nothing altered',
+      verifiedBad: '⚠ Warning — Record was altered',
+      msgPlaceholder: 'Write a private message to your family…',
+      sendBtn: 'Send',
+      createTitle: 'Create Family Introduction',
+      createGuideline:
+        '⚠️ Guideline: ONLY this card is copied to the public list once verified — everyone can see it. Do NOT share phone numbers, addresses, or real names/photos for women. All messages after this stay 100% private between you and your Wali.',
+      createSubmit: 'Create Private Thread',
+      cancel: 'Cancel',
     },
     ar: {
-      backToApp: 'محادثاتي',
       navTitle: 'التعارف العائلي',
+      tabBrowse: 'تصفّح',
+      tabMy: 'محادثاتي',
       heroTitle: 'تعارف عائلي موثّق',
       heroSub:
-        'مساحة محترمة تحمي خصوصية المرأة بالكامل. تتصفح المرأة أو أهلها الملفات الموثّقة بخصوصية تامة دون نشر أي ملف أو صورة، وتبدأ محادثة مشفّرة فقط عند التوافق.',
-      addBtn: 'إضافة ملف تعارف',
+        'التصفّح مفتوح للجميع. كل ملف منشور موقّع بالتراضي من العائلة (الشخص ↔ الولي) وموثّق من منسّق / إمام / كبير عائلة موثّق.',
+      addBtn: '+ إضافة ملف',
       promises: [
         '✓ التصفّح مفتوح للجميع · يمكن للجميع رؤية المنشورات المُدرجة',
         '✓ بدون صور أو معلومات شخصية لملفات النساء',
         '✓ يتطلب توقيعاً متبادلاً للعائلة (الشخص ↔ الولي)',
         '✓ يتطلب توثيق منسّق / إمام / كبير عائلة موثّق',
       ],
-      demoBanner:
-        'يتم عرض ملفات تجريبية. استخدم "فحص وإضافة ملف" للتحقق من سجل تعارف موقّع (.vthread.json) ومعتمد من جهة ضامنة.',
       searchPlaceholder: 'ابحث بالمدينة أو المهنة أو الأصل...',
       all: 'الكل',
       men: 'رجال',
@@ -57,56 +73,113 @@
       europe: 'أوروبا',
       syria: 'سوريا',
       yearsOld: 'سنة',
-      vouchedBy: 'معتمد من',
       anonBadge: 'مجهول الهوية · بإشراف الأهل',
-      messageBtn: 'بدء محادثة خاصة ومشفّرة',
+      messageBtn: 'إرسال طلب تعارف خاص',
       requestFamilyBtn: 'طلب تعارف عبر الأهل',
-      noResults: 'لا توجد ملفات مطابقة.',
+      noResults: 'لا توجد ملفات موثّقة منشورة بعد.',
+      myTitle: 'محادثات التعارف الخاصة بي',
+      mySub: 'محادثات التعارف العائلية الخاصة وطلبات التعارف المشفّرة الواردة.',
+      myEmpty: 'لا توجد محادثات بعد. اضغط «+ إضافة ملف» للبدء.',
+      backBtn: '← رجوع',
+      sendWali: 'إرسال للولي للتوقيع',
+      sendVoucher: 'إرسال للموثّق للتوقيع',
+      waliSigned: '✓ وقّع الولي:',
+      voucherSigned: '✓ وقّع الموثّق:',
+      verifiedOk: '✓ موثّق — لم يتم التعديل',
+      verifiedBad: '⚠ تحذير — تم تعديل السجل',
+      msgPlaceholder: 'اكتب رسالة خاصة لعائلتك…',
+      sendBtn: 'إرسال',
+      createTitle: 'إنشاء بطاقة تعارف عائلية',
+      createGuideline:
+        '⚠️ تنبيه: هذه البطاقة فقط هي التي تُنشر في القائمة العامة بعد توثيقها (ويمكن للجميع رؤيتها). لا تكتب أرقام هواتف أو عناوين أو أسماء/صور حقيقية للنساء. جميع الرسائل التالية تبقى سرّية 100% بينك وبين الولي.',
+      createSubmit: 'إنشاء المحادثة الخاصة',
+      cancel: 'إلغاء',
     },
   };
 
   let lang = detectLang();
+  let activeView = 'browse'; // 'browse' | 'my' | 'thread'
+  let prevListView = 'my';
   let genderFilter = 'all';
   let regionFilter = 'all';
   let searchQuery = '';
-  let dataset = { version: 1, isDemo: true, profiles: [] };
-  let vettedCandidate = null;
+  let dataset = { version: 1, profiles: [] };
+  let myThreads = [];
+  let activeThreadId = null;
+  let activeInquiryProfile = null;
+  let trustedVouchersCache = null;
+  let pendingIdentityCallback = null;
+  let syncTimer = null;
+  let syncInFlight = false;
   let toastTimer = null;
 
   const el = {
-    openAppLink: document.getElementById('open-app-link'),
     navBrandTitle: document.getElementById('nav-brand-title'),
+    tabBrowse: document.getElementById('tab-browse'),
+    tabMy: document.getElementById('tab-my'),
     langToggle: document.getElementById('intro-lang-toggle'),
     themeToggle: document.getElementById('intro-theme-toggle'),
+
+    viewBrowse: document.getElementById('view-browse'),
+    viewMy: document.getElementById('view-my'),
+    viewThread: document.getElementById('view-thread'),
+
     heroTitle: document.getElementById('hero-title'),
     heroSubtitle: document.getElementById('hero-subtitle'),
     addProfileBtn: document.getElementById('add-profile-btn'),
     privacyPromises: document.getElementById('privacy-promises'),
-    demoBanner: document.getElementById('demo-banner'),
-    demoBannerText: document.getElementById('demo-banner-text'),
     search: document.getElementById('intro-search'),
     genderFilters: document.getElementById('gender-filters'),
     regionFilters: document.getElementById('region-filters'),
     grid: document.getElementById('intro-grid'),
 
-    vetModal: document.getElementById('vet-modal'),
-    vetCloseBtn: document.getElementById('vet-close-btn'),
-    vetCancelBtn: document.getElementById('vet-cancel-btn'),
-    vetFormCancel: document.getElementById('vet-form-cancel'),
-    vetDropzone: document.getElementById('vet-dropzone'),
-    vetFileInput: document.getElementById('vet-file-input'),
-    vetChecks: document.getElementById('vet-checks'),
-    vetForm: document.getElementById('vet-form'),
-    vetNofileFooter: document.getElementById('vet-nofile-footer'),
-    vGender: document.getElementById('v-gender'),
-    vName: document.getElementById('v-name'),
-    vAge: document.getElementById('v-age'),
-    vLocation: document.getElementById('v-location'),
-    vRegion: document.getElementById('v-region'),
-    vOrigin: document.getElementById('v-origin'),
-    vProf: document.getElementById('v-prof'),
-    vSummary: document.getElementById('v-summary'),
-    vLiveLink: document.getElementById('v-livelink'),
+    myTitle: document.getElementById('my-title'),
+    mySubtitle: document.getElementById('my-subtitle'),
+    myAddBtn: document.getElementById('my-add-btn'),
+    myThreadsList: document.getElementById('my-threads-list'),
+
+    threadBackBtn: document.getElementById('thread-back-btn'),
+    threadTitle: document.getElementById('thread-title'),
+    threadSubtitle: document.getElementById('thread-subtitle'),
+    threadVerifiedPill: document.getElementById('thread-verified-pill'),
+    threadDeleteBtn: document.getElementById('thread-delete-btn'),
+    threadActionRow: document.getElementById('thread-action-row'),
+    threadVerifyBanner: document.getElementById('thread-verify-banner'),
+    threadVerifyText: document.getElementById('thread-verify-text'),
+    threadVerifyBtn: document.getElementById('thread-verify-btn'),
+    threadInquiriesBox: document.getElementById('thread-inquiries-box'),
+    threadInquiriesSummary: document.getElementById('thread-inquiries-summary'),
+    threadInquiriesList: document.getElementById('thread-inquiries-list'),
+    threadMessages: document.getElementById('thread-messages'),
+    threadComposer: document.getElementById('thread-composer'),
+    threadInput: document.getElementById('thread-input'),
+    threadSendBtn: document.getElementById('thread-send-btn'),
+
+    createModal: document.getElementById('create-modal'),
+    createCloseBtn: document.getElementById('create-close-btn'),
+    createCancelBtn: document.getElementById('create-cancel-btn'),
+    createForm: document.getElementById('create-form'),
+    createTitle: document.getElementById('create-modal-title'),
+    createGuideline: document.getElementById('create-guideline'),
+    createSubmitBtn: document.getElementById('create-submit-btn'),
+    cPostedBy: document.getElementById('c-postedby'),
+    cGender: document.getElementById('c-gender'),
+    cName: document.getElementById('c-name'),
+    cAge: document.getElementById('c-age'),
+    cCity: document.getElementById('c-city'),
+    cReloc: document.getElementById('c-reloc'),
+    cProf: document.getElementById('c-prof'),
+    cValues: document.getElementById('c-values'),
+    cWali: document.getElementById('c-wali'),
+    cCoord: document.getElementById('c-coord'),
+
+    idModal: document.getElementById('id-modal'),
+    idCloseBtn: document.getElementById('id-close-btn'),
+    idCancelBtn: document.getElementById('id-cancel-btn'),
+    idForm: document.getElementById('id-form'),
+    idName: document.getElementById('id-name'),
+    idRole: document.getElementById('id-role'),
+
     inquiryModal: document.getElementById('inquiry-modal'),
     inquiryCloseBtn: document.getElementById('inquiry-close-btn'),
     inquiryCancelBtn: document.getElementById('inquiry-cancel-btn'),
@@ -118,9 +191,16 @@
     inqName: document.getElementById('inq-name'),
     inqText: document.getElementById('inq-text'),
     inquirySubmitBtn: document.getElementById('inquiry-submit-btn'),
+
     toast: document.getElementById('intro-toast'),
   };
-  let activeInquiryProfile = null;
+
+  function createId() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+      return window.crypto.randomUUID();
+    }
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  }
 
   function detectLang() {
     try {
@@ -136,13 +216,21 @@
     return (COPY[lang] && COPY[lang][key]) || COPY.en[key] || key;
   }
 
-  function showToast(msg) {
+  function showToast(msg, ms = 3600) {
     el.toast.textContent = msg;
     el.toast.hidden = false;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
       el.toast.hidden = true;
-    }, 2600);
+    }, ms);
+  }
+
+  function formatTime(ts) {
+    try {
+      return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    } catch {
+      return '';
+    }
   }
 
   function initTheme() {
@@ -167,17 +255,136 @@
     }
   }
 
+  function loadMyThreads() {
+    try {
+      const raw = localStorage.getItem(MY_THREADS_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      myThreads = Array.isArray(parsed) ? parsed : [];
+    } catch {
+      myThreads = [];
+    }
+  }
+
+  function saveMyThreads() {
+    try {
+      localStorage.setItem(MY_THREADS_KEY, JSON.stringify(myThreads));
+    } catch {
+      // ignore
+    }
+    updateMyTabCount();
+  }
+
+  function getActiveThread() {
+    return myThreads.find((t) => t.id === activeThreadId) || null;
+  }
+
+  function updateMyTabCount() {
+    const count = myThreads.length;
+    el.tabMy.textContent = count > 0 ? `${c('tabMy')} (${count})` : c('tabMy');
+  }
+
+  async function loadStoredIdentity() {
+    // 1. Check dedicated intros identity
+    try {
+      const raw = localStorage.getItem(IDENTITY_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.privateJwk && parsed.fingerprint) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    // 2. Reuse existing Threads cryptographic identity if present (same 12-char ID for coordinators!)
+    if (window.ThreadsStorage && window.ThreadsStorage.getMeta) {
+      try {
+        const shared = await window.ThreadsStorage.getMeta('identity');
+        if (shared && shared.privateJwk && shared.fingerprint) {
+          localStorage.setItem(IDENTITY_KEY, JSON.stringify(shared));
+          return shared;
+        }
+      } catch {
+        // ignore
+      }
+    }
+    return null;
+  }
+
+  async function saveIdentity(identity) {
+    try {
+      localStorage.setItem(IDENTITY_KEY, JSON.stringify(identity));
+    } catch {
+      // ignore
+    }
+  }
+
+  async function requireNamedIdentity(callback) {
+    const existing = await loadStoredIdentity();
+    if (existing && existing.displayName && existing.displayName !== 'Anonymous') {
+      await callback(existing);
+      return;
+    }
+    pendingIdentityCallback = callback;
+    el.idName.value = (existing && existing.displayName) || '';
+    el.idRole.value = (existing && existing.role) || '';
+    el.idModal.hidden = false;
+    requestAnimationFrame(() => el.idName.focus());
+  }
+
+  async function loadTrustedVouchers() {
+    if (Array.isArray(trustedVouchersCache)) return trustedVouchersCache;
+    try {
+      const res = await fetch(`./vouchers.json?_=${Date.now()}`, { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        trustedVouchersCache = Array.isArray(data && data.vouchers) ? data.vouchers : [];
+        return trustedVouchersCache;
+      }
+    } catch {
+      // ignore offline
+    }
+    return [];
+  }
+
+  async function findTrustedVoucher(fp) {
+    const norm = String(fp || '').trim().toUpperCase();
+    if (!norm) return null;
+    const list = await loadTrustedVouchers();
+    return list.find((v) => v && String(v.fingerprint || '').trim().toUpperCase() === norm) || null;
+  }
+
+  function switchView(view) {
+    activeView = view;
+    if (view === 'browse' || view === 'my') prevListView = view;
+    el.viewBrowse.hidden = view !== 'browse';
+    el.viewMy.hidden = view !== 'my';
+    el.viewThread.hidden = view !== 'thread';
+    el.tabBrowse.classList.toggle('is-active', view === 'browse');
+    el.tabMy.classList.toggle('is-active', view === 'my' || view === 'thread');
+    if (view === 'my') renderMyThreads();
+    if (view === 'thread') renderActiveThread();
+  }
+
   function applyLang() {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
     el.langToggle.textContent = lang === 'ar' ? 'EN' : 'AR';
-    el.openAppLink.textContent = c('backToApp');
     el.navBrandTitle.textContent = c('navTitle');
+    el.tabBrowse.textContent = c('tabBrowse');
+    updateMyTabCount();
     el.heroTitle.textContent = c('heroTitle');
     el.heroSubtitle.textContent = c('heroSub');
     el.addProfileBtn.textContent = c('addBtn');
-    el.demoBannerText.textContent = c('demoBanner');
+    el.myAddBtn.textContent = c('addBtn');
+    el.myTitle.textContent = c('myTitle');
+    el.mySubtitle.textContent = c('mySub');
     el.search.placeholder = c('searchPlaceholder');
+    el.threadBackBtn.textContent = c('backBtn');
+    el.threadInput.placeholder = c('msgPlaceholder');
+    el.threadSendBtn.textContent = c('sendBtn');
+    el.createTitle.textContent = c('createTitle');
+    el.createGuideline.textContent = c('createGuideline');
+    el.createSubmitBtn.textContent = c('createSubmit');
+    el.createCancelBtn.textContent = c('cancel');
 
     el.privacyPromises.innerHTML = '';
     for (const p of c('promises')) {
@@ -277,108 +484,748 @@
       trust.style.marginTop = '0';
 
       const coordChip = document.createElement('span');
-      coordChip.className = 'participant-chip';
+      coordChip.className = 'trust-tier-badge is-trusted';
       coordChip.textContent =
         lang === 'ar'
-          ? `المنسّق: ${p.coordinatorName || p.vouchedBy}`
-          : `Coordinator: ${p.coordinatorName || p.vouchedBy}`;
+          ? `✓ الموثّق: ${p.coordinatorName || p.vouchedBy}`
+          : `✓ Voucher: ${p.coordinatorName || p.vouchedBy}`;
       trust.appendChild(coordChip);
 
       const waliChip = document.createElement('span');
       waliChip.className = 'trust-tier-badge is-trusted';
       waliChip.textContent =
         lang === 'ar'
-          ? `✓ الولي / العائلة: ${p.waliName || 'موقّع'}`
-          : `✓ Wali / Family: ${p.waliName || 'Signed'}`;
+          ? `✓ الولي: ${p.waliName || 'موقّع'}`
+          : `✓ Wali: ${p.waliName || 'Signed'}`;
       trust.appendChild(waliChip);
 
       const actions = document.createElement('div');
       actions.className = 'intro-actions';
-
-      if (p.inquiryChannelId && p.inquiryKey) {
-        const inqBtn = document.createElement('button');
-        inqBtn.type = 'button';
-        inqBtn.className = 'btn btn-primary small-btn';
-        inqBtn.textContent = p.anonymous || p.gender === 'women' ? c('requestFamilyBtn') : c('messageBtn');
-        inqBtn.addEventListener('click', () => openInquiryModal(p, loc));
-        actions.appendChild(inqBtn);
-      } else {
-        const msgLink = document.createElement('a');
-        msgLink.className = 'btn btn-primary small-btn';
-        msgLink.textContent = p.anonymous || p.gender === 'women' ? c('requestFamilyBtn') : c('messageBtn');
-        msgLink.href = `./index.html?intro=${encodeURIComponent(p.id)}`;
-        actions.appendChild(msgLink);
-      }
+      const inqBtn = document.createElement('button');
+      inqBtn.type = 'button';
+      inqBtn.className = 'btn btn-primary small-btn';
+      inqBtn.textContent = p.anonymous || p.gender === 'women' ? c('requestFamilyBtn') : c('messageBtn');
+      inqBtn.addEventListener('click', () => openInquiryModal(p, loc));
+      actions.appendChild(inqBtn);
 
       card.append(top, prof, summary, trust, actions);
       el.grid.appendChild(card);
     }
   }
 
+  function renderMyThreads() {
+    el.myThreadsList.innerHTML = '';
+    if (myThreads.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'media-empty';
+      empty.textContent = c('myEmpty');
+      el.myThreadsList.appendChild(empty);
+      return;
+    }
+
+    const sorted = [...myThreads].sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt));
+    for (const th of sorted) {
+      const row = document.createElement('div');
+      row.className = 'my-row';
+      row.addEventListener('click', () => {
+        activeThreadId = th.id;
+        switchView('thread');
+      });
+
+      const main = document.createElement('div');
+      main.className = 'my-row-main';
+      const title = document.createElement('div');
+      title.className = 'my-row-title';
+      title.textContent = th.title;
+      const sub = document.createElement('div');
+      sub.className = 'my-row-sub';
+      sub.textContent = `${(th.messages || []).length} entries · ${formatTime(th.updatedAt || th.createdAt)}`;
+
+      const badges = document.createElement('div');
+      badges.className = 'my-row-badges';
+
+      const m = th.introMeta || {};
+      const bWali = document.createElement('span');
+      bWali.className = `trust-tier-badge ${m.waliConfirmed ? 'is-trusted' : 'is-unvouched'}`;
+      bWali.textContent = m.waliConfirmed
+        ? `${c('waliSigned')} ${m.waliName}`
+        : lang === 'ar'
+          ? '⏳ بانتظار الولي'
+          : '⏳ Waiting for Wali';
+      badges.appendChild(bWali);
+
+      const bCoord = document.createElement('span');
+      bCoord.className = `trust-tier-badge ${m.coordinatorConfirmed ? 'is-trusted' : 'is-unvouched'}`;
+      bCoord.textContent = m.coordinatorConfirmed
+        ? `${c('voucherSigned')} ${m.coordinatorName}`
+        : lang === 'ar'
+          ? '⏳ بانتظار الموثّق'
+          : '⏳ Waiting for Voucher';
+      badges.appendChild(bCoord);
+
+      if (th.listedOnBoard) {
+        const bLive = document.createElement('span');
+        bLive.className = 'trust-tier-badge is-trusted';
+        bLive.textContent = lang === 'ar' ? '✓ منشور' : '✓ Live';
+        badges.appendChild(bLive);
+      }
+
+      const inqCount = Array.isArray(th.donorInbox) ? th.donorInbox.length : 0;
+      if (inqCount > 0) {
+        const bInq = document.createElement('span');
+        bInq.className = 'participant-chip';
+        bInq.textContent = `📥 ${inqCount}`;
+        badges.appendChild(bInq);
+      }
+
+      main.append(title, sub, badges);
+      row.appendChild(main);
+      el.myThreadsList.appendChild(row);
+    }
+  }
+
+  async function renderActiveThread() {
+    const thread = getActiveThread();
+    if (!thread) {
+      switchView('my');
+      return;
+    }
+
+    const isAr = lang === 'ar';
+    el.threadTitle.textContent = thread.title;
+    el.threadSubtitle.textContent = isAr
+      ? `سجل محمي · ${(thread.messages || []).length} إدخالات`
+      : `Tamper-proof record · ${(thread.messages || []).length} entries`;
+
+    // Verify hash chain and update pill directly under subtitle
+    el.threadVerifiedPill.classList.remove('is-broken');
+    el.threadVerifiedPill.textContent = c('verifiedOk');
+    window.ThreadsChain.verifyThreadChain(thread)
+      .then((res) => {
+        if (activeThreadId !== thread.id) return;
+        if (res.valid) {
+          el.threadVerifiedPill.classList.remove('is-broken');
+          el.threadVerifiedPill.textContent = c('verifiedOk');
+        } else {
+          el.threadVerifiedPill.classList.add('is-broken');
+          el.threadVerifiedPill.textContent = c('verifiedBad');
+        }
+      })
+      .catch(() => {});
+
+    // Simple 2-button action row: Send to Wali to Sign + Send to Voucher to Sign
+    el.threadActionRow.innerHTML = '';
+    const m = thread.introMeta || {};
+    if (!thread.coordinatorSnapshotOnly) {
+      el.threadActionRow.hidden = false;
+      if (m.waliConfirmed) {
+        const chip = document.createElement('span');
+        chip.className = 'trust-tier-badge is-trusted';
+        chip.textContent = `${c('waliSigned')} ${m.waliName}`;
+        el.threadActionRow.appendChild(chip);
+      } else {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'intro-step-btn';
+        btn.textContent = c('sendWali');
+        btn.addEventListener('click', () => handleShareInvite('wali'));
+        el.threadActionRow.appendChild(btn);
+      }
+
+      if (m.coordinatorConfirmed) {
+        const chip = document.createElement('span');
+        chip.className = 'trust-tier-badge is-trusted';
+        chip.textContent = `${c('voucherSigned')} ${m.coordinatorName}`;
+        el.threadActionRow.appendChild(chip);
+      } else {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'intro-step-btn';
+        btn.textContent = c('sendVoucher');
+        btn.addEventListener('click', () => handleShareInvite('voucher'));
+        el.threadActionRow.appendChild(btn);
+      }
+    } else {
+      el.threadActionRow.hidden = true;
+    }
+
+    // Verification banner for invited Wali or Voucher
+    if (thread.waliInvited && !thread.waliConfirmedByMe) {
+      el.threadVerifyBanner.hidden = false;
+      el.threadVerifyText.textContent = isAr
+        ? '👨‍👩‍👧 تمت دعوتك للتوقيع كولي أمر / عائلة. راجع البطاقة ثم اضغط «تأكيد وتوقيع».'
+        : '👨‍👩‍👧 You were invited to sign as Wali / Family. Review the card and tap "Confirm & Sign".';
+      el.threadVerifyBtn.textContent = isAr ? '✓ تأكيد وتوقيع' : '✓ Confirm & Sign';
+    } else if (thread.vouchInvited && !thread.vouchedByMe) {
+      el.threadVerifyBanner.hidden = false;
+      el.threadVerifyText.textContent = isAr
+        ? '🛡️ لقطة توثيق للموثّق فقط — تظهر البطاقة #1 فقط (الرسائل الخاصة بين الطرفين معزولة تماماً). اضغط «توثيق ونشر الملف».'
+        : '🛡️ Voucher Verification Snapshot — Only Card #1 is shown (private family messages are never shared with you). Tap "Verify & List Profile".';
+      el.threadVerifyBtn.textContent = isAr ? '✓ توثيق ونشر الملف' : '✓ Verify & List Profile';
+    } else {
+      el.threadVerifyBanner.hidden = true;
+    }
+
+    // Hide composer on Voucher snapshot-only view
+    el.threadComposer.hidden = Boolean(thread.coordinatorSnapshotOnly);
+
+    // Incoming family inquiries (only for Person + Wali, never Voucher)
+    const inbox = !thread.coordinatorSnapshotOnly && Array.isArray(thread.donorInbox) ? thread.donorInbox : [];
+    if (inbox.length > 0) {
+      el.threadInquiriesBox.hidden = false;
+      el.threadInquiriesSummary.textContent = isAr
+        ? `📥 طلبات التعارف الواردة (${inbox.length})`
+        : `📥 Incoming Family Inquiries (${inbox.length})`;
+      el.threadInquiriesList.innerHTML = '';
+      for (const item of inbox) {
+        const row = document.createElement('div');
+        row.className = 'donor-inbox-item';
+        const hdr = document.createElement('div');
+        hdr.className = 'donor-inbox-meta';
+        hdr.textContent = `${item.senderName || 'Inquiry'} · ${formatTime(item.receivedAt || item.createdAt)}`;
+        const body = document.createElement('div');
+        body.className = 'donor-inbox-text';
+        body.textContent = item.text;
+        row.append(hdr, body);
+        el.threadInquiriesList.appendChild(row);
+      }
+    } else {
+      el.threadInquiriesBox.hidden = true;
+    }
+
+    // Render messages
+    const myId = await loadStoredIdentity();
+    const myFp = myId ? myId.fingerprint : '';
+    el.threadMessages.innerHTML = '';
+    for (const msg of thread.messages || []) {
+      const card = document.createElement('div');
+      const isMine = myFp && msg.author && msg.author.fingerprint === myFp;
+      card.className = `msg-card${msg.kind === 'cosign' ? ' is-cosign' : msg.kind === 'system' ? ' is-system' : isMine ? ' is-mine' : ''}`;
+
+      if (msg.author && msg.author.displayName && msg.kind !== 'system') {
+        const auth = document.createElement('div');
+        auth.className = 'msg-author';
+        auth.textContent = msg.author.displayName;
+        card.appendChild(auth);
+      }
+
+      const txt = document.createElement('div');
+      txt.textContent = msg.text || '';
+      card.appendChild(txt);
+
+      const meta = document.createElement('div');
+      meta.className = 'msg-meta';
+      meta.textContent = `${msg.index ? `#${msg.index} · ` : ''}${formatTime(msg.createdAt)}`;
+      card.appendChild(meta);
+
+      el.threadMessages.appendChild(card);
+    }
+    el.threadMessages.scrollTop = el.threadMessages.scrollHeight;
+  }
+
+  async function handleCreateSubmit(e) {
+    e.preventDefault();
+    const postedBy = el.cPostedBy.value;
+    const gender = el.cGender.value === 'women' ? 'women' : 'men';
+    const nameVal = el.cName.value.trim();
+    const ageVal = el.cAge.value.trim();
+    const cityVal = el.cCity.value.trim();
+    const relocVal = el.cReloc.value.trim() || cityVal;
+    const profVal = el.cProf.value.trim();
+    const valuesVal = el.cValues.value.trim();
+    const waliVal = el.cWali.value.trim();
+    const coordVal = el.cCoord.value.trim();
+    if (!nameVal || !ageVal || !cityVal || !profVal || !valuesVal) return;
+
+    el.createModal.hidden = true;
+    await requireNamedIdentity(async (identity) => {
+      const now = Date.now();
+      const threadId = createId();
+      const listingId = `intro-${threadId.slice(0, 8)}`;
+      const regionVal = /syria|aleppo|damascus|homs|idlib|سوريا|حلب|دمشق|حمص/i.test(cityVal) ? 'syria' : 'europe';
+
+      const cardText =
+        `--- Family Introduction (Card #1) ---\n` +
+        `Posted By: ${postedBy}\n` +
+        `Type: ${gender === 'women' ? 'Woman (Anonymous)' : 'Man'}\n` +
+        `Name / Code: ${nameVal}\n` +
+        `Age: ${ageVal}\n` +
+        `City: ${cityVal}\n` +
+        `Relocation: ${relocVal}\n` +
+        `Education & Profession: ${profVal}\n` +
+        `Values & Expectations: ${valuesVal}` +
+        (waliVal ? `\nWali / Family: ${waliVal}` : '') +
+        (coordVal ? `\nVoucher / Coordinator: ${coordVal}` : '');
+
+      const thread = {
+        id: threadId,
+        title: `${nameVal} · ${cityVal}`,
+        color: '#e11d48',
+        verifiable: true,
+        listingCategory: 'intro',
+        listingId,
+        listedOnBoard: false,
+        createdAt: now,
+        updatedAt: now,
+        messages: [],
+        anchors: [],
+      };
+      thread.genesisHash = await window.ThreadsChain.computeGenesisHash(thread);
+
+      const firstNode = await window.ThreadsChain.createSignedNode({
+        thread,
+        identity,
+        text: cardText,
+        attachments: [],
+        kind: 'message',
+        id: createId(),
+      });
+      thread.messages.push(firstNode);
+
+      const creatorVoucher = await findTrustedVoucher(identity.fingerprint);
+      const coordinatorConfirmed = Boolean(creatorVoucher);
+      const coordinatorLabel = creatorVoucher ? creatorVoucher.name || identity.displayName : coordVal;
+
+      let inquiryChannelId = '';
+      let inquiryKey = '';
+      try {
+        await window.ThreadsSync.ensureThreadSyncMeta(thread, DEFAULT_RELAY_URL);
+        if (!thread.sync.inquiryKey) {
+          thread.sync.inquiryKey = window.ThreadsCrypto.generateSyncKeyB64Url();
+        }
+        inquiryChannelId = thread.sync.channelId || '';
+        inquiryKey = thread.sync.inquiryKey || '';
+      } catch {
+        // offline fallback
+      }
+
+      thread.introMeta = {
+        gender,
+        coordinatorName: coordinatorLabel,
+        coordinatorConfirmed,
+        coordinatorFingerprint: coordinatorConfirmed ? identity.fingerprint : '',
+        waliName: waliVal,
+        waliConfirmed: false,
+        waliFingerprint: '',
+      };
+
+      thread.pendingIntroItem = {
+        id: listingId,
+        gender,
+        anonymous: gender === 'women',
+        region: regionVal,
+        age: ageVal,
+        coordinatorName: coordinatorLabel,
+        coordinatorConfirmed,
+        coordinatorFingerprint: coordinatorConfirmed ? identity.fingerprint : '',
+        vouchedBy: coordinatorLabel || 'Pending Voucher',
+        waliName: waliVal,
+        waliConfirmed: false,
+        waliRequired: true,
+        voucherFingerprint: coordinatorConfirmed ? identity.fingerprint : '',
+        signerFingerprint: identity.fingerprint,
+        timestamped: true,
+        ...(inquiryChannelId && inquiryKey ? { inquiryChannelId, inquiryKey } : {}),
+        en: { name: nameVal, location: cityVal, origin: relocVal, profession: profVal, summary: valuesVal },
+        ar: { name: nameVal, location: cityVal, origin: relocVal, profession: profVal, summary: valuesVal },
+      };
+
+      const isAr = lang === 'ar';
+      const notice = await window.ThreadsChain.createSignedNode({
+        thread,
+        identity,
+        text: coordinatorConfirmed
+          ? isAr
+            ? '⏳ تم حفظ الملف (لم يُنشر بعد). اضغط «إرسال للولي للتوقيع» بالأعلى لإتمام النشر.'
+            : '⏳ Profile saved (not listed yet). Tap "Send to Wali to Sign" above to publish.'
+          : isAr
+            ? '⏳ تم حفظ الملف (لم يُنشر بعد). للنشر، اضغط «إرسال للولي للتوقيع» و«إرسال للموثّق للتوقيع» بالأعلى.'
+            : '⏳ Profile saved (not listed yet). To list it, tap "Send to Wali to Sign" and "Send to Voucher to Sign" above.',
+        attachments: [],
+        kind: 'system',
+        id: createId(),
+      });
+      thread.messages.push(notice);
+      thread.updatedAt = notice.createdAt;
+
+      myThreads.unshift(thread);
+      activeThreadId = thread.id;
+      saveMyThreads();
+      if (thread.sync) {
+        window.ThreadsSync.pushThread(thread).catch(() => {});
+      }
+      el.createForm.reset();
+      switchView('thread');
+      showToast(isAr ? '✓ تم إنشاء المحادثة الخاصة!' : '✓ Private family thread created!');
+    });
+  }
+
+  async function handleShareInvite(role) {
+    const thread = getActiveThread();
+    if (!thread) return;
+    const isAr = lang === 'ar';
+    const baseUrl = `${window.location.origin}${window.location.pathname}`;
+    let inviteLink = '';
+
+    if (role === 'voucher') {
+      // Snapshot of Node #1 ONLY — never shares syncKey, writeToken, or private messages!
+      const snapshotThread = {
+        id: thread.id,
+        title: thread.title,
+        color: thread.color,
+        verifiable: true,
+        genesisHash: thread.genesisHash,
+        createdAt: thread.createdAt,
+        updatedAt: thread.messages[0] ? thread.messages[0].createdAt : thread.createdAt,
+        listingCategory: 'intro',
+        listingId: thread.listingId,
+        listedOnBoard: false,
+        introMeta: thread.introMeta,
+        pendingIntroItem: thread.pendingIntroItem,
+        coordinatorSnapshotOnly: true,
+        anchors: [],
+        messages: thread.messages.slice(0, 1),
+      };
+      try {
+        const enc = await window.ThreadsChain.encodeThreadForLink(snapshotThread);
+        if (enc && enc.fitsInUrl && enc.encoded) {
+          inviteLink = `${baseUrl}#record=${enc.encoded}&vouch=1`;
+        }
+      } catch {
+        inviteLink = '';
+      }
+    } else {
+      try {
+        await window.ThreadsSync.ensureThreadSyncMeta(thread, DEFAULT_RELAY_URL);
+        await window.ThreadsSync.pushThread(thread);
+        saveMyThreads();
+        const liveUrl = window.ThreadsSync.createLiveActionLink(baseUrl, thread, { includeWrite: true });
+        if (liveUrl) inviteLink = `${liveUrl}&wali=1`;
+      } catch {
+        inviteLink = '';
+      }
+    }
+
+    if (!inviteLink) {
+      showToast(isAr ? 'تعذّر إنشاء الرابط — تأكد من الاتصال.' : 'Could not create link — check connection.');
+      return;
+    }
+
+    const msg =
+      role === 'voucher'
+        ? isAr
+          ? `مرحباً، أحتاج توثيقك كموثّق/منسّق معتمد لملف التعارف "${thread.title}". افتح الرابط واضغط «توثيق ونشر الملف» (الرسائل الخاصة معزولة):\n${inviteLink}`
+          : `Hi, could you please verify & vouch for "${thread.title}" on Family Introductions? Open this link and tap "Verify & List Profile" (private messages are never shared):\n${inviteLink}`
+        : isAr
+          ? `مرحباً، تمت دعوتك للتوقيع كولي أمر / عائلة على ملف التعارف "${thread.title}". افتح الرابط واضغط «تأكيد وتوقيع»:\n${inviteLink}`
+          : `Hi, you are invited to sign as Wali / Family on "${thread.title}". Open this private link and tap "Confirm & Sign":\n${inviteLink}`;
+
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: thread.title, text: msg, url: inviteLink });
+        return;
+      } catch {
+        // fallback to clipboard
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(msg);
+      showToast(
+        role === 'voucher'
+          ? isAr
+            ? '✓ تم نسخ رابط التوثيق — أرسله للموثّق عبر واتساب!'
+            : '✓ Voucher link copied — paste into WhatsApp!'
+          : isAr
+            ? '✓ تم نسخ رابط الولي — أرسله عبر واتساب!'
+            : '✓ Wali link copied — paste into WhatsApp!',
+        4500
+      );
+    } catch {
+      window.prompt(isAr ? 'انسخ الرابط:' : 'Copy link:', msg);
+    }
+  }
+
+  async function handleConfirmSign() {
+    const thread = getActiveThread();
+    if (!thread) return;
+    await requireNamedIdentity(async (identity) => {
+      const isAr = lang === 'ar';
+      const node = await window.ThreadsChain.createSignedNode({
+        thread,
+        identity,
+        text: `Signed off on this profile up to entry #${thread.messages.length}`,
+        attachments: [],
+        kind: 'cosign',
+        id: createId(),
+      });
+      thread.messages.push(node);
+      thread.updatedAt = node.createdAt;
+      thread.introMeta = { ...(thread.introMeta || {}) };
+
+      const signerLabel = identity.role ? `${identity.displayName} (${identity.role})` : identity.displayName;
+      const trustedVoucher = await findTrustedVoucher(identity.fingerprint);
+      let toastMsg = isAr ? `✓ تم التوقيع باسم ${identity.displayName}` : `✓ Signed as ${identity.displayName}`;
+
+      if (trustedVoucher) {
+        thread.vouchedByMe = true;
+        thread.introMeta.coordinatorConfirmed = true;
+        thread.introMeta.coordinatorName = trustedVoucher.name || signerLabel;
+        thread.introMeta.coordinatorFingerprint = identity.fingerprint;
+      } else if (thread.vouchInvited && !thread.introMeta.coordinatorConfirmed) {
+        thread.vouchedByMe = true;
+        toastMsg = isAr
+          ? `⚠ معرّفك (${identity.fingerprint}) غير مسجّل بعد في قائمة الموثّقين — لا يمكن النشر قبل تسجيله.`
+          : `⚠ Your ID (${identity.fingerprint}) is not registered as a Trusted Voucher yet — cannot publish until registered.`;
+      }
+
+      if (thread.waliInvited && !thread.introMeta.waliConfirmed) {
+        thread.waliConfirmedByMe = true;
+        thread.introMeta.waliConfirmed = true;
+        thread.introMeta.waliName = signerLabel;
+        thread.introMeta.waliFingerprint = identity.fingerprint;
+      }
+
+      const readyToPublish =
+        Boolean(thread.introMeta.waliConfirmed) &&
+        Boolean(thread.introMeta.waliFingerprint) &&
+        Boolean(thread.introMeta.coordinatorConfirmed) &&
+        Boolean(thread.introMeta.coordinatorFingerprint);
+
+      if (readyToPublish && thread.pendingIntroItem && !thread.listedOnBoard) {
+        const finalItem = {
+          ...thread.pendingIntroItem,
+          waliConfirmed: true,
+          waliName: thread.introMeta.waliName,
+          waliFingerprint: thread.introMeta.waliFingerprint,
+          coordinatorConfirmed: true,
+          coordinatorName: thread.introMeta.coordinatorName,
+          coordinatorFingerprint: thread.introMeta.coordinatorFingerprint,
+          vouchedBy: thread.introMeta.coordinatorName,
+          voucherFingerprint: thread.introMeta.coordinatorFingerprint,
+        };
+        try {
+          const pRes = await fetch(`${DEFAULT_RELAY_URL}/board/intros`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ item: finalItem }),
+          });
+          if (pRes.ok) {
+            thread.listedOnBoard = true;
+            delete thread.pendingIntroItem;
+            toastMsg = isAr
+              ? '✓ تم التوثيق والنشر في قائمة التعارف العائلي!'
+              : '✓ Verified & published to Family Introductions!';
+            await fetchRemoteProfiles();
+            renderGrid();
+          }
+        } catch {
+          // ignore offline
+        }
+      }
+
+      saveMyThreads();
+      if (thread.sync && !thread.coordinatorSnapshotOnly) {
+        window.ThreadsSync.pushThread(thread).catch(() => {});
+      }
+      renderActiveThread();
+      showToast(toastMsg, 5000);
+    });
+  }
+
+  async function handleSendMessage(e) {
+    e.preventDefault();
+    const thread = getActiveThread();
+    if (!thread || thread.coordinatorSnapshotOnly) return;
+    const text = el.threadInput.value.trim();
+    if (!text) return;
+    el.threadInput.value = '';
+    await requireNamedIdentity(async (identity) => {
+      const node = await window.ThreadsChain.createSignedNode({
+        thread,
+        identity,
+        text,
+        attachments: [],
+        kind: 'message',
+        id: createId(),
+      });
+      thread.messages.push(node);
+      thread.updatedAt = node.createdAt;
+      saveMyThreads();
+      if (thread.sync) {
+        window.ThreadsSync.pushThread(thread).catch(() => {});
+      }
+      renderActiveThread();
+    });
+  }
+
+  async function handleHashInvite() {
+    const hash = window.location.hash || '';
+    const liveMatch = hash.match(/[#&]live=([^&]+)/);
+    const recMatch = hash.match(/[#&]record=([^&]+)/);
+    if (!liveMatch && !recMatch) return;
+
+    const isLive = Boolean(liveMatch);
+    const encoded = isLive ? liveMatch[1] : recMatch[1];
+    const isWaliInvite = /[&#]wali=1\b/.test(hash);
+    const isVouchInvite = /[&#]vouch=1\b/.test(hash);
+
+    if (window.history && window.history.replaceState) {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+
+    try {
+      const bundle = isLive
+        ? await window.ThreadsSync.joinFromLiveLink(encoded)
+        : await window.ThreadsChain.decodeThreadFromLink(encoded);
+      const res = await window.ThreadsChain.validateIncomingSignedThread(bundle, myThreads);
+      const t = res.thread;
+      if (isLive && bundle.thread && bundle.thread.sync) t.sync = bundle.thread.sync;
+      if (bundle.thread) {
+        if (bundle.thread.listingId) t.listingId = bundle.thread.listingId;
+        if (bundle.thread.listingCategory) t.listingCategory = bundle.thread.listingCategory;
+        if (bundle.thread.introMeta) t.introMeta = bundle.thread.introMeta;
+        if (bundle.thread.pendingIntroItem) t.pendingIntroItem = bundle.thread.pendingIntroItem;
+        if (bundle.thread.listedOnBoard !== undefined) t.listedOnBoard = bundle.thread.listedOnBoard;
+        if (bundle.thread.coordinatorSnapshotOnly) t.coordinatorSnapshotOnly = true;
+      }
+      if (isWaliInvite) t.waliInvited = true;
+      if (isVouchInvite) t.vouchInvited = true;
+
+      const idx = myThreads.findIndex((x) => x.id === t.id);
+      if (idx >= 0) myThreads[idx] = t;
+      else myThreads.unshift(t);
+      activeThreadId = t.id;
+      saveMyThreads();
+      switchView('thread');
+    } catch (err) {
+      showToast((err && err.message) || 'Could not open invite link');
+    }
+  }
+
+  async function pollSyncedThreads() {
+    if (syncInFlight || document.visibilityState !== 'visible') return;
+    const synced = myThreads.filter((t) => t.verifiable && t.sync && !t.coordinatorSnapshotOnly);
+    if (synced.length === 0) return;
+    syncInFlight = true;
+    try {
+      let changed = false;
+      for (const thread of synced) {
+        // Check if Voucher published this profile via snapshot
+        if (thread.pendingIntroItem && !thread.listedOnBoard && thread.listingId) {
+          try {
+            const bRes = await fetch(`${DEFAULT_RELAY_URL}/board/intros?_=${Date.now()}`, { cache: 'no-store' });
+            if (bRes.ok) {
+              const bData = await bRes.json();
+              const match = Array.isArray(bData.items)
+                ? bData.items.find((it) => it && it.id === thread.listingId && it.coordinatorConfirmed)
+                : null;
+              if (match) {
+                thread.introMeta = {
+                  ...(thread.introMeta || {}),
+                  coordinatorConfirmed: true,
+                  coordinatorName: match.coordinatorName || 'Voucher',
+                  coordinatorFingerprint: match.coordinatorFingerprint || '',
+                };
+                thread.listedOnBoard = true;
+                delete thread.pendingIntroItem;
+                changed = true;
+                showToast(`✓ Profile verified & published by ${thread.introMeta.coordinatorName}!`, 5000);
+              }
+            }
+          } catch {
+            // ignore
+          }
+        }
+
+        // Pull private family inquiries
+        if (thread.sync.writeToken && window.ThreadsSync.pullInboxInquiries) {
+          try {
+            const items = await window.ThreadsSync.pullInboxInquiries(thread);
+            const prevLen = Array.isArray(thread.donorInbox) ? thread.donorInbox.length : 0;
+            if (items.length !== prevLen) {
+              thread.donorInbox = items;
+              changed = true;
+            }
+          } catch {
+            // ignore
+          }
+        }
+
+        // Pull live family messages / Wali signature
+        try {
+          const pullRes = await window.ThreadsSync.pullThread(thread);
+          if (pullRes && pullRes.changed && pullRes.bundle) {
+            const merged = await window.ThreadsChain.validateIncomingSignedThread(pullRes.bundle, myThreads);
+            if (merged.action === 'merge') {
+              merged.thread.sync = { ...thread.sync, lastVersion: pullRes.version || thread.sync.lastVersion };
+              if (pullRes.bundle.thread && pullRes.bundle.thread.introMeta) {
+                merged.thread.introMeta = { ...(thread.introMeta || {}), ...pullRes.bundle.thread.introMeta };
+              }
+              if (pullRes.bundle.thread && pullRes.bundle.thread.listedOnBoard) {
+                merged.thread.listedOnBoard = true;
+                delete merged.thread.pendingIntroItem;
+              }
+              const idx = myThreads.findIndex((x) => x.id === merged.thread.id);
+              if (idx >= 0) myThreads[idx] = merged.thread;
+              changed = true;
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
+      if (changed) {
+        saveMyThreads();
+        if (activeView === 'thread') renderActiveThread();
+        if (activeView === 'my') renderMyThreads();
+      }
+    } finally {
+      syncInFlight = false;
+    }
+  }
+
   function openInquiryModal(profile, loc) {
     activeInquiryProfile = profile;
     const isAr = lang === 'ar';
-    if (el.inquiryTitle) {
-      el.inquiryTitle.textContent = isAr
-        ? `إرسال طلب تعارف خاص إلى ${loc.name}`
-        : `Send Private Inquiry to ${loc.name}`;
-    }
-    if (el.inquirySub) {
-      el.inquirySub.textContent = isAr
-        ? 'رسالتك مشفّرة بالكامل وتصل بسرّية إلى العائلة والولي والمنسّق الموثّق فقط.'
-        : 'Your message is end-to-end encrypted and delivered privately to the family, Wali, and Trusted Coordinator only.';
-    }
-    if (el.inqNameLabel) el.inqNameLabel.textContent = isAr ? 'الاسم والمدينة' : 'Your Name & City';
-    if (el.inqTextLabel) {
-      el.inqTextLabel.textContent = isAr
-        ? 'نبذة مختصرة ووسيلة التواصل (واتساب / بريد / جهة عائلية)'
-        : 'Introduction & Contact (WhatsApp / Email / Family Reference)';
-    }
-    if (el.inquiryCancelBtn) el.inquiryCancelBtn.textContent = isAr ? 'إلغاء' : 'Cancel';
-    if (el.inquirySubmitBtn) {
-      el.inquirySubmitBtn.textContent = isAr ? 'إرسال مشفّر' : 'Send Encrypted Inquiry';
-      el.inquirySubmitBtn.disabled = false;
-    }
-    if (el.inqName) el.inqName.value = '';
-    if (el.inqText) el.inqText.value = '';
-    if (el.inquiryModal) {
-      el.inquiryModal.hidden = false;
-      requestAnimationFrame(() => el.inqName && el.inqName.focus());
-    }
+    el.inquiryTitle.textContent = isAr ? `إرسال طلب تعارف خاص إلى ${loc.name}` : `Send Private Inquiry to ${loc.name}`;
+    el.inquirySub.textContent = isAr
+      ? 'رسالتك مشفّرة بالكامل وتصل بسرّية إلى العائلة والولي فقط.'
+      : 'Your message is end-to-end encrypted and delivered privately to the family & Wali only.';
+    el.inqNameLabel.textContent = isAr ? 'الاسم والمدينة' : 'Your Name & City';
+    el.inqTextLabel.textContent = isAr
+      ? 'نبذة مختصرة ووسيلة التواصل (واتساب / بريد / جهة عائلية)'
+      : 'Introduction & Contact (WhatsApp / Email / Family Reference)';
+    el.inquiryCancelBtn.textContent = c('cancel');
+    el.inquirySubmitBtn.textContent = isAr ? 'إرسال مشفّر' : 'Send Encrypted Inquiry';
+    el.inquirySubmitBtn.disabled = false;
+    el.inqName.value = '';
+    el.inqText.value = '';
+    el.inquiryModal.hidden = false;
+    requestAnimationFrame(() => el.inqName.focus());
   }
 
   async function handleInquirySubmit(e) {
     e.preventDefault();
-    if (!activeInquiryProfile || !activeInquiryProfile.inquiryChannelId || !activeInquiryProfile.inquiryKey) {
-      return;
-    }
-    const senderName = (el.inqName && el.inqName.value.trim()) || '';
-    const text = (el.inqText && el.inqText.value.trim()) || '';
+    if (!activeInquiryProfile || !activeInquiryProfile.inquiryChannelId || !activeInquiryProfile.inquiryKey) return;
+    const senderName = el.inqName.value.trim();
+    const text = el.inqText.value.trim();
     if (!senderName || !text) return;
 
     const isAr = lang === 'ar';
-    if (el.inquirySubmitBtn) {
-      el.inquirySubmitBtn.disabled = true;
-      el.inquirySubmitBtn.textContent = isAr ? 'جارٍ التشفير والإرسال…' : 'Encrypting & Sending…';
-    }
+    el.inquirySubmitBtn.disabled = true;
+    el.inquirySubmitBtn.textContent = isAr ? 'جارٍ التشفير والإرسال…' : 'Encrypting & Sending…';
     try {
-      const envelope = await window.ThreadsCrypto.encryptJSONWithRawKey(
-        activeInquiryProfile.inquiryKey,
-        {
-          senderName,
-          senderFp: '',
-          text,
-          createdAt: Date.now(),
-        }
-      );
-      const res = await fetch(
-        `${DEFAULT_RELAY_URL}/inbox/${encodeURIComponent(activeInquiryProfile.inquiryChannelId)}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ envelope }),
-        }
-      );
+      const envelope = await window.ThreadsCrypto.encryptJSONWithRawKey(activeInquiryProfile.inquiryKey, {
+        senderName,
+        senderFp: '',
+        text,
+        createdAt: Date.now(),
+      });
+      const res = await fetch(`${DEFAULT_RELAY_URL}/inbox/${encodeURIComponent(activeInquiryProfile.inquiryChannelId)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ envelope }),
+      });
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
         throw new Error(errData.error || `Request failed (${res.status})`);
@@ -387,119 +1234,55 @@
       activeInquiryProfile = null;
       showToast(
         isAr
-          ? '✓ تم إرسال طلبك بسرّية وتشفير إلى العائلة والولي والمنسّق!'
-          : '✓ Encrypted inquiry delivered privately to the family, Wali & Coordinator!'
+          ? '✓ تم إرسال طلبك بسرّية وتشفير إلى العائلة والولي!'
+          : '✓ Encrypted inquiry delivered privately to the family & Wali!'
       );
     } catch (err) {
       showToast((err && err.message) || 'Could not send inquiry');
     } finally {
-      if (el.inquirySubmitBtn) {
-        el.inquirySubmitBtn.disabled = false;
-        el.inquirySubmitBtn.textContent = isAr ? 'إرسال مشفّر' : 'Send Encrypted Inquiry';
-      }
+      el.inquirySubmitBtn.disabled = false;
+      el.inquirySubmitBtn.textContent = isAr ? 'إرسال مشفّر' : 'Send Encrypted Inquiry';
     }
   }
 
-  function addCheck(cls, txt) {
-    const d = document.createElement('div');
-    d.className = `vet-check-item ${cls}`;
-    d.textContent = txt;
-    el.vetChecks.appendChild(d);
-  }
-
-  async function handleVetFile(file) {
-    if (!file) return;
-    el.vetChecks.innerHTML = '';
-    el.vetChecks.hidden = false;
+  async function fetchRemoteProfiles() {
+    let remoteProfiles = null;
     try {
-      const bundle = JSON.parse(await file.text());
-      if (!bundle || bundle.format !== 'threads-verifiable-v1' || !bundle.thread) {
-        throw new Error('Not a valid signed Threads record (.vthread.json).');
+      const rRes = await fetch(`${DEFAULT_RELAY_URL}/board/intros?_=${Date.now()}`, { cache: 'no-store' });
+      if (rRes.ok) {
+        const rData = await rRes.json();
+        if (Array.isArray(rData.items)) remoteProfiles = rData.items;
       }
-      const ver = await window.ThreadsChain.verifyThreadChain(bundle.thread);
-      if (!ver.valid) {
-        addCheck('bad', `✗ Rejected — Tampering detected: ${ver.reason}`);
-        el.vetForm.hidden = true;
-        el.vetNofileFooter.hidden = false;
-        vettedCandidate = null;
-        return;
-      }
-
-      addCheck('ok', `✓ Signatures & hash chain verified (${ver.checkedNodes} signed entries)`);
-      if (ver.participants.length >= 2) {
-        const v = ver.participants[1];
-        addCheck('ok', `✓ Vouched by independent reference: ${v.name}${v.role ? ` (${v.role})` : ''}`);
-      } else {
-        addCheck('warn', '⚠ Only 1 signer so far — strongly recommend an independent family/community voucher Sign-Off.');
-      }
-
-      vettedCandidate = { thread: bundle.thread, verification: ver };
-      const firstText = (bundle.thread.messages && bundle.thread.messages[0] && bundle.thread.messages[0].text) || '';
-      const p0 = ver.participants[0] || { name: '' };
-      el.vName.value = p0.name || bundle.thread.title || '';
-      el.vSummary.value = firstText.slice(0, 400);
-      el.vetForm.hidden = false;
-      el.vetNofileFooter.hidden = true;
-    } catch (err) {
-      addCheck('bad', `✗ ${err.message || 'Invalid file'}`);
-      el.vetForm.hidden = true;
-      el.vetNofileFooter.hidden = false;
-      vettedCandidate = null;
-    }
-  }
-
-  function handleVetSubmit(e) {
-    e.preventDefault();
-    if (!vettedCandidate) return;
-    const { verification } = vettedCandidate;
-    const p0 = verification.participants[0] || { name: el.vName.value.trim(), fingerprint: '' };
-    const p1 = verification.participants[1] || { name: 'Community Curator', fingerprint: p0.fingerprint };
-
-    const isWoman = el.vGender.value === 'women';
-    const entry = {
-      id: `intro-${Date.now().toString(36)}`,
-      gender: isWoman ? 'women' : 'men',
-      anonymous: isWoman,
-      region: el.vRegion.value === 'syria' ? 'syria' : 'europe',
-      age: el.vAge.value.trim() || '30',
-      vouchedBy: p1.role ? `${p1.name} (${p1.role})` : p1.name,
-      voucherFingerprint: p1.fingerprint,
-      signerFingerprint: p0.fingerprint,
-      timestamped: true,
-      liveLink: el.vLiveLink.value.trim(),
-      en: {
-        name: el.vName.value.trim(),
-        location: el.vLocation.value.trim(),
-        origin: el.vOrigin.value.trim(),
-        profession: el.vProf.value.trim(),
-        summary: el.vSummary.value.trim(),
-      },
-      ar: {
-        name: el.vName.value.trim(),
-        location: el.vLocation.value.trim(),
-        origin: el.vOrigin.value.trim(),
-        profession: el.vProf.value.trim(),
-        summary: el.vSummary.value.trim(),
-      },
-    };
-
-    dataset.profiles = [entry, ...(dataset.profiles || [])];
-    dataset.isDemo = false;
-    el.demoBanner.hidden = true;
-    try {
-      localStorage.setItem(LOCAL_INTROS_KEY, JSON.stringify(dataset));
     } catch {
-      // ignore
+      remoteProfiles = null;
     }
-    el.vetModal.hidden = true;
-    renderGrid();
-    showToast('Vouched profile added!');
+
+    if (remoteProfiles !== null) {
+      dataset = { version: 1, profiles: remoteProfiles };
+      try {
+        localStorage.setItem(LOCAL_INTROS_KEY, JSON.stringify(dataset));
+      } catch {
+        // ignore
+      }
+    } else {
+      try {
+        const raw = localStorage.getItem(LOCAL_INTROS_KEY);
+        const parsed = raw ? JSON.parse(raw) : null;
+        dataset = parsed && Array.isArray(parsed.profiles) ? parsed : { version: 1, profiles: [] };
+      } catch {
+        dataset = { version: 1, profiles: [] };
+      }
+    }
   }
 
   async function init() {
     initTheme();
+    loadMyThreads();
     applyLang();
+    renderFilters();
 
+    el.tabBrowse.addEventListener('click', () => switchView('browse'));
+    el.tabMy.addEventListener('click', () => switchView('my'));
     el.themeToggle.addEventListener('click', toggleTheme);
     el.langToggle.addEventListener('click', () => {
       lang = lang === 'ar' ? 'en' : 'ar';
@@ -511,6 +1294,8 @@
       applyLang();
       renderFilters();
       renderGrid();
+      if (activeView === 'my') renderMyThreads();
+      if (activeView === 'thread') renderActiveThread();
     });
 
     el.search.addEventListener('input', (e) => {
@@ -518,85 +1303,76 @@
       renderGrid();
     });
 
-    el.vetCloseBtn.addEventListener('click', () => (el.vetModal.hidden = true));
-    el.vetCancelBtn.addEventListener('click', () => (el.vetModal.hidden = true));
-    el.vetFormCancel.addEventListener('click', () => (el.vetModal.hidden = true));
-    el.vetModal.addEventListener('click', (e) => {
-      if (e.target === el.vetModal) el.vetModal.hidden = true;
+    const openCreate = () => {
+      el.createModal.hidden = false;
+      requestAnimationFrame(() => el.cName.focus());
+    };
+    el.addProfileBtn.addEventListener('click', openCreate);
+    el.myAddBtn.addEventListener('click', openCreate);
+    el.createCloseBtn.addEventListener('click', () => (el.createModal.hidden = true));
+    el.createCancelBtn.addEventListener('click', () => (el.createModal.hidden = true));
+    el.createModal.addEventListener('click', (e) => {
+      if (e.target === el.createModal) el.createModal.hidden = true;
     });
-    el.vetDropzone.addEventListener('click', () => el.vetFileInput.click());
-    el.vetFileInput.addEventListener('change', (e) => {
-      handleVetFile(e.target.files && e.target.files[0]);
-      e.target.value = '';
-    });
-    el.vetForm.addEventListener('submit', handleVetSubmit);
+    el.createForm.addEventListener('submit', handleCreateSubmit);
 
-    if (el.inquiryCloseBtn) el.inquiryCloseBtn.addEventListener('click', () => (el.inquiryModal.hidden = true));
-    if (el.inquiryCancelBtn) el.inquiryCancelBtn.addEventListener('click', () => (el.inquiryModal.hidden = true));
-    if (el.inquiryModal) {
-      el.inquiryModal.addEventListener('click', (e) => {
-        if (e.target === el.inquiryModal) el.inquiryModal.hidden = true;
-      });
-    }
-    if (el.inquiryForm) el.inquiryForm.addEventListener('submit', handleInquirySubmit);
+    el.idCloseBtn.addEventListener('click', () => (el.idModal.hidden = true));
+    el.idCancelBtn.addEventListener('click', () => (el.idModal.hidden = true));
+    el.idForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = el.idName.value.trim();
+      const role = el.idRole.value.trim();
+      if (!name) return;
+      let existing = await loadStoredIdentity();
+      if (!existing) {
+        existing = await window.ThreadsCrypto.generateSigningIdentity(name, role);
+      } else {
+        existing = { ...existing, displayName: name, role };
+      }
+      await saveIdentity(existing);
+      el.idModal.hidden = true;
+      const cb = pendingIdentityCallback;
+      pendingIdentityCallback = null;
+      if (cb) await cb(existing);
+    });
+
+    el.threadBackBtn.addEventListener('click', () => switchView(prevListView));
+    el.threadVerifyBtn.addEventListener('click', handleConfirmSign);
+    el.threadComposer.addEventListener('submit', handleSendMessage);
+    el.threadDeleteBtn.addEventListener('click', () => {
+      const th = getActiveThread();
+      if (!th) return;
+      if (!window.confirm(lang === 'ar' ? `حذف "${th.title}" من هذا الجهاز؟` : `Delete "${th.title}" from this device?`)) {
+        return;
+      }
+      myThreads = myThreads.filter((x) => x.id !== th.id);
+      activeThreadId = null;
+      saveMyThreads();
+      switchView('my');
+    });
+
+    el.inquiryCloseBtn.addEventListener('click', () => (el.inquiryModal.hidden = true));
+    el.inquiryCancelBtn.addEventListener('click', () => (el.inquiryModal.hidden = true));
+    el.inquiryModal.addEventListener('click', (e) => {
+      if (e.target === el.inquiryModal) el.inquiryModal.hidden = true;
+    });
+    el.inquiryForm.addEventListener('submit', handleInquirySubmit);
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        el.vetModal.hidden = true;
-        if (el.inquiryModal) el.inquiryModal.hidden = true;
+        el.createModal.hidden = true;
+        el.idModal.hidden = true;
+        el.inquiryModal.hidden = true;
       }
     });
 
-    let staticIntros = { version: 1, isDemo: false, profiles: [] };
-    try {
-      const res = await fetch('./intros.json', { cache: 'no-store' });
-      if (res.ok) staticIntros = await res.json();
-    } catch {
-      // ignore
-    }
+    window.addEventListener('hashchange', handleHashInvite);
 
-    let remoteProfiles = null;
-    try {
-      const rRes = await fetch(`${DEFAULT_RELAY_URL}/board/intros`, { cache: 'no-store' });
-      if (rRes.ok) {
-        const rData = await rRes.json();
-        if (Array.isArray(rData.items)) remoteProfiles = rData.items;
-      }
-    } catch {
-      remoteProfiles = null;
-    }
-
-    if (remoteProfiles !== null) {
-      const seen = new Set();
-      const merged = [];
-      for (const item of [...remoteProfiles, ...(staticIntros.profiles || [])]) {
-        if (!item || !item.id || seen.has(item.id)) continue;
-        seen.add(item.id);
-        merged.push(item);
-      }
-      dataset = { version: 1, isDemo: false, profiles: merged };
-      try {
-        localStorage.setItem(LOCAL_INTROS_KEY, JSON.stringify(dataset));
-      } catch {
-        // ignore
-      }
-    } else {
-      let loadedLocal = null;
-      try {
-        const raw = localStorage.getItem(LOCAL_INTROS_KEY);
-        if (raw) loadedLocal = JSON.parse(raw);
-      } catch {
-        // ignore
-      }
-      dataset =
-        loadedLocal && Array.isArray(loadedLocal.profiles)
-          ? loadedLocal
-          : { version: 1, isDemo: false, profiles: staticIntros.profiles || [] };
-    }
-
-    el.demoBanner.hidden = !dataset.isDemo;
-    renderFilters();
+    await fetchRemoteProfiles();
     renderGrid();
+    await handleHashInvite();
+    pollSyncedThreads();
+    syncTimer = setInterval(pollSyncedThreads, 8000);
   }
 
   init();

@@ -19,31 +19,32 @@
       height: var(--header-height);
       background: var(--bg-sidebar);
       border-bottom: 1px solid var(--border);
-      padding: 0 20px;
+      padding: 0 18px;
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
     }
-    .dir-nav-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
-    .dir-back-link {
+    .dir-nav-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .nav-tabs { display: flex; align-items: center; gap: 6px; }
+    .nav-tab-btn {
       display: inline-flex; align-items: center; gap: 6px;
-      font-size: 0.86rem; font-weight: 600; color: var(--text-secondary);
-      text-decoration: none; padding: 6px 10px;
+      font-size: 0.84rem; font-weight: 600; color: var(--text-secondary);
+      border: 1px solid transparent; padding: 6px 12px;
       border-radius: var(--radius-full); background: var(--bg-input);
+      cursor: pointer;
     }
-    .dir-back-link:hover { background: var(--bg-hover); color: var(--text-primary); }
-    .dir-main { max-width: 960px; margin: 0 auto; padding: 28px 20px 64px; }
+    .nav-tab-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+    .nav-tab-btn.is-active {
+      background: var(--accent-soft); color: var(--text-primary); border-color: var(--accent);
+    }
+    .dir-main { max-width: 960px; margin: 0 auto; padding: 24px 18px 64px; }
     .dir-hero {
       background: var(--bg-surface); border: 1px solid var(--border);
-      border-radius: var(--radius-lg); padding: 26px 24px;
+      border-radius: var(--radius-lg); padding: 24px 22px;
       box-shadow: var(--shadow-sm); margin-bottom: 18px;
     }
     .dir-hero-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-    .dir-hero h1 { margin: 0 0 6px; font-size: 1.45rem; letter-spacing: -0.02em; }
-    .dir-hero p { margin: 0; max-width: 620px; color: var(--text-muted); font-size: 0.93rem; line-height: 1.55; }
-    .privacy-promises { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-    .demo-banner {
-      margin-bottom: 16px; padding: 9px 14px; border-radius: var(--radius-md);
-      background: var(--accent-soft); color: var(--text-primary); font-size: 0.82rem;
-    }
+    .dir-hero h1 { margin: 0 0 6px; font-size: 1.42rem; letter-spacing: -0.02em; }
+    .dir-hero p { margin: 0; max-width: 620px; color: var(--text-muted); font-size: 0.92rem; line-height: 1.55; }
+    .privacy-promises { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
     .dir-filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; }
     .dir-search {
       flex: 1; min-width: 220px; height: 38px; padding: 0 14px;
@@ -52,15 +53,15 @@
     }
     .dir-search:focus { outline: none; border-color: var(--accent); }
     .filter-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .intro-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(410px, 1fr)); gap: 16px; }
+    .intro-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 16px; }
     .intro-card {
       background: var(--bg-surface); border: 1px solid var(--border);
-      border-radius: var(--radius-lg); padding: 20px;
-      box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 11px;
+      border-radius: var(--radius-lg); padding: 18px;
+      box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 10px;
     }
     .intro-card:hover { border-color: rgba(16, 185, 129, 0.45); box-shadow: var(--shadow-md); }
     .intro-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-    .intro-name { margin: 0; font-size: 1.06rem; font-weight: 700; }
+    .intro-name { margin: 0; font-size: 1.05rem; font-weight: 700; }
     .intro-meta { font-size: 0.82rem; color: var(--text-muted); margin-top: 2px; }
     .intro-prof {
       padding: 8px 11px; border-radius: var(--radius-sm);
@@ -71,23 +72,91 @@
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
       padding-top: 10px; border-top: 1px solid var(--border-subtle); margin-top: auto; flex-wrap: wrap;
     }
-    .vet-dropzone {
-      border: 1.5px dashed var(--accent); border-radius: var(--radius-md);
-      background: var(--accent-soft); padding: 16px; text-align: center;
-      cursor: pointer; margin-bottom: 14px;
+    .my-list { display: flex; flex-direction: column; gap: 12px; }
+    .my-row {
+      background: var(--bg-surface); border: 1px solid var(--border);
+      border-radius: var(--radius-lg); padding: 16px 18px;
+      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+      cursor: pointer; flex-wrap: wrap;
     }
-    .vet-checks {
-      display: flex; flex-direction: column; gap: 6px; padding: 10px 12px;
-      border-radius: var(--radius-md); background: var(--bg-input);
-      border: 1px solid var(--border); margin-bottom: 14px; font-size: 0.82rem;
+    .my-row:hover { border-color: var(--accent); }
+    .my-row-main { min-width: 0; flex: 1 1 240px; }
+    .my-row-title { font-weight: 700; font-size: 1rem; margin-bottom: 4px; }
+    .my-row-sub { font-size: 0.82rem; color: var(--text-muted); }
+    .my-row-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+
+    /* Self-contained Private Family Thread View */
+    .thread-shell {
+      max-width: 780px; margin: 0 auto;
+      background: var(--bg-surface); border: 1px solid var(--border);
+      border-radius: var(--radius-lg); overflow: hidden;
+      display: flex; flex-direction: column; min-height: calc(100dvh - 110px);
     }
-    .vet-check-item.ok { color: var(--text-badge); font-weight: 600; }
-    .vet-check-item.warn { color: #b45309; font-weight: 600; }
-    .vet-check-item.bad { color: var(--danger); font-weight: 700; }
+    .thread-top {
+      padding: 14px 18px; border-bottom: 1px solid var(--border);
+      background: var(--bg-sidebar); display: flex; align-items: flex-start; gap: 12px;
+    }
+    .thread-top-info { min-width: 0; flex: 1; }
+    .thread-top-title { margin: 0; font-size: 1.05rem; font-weight: 700; }
+    .thread-top-sub { margin: 2px 0 6px; font-size: 0.8rem; color: var(--text-muted); }
+    .thread-action-row {
+      padding: 10px 18px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      background: var(--bg-surface);
+    }
+    .thread-banner {
+      margin: 12px 16px 0; padding: 12px 14px; border-radius: var(--radius-md);
+      background: var(--accent-soft); border: 1px solid var(--accent);
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      font-size: 0.86rem;
+    }
+    .thread-inquiries {
+      margin: 12px 16px 0; padding: 10px 14px; border-radius: var(--radius-md);
+      background: var(--bg-input); border: 1px solid var(--border); font-size: 0.85rem;
+    }
+    .thread-inquiries summary { cursor: pointer; font-weight: 700; }
+    .thread-messages {
+      flex: 1; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px;
+      overflow-y: auto; max-height: 58dvh;
+    }
+    .msg-card {
+      max-width: 86%; padding: 11px 14px; border-radius: 14px;
+      background: var(--bg-input); border: 1px solid var(--border);
+      font-size: 0.9rem; line-height: 1.5; white-space: pre-wrap; word-break: break-word;
+    }
+    .msg-card.is-mine {
+      align-self: flex-end; background: var(--accent-soft); border-color: rgba(16, 185, 129, 0.35);
+    }
+    .msg-card.is-cosign {
+      align-self: center; max-width: 100%; font-size: 0.82rem; font-weight: 600;
+      border-style: dashed; border-color: var(--accent); color: var(--text-primary);
+    }
+    .msg-card.is-system {
+      align-self: stretch; max-width: 100%; font-size: 0.84rem;
+      background: var(--bg-sidebar); color: var(--text-secondary);
+    }
+    .msg-author { font-size: 0.76rem; font-weight: 700; color: var(--accent); margin-bottom: 4px; }
+    .msg-meta { font-size: 0.72rem; color: var(--text-muted); margin-top: 6px; text-align: end; }
+    .thread-composer {
+      padding: 12px 14px; border-top: 1px solid var(--border);
+      background: var(--bg-sidebar); display: flex; gap: 8px; align-items: flex-end;
+    }
+    .thread-composer textarea {
+      flex: 1; min-height: 40px; max-height: 120px; resize: none;
+      padding: 9px 12px; border-radius: var(--radius-md);
+      border: 1px solid var(--border); background: var(--bg-surface);
+      color: var(--text-primary); font-family: inherit; font-size: 0.9rem;
+    }
+    .guideline-box {
+      padding: 10px 12px; border-radius: var(--radius-md);
+      background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.45);
+      font-size: 0.84rem; line-height: 1.5; margin-bottom: 14px;
+    }
     .form-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     @media (max-width: 600px) {
       .intro-grid, .form-grid-2 { grid-template-columns: 1fr; }
-      .dir-main { padding: 16px 14px 48px; }
+      .dir-main { padding: 14px 12px 48px; }
+      .brand-title { font-size: 0.95rem; }
     }
   </style>
 </head>
@@ -96,7 +165,10 @@
     <div class="dir-nav-left">
       <img src="intros-icon.svg" alt="" width="28" height="28" style="border-radius:7px;flex-shrink:0" />
       <span class="brand-title" id="nav-brand-title">Family Introductions</span>
-      <a id="open-app-link" class="dir-back-link" href="./index.html?app=intros">My Threads</a>
+    </div>
+    <div class="nav-tabs" role="tablist">
+      <button id="tab-browse" class="nav-tab-btn is-active" type="button">Browse</button>
+      <button id="tab-my" class="nav-tab-btn" type="button">My Threads</button>
     </div>
     <div class="header-actions">
       <button id="intro-lang-toggle" class="lang-btn" type="button" aria-label="Switch language">AR</button>
@@ -120,111 +192,181 @@
   </header>
 
   <main class="dir-main">
-    <section class="dir-hero">
-      <div class="dir-hero-top">
-        <div>
-          <h1 id="hero-title">Private, Vouched Introductions</h1>
-          <p id="hero-subtitle">A dignified, women-first space. Women and families browse privately without ever posting a public profile—and initiate an end-to-end encrypted conversation only if values align.</p>
+    <!-- VIEW 1: Browse Verified Profiles -->
+    <section id="view-browse">
+      <div class="dir-hero">
+        <div class="dir-hero-top">
+          <div>
+            <h1 id="hero-title">Vouched Family Introductions</h1>
+            <p id="hero-subtitle">Open to browse. Every listed profile is mutually signed by the family (Person ↔ Wali) and verified by a Trusted Village Coordinator / Imam / Elder.</p>
+          </div>
+          <button id="add-profile-btn" class="btn btn-primary" type="button">+ Add Profile</button>
         </div>
-        <a id="add-profile-btn" class="btn btn-primary" href="./index.html?app=intros&template=intro">Add Profile</a>
+        <div id="privacy-promises" class="privacy-promises"></div>
       </div>
-      <div id="privacy-promises" class="privacy-promises"></div>
+
+      <div class="dir-filters">
+        <input id="intro-search" class="dir-search" type="search" placeholder="Search city, profession, or origin..." autocomplete="off" />
+        <div id="gender-filters" class="filter-group" role="group" aria-label="Filter by listing type"></div>
+        <div id="region-filters" class="filter-group" role="group" aria-label="Filter by region"></div>
+      </div>
+
+      <div id="intro-grid" class="intro-grid"></div>
     </section>
 
-    <div id="demo-banner" class="demo-banner" hidden>
-      <span id="demo-banner-text">Showing sample vouched profiles. Use "Vet &amp; Add Profile" to verify a signed record (.vthread.json) with voucher sign-off.</span>
-    </div>
+    <!-- VIEW 2: My Family Threads -->
+    <section id="view-my" hidden>
+      <div class="dir-hero">
+        <div class="dir-hero-top">
+          <div>
+            <h1 id="my-title">My Family Threads</h1>
+            <p id="my-subtitle">Your private family introduction threads and incoming encrypted inquiries.</p>
+          </div>
+          <button id="my-add-btn" class="btn btn-primary" type="button">+ Add Profile</button>
+        </div>
+      </div>
+      <div id="my-threads-list" class="my-list"></div>
+    </section>
 
-    <div class="dir-filters">
-      <input id="intro-search" class="dir-search" type="search" placeholder="Search city, profession, or origin..." autocomplete="off" />
-      <div id="gender-filters" class="filter-group" role="group" aria-label="Filter by listing type"></div>
-      <div id="region-filters" class="filter-group" role="group" aria-label="Filter by region"></div>
-    </div>
+    <!-- VIEW 3: Private Family Thread -->
+    <section id="view-thread" hidden>
+      <div class="thread-shell">
+        <div class="thread-top">
+          <button id="thread-back-btn" class="nav-tab-btn" type="button">← Back</button>
+          <div class="thread-top-info">
+            <h2 id="thread-title" class="thread-top-title">Profile</h2>
+            <p id="thread-subtitle" class="thread-top-sub"></p>
+            <span id="thread-verified-pill" class="chain-pill">✓ Verified — Nothing altered</span>
+          </div>
+          <button id="thread-delete-btn" class="icon-btn" type="button" title="Delete local copy" aria-label="Delete">🗑</button>
+        </div>
 
-    <div id="intro-grid" class="intro-grid"></div>
+        <div id="thread-action-row" class="thread-action-row" hidden></div>
+
+        <div id="thread-verify-banner" class="thread-banner" hidden>
+          <span id="thread-verify-text"></span>
+          <button id="thread-verify-btn" class="btn btn-primary small-btn" type="button">✓ Confirm &amp; Sign</button>
+        </div>
+
+        <details id="thread-inquiries-box" class="thread-inquiries" hidden>
+          <summary id="thread-inquiries-summary">📥 Incoming Family Inquiries (0)</summary>
+          <div id="thread-inquiries-list" style="margin-top:8px;display:flex;flex-direction:column;gap:8px"></div>
+        </details>
+
+        <div id="thread-messages" class="thread-messages"></div>
+
+        <form id="thread-composer" class="thread-composer">
+          <textarea id="thread-input" rows="1" placeholder="Write a private message to your family…"></textarea>
+          <button id="thread-send-btn" class="btn btn-primary small-btn" type="submit">Send</button>
+        </form>
+      </div>
+    </section>
   </main>
 
-  <!-- Vet & Add Profile Modal -->
-  <div id="vet-modal" class="modal-backdrop" hidden>
-    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="vet-modal-title" style="max-height:90vh;overflow-y:auto">
+  <!-- Create Profile Modal -->
+  <div id="create-modal" class="modal-backdrop" role="dialog" aria-modal="true" hidden>
+    <div class="modal" style="max-width:540px;max-height:92dvh;overflow-y:auto">
       <div class="modal-header">
-        <h3 id="vet-modal-title">Vet &amp; Add Vouched Profile</h3>
-        <button id="vet-close-btn" class="icon-btn small" type="button" aria-label="Close">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="18" y1="6" x2="6" y2="18"></line>
-            <line x1="6" y1="6" x2="18" y2="18"></line>
-          </svg>
-        </button>
+        <h3 id="create-modal-title">Create Family Introduction</h3>
+        <button id="create-close-btn" class="icon-btn" type="button" aria-label="Close">✕</button>
       </div>
       <div class="modal-body">
-        <div id="vet-dropzone" class="vet-dropzone" role="button" tabindex="0">
-          <strong id="vet-drop-title">Select signed introduction (.vthread.json)</strong>
-          <span id="vet-drop-sub" style="display:block;font-size:0.78rem;color:var(--text-muted);margin-top:3px">Verifies signatures and independent family/community voucher sign-off.</span>
+        <div id="create-guideline" class="guideline-box">
+          ⚠️ <strong>Guideline:</strong> ONLY this card is copied to the public list once verified — everyone can see it. Do NOT share phone numbers, addresses, or real names/photos for women. All messages after this stay 100% private between you and your Wali.
         </div>
-        <input id="vet-file-input" type="file" accept="application/json,.json,.vthread.json" hidden />
-
-        <div id="vet-checks" class="vet-checks" hidden></div>
-
-        <form id="vet-form" hidden>
+        <form id="create-form">
           <div class="form-grid-2">
             <div>
-              <label class="field-label" for="v-gender">Listing Type</label>
-              <select id="v-gender" class="text-input">
-                <option value="men">Man (Vouched)</option>
-                <option value="women">Woman (Anonymous — no real name)</option>
+              <label class="field-label" for="c-postedby" id="lbl-postedby">Posted By</label>
+              <select id="c-postedby" class="text-input">
+                <option value="Person">Person (Self)</option>
+                <option value="Wali">Wali / Parent</option>
+                <option value="Coordinator">Coordinator</option>
               </select>
             </div>
             <div>
-              <label class="field-label" for="v-age">Age / Age Range</label>
-              <input id="v-age" class="text-input" type="text" placeholder="e.g. 31 or 26–29" value="30" required maxlength="16" />
-            </div>
-          </div>
-          <label class="field-label field-gap" for="v-name">Display Label (use a code like Profile #W-103 for anonymous women)</label>
-          <input id="v-name" class="text-input" type="text" required maxlength="40" />
-          <div class="form-grid-2 field-gap">
-            <div>
-              <label class="field-label" for="v-location">Current City &amp; Country</label>
-              <input id="v-location" class="text-input" type="text" placeholder="e.g. Aarhus, Denmark" required />
-            </div>
-            <div>
-              <label class="field-label" for="v-region">Region</label>
-              <select id="v-region" class="text-input">
-                <option value="europe">Europe</option>
-                <option value="syria">Syria</option>
+              <label class="field-label" for="c-gender" id="lbl-gender">Listing Type</label>
+              <select id="c-gender" class="text-input">
+                <option value="men">Man</option>
+                <option value="women">Woman (Anonymous)</option>
               </select>
             </div>
           </div>
-          <div class="form-grid-2 field-gap">
-            <div>
-              <label class="field-label" for="v-origin">Origin</label>
-              <input id="v-origin" class="text-input" type="text" placeholder="e.g. Originally from Aleppo" required />
-            </div>
-            <div>
-              <label class="field-label" for="v-prof">Profession &amp; Education</label>
-              <input id="v-prof" class="text-input" type="text" placeholder="e.g. Engineer · M.Sc." required />
-            </div>
-          </div>
-          <label class="field-label field-gap" for="v-summary">Values &amp; Family Expectations</label>
-          <textarea id="v-summary" class="text-input" style="height:74px;padding:8px 12px;resize:vertical" required maxlength="420"></textarea>
 
-          <label class="field-label field-gap" for="v-livelink">Live Encrypted Thread Link (#live=… optional)</label>
-          <input id="v-livelink" class="text-input" type="text" placeholder="Paste his #live=... link so messages go straight to his thread" />
+          <div class="form-grid-2 field-gap">
+            <div>
+              <label class="field-label" for="c-name" id="lbl-name">First Name (or code e.g. #W-101)</label>
+              <input id="c-name" class="text-input" type="text" required maxlength="40" placeholder="e.g. Omar or #W-101" />
+            </div>
+            <div>
+              <label class="field-label" for="c-age" id="lbl-age">Age / Range</label>
+              <input id="c-age" class="text-input" type="text" required maxlength="16" placeholder="e.g. 27 or 24-28" />
+            </div>
+          </div>
+
+          <div class="form-grid-2 field-gap">
+            <div>
+              <label class="field-label" for="c-city" id="lbl-city">Current City &amp; Country</label>
+              <input id="c-city" class="text-input" type="text" required maxlength="80" placeholder="e.g. Aleppo, Syria or Aarhus, Denmark" />
+            </div>
+            <div>
+              <label class="field-label" for="c-reloc" id="lbl-reloc">Openness to Relocating</label>
+              <input id="c-reloc" class="text-input" type="text" maxlength="80" placeholder="e.g. Europe / Local" />
+            </div>
+          </div>
+
+          <label class="field-label field-gap" for="c-prof" id="lbl-prof">Education &amp; Profession</label>
+          <input id="c-prof" class="text-input" type="text" required maxlength="100" placeholder="e.g. Teacher / Engineer" />
+
+          <label class="field-label field-gap" for="c-values" id="lbl-values">Core Values &amp; Family Expectations</label>
+          <textarea id="c-values" class="text-input" style="height:82px;padding:8px 12px;resize:vertical" required maxlength="420"></textarea>
+
+          <div class="form-grid-2 field-gap">
+            <div>
+              <label class="field-label" for="c-wali" id="lbl-wali">Wali / Father / Mother / Elder</label>
+              <input id="c-wali" class="text-input" type="text" maxlength="80" placeholder="e.g. Father (Abu Ahmad)" />
+            </div>
+            <div>
+              <label class="field-label" for="c-coord" id="lbl-coord">Trusted Coordinator / Imam</label>
+              <input id="c-coord" class="text-input" type="text" maxlength="80" placeholder="e.g. Imam of Al-Noor Mosque" />
+            </div>
+          </div>
 
           <div class="modal-actions">
-            <button id="vet-form-cancel" class="btn btn-ghost" type="button">Cancel</button>
-            <button class="btn btn-primary" type="submit">Approve &amp; Add</button>
+            <button id="create-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
+            <button id="create-submit-btn" class="btn btn-primary" type="submit">Create Private Thread</button>
           </div>
         </form>
-
-        <div id="vet-nofile-footer" class="modal-actions">
-          <button id="vet-cancel-btn" class="btn btn-ghost" type="button">Close</button>
-          <a id="vet-open-app" class="btn btn-primary" href="./index.html?template=intro">Create Intro in Threads</a>
-        </div>
       </div>
     </div>
   </div>
 
-  <!-- Private One-Way Family Inquiry Modal (encrypted directly to the family + Wali + Coordinator inbox) -->
+  <!-- Your Name & Role Modal (one-time local cryptographic identity) -->
+  <div id="id-modal" class="modal-backdrop" role="dialog" aria-modal="true" hidden>
+    <div class="modal" style="max-width:420px">
+      <div class="modal-header">
+        <h3 id="id-modal-title">Your Name &amp; Role</h3>
+        <button id="id-close-btn" class="icon-btn" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="id-modal-sub" class="muted-note" style="margin-top:0">
+          Used only to cryptographically sign your profile or approval on this device.
+        </p>
+        <form id="id-form">
+          <label class="field-label" for="id-name" id="id-name-lbl">Your Name</label>
+          <input id="id-name" class="text-input" type="text" required maxlength="60" placeholder="e.g. Abu Ahmad" />
+          <label class="field-label field-gap" for="id-role" id="id-role-lbl">Your Role (optional)</label>
+          <input id="id-role" class="text-input" type="text" maxlength="60" placeholder="e.g. Father / Wali / Village Coordinator" />
+          <div class="modal-actions">
+            <button id="id-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
+            <button id="id-save-btn" class="btn btn-primary" type="submit">Continue</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Private One-Way Family Inquiry Modal -->
   <div id="inquiry-modal" class="modal-backdrop" role="dialog" aria-modal="true" hidden>
     <div class="modal" style="max-width:460px">
       <div class="modal-header">
@@ -233,7 +375,7 @@
       </div>
       <div class="modal-body">
         <p id="inquiry-modal-sub" class="muted-note" style="margin-top:0">
-          Your message is end-to-end encrypted and delivered privately to the family, Wali, and Trusted Coordinator.
+          Your message is end-to-end encrypted and delivered privately to the family &amp; Wali only.
         </p>
         <form id="inquiry-form">
           <label class="field-label" for="inq-name" id="inq-name-label">Your Name &amp; City</label>
@@ -252,7 +394,9 @@
   <div id="intro-toast" class="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="crypto.js"></script>
+  <script src="storage.js"></script>
   <script src="chain.js"></script>
+  <script src="sync.js"></script>
   <script src="intros.js"></script>
 </body>
 </html>

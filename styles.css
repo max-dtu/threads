@@ -3367,38 +3367,6 @@ a.btn {
   text-decoration: none;
 }
 
-/* Standalone Family Introductions App Mode (?app=intros) */
-[data-app-mode="intros"] .threads-only,
-[data-app-mode="intros"] #publish-thread-btn,
-[data-app-mode="intros"] #put-on-chain-btn,
-[data-app-mode="intros"] #pin-thread-btn,
-[data-app-mode="intros"] #chat-scope-badge,
-[data-app-mode="intros"] .thread-tabs,
-[data-app-mode="intros"] #entry-type-bar,
-[data-app-mode="intros"] .chain-bar-status,
-[data-app-mode="intros"] .chain-bar-actions {
-  display: none !important;
-}
-
-.intros-verified-pill {
-  display: none;
-  width: fit-content;
-  margin-top: 3px;
-  font-size: 0.72rem;
-  padding: 2px 8px;
-}
-
-[data-app-mode="intros"] .intros-verified-pill:not([hidden]) {
-  display: inline-flex;
-}
-
-[data-app-mode="intros"] .chat-header {
-  height: auto;
-  min-height: var(--header-height);
-  padding-top: 8px;
-  padding-bottom: 8px;
-}
-
 .intro-step-btn {
   display: inline-flex;
   align-items: center;
@@ -3416,27 +3384,4 @@ a.btn {
 .intro-step-btn:hover {
   background: var(--accent);
   color: #ffffff;
-}
-
-[data-app-mode="intros"] .intros-only {
-  display: inline-flex !important;
-}
-
-.intros-only {
-  display: none;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.84rem;
-  font-weight: 600;
-  color: var(--text-secondary);
-  text-decoration: none;
-  padding: 6px 11px;
-  border-radius: 999px;
-  background: var(--bg-input);
-  margin-inline-end: auto;
-}
-
-.intros-only:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
 }

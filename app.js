@@ -3,20 +3,6 @@
 
   const THEME_KEY = 'threads_theme_v1';
   const DEFAULT_RELAY_URL = 'https://threads-zk-relay.xthreads.workers.dev';
-  const _initParams = new URLSearchParams(window.location.search);
-  const _initHash = window.location.hash || '';
-  const isIntrosAppMode =
-    _initParams.get('app') === 'intros' ||
-    _initParams.get('template') === 'intro' ||
-    /[#&]wali=1\b/.test(_initHash);
-  const fav = document.querySelector('link[rel="icon"]');
-  if (isIntrosAppMode) {
-    document.documentElement.setAttribute('data-app-mode', 'intros');
-    document.title = 'Family Introductions — My Threads';
-    if (fav) fav.href = 'intros-icon.svg';
-  } else if (fav) {
-    fav.href = 'icon.svg?v=threads';
-  }
 
   const COLORS = [
     '#10b981', // emerald
@@ -628,7 +614,6 @@
   function getSortedFilteredThreads() {
     const q = searchQuery.trim().toLowerCase();
     const filtered = state.threads.filter((thread) => {
-      if (isIntrosAppMode && thread.listingCategory !== 'intro') return false;
       if (!q) return true;
       if (thread.title.toLowerCase().includes(q)) return true;
       return thread.messages.some((m) => {
@@ -5085,21 +5070,8 @@
 
   // ---------- Events ----------
   function bindEvents() {
-    const handleNewBtnClick = () => {
-      if (isIntrosAppMode) {
-        startFromTemplate('intro');
-      } else {
-        createInstantPrivateThread();
-      }
-    };
-    el.newThreadBtn.addEventListener('click', handleNewBtnClick);
-    el.emptyNewThreadBtn.addEventListener('click', handleNewBtnClick);
-    const introsBackEl = document.getElementById('intros-back-link');
-    if (introsBackEl && isIntrosAppMode) {
-      const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
-      introsBackEl.textContent = isAr ? '← القائمة' : '← Profiles';
-      introsBackEl.hidden = false;
-    }
+    el.newThreadBtn.addEventListener('click', createInstantPrivateThread);
+    el.emptyNewThreadBtn.addEventListener('click', createInstantPrivateThread);
     if (el.quickOfferBtn) {
       el.quickOfferBtn.addEventListener('click', () => startFromTemplate('skills'));
     }
@@ -5753,8 +5725,7 @@
       const tplParam = new URLSearchParams(window.location.search).get('template');
       if (tplParam) {
         if (window.history && window.history.replaceState) {
-          const cleanSearch = isIntrosAppMode ? '?app=intros' : '';
-          window.history.replaceState({}, '', window.location.pathname + cleanSearch + window.location.hash);
+          window.history.replaceState({}, '', window.location.pathname + window.location.hash);
         }
         await startFromTemplate(tplParam);
       }
