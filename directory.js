@@ -753,27 +753,36 @@
       const actions = document.createElement('div');
       actions.className = 'req-actions';
 
-      const inspectBtn = document.createElement('button');
-      inspectBtn.type = 'button';
-      inspectBtn.className = 'btn btn-primary small-btn';
-      inspectBtn.textContent = c('inspectProof');
-      inspectBtn.addEventListener('click', () => openProofModal(req));
-      actions.appendChild(inspectBtn);
-
-      if (req.status === 'open') {
-        const fulfillLink = document.createElement('a');
-        fulfillLink.className = 'btn btn-primary small-btn';
-        fulfillLink.href =
-          req.liveLink && req.liveLink.includes('#live=')
-            ? req.liveLink
-            : `./index.html?fulfill=${encodeURIComponent(req.id)}`;
-        fulfillLink.textContent = req.category === 'skills' ? c('connectSkillBtn') : c('fulfillBtn');
-        actions.appendChild(fulfillLink);
+      if (req.status === 'open' && req.category !== 'skills') {
+        const verifyBtn = document.createElement('button');
+        verifyBtn.type = 'button';
+        verifyBtn.className = 'btn btn-primary small-btn';
+        verifyBtn.textContent = c('verifyChecklistTitle');
+        verifyBtn.addEventListener('click', () => openProofModal(req));
+        actions.appendChild(verifyBtn);
       } else {
-        const statusNote = document.createElement('span');
-        statusNote.className = 'published-time';
-        statusNote.textContent = req.status === 'delivered' ? c('viewDelivered') : c('inTransit');
-        actions.appendChild(statusNote);
+        const inspectBtn = document.createElement('button');
+        inspectBtn.type = 'button';
+        inspectBtn.className = 'btn btn-primary small-btn';
+        inspectBtn.textContent = c('inspectProof');
+        inspectBtn.addEventListener('click', () => openProofModal(req));
+        actions.appendChild(inspectBtn);
+
+        if (req.status === 'open') {
+          const fulfillLink = document.createElement('a');
+          fulfillLink.className = 'btn btn-primary small-btn';
+          fulfillLink.href =
+            req.liveLink && req.liveLink.includes('#live=')
+              ? req.liveLink
+              : `./index.html?fulfill=${encodeURIComponent(req.id)}`;
+          fulfillLink.textContent = c('connectSkillBtn');
+          actions.appendChild(fulfillLink);
+        } else {
+          const statusNote = document.createElement('span');
+          statusNote.className = 'published-time';
+          statusNote.textContent = req.status === 'delivered' ? c('viewDelivered') : c('inTransit');
+          actions.appendChild(statusNote);
+        }
       }
 
       const flagBtn = document.createElement('button');
