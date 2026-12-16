@@ -52,14 +52,12 @@
       tierTrusted: '✓ Trusted Partner Verified',
       tierCommunity: '✓ Community Vouched',
       tierUnvouched: '⚠ Not yet vouched',
-      verifyChecklistTitle: 'How to verify & donate safely:',
-      verifyStep1: 'Check the badge above — green means a known partner NGO or school office has already verified this request.',
-      verifyStep2: 'Ask for a fresh photo/video holding today\'s unique code by the school sign, plus a link to a video from inside the school posted on the school\'s Facebook/Instagram and a link to their village\'s active Facebook group.',
-      verifyStep3: 'Milestone-gated shipping: For laptops or gear, ship a small first batch (e.g. 3–5 units) and confirm signed delivery photos before sending the rest.',
-      verifyStep4: 'Direct vendor payment: For supplies or funds, consider paying a verified local shop/vendor directly and having the school co-sign the receipt in the thread.',
+      verifyChecklistTitle: 'Verify & Donate Safely',
       askProofQuickBtn: 'Ask for Live Proof',
       askSocialQuickBtn: 'Ask for Social / Village Links',
       askVoucherQuickBtn: 'Ask for Voucher',
+      sendSampleBtn: 'Send Them a Sample',
+      sendThirdPartyBtn: 'Send to a Trusted Third Party',
       checkMapsBtn: 'Check on Maps ↗',
       timestamped: '✓ Timestamped',
       claimedBy: 'Donor',
@@ -127,14 +125,12 @@
       tierTrusted: '✓ معتمد من شريك موثوق',
       tierCommunity: '✓ اعتماد مجتمعي موقّع',
       tierUnvouched: '⚠ غير معتمد بعد',
-      verifyChecklistTitle: 'كيف تتحقق وتتبرع بأمان:',
-      verifyStep1: 'تحقق من الشارة أعلاه — الأخضر يعني أن جمعية شريكة أو مكتباً تعليمياً معروفاً قد وثّق هذا الطلب.',
-      verifyStep2: 'اطلب صورة أو فيديو حديثاً يحمل رمز التحقق اليومي أمام لافتة المدرسة، إضافةً إلى رابط فيديو من داخل المدرسة منشور على صفحتها في فيسبوك/إنستغرام، ورابط مجموعة القرية أو الحي النشطة على فيسبوك.',
-      verifyStep3: 'الشحن على دفعات (مراحل): للمعدات والحواسيب، أرسل دفعة أولى صغيرة (مثلاً ٣–٥ أجهزة) وتأكد من صور الاستلام الموقّعة قبل إرسال الباقي.',
-      verifyStep4: 'الدفع المباشر للمورّد: للتمويل أو المستلزمات، يمكنك الدفع مباشرة لمحل أو مورّد محلي موثوق على أن توقّع المدرسة إيصال الاستلام داخل المحادثة.',
+      verifyChecklistTitle: 'تحقّق وتبرّع بأمان',
       askProofQuickBtn: 'اطلب إثباتاً مباشراً',
       askSocialQuickBtn: 'اطلب روابط فيسبوك والقرية',
       askVoucherQuickBtn: 'اطلب جهة ضامنة',
+      sendSampleBtn: 'أرسل دفعة تجريبية (عيّنة)',
+      sendThirdPartyBtn: 'أرسل عبر طرف ثالث موثوق',
       checkMapsBtn: 'تحقق على الخريطة ↗',
       timestamped: '✓ موثّق زمنياً',
       claimedBy: 'المتبرع',
@@ -830,19 +826,13 @@
     statusBox.appendChild(boxDiv);
     el.proofModalBody.appendChild(statusBox);
 
-    const checklist = document.createElement('div');
-    checklist.className = 'verify-checklist-box';
-    const clTitle = document.createElement('strong');
-    clTitle.textContent = c('verifyChecklistTitle');
-    const clList = document.createElement('ol');
-    for (const key of ['verifyStep1', 'verifyStep2', 'verifyStep3', 'verifyStep4']) {
-      const li = document.createElement('li');
-      li.textContent = c(key);
-      clList.appendChild(li);
-    }
-    checklist.append(clTitle, clList);
-
     if (req.status === 'open') {
+      const checklist = document.createElement('div');
+      checklist.className = 'verify-checklist-box';
+      const clTitle = document.createElement('strong');
+      clTitle.textContent = c('verifyChecklistTitle');
+      checklist.appendChild(clTitle);
+
       const quickBar = document.createElement('div');
       quickBar.className = 'verify-quick-actions';
 
@@ -850,35 +840,25 @@
         req.liveLink && req.liveLink.includes('#live=')
           ? req.liveLink
           : `./index.html?fulfill=${encodeURIComponent(req.id)}`;
-      const joinSep = baseThreadHref.includes('#live=') ? '&' : '&';
+      const joinSep = '&';
 
-      const proofActionLink = document.createElement('a');
-      proofActionLink.className = 'jump-pill-btn';
-      proofActionLink.style.textDecoration = 'none';
-      proofActionLink.href = `${baseThreadHref}${joinSep}action=proof`;
-      proofActionLink.textContent = c('askProofQuickBtn');
-      quickBar.appendChild(proofActionLink);
+      const addAction = (actionParam, label) => {
+        const a = document.createElement('a');
+        a.href = `${baseThreadHref}${joinSep}action=${actionParam}`;
+        a.textContent = label;
+        quickBar.appendChild(a);
+      };
 
-      const socialActionLink = document.createElement('a');
-      socialActionLink.className = 'jump-pill-btn';
-      socialActionLink.style.textDecoration = 'none';
-      socialActionLink.href = `${baseThreadHref}${joinSep}action=ask_social`;
-      socialActionLink.textContent = c('askSocialQuickBtn');
-      quickBar.appendChild(socialActionLink);
-
+      addAction('proof', c('askProofQuickBtn'));
+      addAction('ask_social', c('askSocialQuickBtn'));
       if (!fp) {
-        const voucherActionLink = document.createElement('a');
-        voucherActionLink.className = 'jump-pill-btn';
-        voucherActionLink.style.textDecoration = 'none';
-        voucherActionLink.href = `${baseThreadHref}${joinSep}action=ask_voucher`;
-        voucherActionLink.textContent = c('askVoucherQuickBtn');
-        quickBar.appendChild(voucherActionLink);
+        addAction('ask_voucher', c('askVoucherQuickBtn'));
       }
+      addAction('send_sample', c('sendSampleBtn'));
+      addAction('third_party', c('sendThirdPartyBtn'));
 
       if (loc.location && loc.location !== 'Local / Online') {
         const mapsLink = document.createElement('a');
-        mapsLink.className = 'jump-pill-btn';
-        mapsLink.style.textDecoration = 'none';
         mapsLink.target = '_blank';
         mapsLink.rel = 'noopener noreferrer';
         mapsLink.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${loc.title} ${loc.location}`)}`;
@@ -887,9 +867,8 @@
       }
 
       checklist.appendChild(quickBar);
+      el.proofModalBody.appendChild(checklist);
     }
-
-    el.proofModalBody.appendChild(checklist);
 
     if (req.tipHash) {
       const hashLine = document.createElement('div');

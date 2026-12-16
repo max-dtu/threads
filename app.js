@@ -3327,6 +3327,22 @@
         resizeComposer();
         updateSendButton();
         el.messageInput.focus();
+      } else if (quickAction === 'send_sample') {
+        const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+        el.messageInput.value = isAr
+          ? 'مرحباً! نود البدء بإرسال دفعة تجريبية صغيرة أولاً (مثلاً ٣ إلى ٥ أجهزة). بمجرد استلامكم لها وإرسال صورة الاستلام الموقّعة هنا، سنرسل باقي الدفعة. هل يناسبكم ذلك؟'
+          : 'Hi! We would like to start by sending a small first sample batch (e.g., 3–5 items). Once you receive it and post a signed delivery photo here, we will ship the rest. Does that work for you?';
+        resizeComposer();
+        updateSendButton();
+        el.messageInput.focus();
+      } else if (quickAction === 'third_party') {
+        const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+        el.messageInput.value = isAr
+          ? 'مرحباً! نفضّل إرسال التبرع أو الدفع عبر طرف ثالث موثوق (محل محلي معروف أو جمعية شريكة) يقوم بالتسليم وتوقيع الإيصال هنا في المحادثة. هل لديكم طرف ثالث موثوق تقترحونه؟'
+          : 'Hi! We prefer to send the donation or payment through a trusted third party (a verified local shop, NGO, or partner) who can hand it over and co-sign the receipt here. Could you share a trusted third party we can coordinate with?';
+        resizeComposer();
+        updateSendButton();
+        el.messageInput.focus();
       }
     } catch (err) {
       showToast(err.message || 'Could not verify shared link');
