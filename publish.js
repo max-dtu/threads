@@ -270,6 +270,9 @@ a{color:var(--accent)}button{font:inherit;cursor:pointer;border:none;background:
 .back{display:inline-flex;align-items:center;gap:6px;font-size:.88rem;font-weight:600;color:var(--muted);text-decoration:none}
 .back:hover{color:var(--text)}
 .badge{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(16,185,129,.14);color:var(--accent);font-size:.74rem;font-weight:600}
+.site-header{padding:6px 2px 18px;margin-bottom:18px;border-bottom:1px solid var(--border)}
+.site-header h1{margin:0;font-size:1.6rem;font-weight:800;letter-spacing:-.03em}
+.site-header p{margin:6px 0 0;font-size:.86rem;color:var(--muted)}
 .hero{display:flex;align-items:center;gap:14px;padding:18px;border-radius:16px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow);margin-bottom:14px}
 .avatar{width:44px;height:44px;border-radius:999px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;flex-shrink:0}
 .hero h1{margin:0;font-size:1.25rem;letter-spacing:-.02em}.hero p{margin:2px 0 0;font-size:.82rem;color:var(--muted)}
@@ -376,13 +379,10 @@ audio{width:100%;min-width:220px;height:36px}
 </head>
 <body>
 <div class="wrap">
-  <div class="hero">
-    <div class="avatar" style="background:#10b981">T</div>
-    <div>
-      <h1>${escapeHtml(config.siteTitle || 'My Threads')}</h1>
-      <p>Published from Threads · ${publicThreads.length} public ${publicThreads.length === 1 ? 'thread' : 'threads'}</p>
-    </div>
-  </div>
+  <header class="site-header">
+    <h1>${escapeHtml(config.siteTitle || 'My Threads')}</h1>
+    <p>Published from Threads · ${publicThreads.length} public ${publicThreads.length === 1 ? 'thread' : 'threads'}</p>
+  </header>
   ${cardsHtml}
 </div>
 </body>
