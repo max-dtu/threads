@@ -76,6 +76,7 @@
       pastDeliveryOne: '★ 1 past delivery vouched',
       pastDeliveriesMany: '★ {n} past deliveries vouched',
       verifyBtnLabel: 'Verify',
+      viewThreadBtn: 'View Thread',
       verifyGroupLabel: 'Verify first',
       sendGroupLabel: 'Send donation',
       sponsorGroupLabel: 'Sponsor safely (via voucher / vendor)',
@@ -176,6 +177,7 @@
       pastDeliveryOne: '★ وثّق تسليماً سابقاً (١)',
       pastDeliveriesMany: '★ وثّق {n} تسليمات سابقة',
       verifyBtnLabel: 'تحقّق',
+      viewThreadBtn: 'عرض المحادثة',
       verifyGroupLabel: 'تحقّق أولاً',
       sendGroupLabel: 'إرسال التبرع',
       sponsorGroupLabel: 'كفالة آمنة (عبر الضامن أو المورّد)',
@@ -962,6 +964,15 @@
         verifyBtn.textContent = c('verifyBtnLabel');
         verifyBtn.addEventListener('click', () => openProofModal(req));
         actions.appendChild(verifyBtn);
+
+        const viewThreadLink = document.createElement('a');
+        viewThreadLink.className = 'btn btn-primary small-btn';
+        viewThreadLink.href =
+          req.liveLink && req.liveLink.includes('#live=')
+            ? req.liveLink
+            : `./index.html?fulfill=${encodeURIComponent(req.id)}`;
+        viewThreadLink.textContent = c('viewThreadBtn');
+        actions.appendChild(viewThreadLink);
       } else {
         const inspectBtn = document.createElement('button');
         inspectBtn.type = 'button';
@@ -980,6 +991,13 @@
           fulfillLink.textContent = c('connectSkillBtn');
           actions.appendChild(fulfillLink);
         } else {
+          if (req.liveLink && req.liveLink.includes('#live=')) {
+            const viewThreadLink = document.createElement('a');
+            viewThreadLink.className = 'btn btn-primary small-btn';
+            viewThreadLink.href = req.liveLink;
+            viewThreadLink.textContent = c('viewThreadBtn');
+            actions.appendChild(viewThreadLink);
+          }
           const statusNote = document.createElement('span');
           statusNote.className = 'published-time';
           statusNote.textContent = req.status === 'delivered' ? c('viewDelivered') : c('inTransit');
