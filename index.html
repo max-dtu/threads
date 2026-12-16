@@ -659,6 +659,17 @@
             <span id="easy-link-hint">Anyone who taps your link can verify your signature, reply, or sign off directly in Threads.</span>
           </div>
 
+          <div class="easy-html-controls" style="margin-bottom:8px">
+            <label class="easy-pass-toggle">
+              <input id="easy-link-pw-checkbox" type="checkbox" />
+              <span>Require group password (Link + Password)</span>
+            </label>
+            <div id="easy-link-pw-row" class="input-with-btn" hidden>
+              <input id="easy-link-pw-input" class="text-input" type="text" placeholder="Enter group password (share separately)" autocomplete="off" />
+              <button id="easy-link-pw-gen" class="btn btn-ghost small-btn" type="button">Generate</button>
+            </div>
+          </div>
+
           <textarea id="easy-share-preview" class="share-preview-box" rows="4" readonly aria-label="Share message preview"></textarea>
 
           <div class="social-share-row">

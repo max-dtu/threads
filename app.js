@@ -319,6 +319,10 @@
     publishCloseBtn: document.getElementById('publish-close-btn'),
     publishEasyPanel: document.getElementById('publish-easy-panel'),
     easyLinkHint: document.getElementById('easy-link-hint'),
+    easyLinkPwCheckbox: document.getElementById('easy-link-pw-checkbox'),
+    easyLinkPwRow: document.getElementById('easy-link-pw-row'),
+    easyLinkPwInput: document.getElementById('easy-link-pw-input'),
+    easyLinkPwGen: document.getElementById('easy-link-pw-gen'),
     easySharePreview: document.getElementById('easy-share-preview'),
     shareWhatsappBtn: document.getElementById('share-whatsapp-btn'),
     shareEmailBtn: document.getElementById('share-email-btn'),
@@ -623,12 +627,23 @@
       };
     }
     if (thread.sync || thread.verifiable) {
+      const hasPw = Boolean(thread.sync && thread.sync.passwordProtected);
       return {
         cls: 'is-invite',
-        label: isAr ? '👥 بدعوة فقط' : '👥 Invite-Only',
-        title: isAr
-          ? 'مجموعة مشفّرة بدعوة فقط — لا يدخلها إلا من يملك الرابط'
-          : 'Encrypted invite-only group — only people with the link can join',
+        label: hasPw
+          ? isAr
+            ? '🔐 رابط + كلمة مرور'
+            : '🔐 Link + Password'
+          : isAr
+            ? '👥 بدعوة فقط'
+            : '👥 Invite-Only',
+        title: hasPw
+          ? isAr
+            ? 'مجموعة مشفّرة محمية برابط وكلمة مرور'
+            : 'Encrypted invite-only group protected by Link + Password'
+          : isAr
+            ? 'مجموعة مشفّرة بدعوة فقط — يمكن حمايتها برابط وكلمة مرور من زر المشاركة'
+            : 'Encrypted invite-only group — optionally protect with Link + Password in Share',
       };
     }
     return {
@@ -3018,6 +3033,12 @@
       el.easyPrivateCheckbox.checked = false;
       el.easyPassRow.hidden = true;
       el.easyPassInput.value = '';
+      if (el.easyLinkPwCheckbox) {
+        const isPublicListing = Boolean(thread.listedOnBoard || thread.listingCategory);
+        el.easyLinkPwCheckbox.checked = !isPublicListing && Boolean(thread.sync && thread.sync.passwordProtected);
+        el.easyLinkPwRow.hidden = !el.easyLinkPwCheckbox.checked;
+        el.easyLinkPwInput.value = '';
+      }
       el.publishModal.hidden = false;
       populateEasyShareLinks(thread);
       return;
@@ -3291,11 +3312,25 @@
         await window.ThreadsSync.pushThread(thread);
         await persistState();
         restartSyncPolling();
-        const liveUrl = window.ThreadsSync.createLiveActionLink(baseAppUrl, thread);
+        const wantPw = Boolean(el.easyLinkPwCheckbox && el.easyLinkPwCheckbox.checked);
+        const linkPw = wantPw && el.easyLinkPwInput ? el.easyLinkPwInput.value.trim() : '';
+        const liveUrl =
+          wantPw && linkPw && window.ThreadsSync.createPasswordProtectedLiveLink
+            ? await window.ThreadsSync.createPasswordProtectedLiveLink(baseAppUrl, thread, linkPw)
+            : window.ThreadsSync.createLiveActionLink(baseAppUrl, thread);
         if (liveUrl) {
           actionUrl = liveUrl;
-          hintText =
-            '✓ Live E2EE Sync active — replies from the other person will appear in your thread automatically!';
+          if (wantPw && linkPw) {
+            thread.sync.passwordProtected = true;
+            await persistState();
+            renderThreadList();
+            renderActiveThread();
+            hintText =
+              '🔐 Link + Password active — share the link here and send the password separately. Nobody can open it without both!';
+          } else {
+            hintText =
+              '✓ Live E2EE Sync active — replies from the other person will appear in your thread automatically!';
+          }
         }
       } catch {
         // Fallback smoothly to offline #record= link if relay unreachable
@@ -4250,6 +4285,29 @@
       if (el.easySharePreview.value) copyMessage(el.easySharePreview.value);
     });
     el.easySendVoucherBtn.addEventListener('click', handleEasySendVoucher);
+    if (el.easyLinkPwCheckbox) {
+      el.easyLinkPwCheckbox.addEventListener('change', () => {
+        el.easyLinkPwRow.hidden = !el.easyLinkPwCheckbox.checked;
+        if (el.easyLinkPwCheckbox.checked && !el.easyLinkPwInput.value.trim()) {
+          el.easyLinkPwInput.value = window.ThreadsPublish.generatePassphrase();
+        }
+        const th = getActiveThread();
+        if (th) populateEasyShareLinks(th);
+      });
+    }
+    if (el.easyLinkPwInput) {
+      el.easyLinkPwInput.addEventListener('input', () => {
+        const th = getActiveThread();
+        if (th) populateEasyShareLinks(th);
+      });
+    }
+    if (el.easyLinkPwGen) {
+      el.easyLinkPwGen.addEventListener('click', () => {
+        el.easyLinkPwInput.value = window.ThreadsPublish.generatePassphrase();
+        const th = getActiveThread();
+        if (th) populateEasyShareLinks(th);
+      });
+    }
     el.easyPrivateCheckbox.addEventListener('change', () => {
       const on = el.easyPrivateCheckbox.checked;
       el.easyPassRow.hidden = !on;

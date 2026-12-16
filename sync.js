@@ -123,6 +123,62 @@
     };
   }
 
+  function toB64Url(bytes) {
+    return window.ThreadsCrypto.bytesToBase64(bytes)
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/g, '');
+  }
+
+  function fromB64Url(str) {
+    const pad = str.length % 4 === 0 ? '' : '='.repeat(4 - (str.length % 4));
+    const b64 = str.replace(/-/g, '+').replace(/_/g, '/') + pad;
+    return window.ThreadsCrypto.base64ToBytes(b64);
+  }
+
+  async function deriveLinkWrapKey(password, saltBytes) {
+    const keyMaterial = await crypto.subtle.importKey(
+      'raw',
+      new TextEncoder().encode(String(password)),
+      'PBKDF2',
+      false,
+      ['deriveKey']
+    );
+    return crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt: saltBytes, iterations: 150000, hash: 'SHA-256' },
+      keyMaterial,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt', 'decrypt']
+    );
+  }
+
+  async function createPasswordProtectedLiveLink(baseAppUrl, thread, password) {
+    if (!thread || !thread.sync || !thread.sync.relayUrl || !thread.sync.channelId || !thread.sync.syncKey) {
+      return null;
+    }
+    const cleanPw = String(password || '').trim();
+    if (!cleanPw) return createLiveActionLink(baseAppUrl, thread);
+
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const wrapKey = await deriveLinkWrapKey(cleanPw, salt);
+    const enc = await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv },
+      wrapKey,
+      new TextEncoder().encode(thread.sync.syncKey)
+    );
+    const payload = encodeB64UrlJson({
+      r: cleanRelayUrl(thread.sync.relayUrl),
+      c: thread.sync.channelId,
+      pw: 1,
+      s: toB64Url(salt),
+      iv: toB64Url(iv),
+      ek: toB64Url(new Uint8Array(enc)),
+    });
+    return `${baseAppUrl}#live=${payload}`;
+  }
+
   function createLiveActionLink(baseAppUrl, thread) {
     if (!thread || !thread.sync || !thread.sync.relayUrl || !thread.sync.channelId || !thread.sync.syncKey) {
       return null;
@@ -135,11 +191,45 @@
     return `${baseAppUrl}#live=${payload}`;
   }
 
-  async function joinFromLiveLink(encoded) {
+  async function joinFromLiveLink(encoded, requestPassword) {
     const parsed = decodeB64UrlJson(encoded);
-    if (!parsed || !parsed.r || !parsed.c || !parsed.k) {
+    if (!parsed || !parsed.r || !parsed.c || (!parsed.k && !parsed.pw)) {
       throw new Error('Invalid live sync link.');
     }
+
+    let syncKey = parsed.k || '';
+    const isPasswordProtected = Boolean(parsed.pw && parsed.ek && parsed.s && parsed.iv);
+
+    if (isPasswordProtected) {
+      const salt = fromB64Url(parsed.s);
+      const iv = fromB64Url(parsed.iv);
+      const ek = fromB64Url(parsed.ek);
+      let attempt = 0;
+      while (!syncKey) {
+        const pw =
+          typeof requestPassword === 'function'
+            ? await requestPassword(attempt > 0)
+            : window.prompt(
+                attempt > 0
+                  ? 'Incorrect password. Enter the group password to unlock this thread:'
+                  : 'This invite-only thread is password-protected. Enter the group password:'
+              );
+        if (pw === null) {
+          throw new Error('Password entry cancelled.');
+        }
+        try {
+          const wrapKey = await deriveLinkWrapKey(pw.trim(), salt);
+          const dec = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, wrapKey, ek);
+          syncKey = new TextDecoder().decode(dec);
+        } catch {
+          attempt += 1;
+          if (attempt >= 5) {
+            throw new Error('Too many incorrect password attempts.');
+          }
+        }
+      }
+    }
+
     const base = cleanRelayUrl(parsed.r);
     const res = await fetch(`${base}/relay/${encodeURIComponent(parsed.c)}`);
     if (res.status === 404) {
@@ -152,7 +242,7 @@
     if (!data || !data.envelope) {
       throw new Error('Relay returned empty envelope.');
     }
-    const bundle = await window.ThreadsCrypto.decryptJSONWithRawKey(parsed.k, data.envelope);
+    const bundle = await window.ThreadsCrypto.decryptJSONWithRawKey(syncKey, data.envelope);
     if (!bundle || !bundle.thread) {
       throw new Error('Could not decrypt shared record.');
     }
@@ -161,8 +251,9 @@
     bundle.thread.sync = {
       relayUrl: base,
       channelId: parsed.c,
-      syncKey: parsed.k,
+      syncKey,
       lastVersion: Number(data.version) || 1,
+      ...(isPasswordProtected ? { passwordProtected: true } : {}),
     };
     return bundle;
   }
@@ -174,6 +265,7 @@
     pushThread,
     pullThread,
     createLiveActionLink,
+    createPasswordProtectedLiveLink,
     joinFromLiveLink,
   };
 })();
