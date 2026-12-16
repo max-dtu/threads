@@ -718,7 +718,8 @@
       const avatar = document.createElement('div');
       avatar.className = 'avatar';
       avatar.style.backgroundColor = thread.color || COLORS[0];
-      avatar.textContent = getInitials(thread.title);
+      const displayTitle = getThreadDisplayTitle(thread);
+      avatar.textContent = getInitials(displayTitle);
 
       const body = document.createElement('div');
       body.className = 'thread-item-body';
@@ -728,7 +729,7 @@
 
       const title = document.createElement('span');
       title.className = 'thread-item-title';
-      title.textContent = thread.title;
+      title.textContent = displayTitle;
 
       const lastMsg = thread.messages[thread.messages.length - 1];
       const time = document.createElement('span');
@@ -789,7 +790,7 @@
 
   function formatThreadPublicIdLabel(thread) {
     if (!thread) return '';
-    const pubId = thread.listingId || (thread.listingCategory ? thread.id : '');
+    const pubId = thread.listingId || (thread.listingCategory ? thread.id.slice(0, 8) : '');
     if (!pubId) return '';
     const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
     const cat = thread.listingCategory || '';
@@ -800,6 +801,14 @@
       return isAr ? `نادٍ ${pubId}` : `club ${pubId}`;
     }
     return isAr ? `تبرّع ${pubId}` : `donation ${pubId}`;
+  }
+
+  function getThreadDisplayTitle(thread) {
+    if (!thread) return '';
+    if (thread.listingCategory || thread.listingId) {
+      return formatThreadPublicIdLabel(thread) || thread.title;
+    }
+    return thread.title;
   }
 
   function renderActiveThread({ scrollToBottom = false } = {}) {
@@ -816,9 +825,10 @@
     el.emptyState.hidden = true;
     el.threadView.hidden = false;
 
+    const displayTitle = getThreadDisplayTitle(thread);
     el.chatAvatar.style.backgroundColor = thread.color || COLORS[0];
-    el.chatAvatar.textContent = getInitials(thread.title);
-    el.chatTitle.textContent = thread.title;
+    el.chatAvatar.textContent = getInitials(displayTitle);
+    el.chatTitle.textContent = displayTitle;
 
     if (el.chatScopeBadge) {
       const scope = getThreadScopeInfo(thread);
@@ -829,10 +839,8 @@
     }
 
     const count = thread.messages.length;
-    const pubLabel = formatThreadPublicIdLabel(thread);
-    const publicIdPart = pubLabel ? ` · ${pubLabel}` : '';
     el.chatSubtitle.textContent = thread.verifiable
-      ? `Tamper-proof record · ${count} ${count === 1 ? 'entry' : 'entries'}${publicIdPart}`
+      ? `Tamper-proof record · ${count} ${count === 1 ? 'entry' : 'entries'}`
       : count === 0
         ? 'Empty thread'
         : `${count} ${count === 1 ? 'message' : 'messages'}`;
@@ -1691,22 +1699,40 @@
 
   async function createThread(title, color, verifiable = false, template = null) {
     const now = Date.now();
+    const threadId = createId();
+    const isListingTpl = Boolean(
+      template &&
+        (template.id === 'skills' ||
+          template.id === 'aid' ||
+          template.id === 'donation' ||
+          template.id === 'family_essentials')
+    );
+    const listingCat = isListingTpl
+      ? template.id === 'skills'
+        ? 'skills'
+        : template.id === 'family_essentials'
+          ? 'family_essentials'
+          : template.id === 'donation'
+            ? 'funds'
+            : 'equipment'
+      : '';
+    const preListingId = isListingTpl ? `${threadId.slice(0, 8)}-${now.toString(36).slice(-4)}` : '';
+    const initialTitle = isListingTpl
+      ? listingCat === 'skills'
+        ? `service/sell ${preListingId}`
+        : `donation ${preListingId}`
+      : title.trim();
+
     const thread = {
-      id: createId(),
-      title: title.trim(),
+      id: threadId,
+      title: initialTitle,
       color: color || COLORS[0],
       pinned: false,
       verifiable: Boolean(verifiable),
-      ...(template && (template.id === 'skills' || template.id === 'aid' || template.id === 'donation' || template.id === 'family_essentials')
+      ...(isListingTpl
         ? {
-            listingCategory:
-              template.id === 'skills'
-                ? 'skills'
-                : template.id === 'family_essentials'
-                  ? 'family_essentials'
-                  : template.id === 'donation'
-                    ? 'funds'
-                    : 'equipment',
+            listingCategory: listingCat,
+            listingId: preListingId,
             listedOnBoard: false,
           }
         : {}),
@@ -2034,7 +2060,7 @@
     const needLine = priceVal ? `${needVal} · ${priceVal}` : needVal;
 
     const listing = {
-      id: `${thread.id.slice(0, 12)}-${Date.now().toString(36)}`,
+      id: thread.listingId || `${thread.id.slice(0, 8)}-${Date.now().toString(36).slice(-4)}`,
       status: 'open',
       category: cat,
       studentsImpacted: 1,
