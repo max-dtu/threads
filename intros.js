@@ -1115,8 +1115,8 @@
         : thread.title;
       chip.textContent = closed
         ? isAr
-          ? `🔒 تم حذف وإغلاق المحادثة من قِبل الولي (${thread.closedByWaliName || 'الولي'})`
-          : `🔒 Deleted & closed by Wali (${thread.closedByWaliName || 'Wali'})`
+          ? `🔒 تم إغلاق المحادثة من قِبل الولي (${thread.closedByWaliName || 'الولي'}) — نسخة محلية للقراءة فقط`
+          : `🔒 Closed by Wali (${thread.closedByWaliName || 'Wali'}) — read-only local snapshot`
         : accepted
           ? isAr
             ? `👥 محادثة ثلاثية مشفّرة: ${participantsText}`
@@ -1130,8 +1130,8 @@
         const ruleChip = document.createElement('span');
         ruleChip.className = 'participant-chip';
         ruleChip.textContent = isAr
-          ? `🛡️ الولي فقط (${thread.waliName || 'الولي'}) يمكنه حذف هذه المحادثة`
-          : `🛡️ Only Wali (${thread.waliName || 'Wali'}) can delete this thread`;
+          ? `🛡️ الولي فقط (${thread.waliName || 'الولي'}) يمكنه إغلاق هذه المحادثة`
+          : `🛡️ Only Wali (${thread.waliName || 'Wali'}) can close this chat`;
         el.threadActionRow.appendChild(ruleChip);
       }
     } else if (!thread.coordinatorSnapshotOnly) {
@@ -1170,7 +1170,7 @@
         delBtn.className = 'btn btn-ghost small-btn';
         delBtn.style.color = 'var(--danger)';
         delBtn.style.marginInlineStart = 'auto';
-        delBtn.textContent = isAr ? 'حذف الملف من القائمة' : 'Delete Public Profile';
+        delBtn.textContent = isAr ? 'إلغاء النشر وإغلاق' : 'Unlist & Close';
         delBtn.addEventListener('click', () => handleUnlistProfile(thread));
         el.threadActionRow.appendChild(delBtn);
       }
@@ -1858,8 +1858,8 @@
           thread: matchThread,
           identity,
           text: isAr
-            ? `✓ قبل ${identity.displayName} طلب التعارف — بدأت المحادثة الثلاثية المشفّرة (${matchThread.matchParticipants.join(' · ')}). ملاحظة للجميع: الولي (${waliName}) فقط يمكنه حذف أو إغلاق هذه المحادثة.`
-            : `✓ ${identity.displayName} accepted the introduction — Private 3-person encrypted chat started (${matchThread.matchParticipants.join(' · ')}). Note to all 3: Only the Wali (${waliName}) can delete or close this thread.`,
+            ? `✓ قبل ${identity.displayName} طلب التعارف — بدأت المحادثة الثلاثية المشفّرة (${matchThread.matchParticipants.join(' · ')}). ملاحظة للجميع: الولي (${waliName}) فقط يمكنه إغلاق هذه المحادثة (مع احتفاظ كل طرف بنسخة محلية للقراءة فقط).`
+            : `✓ ${identity.displayName} accepted the introduction — Private 3-person encrypted chat started (${matchThread.matchParticipants.join(' · ')}). Note to all 3: Only the Wali (${waliName}) can close this chat (each person keeps a read-only local snapshot).`,
           attachments: [],
           kind: 'system',
           id: createId(),
@@ -2213,31 +2213,31 @@
         ? th.waliFingerprint || ''
         : (th.introMeta && th.introMeta.waliFingerprint) || '';
       if (!th.closedByWali && !th.coordinatorSnapshotOnly && (waliFp || th.isMatchChat) && myFp !== waliFp) {
-        showToast(isAr ? 'الولي فقط يمكنه حذف هذه المحادثة.' : 'Only the Wali can delete this thread.');
+        showToast(isAr ? 'الولي فقط يمكنه إغلاق هذه المحادثة.' : 'Only the Wali can close this chat.');
         return;
       }
       const promptMsg = th.listedOnBoard && th.deleteToken
         ? isAr
-          ? `حذف "${th.title}" من قائمة التعارف العامة ومن هذا الجهاز؟`
-          : `Delete "${th.title}" from the public list AND this device?`
+          ? `إلغاء نشر "${th.title}" من القائمة العامة وإغلاقه؟`
+          : `Unlist "${th.title}" from Browse and close it?`
         : th.isMatchChat && !th.closedByWali
           ? isAr
-            ? `إغلاق وحذف المحادثة الثلاثية "${th.title}" لجميع الأطراف الثلاثة؟`
-            : `Close & delete 3-person chat "${th.title}" for all 3 parties?`
+            ? `إغلاق المحادثة الثلاثية "${th.title}" للجميع؟ (يحتفظ كل طرف بنسخة محلية للقراءة فقط)`
+            : `Close 3-person chat "${th.title}" for all 3 parties? (Each person keeps a read-only local snapshot.)`
           : isAr
-            ? `حذف "${th.title}" من هذا الجهاز؟`
-            : `Delete "${th.title}" from this device?`;
+            ? `إزالة النسخة المحلية من "${th.title}" من هذا الجهاز؟`
+            : `Remove local snapshot of "${th.title}" from this device?`;
       if (!window.confirm(promptMsg)) return;
 
-      // Notify all participants when the Wali closes/deletes a synced thread
+      // Notify all participants when the Wali closes a synced thread
       if (th.sync && !th.coordinatorSnapshotOnly && !th.closedByWali && myId) {
         try {
           const closeNode = await window.ThreadsChain.createSignedNode({
             thread: th,
             identity: myId,
             text: isAr
-              ? `🔒 تم حذف وإغلاق هذه المحادثة من قِبل الولي (${myId.displayName}).`
-              : `🔒 This thread was deleted & closed by Wali (${myId.displayName}).`,
+              ? `🔒 تم إغلاق هذه المحادثة من قِبل الولي (${myId.displayName}) — نسخة محلية للقراءة فقط.`
+              : `🔒 This chat was closed by Wali (${myId.displayName}) — read-only local snapshot.`,
             attachments: [],
             kind: 'system',
             id: createId(),
