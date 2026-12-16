@@ -1,0 +1,17 @@
+{
+  "name": "Family Introductions — Vouched & Private",
+  "short_name": "Family Intros",
+  "description": "Dignified, family-vouched introductions with mutual Person ↔ Wali sign-off, Trusted Coordinator verification, and end-to-end encrypted inquiries.",
+  "start_url": "./intros.html",
+  "display": "standalone",
+  "background_color": "#0b1116",
+  "theme_color": "#10b981",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

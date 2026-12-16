@@ -8,9 +8,9 @@
 
   const COPY = {
     en: {
-      backToApp: '← Open App',
-      navTitle: 'Vouched Introductions',
-      heroTitle: 'Private, Vouched Introductions',
+      backToApp: 'My Threads',
+      navTitle: 'Family Introductions',
+      heroTitle: 'Vouched Family Introductions',
       heroSub:
         'A dignified, women-first space. Women and families browse privately without ever posting a public profile—and initiate an end-to-end encrypted conversation only if values align.',
       addBtn: 'Add Profile',
@@ -36,9 +36,9 @@
       noResults: 'No matching profiles found.',
     },
     ar: {
-      backToApp: '← فتح التطبيق',
-      navTitle: 'التعارف العائلي الموثّق',
-      heroTitle: 'تعارف عائلي خاص وموثّق',
+      backToApp: 'محادثاتي',
+      navTitle: 'التعارف العائلي',
+      heroTitle: 'تعارف عائلي موثّق',
       heroSub:
         'مساحة محترمة تحمي خصوصية المرأة بالكامل. تتصفح المرأة أو أهلها الملفات الموثّقة بخصوصية تامة دون نشر أي ملف أو صورة، وتبدأ محادثة مشفّرة فقط عند التوافق.',
       addBtn: 'إضافة ملف تعارف',

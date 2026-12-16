@@ -1,4 +1,4 @@
-const CACHE_NAME = 'threads-pwa-v116';
+const CACHE_NAME = 'threads-pwa-v117';
 const ASSETS = [
   './',
   './index.html',
@@ -22,6 +22,7 @@ const ASSETS = [
   './intros.json',
   './circles.json',
   './manifest.json',
+  './intros-manifest.webmanifest',
   './icon.svg',
   './apple-touch-icon.png',
   './og-card.png',

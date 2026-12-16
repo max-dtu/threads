@@ -3,6 +3,16 @@
 
   const THEME_KEY = 'threads_theme_v1';
   const DEFAULT_RELAY_URL = 'https://threads-zk-relay.xthreads.workers.dev';
+  const _initParams = new URLSearchParams(window.location.search);
+  const _initHash = window.location.hash || '';
+  const isIntrosAppMode =
+    _initParams.get('app') === 'intros' ||
+    _initParams.get('template') === 'intro' ||
+    /[#&]wali=1\b/.test(_initHash);
+  if (isIntrosAppMode) {
+    document.documentElement.setAttribute('data-app-mode', 'intros');
+    document.title = 'Family Introductions — My Threads';
+  }
 
   const COLORS = [
     '#10b981', // emerald
@@ -614,6 +624,7 @@
   function getSortedFilteredThreads() {
     const q = searchQuery.trim().toLowerCase();
     const filtered = state.threads.filter((thread) => {
+      if (isIntrosAppMode && thread.listingCategory !== 'intro') return false;
       if (!q) return true;
       if (thread.title.toLowerCase().includes(q)) return true;
       return thread.messages.some((m) => {
@@ -3141,7 +3152,9 @@
       !thread.introMeta.coordinatorConfirmed;
 
     const relayUrl = getEffectiveRelayUrl();
-    const baseAppUrl = `${window.location.origin}${window.location.pathname}`;
+    const baseAppUrl = isIntroListing
+      ? `${window.location.origin}${window.location.pathname}?app=intros`
+      : `${window.location.origin}${window.location.pathname}`;
     let inviteLink = '';
 
     // For Family Introductions Coordinator approval: send a SNAPSHOT of Node #1 + Family metadata ONLY.
@@ -4299,6 +4312,10 @@
       if (bundle.thread && bundle.thread.coordinatorSnapshotOnly) {
         res.thread.coordinatorSnapshotOnly = true;
       }
+      if (res.thread.listingCategory === 'intro') {
+        document.documentElement.setAttribute('data-app-mode', 'intros');
+        document.title = 'Family Introductions — Verify';
+      }
       if (isVouchInvite) {
         res.thread.vouchInvited = true;
       }
@@ -5043,8 +5060,21 @@
 
   // ---------- Events ----------
   function bindEvents() {
-    el.newThreadBtn.addEventListener('click', createInstantPrivateThread);
-    el.emptyNewThreadBtn.addEventListener('click', createInstantPrivateThread);
+    const handleNewBtnClick = () => {
+      if (isIntrosAppMode) {
+        startFromTemplate('intro');
+      } else {
+        createInstantPrivateThread();
+      }
+    };
+    el.newThreadBtn.addEventListener('click', handleNewBtnClick);
+    el.emptyNewThreadBtn.addEventListener('click', handleNewBtnClick);
+    const introsBackEl = document.getElementById('intros-back-link');
+    if (introsBackEl && isIntrosAppMode) {
+      const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+      introsBackEl.textContent = isAr ? '← القائمة' : '← Profiles';
+      introsBackEl.hidden = false;
+    }
     if (el.quickOfferBtn) {
       el.quickOfferBtn.addEventListener('click', () => startFromTemplate('skills'));
     }

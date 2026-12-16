@@ -31,14 +31,15 @@
     <!-- Sidebar: Thread List -->
     <aside class="sidebar" aria-label="Threads">
       <header class="sidebar-header icon-top-bar">
-        <a class="icon-btn" href="./directory.html" aria-label="Browse Marketplace" title="Browse Marketplace">
+        <a id="intros-back-link" class="dir-back-link intros-only" href="./intros.html" hidden>← Profiles</a>
+        <a class="icon-btn threads-only" href="./directory.html" aria-label="Browse Marketplace" title="Browse Marketplace">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="10"></circle>
             <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
           </svg>
         </a>
 
-        <button id="quick-offer-btn" class="icon-btn" type="button" aria-label="Offer Service or Sell" title="Offer Service or Sell (Teaching, Skills, Goods)">
+        <button id="quick-offer-btn" class="icon-btn threads-only" type="button" aria-label="Offer Service or Sell" title="Offer Service or Sell (Teaching, Skills, Goods)">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
             <line x1="3" y1="6" x2="21" y2="6"></line>
@@ -46,13 +47,13 @@
           </svg>
         </button>
 
-        <button id="quick-donation-btn" class="icon-btn" type="button" aria-label="Request Donation" title="Request Donation">
+        <button id="quick-donation-btn" class="icon-btn threads-only" type="button" aria-label="Request Donation" title="Request Donation">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
           </svg>
         </button>
 
-        <a class="icon-btn" href="./circles.html?host=1" aria-label="Create Club" title="Create Club (4–6 Seats)">
+        <a class="icon-btn threads-only" href="./circles.html?host=1" aria-label="Create Club" title="Create Club (4–6 Seats)">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
             <circle cx="9" cy="7" r="4"></circle>
@@ -92,7 +93,7 @@
               <span data-i18n="menuPasswordLock">Password Lock</span>
               <span id="privacy-badge-text" class="privacy-badge" style="margin-inline-start:auto" data-i18n="local">Local</span>
             </button>
-              <button type="button" class="dropdown-item" data-action="publish-settings" role="menuitem">
+              <button type="button" class="dropdown-item threads-only" data-action="publish-settings" role="menuitem">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <circle cx="12" cy="12" r="10"></circle>
                   <line x1="2" y1="12" x2="22" y2="12"></line>
@@ -106,7 +107,7 @@
                 </svg>
                 <span data-i18n="menuYourName">Your Name &amp; Role</span>
               </button>
-              <a class="dropdown-item" href="./intros.html" role="menuitem" style="text-decoration:none">
+              <a class="dropdown-item threads-only" href="./intros.html" role="menuitem" style="text-decoration:none">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
                   <circle cx="9" cy="7" r="4"></circle>
@@ -115,7 +116,7 @@
                 </svg>
                 <span data-i18n="menuIntrosBoard">Family Introductions (Private)</span>
               </a>
-              <button type="button" class="dropdown-item" data-action="open-templates" role="menuitem">
+              <button type="button" class="dropdown-item threads-only" data-action="open-templates" role="menuitem">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <rect x="3" y="3" width="7" height="7"></rect>
                   <rect x="14" y="3" width="7" height="7"></rect>
