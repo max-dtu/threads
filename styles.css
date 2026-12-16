@@ -2225,6 +2225,10 @@ textarea:focus-visible {
   color: #052e16;
 }
 
+.pwa-install-banner[hidden] {
+  display: none !important;
+}
+
 .pwa-install-banner {
   position: fixed;
   left: 14px;
