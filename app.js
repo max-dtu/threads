@@ -122,9 +122,9 @@
       verifiable: true,
       starterKind: 'message',
       starterDraft:
-        'Private Introduction (Not for Public Posting):\nName / First Name:\nCity & Age Range:\nEducation & Profession:\nCore Values & Family Expectations:\nOpenness to Relocating (e.g. Europe / Local):\nFamily / Community Voucher:',
+        '--- Private Introduction (Not for Public Posting) ---\nName / First Name (or anonymous code for women): \nCity & Age Range: \nEducation & Profession: \nCore Values & Family Expectations: \nOpenness to Relocating (e.g. Europe / Local): \nFamily / Community Voucher: ',
       starterDraftAr:
-        'بطاقة تعارف عائلية خاصة (ليست للنشر العام):\nالاسم الأول:\nالمدينة والفئة العمرية:\nالتعليم والعمل:\nالقيم والتوقعات العائلية:\nالاستعداد للانتقال / السفر:\nالجهة العائلية أو المعرّف الموثوق:',
+        '--- بطاقة تعارف عائلية خاصة (ليست للنشر العام) ---\nالاسم الأول (أو رمز سري للنساء): \nالمدينة والفئة العمرية: \nالتعليم والعمل: \nالقيم والتوقعات العائلية: \nالاستعداد للانتقال / السفر: \nالجهة العائلية أو المعرّف الموثوق: ',
     },
     {
       id: 'evidence',

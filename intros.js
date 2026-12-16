@@ -14,7 +14,7 @@
       heroTitle: 'Private, Vouched Introductions',
       heroSub:
         'A dignified, women-first space. Women and families browse privately without ever posting a public profile—and initiate an end-to-end encrypted conversation only if values align.',
-      addBtn: 'Vet & Add Profile',
+      addBtn: 'Add Profile',
       promises: [
         '✓ Zero photos & zero identifiable info on women\'s listings',
         '✓ Every profile vouched by a family/community reference',
@@ -42,7 +42,7 @@
       heroTitle: 'تعارف عائلي خاص وموثّق',
       heroSub:
         'مساحة محترمة تحمي خصوصية المرأة بالكامل. تتصفح المرأة أو أهلها الملفات الموثّقة بخصوصية تامة دون نشر أي ملف أو صورة، وتبدأ محادثة مشفّرة فقط عند التوافق.',
-      addBtn: 'فحص وإضافة ملف',
+      addBtn: 'إضافة ملف تعارف',
       promises: [
         '✓ بدون صور أو معلومات شخصية لملفات النساء',
         '✓ كل ملف معتمد من جهة عائلية أو مجتمعية',
@@ -457,15 +457,6 @@
       renderGrid();
     });
 
-    el.addProfileBtn.addEventListener('click', () => {
-      vettedCandidate = null;
-      el.vetChecks.hidden = true;
-      el.vetChecks.innerHTML = '';
-      el.vetForm.hidden = true;
-      el.vetNofileFooter.hidden = false;
-      el.vetFileInput.value = '';
-      el.vetModal.hidden = false;
-    });
     el.vetCloseBtn.addEventListener('click', () => (el.vetModal.hidden = true));
     el.vetCancelBtn.addEventListener('click', () => (el.vetModal.hidden = true));
     el.vetFormCancel.addEventListener('click', () => (el.vetModal.hidden = true));
