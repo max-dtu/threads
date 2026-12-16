@@ -5190,6 +5190,13 @@
       await handleFulfillParam();
       await handleIntroParam();
       await handleCircleParam();
+      const tplParam = new URLSearchParams(window.location.search).get('template');
+      if (tplParam) {
+        if (window.history && window.history.replaceState) {
+          window.history.replaceState({}, '', window.location.pathname + window.location.hash);
+        }
+        await startFromTemplate(tplParam);
+      }
     } catch (err) {
       console.error('Threads init error:', err);
       showToast((err && err.message) || 'Could not initialize local storage.');
