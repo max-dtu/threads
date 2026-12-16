@@ -5726,12 +5726,19 @@
       await handleFulfillParam();
       await handleIntroParam();
       await handleCircleParam();
-      const tplParam = new URLSearchParams(window.location.search).get('template');
+      const initParams = new URLSearchParams(window.location.search);
+      const tplParam = initParams.get('template');
+      const openTemplatesParam = initParams.get('templates') === '1';
       if (tplParam) {
         if (window.history && window.history.replaceState) {
           window.history.replaceState({}, '', window.location.pathname + window.location.hash);
         }
         await startFromTemplate(tplParam);
+      } else if (openTemplatesParam) {
+        if (window.history && window.history.replaceState) {
+          window.history.replaceState({}, '', window.location.pathname + window.location.hash);
+        }
+        openThreadModal('create');
       }
     } catch (err) {
       console.error('Threads init error:', err);
