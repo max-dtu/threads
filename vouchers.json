@@ -2,5 +2,15 @@
   "version": 1,
   "updatedAt": "2026-12-16",
   "description": "Curated registry of known community organizations, NGOs, and education coordinators whose Threads signing key fingerprints have been independently verified.",
-  "vouchers": []
+  "vouchers": [
+    {
+      "fingerprint": "9717-f195-2ae4",
+      "name": "max-dtu",
+      "role": "developer",
+      "region": "copenhagen",
+      "verifiedBy": "",
+      "publicProofUrl": "",
+      "verifiedAt": "2026-12-16"
+    }
+  ]
 }
