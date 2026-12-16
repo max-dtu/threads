@@ -342,7 +342,7 @@
   let toastTimer = null;
 
   const el = {
-    navBrandTitle: document.getElementById('nav-brand-title'),
+    navHomeLink: document.getElementById('nav-home-link'),
     tabBrowse: document.getElementById('tab-browse'),
     tabMy: document.getElementById('tab-my'),
     langToggle: document.getElementById('intro-lang-toggle'),
@@ -684,7 +684,6 @@
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
     el.langToggle.textContent = lang === 'ar' ? 'EN' : 'AR';
-    el.navBrandTitle.textContent = c('navTitle');
     el.tabBrowse.textContent = c('tabBrowse');
     if (el.myIdBtn) el.myIdBtn.textContent = lang === 'ar' ? 'هويّتي' : 'My ID';
     updateMyTabCount();
@@ -1982,6 +1981,12 @@
     applyLang();
     renderFilters();
 
+    if (el.navHomeLink) {
+      el.navHomeLink.addEventListener('click', (e) => {
+        e.preventDefault();
+        switchView('browse');
+      });
+    }
     el.tabBrowse.addEventListener('click', () => switchView('browse'));
     el.tabMy.addEventListener('click', () => switchView('my'));
     el.themeToggle.addEventListener('click', toggleTheme);
