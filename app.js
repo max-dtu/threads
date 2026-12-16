@@ -3325,13 +3325,12 @@
           ? '✓ Live encrypted thread joined — your replies will sync automatically!'
           : '✓ Verified record opened — ready to review or Sign Off!'
       );
-      if (quickAction === 'proof') {
-        setTimeout(() => handleChallengeThread(), 250);
-      } else if (quickAction === 'ask_social') {
+      if (quickAction === 'proof' || quickAction === 'ask_social') {
         const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+        const code = window.ThreadsChain.generateChallengeCode();
         el.messageInput.value = isAr
-          ? 'مرحباً، للتحقق من المدرسة قبل التبرع هل يمكنك إرسال:\n1. رابط فيديو قصير من داخل المدرسة منشور على صفحة المدرسة في فيسبوك أو إنستغرام.\n2. رابط مجموعة القرية أو الحي النشطة على فيسبوك.\nشكراً جزيلاً!'
-          : 'Hi! To help verify the school before donating, could you please share:\n1. A link to a short video from inside the school posted on the school\'s Facebook or Instagram page.\n2. A link to your village or town\'s active Facebook group.\nThank you!';
+          ? `مرحباً، للتحقق من المدرسة قبل التبرع يرجى مشاركة:\n1. صورة أو فيديو حديث يحمل رمز التحقق اليومي (${code}) أمام لافتة المدرسة أو الصف.\n2. رابط فيديو قصير من داخل المدرسة منشور على صفحة المدرسة في فيسبوك أو إنستغرام.\n3. رابط مجموعة القرية أو الحي النشطة على فيسبوك.\nشكراً جزيلاً!`
+          : `Hi! To verify the school before donating, could you please share:\n1. A fresh photo or short video holding today's code (${code}) by the school sign or classroom.\n2. A link to a short video from inside the school posted on the school's Facebook or Instagram.\n3. A link to your village or town's active Facebook group.\nThank you!`;
         resizeComposer();
         updateSendButton();
         el.messageInput.focus();

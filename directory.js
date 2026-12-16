@@ -932,7 +932,6 @@
       };
 
       addVerifyAction('proof', c('askProofQuickBtn'));
-      addVerifyAction('ask_social', c('askSocialQuickBtn'));
       if (!fp) {
         addVerifyAction('ask_voucher', c('askVoucherQuickBtn'));
       }
