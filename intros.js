@@ -545,11 +545,13 @@
 
     let model = '';
     let platform = '';
+    let osVersion = '';
     if (navigator.userAgentData && typeof navigator.userAgentData.getHighEntropyValues === 'function') {
       try {
-        const hints = await navigator.userAgentData.getHighEntropyValues(['model', 'platform']);
+        const hints = await navigator.userAgentData.getHighEntropyValues(['model', 'platform', 'platformVersion']);
         if (hints && hints.model) model = String(hints.model).trim();
         if (hints && hints.platform) platform = String(hints.platform).trim();
+        if (hints && hints.platformVersion) osVersion = String(hints.platformVersion).trim().replace(/\.0+$/, '');
       } catch {
         // ignore
       }
@@ -583,7 +585,18 @@
               ? 'Windows'
               : 'Web';
     }
-    return { model, platform, browser, label: `${model} (${platform} · ${browser})` };
+    if (!osVersion) {
+      const aVer = ua.match(/Android\s+([0-9.]+)/i);
+      const iVer = ua.match(/OS\s+([0-9_]+)\s+like Mac OS X/i);
+      const mVer = ua.match(/Mac OS X\s+([0-9_]+)/i);
+      const wVer = ua.match(/Windows NT\s+([0-9.]+)/i);
+      if (aVer) osVersion = aVer[1];
+      else if (iVer) osVersion = iVer[1].replace(/_/g, '.');
+      else if (mVer) osVersion = mVer[1].replace(/_/g, '.');
+      else if (wVer) osVersion = wVer[1];
+    }
+    const osLabel = osVersion ? `${platform} ${osVersion}` : platform;
+    return { model, os: osLabel, browser, label: `${model} · ${osLabel} · ${browser}` };
   }
 
   async function loadStoredIdentity() {
@@ -2052,7 +2065,7 @@
         const fp = (el.idFpCode && el.idFpCode.textContent.trim()) || '';
         if (!fp) return;
         const dev = await getDeviceSummary();
-        const copyBlock = `Public ID: ${fp}\nDevice: ${dev.model} (${dev.platform})\nBrowser: ${dev.browser}`;
+        const copyBlock = `Public ID: ${fp}\nDevice: ${dev.model}\nOS: ${dev.os}\nBrowser: ${dev.browser}`;
         try {
           await navigator.clipboard.writeText(copyBlock);
           showToast(
