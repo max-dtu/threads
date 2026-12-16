@@ -52,6 +52,7 @@
       tierTrusted: '✓ Trusted Partner Verified',
       tierCommunity: '✓ Community Vouched',
       tierUnvouched: '⚠ Not yet vouched',
+      verifyBtnLabel: 'Verify',
       verifyChecklistTitle: 'Verify & Donate Safely',
       askProofQuickBtn: 'Ask for Live Proof',
       askSocialQuickBtn: 'Ask for Social / Village Links',
@@ -125,6 +126,7 @@
       tierTrusted: '✓ معتمد من شريك موثوق',
       tierCommunity: '✓ اعتماد مجتمعي موقّع',
       tierUnvouched: '⚠ غير معتمد بعد',
+      verifyBtnLabel: 'تحقّق',
       verifyChecklistTitle: 'تحقّق وتبرّع بأمان',
       askProofQuickBtn: 'اطلب إثباتاً مباشراً',
       askSocialQuickBtn: 'اطلب روابط فيسبوك والقرية',
@@ -757,7 +759,7 @@
         const verifyBtn = document.createElement('button');
         verifyBtn.type = 'button';
         verifyBtn.className = 'btn btn-primary small-btn';
-        verifyBtn.textContent = c('verifyChecklistTitle');
+        verifyBtn.textContent = c('verifyBtnLabel');
         verifyBtn.addEventListener('click', () => openProofModal(req));
         actions.appendChild(verifyBtn);
       } else {
