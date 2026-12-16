@@ -74,12 +74,37 @@ Enter your deployed Worker URL (`https://threads-zk-relay.<you>.workers.dev`) in
 
 ---
 
-## Security & Privacy Model
+## Cryptography, Security & Transparency Architecture
 
-- **Zero tracking, zero external CDNs, zero analytics.**
-- **Local encryption**: `PBKDF2` (200,000 iterations, SHA-256) + `AES-256-GCM` via native Web Crypto API.
-- **Tamper-evident integrity**: `SHA-256` hash chaining (including attachment hashes) + `ECDSA P-256` digital signatures + free **Bitcoin (OpenTimestamps)** anchoring.
-- **Zero-knowledge sync**: Per-thread 256-bit `AES-256-GCM` keys live strictly inside URL `#live=` fragments, which browsers never send to servers.
+Threads uses **100% native browser Web Crypto API (`crypto.subtle`)** with **zero third-party crypto libraries, zero external CDNs, and zero tracking/analytics**. Anyone (donors, universities, or security auditors) can inspect every line directly in the repository.
+
+### Algorithms & Parameters
+
+| Layer | Primitive / Standard | Parameters & Details | Source |
+| --- | --- | --- | --- |
+| **Local Vault Encryption** (Password Lock) | `PBKDF2-HMAC-SHA256` + `AES-256-GCM` | 256-bit AES key derived from user password with 16-byte random salt, **200,000 iterations**; unique 12-byte random IV per encrypted record/media blob | `crypto.js`, `storage.js` |
+| **Digital Signatures & Identity** | `ECDSA` over NIST **`P-256`** (`secp256r1`) + `SHA-256` | Keypair generated locally in browser; private JWK never leaves the device. Public **12-char Verification ID** (`xxxx-xxxx-xxxx`) is the truncated `SHA-256` of the canonical public JWK | `crypto.js`, `chain.js` |
+| **Append-Only Hash Chain** | `SHA-256` linked list | Genesis hash binds `id`, `title`, `createdAt`. Every node hashes `(index, prevHash, createdAt, authorFingerprint, kind, text, attachment SHA-256 hashes, ledger)` and signs `nodeHash` with `ECDSA P-256`. Any edit or deletion breaks verification immediately | `chain.js` |
+| **Independent Timestamping** | **Bitcoin OpenTimestamps** | Submits the chain tip `SHA-256` hash to public OpenTimestamps calendars (`a.pool.opentimestamps.org` / `b.pool.opentimestamps.org`) to prove a record existed before a specific block | `chain.js` |
+| **Zero-Knowledge Live Sync (`#live=`)** | `AES-256-GCM` (256-bit random key) | Random 32-byte per-thread `syncKey` stored strictly inside the URL `#live=` fragment (never sent in HTTP requests). Channel ID is `SHA-256("threads-zk-channel-v1:" + threadId + ":" + syncKey)`. Relay stores only opaque `{ iv, data }` ciphertext | `sync.js`, `relay/worker.js` |
+| **Link + Password Protection** | `PBKDF2-HMAC-SHA256` + `AES-256-GCM` | For invite-only groups, the 256-bit `syncKey` inside `#live=` is itself encrypted with a password-derived key (16-byte salt, **150,000 iterations**, 12-byte IV). Even if the link leaks, nobody can decrypt without the password | `sync.js` |
+| **Standalone Encrypted HTML** | `PBKDF2-HMAC-SHA256` + `AES-256-GCM` | Optional passphrase encryption for offline `.html` exports with built-in client-side Web Crypto decryption & chain verifier | `publish.js` |
+| **Rate-Limit & Anti-Spam Privacy** | `SHA-256` salted IP hash | Public board rate limits (10 posts/hr, 20 flags/hr) and report deduplication use a truncated `SHA-256` hash of `CF-Connecting-IP` — raw IP addresses are never stored | `relay/worker.js` |
+
+### What the Cloudflare Relay Sees vs. Never Sees
+
+- **Private Threads (`🔒 Private`)**: Never touch the relay at all — 100% local to your device.
+- **Invite-Only & Link + Password Threads (`👥 Invite-Only` / `🔐 Link + Password`)**:
+  - **Relay sees**: Hashed `channelId`, opaque `AES-256-GCM` ciphertext (`iv` + `data`), `nodeCount`, `version`, and timestamp.
+  - **Relay NEVER sees**: Thread titles, messages, photos/files, participant names, decryption keys, or group passwords.
+- **Public Browse Listings (`🌐 Public`)**:
+  - Listing summary metadata (title, city, category, voucher fingerprint, and public `#live=` link so donors/buyers can contact the requester) is stored on `/board/requests` and `/board/circles` with automatic 30-day expiry for open listings and 3-report community auto-hide.
+  - **Anonymous Family Essentials** listings never include real names, street addresses, or face photos, and all donor communication is mediated through a Trusted Voucher.
+
+### Open Trust & Developer Registries
+
+- **`vouchers.json`**: Public, git-audited registry of verified partner NGOs, local mosques/churches, school offices, and regional coordinators (public 12-char Verification IDs only — zero private keys).
+- **`developers.json`**: Public registry of developer Verification IDs so any test/demo listing created by a developer is automatically flagged as **`🛠 Demo / Test Item`** with their GitHub username and ID.
 
 ---
 
@@ -92,10 +117,11 @@ Enter your deployed Worker URL (`https://threads-zk-relay.<you>.workers.dev`) in
 | `crypto.js` | Native Web Crypto (`AES-256-GCM`, `PBKDF2`, `SHA-256`, `ECDSA P-256`) |
 | `storage.js` | IndexedDB storage with automatic `localStorage` fallback & vault encryption |
 | `chain.js` | Append-only hash chain, verifier, Bitcoin OpenTimestamps, `#record=` links |
-| `sync.js` | Zero-knowledge E2EE live sync client & `#live=` action links |
+| `sync.js` | Zero-knowledge E2EE live sync client & `#live=` (plain + Link+Password) action links |
 | `publish.js` | GitHub Pages publisher, standalone HTML generator, printable PDF Audit Certificate |
-| `directory.html`, `directory.js`, `requests.json` | Verified Schools, Funds & Women's Skills Board + cryptographic vetting |
-| `intros.html`, `intros.js`, `intros.json` | Private Vouched Introductions (Men & Anonymous Women) |
-| `circles.html`, `circles.js`, `circles.json` | Northern Europe 4–6 Seat Local Circles |
+| `directory.html`, `directory.js`, `requests.json` | Unified **Browse** Marketplace (Donations, Family Essentials, Services & Goods, Clubs) |
+| `vouchers.json`, `developers.json` | Public Trusted Vouchers registry & Developer Test Item registry |
+| `intros.html`, `intros.js`, `intros.json` | Private Vouched Introductions (`noindex,nofollow`, invite-gated) |
+| `circles.html`, `circles.js`, `circles.json` | Northern Europe 4–6 Seat Activity-First Local Circles |
 | `relay/worker.js`, `relay/wrangler.toml`, `relay/dev-relay.mjs` | Zero-knowledge Cloudflare Worker & local Node dev relay |
-| `manifest.json`, `sw.js`, `icon.svg` | Offline PWA support (Network-First with offline cache fallback) |
+| `manifest.json`, `sw.js`, `icon.svg`, `og-card.png`, `apple-touch-icon.png` | Offline PWA support & WhatsApp/Facebook OpenGraph link previews |
