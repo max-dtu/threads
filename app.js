@@ -4357,7 +4357,7 @@
   // ---------- Thread Modal ----------
   function renderTemplateGrid() {
     el.templateGrid.innerHTML = '';
-    const TOP_BAR_TPL_IDS = new Set(['blank', 'aid', 'skills']);
+    const TOP_BAR_TPL_IDS = new Set(['blank', 'aid', 'skills', 'intro']);
     for (const tpl of THREAD_TEMPLATES) {
       if (TOP_BAR_TPL_IDS.has(tpl.id)) continue;
       const btn = document.createElement('button');
