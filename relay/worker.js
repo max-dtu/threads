@@ -17,7 +17,16 @@ const BOARD_EXPIRY_MS = 30 * 24 * 60 * 60 * 1000; // 30 days auto-expiry for pub
 const AUTO_HIDE_FLAG_THRESHOLD = 3; // Hide public item after 3 distinct reporters
 const RATE_LIMIT_POSTS_PER_HOUR = 10;
 const RATE_LIMIT_FLAGS_PER_HOUR = 20;
+const RATE_LIMIT_RELAY_PER_HOUR = 60;
+const RATE_LIMIT_INBOX_PER_HOUR = 8;
+const MAX_INBOX_ITEM_BYTES = 64 * 1024;
+const MAX_INBOX_ITEMS = 50;
 const TTL_SECONDS = 60 * 60 * 24 * 90; // 90 days
+
+async function sha256Hex(str) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(str)));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
 
 async function hashIpShort(request) {
   const ip =
@@ -242,6 +251,65 @@ export default {
       return json({ error: 'Method not allowed' }, 405);
     }
 
+    // Private Donor Inquiry Inbox for Read-Only public threads (keeps public hash chain spam-free)
+    const inboxMatch = url.pathname.match(/^\/inbox\/([a-f0-9]{32,64})$/);
+    if (inboxMatch) {
+      const channelId = inboxMatch[1];
+      const inboxKey = `inbox:${channelId}`;
+
+      if (request.method === 'GET') {
+        const wt = (url.searchParams.get('wt') || '').trim();
+        const chRaw = await env.THREADS_RELAY.get(channelId);
+        const chRec = chRaw ? JSON.parse(chRaw) : null;
+        if (chRec && chRec.writeTokenHash) {
+          if (!wt || (await sha256Hex(wt)) !== chRec.writeTokenHash) {
+            return json({ error: 'Unauthorized: valid writeToken required' }, 403);
+          }
+        }
+        const raw = await env.THREADS_RELAY.get(inboxKey);
+        const items = raw ? JSON.parse(raw) : [];
+        return json({ ok: true, items: Array.isArray(items) ? items : [] });
+      }
+
+      if (request.method === 'POST') {
+        const ipHash = await hashIpShort(request);
+        if (!(await checkRateLimit(env, ipHash, 'inbox', RATE_LIMIT_INBOX_PER_HOUR))) {
+          return json({ error: 'Rate limit reached. Please try again later.' }, 429);
+        }
+        const text = await request.text();
+        if (text.length > MAX_INBOX_ITEM_BYTES) {
+          return json({ error: 'Inquiry too large' }, 413);
+        }
+        let body;
+        try {
+          body = JSON.parse(text);
+        } catch {
+          return json({ error: 'Invalid JSON' }, 400);
+        }
+        if (!body || !body.envelope || !body.envelope.encrypted || !body.envelope.iv || !body.envelope.data) {
+          return json({ error: 'Only encrypted envelopes are accepted' }, 400);
+        }
+        const existingRaw = await env.THREADS_RELAY.get(inboxKey);
+        const existing = existingRaw ? JSON.parse(existingRaw) : [];
+        const entry = {
+          id: `${Date.now().toString(36)}-${ipHash.slice(0, 6)}`,
+          receivedAt: Date.now(),
+          envelope: {
+            encrypted: true,
+            iv: String(body.envelope.iv),
+            data: String(body.envelope.data),
+          },
+        };
+        const next = [entry, ...(Array.isArray(existing) ? existing : [])].slice(0, MAX_INBOX_ITEMS);
+        await env.THREADS_RELAY.put(inboxKey, JSON.stringify(next), {
+          expirationTtl: 60 * 60 * 24 * 30,
+        });
+        return json({ ok: true, id: entry.id, count: next.length });
+      }
+
+      return json({ error: 'Method not allowed' }, 405);
+    }
+
     const match = url.pathname.match(/^\/relay\/([a-f0-9]{32,64})$/);
     if (!match) {
       return json({ error: 'Invalid channel' }, 400);
@@ -260,6 +328,11 @@ export default {
     }
 
     if (request.method === 'POST') {
+      const ipHash = await hashIpShort(request);
+      if (!(await checkRateLimit(env, ipHash, 'relay', RATE_LIMIT_RELAY_PER_HOUR))) {
+        return json({ error: 'Too many updates. Please slow down.' }, 429);
+      }
+
       const text = await request.text();
       if (text.length > MAX_BODY_BYTES) {
         return json({ error: 'Envelope too large' }, 413);
@@ -278,6 +351,15 @@ export default {
 
       const existingRaw = await env.THREADS_RELAY.get(channelId);
       const existing = existingRaw ? JSON.parse(existingRaw) : null;
+
+      // Enforce cryptographic writeToken so read-only viewers cannot append troll nodes
+      if (existing && existing.writeTokenHash) {
+        const providedToken = typeof body.writeToken === 'string' ? body.writeToken.trim() : '';
+        if (!providedToken || (await sha256Hex(providedToken)) !== existing.writeTokenHash) {
+          return json({ error: 'Read-only public thread — only creator or invited vouchers can append' }, 403);
+        }
+      }
+
       const incomingCount = Number(body.nodeCount) || 0;
 
       // Prevent stale client from overwriting a longer chain
@@ -286,10 +368,16 @@ export default {
       }
 
       const nextVersion = existing ? existing.version + 1 : 1;
+      const writeTokenHash =
+        (existing && existing.writeTokenHash) ||
+        (typeof body.writeTokenHash === 'string' && /^[a-f0-9]{64}$/.test(body.writeTokenHash)
+          ? body.writeTokenHash
+          : '');
       const record = {
         version: nextVersion,
         nodeCount: incomingCount,
         updatedAt: Date.now(),
+        ...(writeTokenHash ? { writeTokenHash } : {}),
         envelope: {
           encrypted: true,
           iv: String(body.envelope.iv),

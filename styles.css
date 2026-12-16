@@ -2445,6 +2445,59 @@ a.btn {
   color: var(--text-muted);
 }
 
+.readonly-banner {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(59, 130, 246, 0.12);
+  border: 1px solid rgba(59, 130, 246, 0.4);
+  font-size: 0.78rem;
+  color: var(--text-primary);
+}
+
+.donor-inbox-box {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--bg-subtle, rgba(128, 128, 128, 0.08));
+  border: 1px solid var(--accent);
+  font-size: 0.8rem;
+}
+
+.donor-inbox-box summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.donor-inbox-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.donor-inbox-item {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+}
+
+.donor-inbox-meta {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.donor-inbox-text {
+  white-space: pre-wrap;
+  color: var(--text-primary);
+}
+
 .message-author {
   display: flex;
   align-items: center;

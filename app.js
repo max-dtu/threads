@@ -231,6 +231,11 @@
     vouchBanner: document.getElementById('vouch-banner'),
     vouchBannerText: document.getElementById('vouch-banner-text'),
     vouchBannerBtn: document.getElementById('vouch-banner-btn'),
+    readonlyBanner: document.getElementById('readonly-banner'),
+    readonlyBannerText: document.getElementById('readonly-banner-text'),
+    donorInboxBox: document.getElementById('donor-inbox-box'),
+    donorInboxSummary: document.getElementById('donor-inbox-summary'),
+    donorInboxList: document.getElementById('donor-inbox-list'),
     challengeBtn: document.getElementById('challenge-btn'),
     anchorBtcBtn: document.getElementById('anchor-btc-btn'),
     passThreadBtn: document.getElementById('pass-thread-btn'),
@@ -1918,6 +1923,36 @@
     const thread = getActiveThread();
     if (!thread) return;
 
+    // Read-only public thread viewers route messages to the creator's private Donor Inbox
+    // so trolls can never bloat the immutable public hash chain!
+    if (thread.verifiable && thread.sync && thread.sync.readOnly) {
+      const cleanText = String(text || '').trim();
+      if (!cleanText) return;
+      const identity = await ensureIdentity();
+      try {
+        await window.ThreadsSync.sendInboxInquiry(thread, {
+          senderName: identity.displayName || 'Donor',
+          senderFp: identity.fingerprint || '',
+          text: cleanText,
+          createdAt: Date.now(),
+        });
+        thread.participated = true;
+        thread.joinedAsViewer = false;
+        await persistState();
+        renderThreadList();
+        const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+        showToast(
+          isAr
+            ? '✓ تم إرسال رسالتك بسرّية إلى صندوق الوارد لصاحب الطلب (بدون تلويث السجل العام)!'
+            : '✓ Sent privately to the creator\'s Donor Inbox (public chain stays clean)!',
+          5000
+        );
+      } catch (err) {
+        showToast((err && err.message) || 'Could not send inquiry');
+      }
+      return;
+    }
+
     const savedMeta = [];
     for (const entry of attachmentEntries) {
       if (thread.verifiable) {
@@ -2063,7 +2098,8 @@
         await window.ThreadsSync.ensureThreadSyncMeta(thread, relayUrl);
         await window.ThreadsSync.pushThread(thread);
         const baseAppUrl = `${window.location.origin}${window.location.pathname}`;
-        liveLink = window.ThreadsSync.createLiveActionLink(baseAppUrl, thread) || '';
+        // Public Browse link is Read-Only (no writeToken) so trolls cannot append spam nodes
+        liveLink = window.ThreadsSync.createLiveActionLink(baseAppUrl, thread, { includeWrite: false }) || '';
       } catch {
         liveLink = '';
       }
@@ -2436,6 +2472,46 @@
       el.inviteVoucherBtn.textContent = isAr ? 'دعوة ضامن' : 'Invite Voucher';
     }
 
+    const isReadOnly = Boolean(thread.sync && thread.sync.readOnly);
+    if (el.cosignBtn) el.cosignBtn.hidden = isReadOnly;
+    if (el.inviteVoucherBtn) el.inviteVoucherBtn.hidden = isReadOnly;
+    if (el.challengeBtn) el.challengeBtn.hidden = isReadOnly;
+    if (el.readonlyBanner) {
+      const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+      el.readonlyBanner.hidden = !isReadOnly;
+      if (isReadOnly && el.readonlyBannerText) {
+        el.readonlyBannerText.textContent = isAr
+          ? '🔒 سجل عام للقراءة فقط — الرسائل التي ترسلها هنا تصل بسرّية إلى صندوق الوارد لصاحب الطلب (لحماية السجل العام من الإزعاج).'
+          : '🔒 Read-only public record — messages you send here go privately to the creator\'s Donor Inbox (keeping the public chain clean & spam-free).';
+      }
+    }
+
+    if (el.donorInboxBox && el.donorInboxList && el.donorInboxSummary) {
+      const inbox = !isReadOnly && Array.isArray(thread.donorInbox) ? thread.donorInbox : [];
+      if (inbox.length > 0) {
+        const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+        el.donorInboxBox.hidden = false;
+        el.donorInboxSummary.textContent = isAr
+          ? `📥 رسائل المتبرعين الواردة (${inbox.length})`
+          : `📥 Incoming Donor Inquiries (${inbox.length})`;
+        el.donorInboxList.innerHTML = '';
+        for (const item of inbox) {
+          const row = document.createElement('div');
+          row.className = 'donor-inbox-item';
+          const hdr = document.createElement('div');
+          hdr.className = 'donor-inbox-meta';
+          hdr.textContent = `${item.senderName || 'Donor'}${item.senderFp ? ` (${item.senderFp})` : ''} · ${formatTime(item.receivedAt || item.createdAt)}`;
+          const body = document.createElement('div');
+          body.className = 'donor-inbox-text';
+          body.textContent = item.text;
+          row.append(hdr, body);
+          el.donorInboxList.appendChild(row);
+        }
+      } else {
+        el.donorInboxBox.hidden = true;
+      }
+    }
+
     // Render Ledger Summary Bar
     const ledger = window.ThreadsChain.computeLedgerSummary(thread);
     el.ledgerSummaryBar.innerHTML = '';
@@ -2664,7 +2740,7 @@
         await window.ThreadsSync.pushThread(thread);
         await persistState();
         const baseAppUrl = `${window.location.origin}${window.location.pathname}`;
-        const liveUrl = window.ThreadsSync.createLiveActionLink(baseAppUrl, thread);
+        const liveUrl = window.ThreadsSync.createLiveActionLink(baseAppUrl, thread, { includeWrite: true });
         if (liveUrl) vouchLink = `${liveUrl}&vouch=1`;
       } catch {
         vouchLink = '';
@@ -3269,6 +3345,24 @@
       let activeUpdated = false;
 
       for (const thread of syncedThreads) {
+        // Creator pulls private encrypted donor inquiries (separate from public chain)
+        if (!thread.sync.readOnly && thread.sync.writeToken && window.ThreadsSync.pullInboxInquiries) {
+          try {
+            const inboxItems = await window.ThreadsSync.pullInboxInquiries(thread);
+            const prevLen = Array.isArray(thread.donorInbox) ? thread.donorInbox.length : 0;
+            if (inboxItems.length !== prevLen) {
+              thread.donorInbox = inboxItems;
+              anyChanged = true;
+              if (thread.id === state.activeThreadId) activeUpdated = true;
+              if (inboxItems.length > prevLen && thread.id !== state.activeThreadId) {
+                thread.unreadCount = (Number(thread.unreadCount) || 0) + (inboxItems.length - prevLen);
+              }
+            }
+          } catch {
+            // ignore inbox poll error
+          }
+        }
+
         const res = await window.ThreadsSync.pullThread(thread);
         if (!res || !res.changed || !res.bundle) continue;
 

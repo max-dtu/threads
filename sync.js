@@ -42,15 +42,21 @@
     if (!base) throw new Error('Relay URL is required.');
     if (!thread.sync || !thread.sync.syncKey || !thread.sync.channelId) {
       const syncKey = window.ThreadsCrypto.generateSyncKeyB64Url();
+      const writeToken = window.ThreadsCrypto.generateSyncKeyB64Url();
       const channelId = await computeChannelId(thread.id, syncKey);
       thread.sync = {
         relayUrl: base,
         channelId,
         syncKey,
+        writeToken,
+        readOnly: false,
         lastVersion: 0,
       };
     } else {
       thread.sync.relayUrl = base;
+      if (!thread.sync.readOnly && !thread.sync.writeToken) {
+        thread.sync.writeToken = window.ThreadsCrypto.generateSyncKeyB64Url();
+      }
     }
     return thread.sync;
   }
@@ -59,13 +65,21 @@
     if (!thread || !thread.verifiable || !thread.sync) {
       return { ok: false, skipped: true };
     }
-    const { relayUrl, channelId, syncKey } = thread.sync;
+    if (thread.sync.readOnly) {
+      return { ok: false, readOnly: true };
+    }
+    const { relayUrl, channelId, syncKey, writeToken } = thread.sync;
     const base = cleanRelayUrl(relayUrl);
     if (!base || !channelId || !syncKey) return { ok: false, skipped: true };
 
     const bundle = await window.ThreadsChain.exportSignedThreadBundle(thread);
-    // Do not include local sync version noise inside signed data; thread.sync stays metadata
+    // Strip secret writeToken from the exported bundle so read-only viewers never receive it!
+    if (bundle && bundle.thread && bundle.thread.sync) {
+      const { writeToken: _omit, ...safeSync } = bundle.thread.sync;
+      bundle.thread = { ...bundle.thread, sync: safeSync };
+    }
     const envelope = await window.ThreadsCrypto.encryptJSONWithRawKey(syncKey, bundle);
+    const writeTokenHash = writeToken ? await window.ThreadsCrypto.sha256Hex(writeToken) : '';
 
     const res = await fetch(`${base}/relay/${encodeURIComponent(channelId)}`, {
       method: 'POST',
@@ -73,6 +87,7 @@
       body: JSON.stringify({
         envelope,
         nodeCount: (thread.messages || []).length,
+        ...(writeToken ? { writeToken, writeTokenHash } : {}),
       }),
     });
 
@@ -168,26 +183,35 @@
       wrapKey,
       new TextEncoder().encode(thread.sync.syncKey)
     );
-    const payload = encodeB64UrlJson({
+    const payloadObj = {
       r: cleanRelayUrl(thread.sync.relayUrl),
       c: thread.sync.channelId,
       pw: 1,
       s: toB64Url(salt),
       iv: toB64Url(iv),
       ek: toB64Url(new Uint8Array(enc)),
-    });
+      ...(thread.sync.writeToken && !thread.sync.readOnly ? { w: thread.sync.writeToken } : {}),
+    };
+    const payload = encodeB64UrlJson(payloadObj);
     return `${baseAppUrl}#live=${payload}`;
   }
 
-  function createLiveActionLink(baseAppUrl, thread) {
+  function createLiveActionLink(baseAppUrl, thread, options = {}) {
     if (!thread || !thread.sync || !thread.sync.relayUrl || !thread.sync.channelId || !thread.sync.syncKey) {
       return null;
     }
-    const payload = encodeB64UrlJson({
+    const includeWrite = options.includeWrite !== false;
+    const payloadObj = {
       r: cleanRelayUrl(thread.sync.relayUrl),
       c: thread.sync.channelId,
       k: thread.sync.syncKey,
-    });
+    };
+    if (includeWrite && thread.sync.writeToken && !thread.sync.readOnly) {
+      payloadObj.w = thread.sync.writeToken;
+    } else if (!includeWrite) {
+      payloadObj.ro = 1;
+    }
+    const payload = encodeB64UrlJson(payloadObj);
     return `${baseAppUrl}#live=${payload}`;
   }
 
@@ -248,14 +272,64 @@
     }
 
     // Attach sync coordinates so this browser automatically syncs back & forth!
+    const isReadOnly = Boolean(parsed.ro === 1 || (!parsed.w && !parsed.pw));
     bundle.thread.sync = {
       relayUrl: base,
       channelId: parsed.c,
       syncKey,
+      ...(parsed.w ? { writeToken: String(parsed.w) } : {}),
+      readOnly: isReadOnly && !parsed.w,
       lastVersion: Number(data.version) || 1,
       ...(isPasswordProtected ? { passwordProtected: true } : {}),
     };
     return bundle;
+  }
+
+  async function sendInboxInquiry(thread, inquiry) {
+    if (!thread || !thread.sync || !thread.sync.relayUrl || !thread.sync.channelId || !thread.sync.syncKey) {
+      throw new Error('Thread is not connected to live sync.');
+    }
+    const base = cleanRelayUrl(thread.sync.relayUrl);
+    const envelope = await window.ThreadsCrypto.encryptJSONWithRawKey(thread.sync.syncKey, inquiry);
+    const res = await fetch(`${base}/inbox/${encodeURIComponent(thread.sync.channelId)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ envelope }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || `Could not send inquiry (${res.status})`);
+    }
+    return data;
+  }
+
+  async function pullInboxInquiries(thread) {
+    if (!thread || !thread.sync || thread.sync.readOnly || !thread.sync.writeToken) {
+      return [];
+    }
+    const { relayUrl, channelId, syncKey, writeToken } = thread.sync;
+    const base = cleanRelayUrl(relayUrl);
+    if (!base || !channelId || !syncKey) return [];
+    const res = await fetch(
+      `${base}/inbox/${encodeURIComponent(channelId)}?wt=${encodeURIComponent(writeToken)}`
+    );
+    if (!res.ok) return [];
+    const data = await res.json().catch(() => null);
+    if (!data || !Array.isArray(data.items)) return [];
+
+    const decrypted = [];
+    for (const item of data.items) {
+      if (!item || !item.envelope) continue;
+      try {
+        const obj = await window.ThreadsCrypto.decryptJSONWithRawKey(syncKey, item.envelope);
+        if (obj && obj.text) {
+          decrypted.push({ ...obj, id: item.id, receivedAt: item.receivedAt || obj.createdAt });
+        }
+      } catch {
+        // skip unreadable item
+      }
+    }
+    return decrypted;
   }
 
   window.ThreadsSync = {
@@ -267,5 +341,7 @@
     createLiveActionLink,
     createPasswordProtectedLiveLink,
     joinFromLiveLink,
+    sendInboxInquiry,
+    pullInboxInquiries,
   };
 })();
