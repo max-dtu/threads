@@ -1820,10 +1820,11 @@
     closeDropdowns();
     const color = COLORS[state.threads.length % COLORS.length];
     const now = Date.now();
+    const threadId = createId();
     const thread = {
-      id: createId(),
-      title: t('newThread'),
-      autoTitle: true,
+      id: threadId,
+      title: `Thread ${threadId.slice(0, 6)}`,
+      autoTitle: false,
       color,
       pinned: false,
       verifiable: false,

@@ -352,7 +352,8 @@ audio{width:100%;min-width:220px;height:36px}
                 day: 'numeric',
                 year: 'numeric',
               });
-              return `<a class="card" href="./${escapeHtml(t.path)}">
+              const cleanHref = `./${escapeHtml((t.path || '').replace(/\/index\.html$/, '/'))}`;
+              return `<a class="card" href="${cleanHref}">
   <div style="display:flex;align-items:center;gap:12px;min-width:0">
     <div class="avatar" style="background:${escapeHtml(t.color || '#10b981')}">${initials}</div>
     <div style="min-width:0">
@@ -481,7 +482,7 @@ function renderBundle(b){
   document.title=b.title;
   const root=document.getElementById('reader');root.hidden=false;root.innerHTML='';
   const bar=document.createElement('div');bar.className='topbar';
-  bar.innerHTML=(SHOW_BACK?'<a class="back" href="../index.html">← All Threads</a>':'<span></span>')+'<div style="display:flex;gap:8px;align-items:center"><button type="button" class="f-pill" onclick="window.print()">Print / PDF</button><span class="badge">Published</span></div>';
+  bar.innerHTML=(SHOW_BACK?'<a class="back" href="../../">← All Threads</a>':'<span></span>')+'<div style="display:flex;gap:8px;align-items:center"><button type="button" class="f-pill" onclick="window.print()">Print / PDF</button><span class="badge">Published</span></div>';
   root.appendChild(bar);
   const hero=document.createElement('div');hero.className='hero';
   const av=document.createElement('div');av.className='avatar';av.style.background=b.color||'#10b981';
@@ -687,12 +688,30 @@ if(DATA.encrypted){
 
     let slug;
     let filePath;
+    let liveUrl;
     if (isPrivate) {
       slug = existing && existing.mode === 'private' ? existing.slug : randomHex(10);
-      filePath = `p/${slug}.html`;
+      filePath = `p/${slug}/index.html`;
+      liveUrl = `${config.siteUrl}p/${slug}/`;
     } else {
-      slug = existing && existing.mode === 'public' ? existing.slug : `${slugify(thread.title)}-${thread.id.slice(0, 6)}`;
-      filePath = `t/${slug}.html`;
+      if (existing && existing.mode === 'public' && existing.slug) {
+        slug = existing.slug;
+      } else {
+        const baseSlug = slugify(thread.title) || `thread-${thread.id.slice(0, 6)}`;
+        const usedSlugs = new Set(
+          Object.values(config.published || {})
+            .filter((r) => r && r.mode === 'public' && r.slug)
+            .map((r) => r.slug)
+        );
+        slug = baseSlug;
+        let suffix = 2;
+        while (usedSlugs.has(slug)) {
+          slug = `${baseSlug}-${suffix}`;
+          suffix += 1;
+        }
+      }
+      filePath = `t/${slug}/index.html`;
+      liveUrl = `${config.siteUrl}t/${slug}/`;
     }
 
     // If switching between public <-> private, remove old file
@@ -717,7 +736,7 @@ if(DATA.encrypted){
       mode,
       slug,
       path: filePath,
-      url: `${config.siteUrl}${filePath}`,
+      url: liveUrl,
       publishedAt: Date.now(),
       title: thread.title,
       color: thread.color || '#10b981',
