@@ -696,7 +696,7 @@ textarea:focus-visible {
 .composer-wrap {
   background: var(--bg-composer);
   border-top: 1px solid var(--border);
-  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
   flex-shrink: 0;
 }
 
@@ -738,11 +738,11 @@ textarea:focus-visible {
   margin: 0 auto;
   display: flex;
   align-items: flex-end;
-  gap: 10px;
+  gap: 6px;
   background: var(--bg-input);
   border: 1px solid transparent;
-  border-radius: 22px;
-  padding: 6px 6px 6px 16px;
+  border-radius: 18px;
+  padding: 5px 6px 5px 10px;
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 
@@ -3396,6 +3396,6 @@ a.btn {
   display: none;
 }
 
-.composer-form.has-text .composer-input {
+.composer-form.has-text {
   padding-inline-start: 10px;
 }
