@@ -12,6 +12,8 @@
   if (isIntrosAppMode) {
     document.documentElement.setAttribute('data-app-mode', 'intros');
     document.title = 'Family Introductions — My Threads';
+    const fav = document.querySelector('link[rel="icon"]');
+    if (fav) fav.href = 'intros-icon.svg';
   }
 
   const COLORS = [
