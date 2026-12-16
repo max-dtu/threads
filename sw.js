@@ -1,4 +1,4 @@
-const CACHE_NAME = 'threads-pwa-v155';
+const CACHE_NAME = 'threads-pwa-v156';
 const ASSETS = [
   './',
   './index.html',

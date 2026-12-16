@@ -394,7 +394,9 @@
     el.curatorBtn.textContent = c('curatorBtn');
     el.heroTitle.textContent = c('heroTitle');
     el.heroSubtitle.textContent = c('heroSub');
-    el.submitReqBtn.textContent = activeSection === 'clubs' ? c('hostClubBtn') : c('submitBtn');
+    if (el.submitReqBtn) {
+      el.submitReqBtn.textContent = activeSection === 'clubs' ? c('hostClubBtn') : c('submitBtn');
+    }
     el.browseTabs.forEach((tab) => {
       const sec = tab.dataset.section;
       if (sec === 'donations') tab.textContent = c('tabDonations');
@@ -1593,7 +1595,7 @@
       renderGrid();
     });
 
-    el.submitReqBtn.addEventListener('click', () => {
+    if (el.submitReqBtn) el.submitReqBtn.addEventListener('click', () => {
       if (activeSection === 'clubs') {
         window.location.href = './circles.html';
         return;

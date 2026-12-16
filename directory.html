@@ -50,13 +50,15 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      font-size: 0.86rem;
+      font-size: 0.84rem;
       font-weight: 600;
       color: var(--text-secondary);
       text-decoration: none;
       padding: 6px 10px;
       border-radius: var(--radius-full);
       background: var(--bg-input);
+      white-space: nowrap;
+      flex-shrink: 0;
       transition: background 0.14s ease, color 0.14s ease;
     }
     .dir-back-link:hover {
@@ -383,6 +385,16 @@
       border-top: 1px dashed var(--border);
     }
     @media (max-width: 600px) {
+      .dir-nav {
+        padding: 0 10px;
+        gap: 6px;
+      }
+      .dir-nav-left {
+        gap: 6px;
+      }
+      .dir-nav .brand-title {
+        display: none;
+      }
       .req-grid, .form-grid-2 {
         grid-template-columns: 1fr;
       }
@@ -428,7 +440,6 @@
           <h1 id="hero-title">Verified School &amp; Community Requests</h1>
           <p id="hero-subtitle">Every request below is signed by the school or coordinator, vouched for by an independent partner, and timestamped so donors can track delivery all the way to the classroom.</p>
         </div>
-        <button id="submit-req-btn" class="btn btn-primary" type="button">Submit a Verified Request</button>
       </div>
       <div id="dir-stats" class="dir-stats"></div>
       <div class="dir-stats" style="margin-top:12px">
