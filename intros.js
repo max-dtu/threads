@@ -399,8 +399,6 @@
     cReloc: document.getElementById('c-reloc'),
     cProf: document.getElementById('c-prof'),
     cValues: document.getElementById('c-values'),
-    cWali: document.getElementById('c-wali'),
-    cCoord: document.getElementById('c-coord'),
 
     idModal: document.getElementById('id-modal'),
     myIdBtn: document.getElementById('my-id-btn'),
@@ -1093,8 +1091,8 @@
     const relocVal = el.cReloc.value.trim() || locationEn;
     const profVal = el.cProf.value.trim();
     const valuesVal = el.cValues.value.trim();
-    const waliVal = el.cWali.value.trim();
-    const coordVal = el.cCoord.value.trim();
+    const waliVal = '';
+    const coordVal = '';
     if (!nameVal || !ageVal || !countryCode || !cityVal || !profVal || !valuesVal) return;
 
     el.createModal.hidden = true;
