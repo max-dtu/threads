@@ -2807,8 +2807,8 @@
         const isIntroVouch = thread.listingCategory === 'intro';
         el.vouchBannerText.textContent = isIntroVouch
           ? isAr
-            ? '🛡️ تمت دعوتك كمنسّق مجتمعي / إمام / كبير عائلة موثّق لتأكيد هذا الملف ونشره. لن يُنشر الملف إلا بتوقيعك الموثّق.'
-            : '🛡️ You were invited as a Trusted Coordinator / Imam / Elder to verify this family & Wali and publish the profile.'
+            ? '🛡️ لقطة توثيق للمنسّق فقط — تظهر البطاقة #1 وتوقيع العائلة فقط (الرسائل الخاصة بين الطرفين معزولة ولا يمكنك رؤيتها). اضغط «توثيق ونشر الملف» بعد التأكد.'
+            : '🛡️ Coordinator Verification Snapshot — Only Profile Card #1 & Family sign-off are shown (private messages between the 2 parties are never shared with you). Tap "Verify & List Profile" to approve.'
           : isAr
             ? 'تمت دعوتك لاعتماد وتوثيق هذا الطلب. راجع التفاصيل ثم اضغط "اعتماد وتوقيع" لتحديثه في قائمة التصفّح.'
             : 'You were invited to vouch for this listing. Review the thread and tap "Vouch & Sign Off" to verify it on Browse.';
@@ -3141,20 +3141,48 @@
       !thread.introMeta.coordinatorConfirmed;
 
     const relayUrl = getEffectiveRelayUrl();
+    const baseAppUrl = `${window.location.origin}${window.location.pathname}`;
     let inviteLink = '';
-    if (relayUrl && window.ThreadsSync) {
+
+    // For Family Introductions Coordinator approval: send a SNAPSHOT of Node #1 + Family metadata ONLY.
+    // Never share thread.sync (syncKey / writeToken) with the Coordinator so they can NEVER read
+    // private messages between the two parties or incoming family inquiries!
+    if (isIntroListing && introNeedsCoordinator && window.ThreadsChain && window.ThreadsChain.encodeThreadForLink) {
+      try {
+        const snapshotThread = {
+          id: thread.id,
+          title: thread.title,
+          color: thread.color,
+          verifiable: true,
+          genesisHash: thread.genesisHash,
+          createdAt: thread.createdAt,
+          updatedAt: thread.messages[0] ? thread.messages[0].createdAt : thread.createdAt,
+          listingCategory: thread.listingCategory,
+          listingId: thread.listingId,
+          listedOnBoard: false,
+          introMeta: thread.introMeta,
+          pendingIntroItem: thread.pendingIntroItem,
+          coordinatorSnapshotOnly: true,
+          anchors: [],
+          messages: thread.messages.slice(0, 1),
+        };
+        const enc = await window.ThreadsChain.encodeThreadForLink(snapshotThread);
+        if (enc && enc.fitsInUrl && enc.encoded) {
+          inviteLink = `${baseAppUrl}#record=${enc.encoded}&vouch=1`;
+        }
+      } catch {
+        inviteLink = '';
+      }
+    } else if (relayUrl && window.ThreadsSync) {
       try {
         await window.ThreadsSync.ensureThreadSyncMeta(thread, relayUrl);
         await window.ThreadsSync.pushThread(thread);
         await persistState();
         restartSyncPolling();
-        const baseAppUrl = `${window.location.origin}${window.location.pathname}`;
         const liveUrl = window.ThreadsSync.createLiveActionLink(baseAppUrl, thread, { includeWrite: true });
         if (liveUrl) {
           const param = isIntroListing
-            ? introNeedsCoordinator
-              ? 'vouch=1'
-              : 'wali=1'
+            ? 'wali=1'
             : isPublicListing
               ? 'vouch=1'
               : 'sign=1';
@@ -3959,6 +3987,46 @@
       let activeUpdated = false;
 
       for (const thread of syncedThreads) {
+        // Check if an awaiting intro profile was approved & published by the Trusted Coordinator
+        // (Coordinator only received a one-shot snapshot, never the private thread's syncKey)
+        if (
+          thread.listingCategory === 'intro' &&
+          thread.pendingIntroItem &&
+          !thread.listedOnBoard &&
+          thread.listingId &&
+          thread.sync &&
+          thread.sync.relayUrl
+        ) {
+          try {
+            const bRes = await fetch(
+              `${thread.sync.relayUrl.replace(/\/+$/, '')}/board/intros?_=${Date.now()}`,
+              { cache: 'no-store' }
+            );
+            if (bRes.ok) {
+              const bData = await bRes.json();
+              const match = Array.isArray(bData.items)
+                ? bData.items.find((it) => it && it.id === thread.listingId && it.coordinatorConfirmed)
+                : null;
+              if (match) {
+                thread.introMeta = {
+                  ...(thread.introMeta || {}),
+                  coordinatorConfirmed: true,
+                  coordinatorName: match.coordinatorName || 'Trusted Coordinator',
+                  coordinatorFingerprint: match.coordinatorFingerprint || '',
+                };
+                thread.listedOnBoard = true;
+                thread.listedAt = match.postedAt || Date.now();
+                delete thread.pendingIntroItem;
+                anyChanged = true;
+                if (thread.id === state.activeThreadId) activeUpdated = true;
+                showToast(`✓ Profile verified & listed by ${thread.introMeta.coordinatorName}!`, 5000);
+              }
+            }
+          } catch {
+            // ignore offline
+          }
+        }
+
         // Creator pulls private encrypted donor inquiries (separate from public chain)
         if (!thread.sync.readOnly && thread.sync.writeToken && window.ThreadsSync.pullInboxInquiries) {
           try {
@@ -4227,6 +4295,9 @@
       }
       if (bundle.thread && bundle.thread.listedOnBoard !== undefined) {
         res.thread.listedOnBoard = bundle.thread.listedOnBoard;
+      }
+      if (bundle.thread && bundle.thread.coordinatorSnapshotOnly) {
+        res.thread.coordinatorSnapshotOnly = true;
       }
       if (isVouchInvite) {
         res.thread.vouchInvited = true;
