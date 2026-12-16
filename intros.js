@@ -802,9 +802,13 @@
       name.textContent = `${loc.name} · ${p.age} ${c('yearsOld')}`;
       const meta = document.createElement('div');
       meta.className = 'intro-meta';
+      const locLabel = lang === 'ar' ? 'الموقع' : 'Location';
+      const relocLabel = lang === 'ar' ? 'الانتقال' : 'Open to relocate';
       const showOrigin =
         loc.origin && loc.origin.trim().toLowerCase() !== String(loc.location || '').trim().toLowerCase();
-      meta.textContent = showOrigin ? `${loc.location} · ${loc.origin}` : loc.location;
+      meta.textContent = showOrigin
+        ? `${locLabel}: ${loc.location} · ${relocLabel}: ${loc.origin}`
+        : `${locLabel}: ${loc.location}`;
       head.append(name, meta);
       top.appendChild(head);
 
