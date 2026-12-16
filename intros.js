@@ -527,15 +527,21 @@
     const ua = navigator.userAgent || '';
     const browser = /SamsungBrowser/i.test(ua)
       ? 'Samsung Internet'
-      : /EdgA?|Edge/i.test(ua)
-        ? 'Edge'
-        : /Firefox|FxiOS/i.test(ua)
-          ? 'Firefox'
-          : /Chrome|CriOS/i.test(ua)
-            ? 'Chrome'
-            : /Safari/i.test(ua)
-              ? 'Safari'
-              : 'Browser';
+      : /OPR|Opera/i.test(ua)
+        ? 'Opera'
+        : /DuckDuckGo/i.test(ua)
+          ? 'DuckDuckGo'
+          : /EdgA?|EdgiOS|Edge/i.test(ua)
+            ? 'Edge'
+            : /Firefox|FxiOS/i.test(ua)
+              ? 'Firefox'
+              : (navigator.brave && typeof navigator.brave.isBrave === 'function')
+                ? 'Brave'
+                : /Chrome|CriOS/i.test(ua)
+                  ? 'Chrome'
+                  : /Safari/i.test(ua)
+                    ? 'Safari'
+                    : 'Browser';
 
     let model = '';
     let platform = '';
@@ -2046,7 +2052,7 @@
         const fp = (el.idFpCode && el.idFpCode.textContent.trim()) || '';
         if (!fp) return;
         const dev = await getDeviceSummary();
-        const copyBlock = `Public ID: ${fp}\nDevice: ${dev.label}`;
+        const copyBlock = `Public ID: ${fp}\nDevice: ${dev.model} (${dev.platform})\nBrowser: ${dev.browser}`;
         try {
           await navigator.clipboard.writeText(copyBlock);
           showToast(
