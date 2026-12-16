@@ -278,6 +278,10 @@ a{color:var(--accent)}button{font:inherit;cursor:pointer;border:none;background:
 .site-header{padding:6px 2px 18px;margin-bottom:18px;border-bottom:1px solid var(--border)}
 .site-header h1{margin:0;font-size:1.6rem;font-weight:800;letter-spacing:-.03em}
 .site-header p{margin:6px 0 0;font-size:.86rem;color:var(--muted)}
+.site-contact{margin-top:8px;font-size:.84rem;color:var(--muted)}
+.site-contact a,.site-contact-footer a{color:var(--accent);text-decoration:none;font-weight:600}
+.site-contact a:hover,.site-contact-footer a:hover{text-decoration:underline}
+.site-contact-footer{margin-top:24px;padding-top:14px;border-top:1px solid var(--border);font-size:.84rem;color:var(--muted);text-align:center}
 .hero{display:flex;align-items:center;gap:14px;padding:18px;border-radius:16px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow);margin-bottom:14px}
 .avatar{width:44px;height:44px;border-radius:999px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;flex-shrink:0}
 .hero h1{margin:0;font-size:1.25rem;letter-spacing:-.02em}.hero p{margin:2px 0 0;font-size:.82rem;color:var(--muted)}
@@ -336,6 +340,21 @@ audio{width:100%;min-width:220px;height:36px}
 @media print{.topbar,.tabs,.search-bar,.lb{display:none!important}body{background:#fff;color:#111}.wrap{max-width:100%;padding:0}.bubble,.hero,.vbar,.ledger-bar{box-shadow:none;break-inside:avoid}}
 `;
 
+  function formatContactHtml(contactInfo) {
+    const raw = String(contactInfo || '').trim();
+    if (!raw) return '';
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)) {
+      const safe = escapeHtml(raw);
+      return `<a href="mailto:${safe}">${safe}</a>`;
+    }
+    if (/^https?:\/\/\S+$/i.test(raw)) {
+      const safe = escapeHtml(raw);
+      const label = escapeHtml(raw.replace(/^https?:\/\//i, '').replace(/\/+$/, ''));
+      return `<a href="${safe}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+    }
+    return escapeHtml(raw);
+  }
+
   function generateIndexHtml(config) {
     const publicThreads = Object.values(config.published || {})
       .filter((item) => item && item.mode === 'public')
@@ -387,6 +406,7 @@ audio{width:100%;min-width:220px;height:36px}
   <header class="site-header">
     <h1>${escapeHtml(config.siteTitle || 'My Threads')}</h1>
     <p>Published from Threads · ${publicThreads.length} public ${publicThreads.length === 1 ? 'thread' : 'threads'}</p>
+    ${config.contactInfo ? `<p class="site-contact">Feedback / Contact: ${formatContactHtml(config.contactInfo)}</p>` : ''}
   </header>
   ${cardsHtml}
 </div>
@@ -397,6 +417,7 @@ audio{width:100%;min-width:220px;height:36px}
   async function generateThreadHtml(bundle, options = {}) {
     const isPrivate = Boolean(options.passphrase);
     const showBackLink = Boolean(options.showBackLink);
+    const contactHtml = !isPrivate && options.contactInfo ? formatContactHtml(options.contactInfo) : '';
     let embeddedData;
 
     if (isPrivate) {
@@ -437,6 +458,7 @@ audio{width:100%;min-width:220px;height:36px}
   </form>
 </div>
 <div id="reader" class="wrap" ${isPrivate ? 'hidden' : ''}></div>
+${contactHtml ? `<div class="wrap" style="padding-top:0"><footer class="site-contact-footer">Enjoyed this thread? Send feedback: ${contactHtml}</footer></div>` : ''}
 <div id="lb" class="lb" hidden><img id="lb-img" alt="" /></div>
 <script>
 const DATA = ${safeEmbedJson(embeddedData)};
@@ -689,6 +711,7 @@ if(DATA.encrypted){
     const html = await generateThreadHtml(bundle, {
       passphrase: isPrivate ? passphrase : null,
       showBackLink: !isPrivate,
+      contactInfo: config.contactInfo || '',
     });
 
     let slug;

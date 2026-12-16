@@ -354,6 +354,7 @@
     publishSetupSubmit: document.getElementById('publish-setup-submit'),
     publishMainPanel: document.getElementById('publish-main-panel'),
     publishSiteUrl: document.getElementById('publish-site-url'),
+    publishContactInput: document.getElementById('publish-contact-input'),
     publishReconfigBtn: document.getElementById('publish-reconfig-btn'),
     publishThreadSection: document.getElementById('publish-thread-section'),
     modePublicBtn: document.getElementById('mode-public-btn'),
@@ -3276,6 +3277,9 @@
 
     el.publishSiteUrl.href = publishConfig.siteUrl;
     el.publishSiteUrl.textContent = publishConfig.siteUrl.replace(/^https?:\/\//, '');
+    if (el.publishContactInput) {
+      el.publishContactInput.value = publishConfig.contactInfo || '';
+    }
 
     el.publishThreadSection.hidden = !thread;
 
@@ -3794,6 +3798,7 @@
     const controls = [
       el.publishCloseBtn,
       el.publishReconfigBtn,
+      el.publishContactInput,
       el.modePublicBtn,
       el.modePrivateBtn,
       el.sharePassphraseInput,
@@ -3858,6 +3863,14 @@
         `Publish "${thread.title}" publicly to your GitHub Pages website?\n\nThis thread will be marked Public and new messages you send will automatically update its live webpage.`
       );
       if (!confirmed) return;
+    }
+
+    if (el.publishContactInput) {
+      publishConfig = {
+        ...publishConfig,
+        contactInfo: el.publishContactInput.value.trim(),
+      };
+      await window.ThreadsStorage.savePublishConfig(publishConfig);
     }
 
     setPublishModalBusy(true);
@@ -4612,6 +4625,14 @@
     el.openGhSetupBtn.addEventListener('click', () => openPublishModal({ forceSetup: true }));
     el.publishSetupCancel.addEventListener('click', closePublishModal);
     el.publishSetupForm.addEventListener('submit', handlePublishSetupSubmit);
+    if (el.publishContactInput) {
+      el.publishContactInput.addEventListener('input', () => {
+        if (!isPublishingNow && el.publishNowBtn) {
+          el.publishNowBtn.disabled = false;
+          setPublishMode(publishMode);
+        }
+      });
+    }
     el.publishReconfigBtn.addEventListener('click', () => openPublishModal({ forceSetup: true }));
     el.modePublicBtn.addEventListener('click', () => setPublishMode('public'));
     el.modePrivateBtn.addEventListener('click', () => setPublishMode('private'));
