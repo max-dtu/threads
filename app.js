@@ -2497,8 +2497,9 @@
     }
 
     const isReadOnly = Boolean(thread.sync && thread.sync.readOnly);
+    const isPublicListing = Boolean(thread.listedOnBoard || thread.listingCategory);
     if (el.cosignBtn) el.cosignBtn.hidden = isReadOnly;
-    if (el.inviteVoucherBtn) el.inviteVoucherBtn.hidden = isReadOnly;
+    if (el.inviteVoucherBtn) el.inviteVoucherBtn.hidden = isReadOnly || !isPublicListing;
     if (el.challengeBtn) el.challengeBtn.hidden = isReadOnly;
     if (el.readonlyBanner) {
       const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
@@ -3162,10 +3163,12 @@
 
   function updatePublishButton(thread) {
     const rec = thread ? getPublishedRecord(thread.id) : null;
-    const isPublicListing = Boolean(thread && (thread.listedOnBoard || thread.listingCategory));
+    const isPublicOrSynced = Boolean(
+      thread && (thread.listedOnBoard || thread.listingCategory || thread.sync)
+    );
     const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
     el.publishThreadBtn.classList.toggle('is-published', Boolean(rec));
-    if (isPublicListing) {
+    if (isPublicOrSynced) {
       el.publishBtnLabel.textContent = isAr ? 'مشاركة' : 'Share';
     } else if (!rec) {
       el.publishBtnLabel.textContent = t('publish');
