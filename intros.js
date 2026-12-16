@@ -192,8 +192,15 @@
     inqText: document.getElementById('inq-text'),
     inquirySubmitBtn: document.getElementById('inquiry-submit-btn'),
 
+    installBanner: document.getElementById('install-banner'),
+    installTitle: document.getElementById('install-banner-title'),
+    installDesc: document.getElementById('install-banner-desc'),
+    installNowBtn: document.getElementById('install-now-btn'),
+    installDismissBtn: document.getElementById('install-dismiss-btn'),
+
     toast: document.getElementById('intro-toast'),
   };
+  let deferredInstallPrompt = null;
 
   function createId() {
     if (window.crypto && typeof window.crypto.randomUUID === 'function') {
@@ -1367,6 +1374,68 @@
     });
 
     window.addEventListener('hashchange', handleHashInvite);
+
+    // Register Service Worker so Android Chrome installs as a real App Tray WebAPK
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    const isStandalone =
+      window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    const forceInstallPrompt = new URLSearchParams(window.location.search).get('install') === '1';
+    const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+
+    const showInstallBanner = () => {
+      if (isStandalone || !el.installBanner) return;
+      const isAr = lang === 'ar';
+      el.installTitle.textContent = isAr ? 'تثبيت تطبيق التعارف العائلي' : 'Install Family Introductions';
+      if (deferredInstallPrompt) {
+        el.installDesc.textContent = isAr
+          ? 'أضفه مباشرةً إلى قائمة التطبيقات والشاشة الرئيسية بضغطة واحدة.'
+          : 'Add directly to your App Tray & Home Screen in one tap.';
+        el.installNowBtn.textContent = isAr ? 'تثبيت التطبيق' : 'Install App';
+        el.installNowBtn.hidden = false;
+      } else if (isIos) {
+        el.installDesc.textContent = isAr
+          ? 'في سفاري: اضغط زر المشاركة (⬆️) بالأسفل ثم اختر «إضافة إلى الشاشة الرئيسية».'
+          : 'In Safari: tap Share (⬆️) at the bottom, then tap "Add to Home Screen".';
+        el.installNowBtn.hidden = true;
+      } else {
+        el.installDesc.textContent = isAr
+          ? 'افتح قائمة المتصفح (⋮) واختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».'
+          : 'Open browser menu (⋮) and tap "Install app" or "Add to Home screen".';
+        el.installNowBtn.hidden = true;
+      }
+      el.installBanner.hidden = false;
+    };
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      if (forceInstallPrompt || /android|mobile/i.test(navigator.userAgent || '')) {
+        showInstallBanner();
+      }
+    });
+
+    if (forceInstallPrompt && !isStandalone) {
+      showInstallBanner();
+    }
+
+    if (el.installNowBtn) {
+      el.installNowBtn.addEventListener('click', async () => {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice.catch(() => null);
+        deferredInstallPrompt = null;
+        if (choice && choice.outcome === 'accepted') {
+          el.installBanner.hidden = true;
+          showToast(lang === 'ar' ? '✓ جارٍ التثبيت في قائمة التطبيقات!' : '✓ Installing to your App Tray!');
+        }
+      });
+    }
+    if (el.installDismissBtn) {
+      el.installDismissBtn.addEventListener('click', () => (el.installBanner.hidden = true));
+    }
 
     await fetchRemoteProfiles();
     renderGrid();
