@@ -1398,8 +1398,8 @@
         el.idRole.value = existing.role || '';
         if (el.idFpBox && el.idFpCode) {
           el.idFpCode.textContent = existing.fingerprint;
-          if (el.idFpLbl) el.idFpLbl.textContent = isAr ? 'معرّفك العام (12 خانة):' : 'Your 12-char Public ID:';
-          if (el.idCopyBtn) el.idCopyBtn.textContent = isAr ? 'نسخ المعرّف' : 'Copy ID';
+          if (el.idFpLbl) el.idFpLbl.textContent = isAr ? 'مفتاحك العام (12 خانة):' : 'Your Public Key (12-char):';
+          if (el.idCopyBtn) el.idCopyBtn.textContent = isAr ? 'نسخ مفتاحي العام' : 'Copy My Public Key';
           el.idFpBox.hidden = false;
         }
         el.idModal.hidden = false;
