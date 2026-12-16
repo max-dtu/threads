@@ -2498,6 +2498,12 @@ a.btn {
   color: var(--text-primary);
 }
 
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
 .message-author {
   display: flex;
   align-items: center;

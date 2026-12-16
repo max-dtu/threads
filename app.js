@@ -3854,11 +3854,12 @@
       } else {
         updatePublishButton(thread);
       }
-      openPublishModal({ forceSetup: false });
+      closePublishModal();
       showToast(
         publishMode === 'private'
-          ? 'Private encrypted link ready!'
-          : '✓ Published! Thread is now Public and new messages will auto-update its live page.'
+          ? '✓ Private encrypted link ready!'
+          : '✓ Published! Thread is now Public and new messages will auto-update its live page.',
+        4500
       );
     } catch (err) {
       el.publishActionError.textContent = err.message || 'Publish failed.';
