@@ -674,12 +674,24 @@
     return c('pastDeliveriesMany').replace('{n}', String(count));
   }
 
-  function createPublicIdChip(itemId) {
+  function createPublicIdChip(itemId, kind = 'donation') {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'public-id-chip';
+    const prefix =
+      kind === 'skills'
+        ? lang === 'ar'
+          ? 'خدمة/بيع'
+          : 'service/sell'
+        : kind === 'club'
+          ? lang === 'ar'
+            ? 'نادٍ'
+            : 'club'
+          : lang === 'ar'
+            ? 'تبرّع'
+            : 'donation';
     btn.title = `${c('listingIdLabel')}: ${itemId}`;
-    btn.textContent = `ID: #${itemId}`;
+    btn.textContent = `${prefix} ${itemId}`;
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -768,7 +780,7 @@
         trust.appendChild(createDevTestBadge(clubDev, item.hostFingerprint));
       }
       if (item.id) {
-        trust.appendChild(createPublicIdChip(item.id));
+        trust.appendChild(createPublicIdChip(item.id, 'club'));
       }
 
       const seatWrap = document.createElement('div');
@@ -937,7 +949,7 @@
       }
 
       if (req.id) {
-        trust.appendChild(createPublicIdChip(req.id));
+        trust.appendChild(createPublicIdChip(req.id, req.category === 'skills' ? 'skills' : 'donation'));
       }
 
       const actions = document.createElement('div');

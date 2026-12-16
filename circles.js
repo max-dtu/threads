@@ -389,7 +389,7 @@
         idChip.type = 'button';
         idChip.className = 'public-id-chip';
         idChip.title = `ID: ${item.id}`;
-        idChip.textContent = `ID: #${item.id}`;
+        idChip.textContent = lang === 'ar' ? `نادٍ ${item.id}` : `club ${item.id}`;
         idChip.addEventListener('click', (e) => {
           e.stopPropagation();
           if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -471,7 +471,7 @@
     }
   }
 
-  async function createAutoLiveGroupThread({ title, city, schedule, venue, hostName, vouchedBy, icebreaker, summary }) {
+  async function createAutoLiveGroupThread({ circleId, title, city, schedule, venue, hostName, vouchedBy, icebreaker, summary }) {
     const initRes = await window.ThreadsStorage.init();
     const state = initRes.state;
     let identity = await window.ThreadsStorage.getIdentity();
@@ -497,6 +497,9 @@
       color: '#10b981',
       pinned: false,
       verifiable: true,
+      listingCategory: 'club',
+      listingId: circleId || '',
+      listedOnBoard: true,
       createdAt: now,
       updatedAt: now,
       messages: [],
@@ -553,11 +556,12 @@
       summary: el.hSummary.value.trim(),
     };
 
+    const circleId = `circle-${Date.now().toString(36)}`;
     el.hostSubmitBtn.disabled = true;
     el.hostSubmitBtn.textContent = 'Creating live group…';
     let liveLink = '';
     try {
-      liveLink = await createAutoLiveGroupThread(formVals);
+      liveLink = await createAutoLiveGroupThread({ ...formVals, circleId });
     } catch {
       liveLink = '';
     } finally {
@@ -575,7 +579,7 @@
     }
 
     const entry = {
-      id: `circle-${Date.now().toString(36)}`,
+      id: circleId,
       activity: el.hActivity.value,
       audience: el.hAudience.value,
       seatsTaken: 1,

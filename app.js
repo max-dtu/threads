@@ -787,6 +787,21 @@
     el.threadList.appendChild(fragment);
   }
 
+  function formatThreadPublicIdLabel(thread) {
+    if (!thread) return '';
+    const pubId = thread.listingId || (thread.listingCategory ? thread.id : '');
+    if (!pubId) return '';
+    const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+    const cat = thread.listingCategory || '';
+    if (cat === 'skills') {
+      return isAr ? `خدمة/بيع ${pubId}` : `service/sell ${pubId}`;
+    }
+    if (cat === 'club' || String(pubId).startsWith('circle-')) {
+      return isAr ? `نادٍ ${pubId}` : `club ${pubId}`;
+    }
+    return isAr ? `تبرّع ${pubId}` : `donation ${pubId}`;
+  }
+
   function renderActiveThread({ scrollToBottom = false } = {}) {
     const thread = getActiveThread();
 
@@ -814,7 +829,8 @@
     }
 
     const count = thread.messages.length;
-    const publicIdPart = thread.listingId ? ` · ID #${thread.listingId}` : '';
+    const pubLabel = formatThreadPublicIdLabel(thread);
+    const publicIdPart = pubLabel ? ` · ${pubLabel}` : '';
     el.chatSubtitle.textContent = thread.verifiable
       ? `Tamper-proof record · ${count} ${count === 1 ? 'entry' : 'entries'}${publicIdPart}`
       : count === 0
