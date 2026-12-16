@@ -8,6 +8,19 @@
   const LOCAL_CIRCLES_KEY = 'threads_circles_local_v1';
   const FLAGGED_KEY = 'threads_flagged_ids_v1';
   const DEFAULT_RELAY_URL = 'https://threads-zk-relay.xthreads.workers.dev';
+  const REMOVED_DEMO_IDS = new Set([
+    'al-noor-aleppo-2026',
+    'al-amal-idlib-2026',
+    'damascus-youth-lib-2026',
+    'al-salam-homs-2026',
+    'nour-women-tutoring-2026',
+    'yasmin-craft-coop-2026',
+    'aarhus-harbor-walk-2026',
+    'aarhus-laptop-purpose-2026',
+    'cph-womens-walk-2026',
+    'malmo-silent-cowork-2026',
+    'cph-language-swap-2026',
+  ]);
 
   const COPY = {
     en: {
@@ -1536,10 +1549,19 @@
     }
 
     const localSaved = loadLocalBoard();
-    const localRequests = localSaved && Array.isArray(localSaved.requests) ? localSaved.requests : [];
+    const localRequests = (localSaved && Array.isArray(localSaved.requests) ? localSaved.requests : []).filter(
+      (x) => x && !REMOVED_DEMO_IDS.has(x.id)
+    );
+    if (localSaved && Array.isArray(localSaved.requests) && localRequests.length !== localSaved.requests.length) {
+      try {
+        localStorage.setItem(LOCAL_BOARD_KEY, JSON.stringify({ ...localSaved, isDemo: false, requests: localRequests }));
+      } catch {
+        // ignore
+      }
+    }
     dataset = {
       version: 1,
-      isDemo: remoteRequests.length === 0 && localRequests.length === 0 && Boolean(staticBoard.isDemo),
+      isDemo: false,
       requests: mergeById(remoteRequests, localRequests, staticBoard.requests || []),
     };
 
@@ -1567,7 +1589,12 @@
       const rawC = localStorage.getItem(LOCAL_CIRCLES_KEY);
       if (rawC) {
         const parsedC = JSON.parse(rawC);
-        if (parsedC && Array.isArray(parsedC.circles)) localCircles = parsedC.circles;
+        if (parsedC && Array.isArray(parsedC.circles)) {
+          localCircles = parsedC.circles.filter((x) => x && !REMOVED_DEMO_IDS.has(x.id));
+          if (localCircles.length !== parsedC.circles.length) {
+            localStorage.setItem(LOCAL_CIRCLES_KEY, JSON.stringify({ ...parsedC, isDemo: false, circles: localCircles }));
+          }
+        }
       }
     } catch {
       // ignore
@@ -1575,7 +1602,7 @@
 
     circlesData = {
       version: 1,
-      isDemo: remoteCircles.length === 0 && localCircles.length === 0 && Boolean(staticCircles.isDemo),
+      isDemo: false,
       circles: mergeById(remoteCircles, localCircles, staticCircles.circles || []),
     };
 

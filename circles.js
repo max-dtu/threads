@@ -6,6 +6,13 @@
   const LOCAL_CIRCLES_KEY = 'threads_circles_local_v1';
   const FLAGGED_KEY = 'threads_flagged_ids_v1';
   const DEFAULT_RELAY_URL = 'https://threads-zk-relay.xthreads.workers.dev';
+  const REMOVED_DEMO_IDS = new Set([
+    'aarhus-harbor-walk-2026',
+    'aarhus-laptop-purpose-2026',
+    'cph-womens-walk-2026',
+    'malmo-silent-cowork-2026',
+    'cph-language-swap-2026',
+  ]);
 
   const COPY = {
     en: {
@@ -690,7 +697,12 @@
       const raw = localStorage.getItem(LOCAL_CIRCLES_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed && Array.isArray(parsed.circles)) localCircles = parsed.circles;
+        if (parsed && Array.isArray(parsed.circles)) {
+          localCircles = parsed.circles.filter((x) => x && !REMOVED_DEMO_IDS.has(x.id));
+          if (localCircles.length !== parsed.circles.length) {
+            localStorage.setItem(LOCAL_CIRCLES_KEY, JSON.stringify({ ...parsed, isDemo: false, circles: localCircles }));
+          }
+        }
       }
     } catch {
       // ignore
