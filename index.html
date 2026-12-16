@@ -735,6 +735,9 @@
         <label class="field-label field-gap" for="gh-contact-input">Contact info (optional — for reader feedback)</label>
         <input id="gh-contact-input" class="text-input" type="text" placeholder="e.g. you@email.com or https://x.com/yourhandle" maxlength="140" autocomplete="off" />
 
+        <label class="field-label field-gap" for="gh-support-input">Support / Tip link (optional — Patreon, PayPal, Ko-fi)</label>
+        <input id="gh-support-input" class="text-input" type="text" placeholder="e.g. https://patreon.com/you or https://paypal.me/you" maxlength="200" autocomplete="off" />
+
         <label class="field-label field-gap" for="gh-token-input">
           GitHub Personal Access Token
           <a class="inline-help-link" href="https://github.com/settings/tokens/new?scopes=public_repo&description=Threads+Publishing" target="_blank" rel="noopener noreferrer">Create token (public_repo) ↗</a>
@@ -759,9 +762,14 @@
           <button id="publish-reconfig-btn" class="jump-pill-btn" type="button">Settings</button>
         </div>
 
-        <div style="margin-bottom:14px">
+        <div style="margin-bottom:12px">
           <label class="field-label" for="publish-contact-input">Update your contact info (optional — for reader feedback)</label>
           <input id="publish-contact-input" class="text-input" type="text" placeholder="e.g. you@email.com or https://x.com/yourhandle" maxlength="140" autocomplete="off" />
+        </div>
+
+        <div style="margin-bottom:14px">
+          <label class="field-label" for="publish-support-input">Support / Tip link (optional — Patreon, PayPal, Ko-fi)</label>
+          <input id="publish-support-input" class="text-input" type="text" placeholder="e.g. https://patreon.com/you or https://paypal.me/you" maxlength="200" autocomplete="off" />
         </div>
 
         <div id="publish-thread-section">

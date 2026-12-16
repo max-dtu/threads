@@ -140,13 +140,14 @@
     }
   }
 
-  async function setupSite({ token, repo, siteTitle, contactInfo, existingPublished }) {
+  async function setupSite({ token, repo, siteTitle, contactInfo, supportUrl, existingPublished }) {
     const cleanToken = String(token || '').trim();
     const cleanRepo = String(repo || 'threads-site')
       .trim()
       .replace(/[^a-zA-Z0-9._-]/g, '-');
     const cleanTitle = String(siteTitle || 'My Threads').trim() || 'My Threads';
     const cleanContact = String(contactInfo || '').trim();
+    const cleanSupport = String(supportUrl || '').trim();
 
     if (!cleanToken) throw new Error('Please enter a GitHub Personal Access Token.');
     if (!cleanRepo) throw new Error('Please enter a repository name.');
@@ -201,6 +202,7 @@
       branch,
       siteUrl: `https://${owner.toLowerCase()}.github.io/${cleanRepo}/`,
       ...(cleanContact ? { contactInfo: cleanContact } : {}),
+      ...(cleanSupport ? { supportUrl: cleanSupport } : {}),
       published: existingPublished || {},
     };
 
@@ -283,7 +285,9 @@ a{color:var(--accent)}button{font:inherit;cursor:pointer;border:none;background:
 .site-contact{margin-top:8px;font-size:.84rem;color:var(--muted)}
 .site-contact a,.site-contact-footer a{color:var(--accent);text-decoration:none;font-weight:600}
 .site-contact a:hover,.site-contact-footer a:hover{text-decoration:underline}
-.site-contact-footer{margin-top:24px;padding-top:14px;border-top:1px solid var(--border);font-size:.84rem;color:var(--muted);text-align:center}
+.site-contact-footer{margin-top:24px;padding-top:14px;border-top:1px solid var(--border);font-size:.84rem;color:var(--muted);text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px}
+.support-btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:999px;background:var(--accent);color:#fff!important;font-size:.82rem;font-weight:700;text-decoration:none!important;margin-top:10px}
+.support-btn:hover{opacity:.92}
 .hero{display:flex;align-items:center;gap:14px;padding:18px;border-radius:16px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow);margin-bottom:14px}
 .avatar{width:44px;height:44px;border-radius:999px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;flex-shrink:0}
 .hero h1{margin:0;font-size:1.25rem;letter-spacing:-.02em}.hero p{margin:2px 0 0;font-size:.82rem;color:var(--muted)}
@@ -357,6 +361,21 @@ audio{width:100%;min-width:220px;height:36px}
     return escapeHtml(raw);
   }
 
+  function formatSupportButtonHtml(supportUrl) {
+    const raw = String(supportUrl || '').trim();
+    if (!raw) return '';
+    const normalized = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+    if (!/^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(normalized)) return '';
+    const lower = normalized.toLowerCase();
+    let label = '♥ Support Creator';
+    if (lower.includes('patreon.com')) label = '♥ Support on Patreon';
+    else if (lower.includes('paypal.me') || lower.includes('paypal.com')) label = '♥ Tip via PayPal';
+    else if (lower.includes('buymeacoffee.com')) label = '☕ Buy Me a Coffee';
+    else if (lower.includes('ko-fi.com')) label = '☕ Support on Ko-fi';
+    else if (lower.includes('github.com/sponsors')) label = '♥ Sponsor on GitHub';
+    return `<a class="support-btn" href="${escapeHtml(normalized)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+  }
+
   function generateIndexHtml(config) {
     const publicThreads = Object.values(config.published || {})
       .filter((item) => item && item.mode === 'public')
@@ -409,6 +428,7 @@ audio{width:100%;min-width:220px;height:36px}
     <h1>${escapeHtml(config.siteTitle || 'My Threads')}</h1>
     <p>Published from Threads · ${publicThreads.length} public ${publicThreads.length === 1 ? 'thread' : 'threads'}</p>
     ${config.contactInfo ? `<p class="site-contact">Feedback / Contact: ${formatContactHtml(config.contactInfo)}</p>` : ''}
+    ${config.supportUrl ? `<div>${formatSupportButtonHtml(config.supportUrl)}</div>` : ''}
   </header>
   ${cardsHtml}
 </div>
@@ -420,6 +440,7 @@ audio{width:100%;min-width:220px;height:36px}
     const isPrivate = Boolean(options.passphrase);
     const showBackLink = Boolean(options.showBackLink);
     const contactHtml = !isPrivate && options.contactInfo ? formatContactHtml(options.contactInfo) : '';
+    const supportBtnHtml = !isPrivate && options.supportUrl ? formatSupportButtonHtml(options.supportUrl) : '';
     let embeddedData;
 
     if (isPrivate) {
@@ -460,7 +481,7 @@ audio{width:100%;min-width:220px;height:36px}
   </form>
 </div>
 <div id="reader" class="wrap" ${isPrivate ? 'hidden' : ''}></div>
-${contactHtml ? `<div class="wrap" style="padding-top:0"><footer class="site-contact-footer">Enjoyed this thread? Send feedback: ${contactHtml}</footer></div>` : ''}
+${contactHtml || supportBtnHtml ? `<div class="wrap" style="padding-top:0"><footer class="site-contact-footer">${supportBtnHtml}${contactHtml ? `<span>Enjoyed this thread? Send feedback: ${contactHtml}</span>` : ''}</footer></div>` : ''}
 <div id="lb" class="lb" hidden><img id="lb-img" alt="" /></div>
 <script>
 const DATA = ${safeEmbedJson(embeddedData)};
@@ -714,6 +735,7 @@ if(DATA.encrypted){
       passphrase: isPrivate ? passphrase : null,
       showBackLink: !isPrivate,
       contactInfo: config.contactInfo || '',
+      supportUrl: config.supportUrl || '',
     });
 
     let slug;

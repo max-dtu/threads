@@ -349,6 +349,7 @@
     ghSiteTitle: document.getElementById('gh-site-title'),
     ghRepoName: document.getElementById('gh-repo-name'),
     ghContactInput: document.getElementById('gh-contact-input'),
+    ghSupportInput: document.getElementById('gh-support-input'),
     ghTokenInput: document.getElementById('gh-token-input'),
     publishSetupError: document.getElementById('publish-setup-error'),
     publishSetupCancel: document.getElementById('publish-setup-cancel'),
@@ -356,6 +357,7 @@
     publishMainPanel: document.getElementById('publish-main-panel'),
     publishSiteUrl: document.getElementById('publish-site-url'),
     publishContactInput: document.getElementById('publish-contact-input'),
+    publishSupportInput: document.getElementById('publish-support-input'),
     publishReconfigBtn: document.getElementById('publish-reconfig-btn'),
     publishThreadSection: document.getElementById('publish-thread-section'),
     modePublicBtn: document.getElementById('mode-public-btn'),
@@ -3270,6 +3272,7 @@
       el.ghSiteTitle.value = (publishConfig && publishConfig.siteTitle) || 'My Threads';
       el.ghRepoName.value = (publishConfig && publishConfig.repo) || 'threads-site';
       if (el.ghContactInput) el.ghContactInput.value = (publishConfig && publishConfig.contactInfo) || '';
+      if (el.ghSupportInput) el.ghSupportInput.value = (publishConfig && publishConfig.supportUrl) || '';
       el.ghTokenInput.value = (publishConfig && publishConfig.token) || '';
       el.publishSetupSubmit.textContent = publishConfig ? 'Save & Sync Website' : 'Create My Website';
       el.publishModal.hidden = false;
@@ -3281,6 +3284,9 @@
     el.publishSiteUrl.textContent = publishConfig.siteUrl.replace(/^https?:\/\//, '');
     if (el.publishContactInput) {
       el.publishContactInput.value = publishConfig.contactInfo || '';
+    }
+    if (el.publishSupportInput) {
+      el.publishSupportInput.value = publishConfig.supportUrl || '';
     }
 
     el.publishThreadSection.hidden = !thread;
@@ -3801,6 +3807,7 @@
       el.publishCloseBtn,
       el.publishReconfigBtn,
       el.publishContactInput,
+      el.publishSupportInput,
       el.modePublicBtn,
       el.modePrivateBtn,
       el.sharePassphraseInput,
@@ -3830,6 +3837,7 @@
         repo: el.ghRepoName.value,
         siteTitle: el.ghSiteTitle.value,
         contactInfo: el.ghContactInput ? el.ghContactInput.value.trim() : '',
+        supportUrl: el.ghSupportInput ? el.ghSupportInput.value.trim() : '',
         existingPublished: publishConfig ? publishConfig.published : {},
       });
       publishConfig = config;
@@ -3868,10 +3876,11 @@
       if (!confirmed) return;
     }
 
-    if (el.publishContactInput) {
+    if (el.publishContactInput || el.publishSupportInput) {
       publishConfig = {
         ...publishConfig,
-        contactInfo: el.publishContactInput.value.trim(),
+        ...(el.publishContactInput ? { contactInfo: el.publishContactInput.value.trim() } : {}),
+        ...(el.publishSupportInput ? { supportUrl: el.publishSupportInput.value.trim() } : {}),
       };
       await window.ThreadsStorage.savePublishConfig(publishConfig);
     }
@@ -4630,6 +4639,14 @@
     el.publishSetupForm.addEventListener('submit', handlePublishSetupSubmit);
     if (el.publishContactInput) {
       el.publishContactInput.addEventListener('input', () => {
+        if (!isPublishingNow && el.publishNowBtn) {
+          el.publishNowBtn.disabled = false;
+          setPublishMode(publishMode);
+        }
+      });
+    }
+    if (el.publishSupportInput) {
+      el.publishSupportInput.addEventListener('input', () => {
         if (!isPublishingNow && el.publishNowBtn) {
           el.publishNowBtn.disabled = false;
           setPublishMode(publishMode);
