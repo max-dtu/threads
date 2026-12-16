@@ -2436,6 +2436,15 @@ a.btn {
   border-color: var(--accent);
 }
 
+.thread-section-header {
+  padding: 10px 14px 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
 .message-author {
   display: flex;
   align-items: center;

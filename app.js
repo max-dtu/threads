@@ -655,6 +655,17 @@
     };
   }
 
+  function hasParticipatedInThread(thread) {
+    if (!thread) return true;
+    if (!thread.joinedAsViewer || thread.participated) return true;
+    if (signingIdentity && signingIdentity.fingerprint) {
+      return (thread.messages || []).some(
+        (m) => m && m.author && m.author.fingerprint === signingIdentity.fingerprint
+      );
+    }
+    return false;
+  }
+
   function renderThreadList() {
     const threads = getSortedFilteredThreads();
     el.threadList.innerHTML = '';
@@ -706,7 +717,18 @@
     }
 
     const fragment = document.createDocumentFragment();
-    for (const thread of threads) {
+    const participatedThreads = threads.filter((th) => hasParticipatedInThread(th));
+    const viewedThreads = threads.filter((th) => !hasParticipatedInThread(th));
+    const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+
+    const appendSectionHeader = (label, count) => {
+      const hdr = document.createElement('div');
+      hdr.className = 'thread-section-header';
+      hdr.textContent = `${label} (${count})`;
+      fragment.appendChild(hdr);
+    };
+
+    const appendThreadItem = (thread) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'thread-item';
@@ -783,6 +805,17 @@
 
       btn.addEventListener('click', () => selectThread(thread.id));
       fragment.appendChild(btn);
+    };
+
+    if (viewedThreads.length > 0) {
+      if (participatedThreads.length > 0) {
+        appendSectionHeader(isAr ? 'محادثاتي والمشارَكات' : 'Participated', participatedThreads.length);
+        for (const th of participatedThreads) appendThreadItem(th);
+      }
+      appendSectionHeader(isAr ? 'محادثات عامة شاهدتها' : 'Viewed Public Threads', viewedThreads.length);
+      for (const th of viewedThreads) appendThreadItem(th);
+    } else {
+      for (const th of participatedThreads) appendThreadItem(th);
     }
 
     el.threadList.appendChild(fragment);
@@ -1921,6 +1954,8 @@
       });
       thread.messages.push(node);
       thread.updatedAt = node.createdAt;
+      thread.participated = true;
+      thread.joinedAsViewer = false;
     } else {
       const now = Date.now();
       thread.messages.push({
@@ -2681,6 +2716,8 @@
       });
       thread.messages.push(node);
       thread.updatedAt = node.createdAt;
+      thread.participated = true;
+      thread.joinedAsViewer = false;
       if (thread.vouchInvited) {
         thread.vouchedByMe = true;
       }
@@ -3467,8 +3504,15 @@
       }
 
       if (res.action === 'merge') {
+        const prev = state.threads.find((t) => t.id === res.thread.id);
+        if (prev) {
+          res.thread.joinedAsViewer = prev.joinedAsViewer;
+          res.thread.participated = prev.participated;
+        }
         state.threads = state.threads.map((t) => (t.id === res.thread.id ? res.thread : t));
       } else {
+        res.thread.joinedAsViewer = true;
+        res.thread.participated = false;
         state.threads.unshift(res.thread);
       }
       state.activeThreadId = res.thread.id;
