@@ -6,7 +6,6 @@
   const LOCAL_INTROS_KEY = 'threads_intros_local_v1';
   const MY_THREADS_KEY = 'threads_intros_my_threads_v1';
   const IDENTITY_KEY = 'threads_intros_identity_v1';
-  const DEVICE_ID_KEY = 'threads_intros_device_id_v1';
   const DEFAULT_RELAY_URL = 'https://threads-zk-relay.xthreads.workers.dev';
 
   // Complete ISO 3166-1 alpha-2 country list (all 195 sovereign countries) — rendered in EN & AR via Intl.DisplayNames
@@ -524,22 +523,7 @@
     el.tabMy.textContent = count > 0 ? `${c('tabMy')} (${count})` : c('tabMy');
   }
 
-  function getOrCreateDeviceId() {
-    try {
-      const saved = localStorage.getItem(DEVICE_ID_KEY);
-      if (saved) return saved;
-      const bytes = new Uint8Array(4);
-      window.crypto.getRandomValues(bytes);
-      const id = 'DEV-' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
-      localStorage.setItem(DEVICE_ID_KEY, id);
-      return id;
-    } catch {
-      return 'DEV-LOCAL';
-    }
-  }
-
   async function getDeviceSummary() {
-    const deviceId = getOrCreateDeviceId();
     const ua = navigator.userAgent || '';
     const browser = /SamsungBrowser/i.test(ua)
       ? 'Samsung Internet'
@@ -593,7 +577,7 @@
               ? 'Windows'
               : 'Web';
     }
-    return { deviceId, model, platform, browser, label: `${model} (${platform} · ${browser})` };
+    return { model, platform, browser, label: `${model} (${platform} · ${browser})` };
   }
 
   async function loadStoredIdentity() {
@@ -2047,9 +2031,7 @@
           el.idFpCode.textContent = existing.fingerprint;
           if (el.idFpLbl) el.idFpLbl.textContent = isAr ? 'المفتاح العام (12 خانة):' : 'Public ID (12-char):';
           if (el.idDeviceInfo) {
-            el.idDeviceInfo.textContent = isAr
-              ? `معرّف الجهاز: ${dev.deviceId} · ${dev.label}`
-              : `Device ID: ${dev.deviceId} · ${dev.label}`;
+            el.idDeviceInfo.textContent = isAr ? `الجهاز: ${dev.label}` : `Device: ${dev.label}`;
           }
           if (el.idCopyBtn) {
             el.idCopyBtn.textContent = isAr ? 'نسخ المفتاح العام ومعلومات الجهاز' : 'Copy Public ID & Device Info';
@@ -2064,7 +2046,7 @@
         const fp = (el.idFpCode && el.idFpCode.textContent.trim()) || '';
         if (!fp) return;
         const dev = await getDeviceSummary();
-        const copyBlock = `Public ID: ${fp}\nDevice ID: ${dev.deviceId}\nDevice: ${dev.label}`;
+        const copyBlock = `Public ID: ${fp}\nDevice: ${dev.label}`;
         try {
           await navigator.clipboard.writeText(copyBlock);
           showToast(
