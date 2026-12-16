@@ -2992,6 +2992,13 @@
             el.chainStatusPill.textContent = t('verifiedOk');
           }
 
+          const introsPill = document.getElementById('intros-verified-pill');
+          if (introsPill) {
+            introsPill.hidden = false;
+            introsPill.classList.remove('is-broken');
+            introsPill.textContent = el.chainStatusPill.textContent;
+          }
+
           const anchors = thread.anchors || [];
           const btcAnchors = anchors.filter((a) => a.status === 'bitcoin_anchored');
           const anchorNote = btcAnchors.length
@@ -3023,6 +3030,12 @@
           el.chainStatusPill.classList.remove('is-waiting');
           el.chainStatusPill.classList.add('is-broken');
           el.chainStatusPill.textContent = '⚠ Warning — Record was altered';
+          const introsPill = document.getElementById('intros-verified-pill');
+          if (introsPill) {
+            introsPill.hidden = false;
+            introsPill.classList.add('is-broken');
+            introsPill.textContent = el.chainStatusPill.textContent;
+          }
           el.chainMetaText.textContent = res.reason || 'Integrity check failed';
           el.participantsStrip.hidden = true;
         }
