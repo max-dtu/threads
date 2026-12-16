@@ -3206,6 +3206,7 @@
     }
     const thread = getActiveThread();
     const rec = thread ? getPublishedRecord(thread.id) : null;
+    if (!isPublishingNow) el.publishNowBtn.disabled = false;
     el.publishNowBtn.textContent = rec
       ? isPrivate
         ? 'Update Private Share'
@@ -3783,7 +3784,28 @@
     }
   }
 
+  let isPublishingNow = false;
+
+  function setPublishModalBusy(busy) {
+    isPublishingNow = busy;
+    const controls = [
+      el.publishCloseBtn,
+      el.publishReconfigBtn,
+      el.modePublicBtn,
+      el.modePrivateBtn,
+      el.sharePassphraseInput,
+      el.genPassphraseBtn,
+      el.downloadHtmlBtn,
+      el.unpublishBtn,
+      el.publishNowBtn,
+    ];
+    for (const ctrl of controls) {
+      if (ctrl) ctrl.disabled = busy;
+    }
+  }
+
   function closePublishModal() {
+    if (isPublishingNow) return;
     el.publishModal.hidden = true;
   }
 
@@ -3835,9 +3857,9 @@
       if (!confirmed) return;
     }
 
-    el.publishNowBtn.disabled = true;
-    const prevLabel = el.publishNowBtn.textContent;
+    setPublishModalBusy(true);
     el.publishNowBtn.textContent = publishMode === 'private' ? 'Encrypting & Uploading…' : 'Publishing…';
+    let publishedOk = false;
     try {
       const { config, record } = await window.ThreadsPublish.publishThread(publishConfig, thread, {
         mode: publishMode,
@@ -3854,7 +3876,8 @@
       } else {
         updatePublishButton(thread);
       }
-      closePublishModal();
+      publishedOk = true;
+      openPublishModal({ forceSetup: false });
       showToast(
         publishMode === 'private'
           ? '✓ Private encrypted link ready!'
@@ -3865,9 +3888,12 @@
       el.publishActionError.textContent = err.message || 'Publish failed.';
       el.publishActionError.hidden = false;
     } finally {
-      el.publishNowBtn.disabled = false;
-      if (el.publishNowBtn.textContent.includes('…')) {
-        el.publishNowBtn.textContent = prevLabel;
+      setPublishModalBusy(false);
+      if (publishedOk) {
+        el.publishNowBtn.disabled = true;
+        el.publishNowBtn.textContent = publishMode === 'private' ? '✓ Shared' : '✓ Published';
+      } else {
+        setPublishMode(publishMode);
       }
     }
   }
