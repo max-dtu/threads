@@ -668,7 +668,7 @@
     return list.find((v) => v && String(v.fingerprint || '').trim().toUpperCase() === norm) || null;
   }
 
-  function switchView(view) {
+  function switchView(view, { pushHash = true } = {}) {
     activeView = view;
     if (view === 'browse' || view === 'my') prevListView = view;
     el.viewBrowse.hidden = view !== 'browse';
@@ -678,6 +678,43 @@
     el.tabMy.classList.toggle('is-active', view === 'my' || view === 'thread');
     if (view === 'my') renderMyThreads();
     if (view === 'thread') renderActiveThread();
+
+    if (pushHash && window.history && window.history.pushState) {
+      const targetHash =
+        view === 'my'
+          ? '#/my-threads'
+          : view === 'thread' && activeThreadId
+            ? `#/my-threads/${encodeURIComponent(activeThreadId)}`
+            : '';
+      if ((window.location.hash || '') !== targetHash) {
+        const cleanUrl = `${window.location.pathname}${window.location.search}${targetHash}`;
+        window.history.pushState(null, '', cleanUrl);
+      }
+    }
+  }
+
+  async function applyRouteFromHash() {
+    const hash = window.location.hash || '';
+    if (/[#&](?:live|record)=/.test(hash)) {
+      await handleHashInvite();
+      return;
+    }
+    const threadMatch = hash.match(/^#\/my-threads\/([^/?#]+)$/);
+    if (threadMatch) {
+      const id = decodeURIComponent(threadMatch[1]);
+      if (myThreads.some((t) => t.id === id)) {
+        activeThreadId = id;
+        switchView('thread', { pushHash: false });
+        return;
+      }
+      switchView('my', { pushHash: false });
+      return;
+    }
+    if (hash === '#/my-threads') {
+      switchView('my', { pushHash: false });
+      return;
+    }
+    switchView('browse', { pushHash: false });
   }
 
   function applyLang() {
@@ -2156,7 +2193,8 @@
       }
     });
 
-    window.addEventListener('hashchange', handleHashInvite);
+    window.addEventListener('hashchange', applyRouteFromHash);
+    window.addEventListener('popstate', applyRouteFromHash);
 
     // Register Service Worker so Android Chrome installs as a real App Tray WebAPK
     if ('serviceWorker' in navigator) {
@@ -2223,7 +2261,7 @@
     await fetchRemoteProfiles();
     renderFilters();
     renderGrid();
-    await handleHashInvite();
+    await applyRouteFromHash();
     pollSyncedThreads();
     syncTimer = setInterval(pollSyncedThreads, 8000);
   }
