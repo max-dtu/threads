@@ -199,6 +199,7 @@
     backBtn: document.getElementById('back-btn'),
     chatAvatar: document.getElementById('chat-avatar'),
     chatTitle: document.getElementById('chat-title'),
+    chatScopeBadge: document.getElementById('chat-scope-badge'),
     chatSubtitle: document.getElementById('chat-subtitle'),
     putOnChainBtn: document.getElementById('put-on-chain-btn'),
     putOnChainLabel: document.getElementById('put-on-chain-label'),
@@ -612,6 +613,31 @@
     renderActiveThread();
   }
 
+  function getThreadScopeInfo(thread) {
+    const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+    if (thread.listedOnBoard || thread.listingCategory || thread.published) {
+      return {
+        cls: 'is-public',
+        label: isAr ? '🌐 عام' : '🌐 Public',
+        title: isAr ? 'منشور في قائمة التصفّح العامة' : 'Publicly listed on Browse',
+      };
+    }
+    if (thread.sync || thread.verifiable) {
+      return {
+        cls: 'is-invite',
+        label: isAr ? '👥 بدعوة فقط' : '👥 Invite-Only',
+        title: isAr
+          ? 'مجموعة مشفّرة بدعوة فقط — لا يدخلها إلا من يملك الرابط'
+          : 'Encrypted invite-only group — only people with the link can join',
+      };
+    }
+    return {
+      cls: 'is-private',
+      label: isAr ? '🔒 خاص' : '🔒 Private',
+      title: isAr ? 'محادثة خاصة — تبقى على جهازك فقط' : 'Private — stays only on this device',
+    };
+  }
+
   function renderThreadList() {
     const threads = getSortedFilteredThreads();
     el.threadList.innerHTML = '';
@@ -706,6 +732,13 @@
       const badges = document.createElement('span');
       badges.className = 'thread-item-badges';
 
+      const scope = getThreadScopeInfo(thread);
+      const scopePill = document.createElement('span');
+      scopePill.className = `scope-badge is-compact ${scope.cls}`;
+      scopePill.textContent = scope.label;
+      scopePill.title = scope.title;
+      badges.appendChild(scopePill);
+
       if (thread.pinned) {
         const pin = document.createElement('span');
         pin.className = 'pin-indicator';
@@ -754,6 +787,14 @@
     el.chatAvatar.style.backgroundColor = thread.color || COLORS[0];
     el.chatAvatar.textContent = getInitials(thread.title);
     el.chatTitle.textContent = thread.title;
+
+    if (el.chatScopeBadge) {
+      const scope = getThreadScopeInfo(thread);
+      el.chatScopeBadge.className = `scope-badge ${scope.cls}`;
+      el.chatScopeBadge.textContent = scope.label;
+      el.chatScopeBadge.title = scope.title;
+      el.chatScopeBadge.hidden = false;
+    }
 
     const count = thread.messages.length;
     el.chatSubtitle.textContent = thread.verifiable
