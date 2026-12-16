@@ -90,6 +90,8 @@
       sendThirdPartyBtn: 'Send to a Trusted Third Party (e.g. local shop / NGO)',
       sendDirectlyBtn: 'Send Directly (if you know them)',
       checkMapsBtn: 'Check on Maps ↗',
+      schoolSocialBtn: 'School Video / Page ↗',
+      villageGroupBtn: 'Village FB Group ↗',
       publicProofBtn: 'Public ID Post ↗',
       regionalChainPrefix: 'Confirmed via Regional Coordinator',
       timestamped: '✓ Timestamped',
@@ -183,6 +185,8 @@
       sendThirdPartyBtn: 'أرسل عبر طرف ثالث موثوق (مثلاً محل محلي أو جمعية)',
       sendDirectlyBtn: 'أرسل مباشرة (إن كنت تعرفهم)',
       checkMapsBtn: 'تحقق على الخريطة ↗',
+      schoolSocialBtn: 'فيديو / صفحة المدرسة ↗',
+      villageGroupBtn: 'مجموعة القرية على فيسبوك ↗',
       publicProofBtn: 'منشور التحقق العام ↗',
       regionalChainPrefix: 'معتمد عبر منسّق إقليمي',
       timestamped: '✓ موثّق زمنياً',
@@ -1042,6 +1046,24 @@
         addVerifyAction('proof', c('askProofQuickBtn'));
         if (!fp) {
           addVerifyAction('ask_voucher', c('askVoucherQuickBtn'));
+        }
+        if (req.socialVideoUrl && /^https?:\/\//i.test(req.socialVideoUrl)) {
+          const svLink = document.createElement('a');
+          svLink.className = 'action-verify';
+          svLink.target = '_blank';
+          svLink.rel = 'noopener noreferrer';
+          svLink.href = req.socialVideoUrl;
+          svLink.textContent = c('schoolSocialBtn');
+          verifyBar.appendChild(svLink);
+        }
+        if (req.villageGroupUrl && /^https?:\/\//i.test(req.villageGroupUrl)) {
+          const vgLink = document.createElement('a');
+          vgLink.className = 'action-verify';
+          vgLink.target = '_blank';
+          vgLink.rel = 'noopener noreferrer';
+          vgLink.href = req.villageGroupUrl;
+          vgLink.textContent = c('villageGroupBtn');
+          verifyBar.appendChild(vgLink);
         }
         if (loc.location && loc.location !== 'Local / Online') {
           const mapsLink = document.createElement('a');

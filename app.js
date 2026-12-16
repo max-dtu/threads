@@ -96,7 +96,9 @@
       verifiable: true,
       starterKind: 'decision',
       starterDraft:
-        'School / Organization Name:\nLocation (City / Region):\nEquipment Requested (Qty & Specs):\nContact Person & Role:\nLocal Voucher / Reference (if any):',
+        'School / Organization Name: \nLocation (City / Region): \nEquipment Requested (Qty & Specs): \nContact Person & Role: \nLocal Voucher / Reference (e.g. village mosque/church, NGO): \nSchool Social / Classroom Video Link (Facebook / Instagram): \nVillage / Town Active Facebook Group Link: ',
+      starterDraftAr:
+        'اسم المدرسة / المؤسسة: \nالمدينة / المنطقة: \nالمعدات المطلوبة (العدد والمواصفات): \nالشخص المسؤول وصفته: \nالجهة الضامنة المحلية (مثلاً مسجد/كنيسة القرية أو جمعية): \nرابط فيديو من داخل المدرسة (فيسبوك / إنستغرام): \nرابط مجموعة القرية أو الحي النشطة على فيسبوك: ',
     },
     {
       id: 'skills',
@@ -1959,6 +1961,16 @@
         /^Local Voucher[^:]*:\s*(.+)$/i,
       ]) ||
       'Pending local voucher sign-off';
+    const rawSocialUrl = parseLabeledField(firstText, [
+      /^School Social[^:]*:\s*(.+)$/i,
+      /^رابط فيديو من داخل المدرسة[^:]*:\s*(.+)$/i,
+    ]);
+    const rawVillageUrl = parseLabeledField(firstText, [
+      /^Village\s*\/\s*Town[^:]*:\s*(.+)$/i,
+      /^رابط مجموعة القرية[^:]*:\s*(.+)$/i,
+    ]);
+    const socialVideoUrl = /^https?:\/\/\S+$/i.test(rawSocialUrl) ? rawSocialUrl : '';
+    const villageGroupUrl = /^https?:\/\/\S+$/i.test(rawVillageUrl) ? rawVillageUrl : '';
 
     // Update thread title to the user's real name/service if still default
     if (nameVal && nameVal !== thread.title && !thread.messages.length <= 1) {
@@ -2014,6 +2026,8 @@
       voucherFingerprint: '',
       requesterName: identity.displayName || nameVal,
       requesterFingerprint: identity.fingerprint || '',
+      ...(socialVideoUrl ? { socialVideoUrl } : {}),
+      ...(villageGroupUrl ? { villageGroupUrl } : {}),
       ...(cat === 'family_essentials' ? { anonymousFamily: true } : {}),
       ...(devGithub ? { isDevTest: true, devGithub } : {}),
       tipHash: (thread.messages[thread.messages.length - 1] && thread.messages[thread.messages.length - 1].nodeHash) || '',
