@@ -389,7 +389,6 @@
     createCancelBtn: document.getElementById('create-cancel-btn'),
     createForm: document.getElementById('create-form'),
     createTitle: document.getElementById('create-modal-title'),
-    createGuideline: document.getElementById('create-guideline'),
     createSubmitBtn: document.getElementById('create-submit-btn'),
     cPostedBy: document.getElementById('c-postedby'),
     cGender: document.getElementById('c-gender'),
@@ -625,7 +624,6 @@
     el.threadInput.placeholder = c('msgPlaceholder');
     el.threadSendBtn.textContent = c('sendBtn');
     el.createTitle.textContent = c('createTitle');
-    el.createGuideline.textContent = c('createGuideline');
     el.createSubmitBtn.textContent = c('createSubmit');
     el.createCancelBtn.textContent = c('cancel');
 
