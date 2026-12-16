@@ -1064,6 +1064,22 @@
     }
 
     const isAr = lang === 'ar';
+    const myId = await loadStoredIdentity();
+    const myFp = myId ? myId.fingerprint : '';
+    const waliFp = thread.isMatchChat
+      ? thread.waliFingerprint || ''
+      : (thread.introMeta && thread.introMeta.waliFingerprint) || '';
+    const isWaliUser = Boolean(myFp && waliFp && myFp === waliFp);
+    const canDeleteThread = Boolean(
+      thread.closedByWali ||
+      thread.coordinatorSnapshotOnly ||
+      (!waliFp && !thread.isMatchChat) ||
+      isWaliUser
+    );
+    if (el.threadDeleteBtn) {
+      el.threadDeleteBtn.hidden = !canDeleteThread;
+    }
+
     el.threadTitle.textContent = thread.title;
     el.threadSubtitle.textContent = isAr
       ? `سجل محمي · ${(thread.messages || []).length} إدخالات`
@@ -1092,18 +1108,32 @@
       el.threadActionRow.hidden = false;
       const chip = document.createElement('span');
       const accepted = thread.matchStatus === 'active' || (thread.messages || []).length > 1;
-      chip.className = `trust-tier-badge ${accepted ? 'is-trusted' : 'is-unvouched'}`;
+      const closed = Boolean(thread.closedByWali);
+      chip.className = `trust-tier-badge ${closed ? 'is-unvouched' : accepted ? 'is-trusted' : 'is-unvouched'}`;
       const participantsText = Array.isArray(thread.matchParticipants) && thread.matchParticipants.length > 0
         ? thread.matchParticipants.join(' · ')
         : thread.title;
-      chip.textContent = accepted
+      chip.textContent = closed
         ? isAr
-          ? `👥 محادثة ثلاثية مشفّرة: ${participantsText}`
-          : `👥 3-Person Encrypted Chat: ${participantsText}`
-        : isAr
-          ? '⏳ تم إرسال الطلب — بانتظار قبول العائلة لفتح المحادثة الثلاثية'
-          : '⏳ Request sent — waiting for family & Wali to accept';
+          ? `🔒 تم حذف وإغلاق المحادثة من قِبل الولي (${thread.closedByWaliName || 'الولي'})`
+          : `🔒 Deleted & closed by Wali (${thread.closedByWaliName || 'Wali'})`
+        : accepted
+          ? isAr
+            ? `👥 محادثة ثلاثية مشفّرة: ${participantsText}`
+            : `👥 3-Person Encrypted Chat: ${participantsText}`
+          : isAr
+            ? '⏳ تم إرسال الطلب — بانتظار قبول العائلة لفتح المحادثة الثلاثية'
+            : '⏳ Request sent — waiting for family & Wali to accept';
       el.threadActionRow.appendChild(chip);
+
+      if (accepted && !closed) {
+        const ruleChip = document.createElement('span');
+        ruleChip.className = 'participant-chip';
+        ruleChip.textContent = isAr
+          ? `🛡️ الولي فقط (${thread.waliName || 'الولي'}) يمكنه حذف هذه المحادثة`
+          : `🛡️ Only Wali (${thread.waliName || 'Wali'}) can delete this thread`;
+        el.threadActionRow.appendChild(ruleChip);
+      }
     } else if (!thread.coordinatorSnapshotOnly) {
       el.threadActionRow.hidden = false;
       if (m.waliConfirmed) {
@@ -1134,7 +1164,7 @@
         el.threadActionRow.appendChild(btn);
       }
 
-      if (thread.listedOnBoard && thread.deleteToken) {
+      if (thread.listedOnBoard && thread.deleteToken && isWaliUser) {
         const delBtn = document.createElement('button');
         delBtn.type = 'button';
         delBtn.className = 'btn btn-ghost small-btn';
@@ -1165,8 +1195,8 @@
       el.threadVerifyBanner.hidden = true;
     }
 
-    // Hide composer on Voucher snapshot-only view
-    el.threadComposer.hidden = Boolean(thread.coordinatorSnapshotOnly);
+    // Hide composer on Voucher snapshot-only view or threads closed by Wali
+    el.threadComposer.hidden = Boolean(thread.coordinatorSnapshotOnly || thread.closedByWali);
 
     // Incoming family inquiries (only for Person + Wali, never Voucher)
     const inbox = !thread.coordinatorSnapshotOnly && Array.isArray(thread.donorInbox) ? thread.donorInbox : [];
@@ -1214,8 +1244,6 @@
     }
 
     // Render messages
-    const myId = await loadStoredIdentity();
-    const myFp = myId ? myId.fingerprint : '';
     el.threadMessages.innerHTML = '';
     for (const msg of thread.messages || []) {
       const card = document.createElement('div');
@@ -1696,6 +1724,21 @@
               if (merged.thread.isMatchChat && (merged.thread.messages || []).length > 1) {
                 merged.thread.matchStatus = 'active';
               }
+              if (pullRes.bundle.thread) {
+                if (pullRes.bundle.thread.waliFingerprint) {
+                  merged.thread.waliFingerprint = pullRes.bundle.thread.waliFingerprint;
+                }
+                if (pullRes.bundle.thread.waliName) {
+                  merged.thread.waliName = pullRes.bundle.thread.waliName;
+                }
+                if (Array.isArray(pullRes.bundle.thread.matchParticipants)) {
+                  merged.thread.matchParticipants = pullRes.bundle.thread.matchParticipants;
+                }
+                if (pullRes.bundle.thread.closedByWali) {
+                  merged.thread.closedByWali = true;
+                  merged.thread.closedByWaliName = pullRes.bundle.thread.closedByWaliName || 'Wali';
+                }
+              }
               if (pullRes.bundle.thread && pullRes.bundle.thread.introMeta) {
                 merged.thread.introMeta = { ...(thread.introMeta || {}), ...pullRes.bundle.thread.introMeta };
               }
@@ -1733,6 +1776,8 @@
                 mt.isMatchChat = true;
                 mt.matchStatus = 'active';
                 mt.matchParticipants = am.matchParticipants || [];
+                mt.waliFingerprint = am.waliFingerprint || (thread.introMeta && thread.introMeta.waliFingerprint) || '';
+                mt.waliName = am.waliName || (thread.introMeta && thread.introMeta.waliName) || '';
                 myThreads.unshift(mt);
                 changed = true;
                 showToast(
@@ -1803,15 +1848,18 @@
         matchThread.isMatchChat = true;
         matchThread.matchStatus = 'active';
         const waliName = (parentThread.introMeta && parentThread.introMeta.waliName) || 'Wali';
+        const waliFp = (parentThread.introMeta && parentThread.introMeta.waliFingerprint) || '';
         const profileName = parentThread.title.split(' · ')[0] || parentThread.title;
+        matchThread.waliName = waliName;
+        matchThread.waliFingerprint = waliFp;
         matchThread.matchParticipants = [profileName, `Wali: ${waliName}`, item.senderName || 'Sender'];
 
         const welcomeNode = await window.ThreadsChain.createSignedNode({
           thread: matchThread,
           identity,
           text: isAr
-            ? `✓ قبل ${identity.displayName} طلب التعارف — بدأت المحادثة الثلاثية المشفّرة (${matchThread.matchParticipants.join(' · ')}).`
-            : `✓ ${identity.displayName} accepted the introduction — Private 3-person encrypted chat started (${matchThread.matchParticipants.join(' · ')}).`,
+            ? `✓ قبل ${identity.displayName} طلب التعارف — بدأت المحادثة الثلاثية المشفّرة (${matchThread.matchParticipants.join(' · ')}). ملاحظة للجميع: الولي (${waliName}) فقط يمكنه حذف أو إغلاق هذه المحادثة.`
+            : `✓ ${identity.displayName} accepted the introduction — Private 3-person encrypted chat started (${matchThread.matchParticipants.join(' · ')}). Note to all 3: Only the Wali (${waliName}) can delete or close this thread.`,
           attachments: [],
           kind: 'system',
           id: createId(),
@@ -1831,6 +1879,8 @@
           matchSync: item.matchSync,
           title: matchThread.title,
           matchParticipants: matchThread.matchParticipants,
+          waliName,
+          waliFingerprint: waliFp,
           acceptedBy: identity.displayName,
           acceptedAt: Date.now(),
         });
@@ -2157,14 +2207,51 @@
       const th = getActiveThread();
       if (!th) return;
       const isAr = lang === 'ar';
+      const myId = await loadStoredIdentity();
+      const myFp = myId ? myId.fingerprint : '';
+      const waliFp = th.isMatchChat
+        ? th.waliFingerprint || ''
+        : (th.introMeta && th.introMeta.waliFingerprint) || '';
+      if (!th.closedByWali && !th.coordinatorSnapshotOnly && (waliFp || th.isMatchChat) && myFp !== waliFp) {
+        showToast(isAr ? 'الولي فقط يمكنه حذف هذه المحادثة.' : 'Only the Wali can delete this thread.');
+        return;
+      }
       const promptMsg = th.listedOnBoard && th.deleteToken
         ? isAr
           ? `حذف "${th.title}" من قائمة التعارف العامة ومن هذا الجهاز؟`
           : `Delete "${th.title}" from the public list AND this device?`
-        : isAr
-          ? `حذف "${th.title}" من هذا الجهاز؟`
-          : `Delete "${th.title}" from this device?`;
+        : th.isMatchChat && !th.closedByWali
+          ? isAr
+            ? `إغلاق وحذف المحادثة الثلاثية "${th.title}" لجميع الأطراف الثلاثة؟`
+            : `Close & delete 3-person chat "${th.title}" for all 3 parties?`
+          : isAr
+            ? `حذف "${th.title}" من هذا الجهاز؟`
+            : `Delete "${th.title}" from this device?`;
       if (!window.confirm(promptMsg)) return;
+
+      // Notify all participants when the Wali closes/deletes a synced thread
+      if (th.sync && !th.coordinatorSnapshotOnly && !th.closedByWali && myId) {
+        try {
+          const closeNode = await window.ThreadsChain.createSignedNode({
+            thread: th,
+            identity: myId,
+            text: isAr
+              ? `🔒 تم حذف وإغلاق هذه المحادثة من قِبل الولي (${myId.displayName}).`
+              : `🔒 This thread was deleted & closed by Wali (${myId.displayName}).`,
+            attachments: [],
+            kind: 'system',
+            id: createId(),
+          });
+          th.messages.push(closeNode);
+          th.closedByWali = true;
+          th.closedByWaliName = myId.displayName;
+          th.updatedAt = closeNode.createdAt;
+          await window.ThreadsSync.pushThread(th);
+        } catch {
+          // ignore offline
+        }
+      }
+
       if (th.listedOnBoard && th.deleteToken) {
         await handleUnlistProfile(th, { skipConfirm: true });
       }
