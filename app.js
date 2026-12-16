@@ -56,14 +56,16 @@
     },
     {
       id: 'agreement',
-      name: '2-Party Agreement',
-      subtitle: 'Terms & mutual co-sign',
-      defaultTitle: 'Mutual Agreement',
+      name: 'Contract / Agreement',
+      subtitle: 'Multi-party terms & signatures',
+      defaultTitle: 'Contract / Agreement',
       color: '#6366f1',
       verifiable: true,
       starterKind: 'decision',
       starterDraft:
-        'Parties:\nAgreed Terms:\nPayment / Deposit:\nEffective Date:',
+        'Contract / Agreement Title: \nParties & Witnesses: \nAgreed Terms: \nAmount / Payment Schedule: \nEffective Date & Deadline: ',
+      starterDraftAr:
+        'عنوان العقد / الاتفاق: \nالأطراف والشهود: \nالشروط المتفق عليها: \nالمبلغ / جدول الدفعات: \nتاريخ البدء والموعد النهائي: ',
     },
     {
       id: 'governance',
@@ -1354,8 +1356,11 @@
         const card = document.createElement('div');
         card.className = 'cosign-card';
         const rolePart = msg.author.role ? ` (${msg.author.role})` : '';
+        const upToMatch = String(msg.text || '').match(/#(\d+)/);
+        const upTo = upToMatch ? Number(upToMatch[1]) : Math.max(0, (msg.index || 1) - 1);
+        const coversPart = upTo > 0 ? ` (covers up to #${upTo})` : '';
         card.title = `Verification ID: ${msg.author.fingerprint}`;
-        card.textContent = `✓ Signed off by ${msg.author.name}${rolePart} · ${formatTime(msg.createdAt)}`;
+        card.textContent = `✓ Signed by ${msg.author.name}${rolePart}${coversPart} · ${formatTime(msg.createdAt)}`;
         csRow.appendChild(card);
         fragment.appendChild(csRow);
         continue;
@@ -2603,20 +2608,32 @@
           ? 'تمت دعوتك لاعتماد وتوثيق هذا الطلب. راجع التفاصيل ثم اضغط "اعتماد وتوقيع" لتحديثه في قائمة التصفّح.'
           : 'You were invited to vouch for this listing. Review the thread and tap "Vouch & Sign Off" to verify it on Browse.';
         el.vouchBannerBtn.textContent = isAr ? '✓ اعتماد وتوقيع' : '✓ Vouch & Sign Off';
+      } else if (thread.signInvited && !thread.signedByMe) {
+        el.vouchBanner.hidden = false;
+        el.vouchBannerText.textContent = isAr
+          ? '📝 تمت دعوتك لمراجعة وتوقيع هذا العقد. راجع الشروط ثم اضغط "توقيع العقد" لإضافة توقيعك الموثّق.'
+          : '📝 You were invited to review & sign this contract. Review the terms and tap "Sign Agreement" to add your signature.';
+        el.vouchBannerBtn.textContent = isAr ? '✓ توقيع العقد' : '✓ Sign Agreement';
       } else {
         el.vouchBanner.hidden = true;
       }
     }
 
-    if (el.inviteVoucherBtn) {
-      const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
-      el.inviteVoucherBtn.textContent = isAr ? 'دعوة ضامن' : 'Invite Voucher';
-    }
-
     const isReadOnly = Boolean(thread.sync && thread.sync.readOnly);
     const isPublicListing = Boolean(thread.listedOnBoard || thread.listingCategory);
+    if (el.inviteVoucherBtn) {
+      const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+      el.inviteVoucherBtn.textContent = isPublicListing
+        ? isAr
+          ? 'دعوة ضامن'
+          : 'Invite Voucher'
+        : isAr
+          ? 'دعوة للتوقيع'
+          : 'Invite to Sign';
+      el.inviteVoucherBtn.hidden = isReadOnly;
+    }
+
     if (el.cosignBtn) el.cosignBtn.hidden = isReadOnly;
-    if (el.inviteVoucherBtn) el.inviteVoucherBtn.hidden = isReadOnly || !isPublicListing;
     if (el.challengeBtn) el.challengeBtn.hidden = isReadOnly;
     if (el.readonlyBanner) {
       const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
@@ -2852,34 +2869,40 @@
     const thread = getActiveThread();
     if (!thread || !thread.verifiable) return;
     const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+    const isPublicListing = Boolean(thread.listedOnBoard || thread.listingCategory);
 
     const relayUrl = getEffectiveRelayUrl();
-    let vouchLink = '';
+    let inviteLink = '';
     if (relayUrl && window.ThreadsSync) {
       try {
         await window.ThreadsSync.ensureThreadSyncMeta(thread, relayUrl);
         await window.ThreadsSync.pushThread(thread);
         await persistState();
+        restartSyncPolling();
         const baseAppUrl = `${window.location.origin}${window.location.pathname}`;
         const liveUrl = window.ThreadsSync.createLiveActionLink(baseAppUrl, thread, { includeWrite: true });
-        if (liveUrl) vouchLink = `${liveUrl}&vouch=1`;
+        if (liveUrl) inviteLink = `${liveUrl}&${isPublicListing ? 'vouch=1' : 'sign=1'}`;
       } catch {
-        vouchLink = '';
+        inviteLink = '';
       }
     }
 
-    if (!vouchLink) {
-      showToast(isAr ? 'تعذّر إنشاء رابط الضامن — تأكد من الاتصال.' : 'Could not create voucher link — check connection.');
+    if (!inviteLink) {
+      showToast(isAr ? 'تعذّر إنشاء رابط الدعوة — تأكد من الاتصال.' : 'Could not create invite link — check connection.');
       return;
     }
 
-    const shareMsg = isAr
-      ? `مرحباً، أحتاج اعتمادك كجهة ضامنة لطلبي "${thread.title}" على تطبيق Threads. افتح الرابط واضغط "اعتماد وتوقيع":\n${vouchLink}`
-      : `Hi, could you please vouch & sign off for "${thread.title}" on Threads so donors can verify it? Open this encrypted link and tap "Vouch & Sign Off":\n${vouchLink}`;
+    const shareMsg = isPublicListing
+      ? isAr
+        ? `مرحباً، أحتاج اعتمادك كجهة ضامنة لطلبي "${thread.title}" على تطبيق Threads. افتح الرابط واضغط "اعتماد وتوقيع":\n${inviteLink}`
+        : `Hi, could you please vouch & sign off for "${thread.title}" on Threads so donors can verify it? Open this encrypted link and tap "Vouch & Sign Off":\n${inviteLink}`
+      : isAr
+        ? `مرحباً، أرسلت لك عقد/اتفاق "${thread.title}" للمراجعة والتوقيع على تطبيق Threads. افتح الرابط المشفّر واضغط "توقيع العقد":\n${inviteLink}`
+        : `Hi, please review and sign our contract/agreement "${thread.title}" on Threads. Open this encrypted link and tap "Sign Agreement":\n${inviteLink}`;
 
     if (navigator.share) {
       try {
-        await navigator.share({ title: thread.title, text: shareMsg, url: vouchLink });
+        await navigator.share({ title: thread.title, text: shareMsg, url: inviteLink });
         return;
       } catch {
         // fall back to clipboard
@@ -2889,13 +2912,17 @@
     try {
       await navigator.clipboard.writeText(shareMsg);
       showToast(
-        isAr
-          ? '✓ تم نسخ رسالة ورابط الضامن — أرسلها عبر واتساب لمدير المدرسة أو الجمعية.'
-          : '✓ Voucher invite message & link copied — paste into WhatsApp for the school principal or NGO!',
+        isPublicListing
+          ? isAr
+            ? '✓ تم نسخ رسالة ورابط الضامن — أرسلها عبر واتساب لمدير المدرسة أو الجمعية.'
+            : '✓ Voucher invite message & link copied — paste into WhatsApp for the school principal or NGO!'
+          : isAr
+            ? '✓ تم نسخ رسالة ورابط توقيع العقد — أرسلها لأي طرف أو شاهد للتوقيع!'
+            : '✓ Contract signing invite copied — send to any party or witness to review & sign!',
         5000
       );
     } catch {
-      window.prompt(isAr ? 'انسخ رابط الضامن:' : 'Copy voucher link:', shareMsg);
+      window.prompt(isAr ? 'انسخ رابط الدعوة:' : 'Copy invite link:', shareMsg);
     }
   }
 
@@ -2917,6 +2944,9 @@
       thread.joinedAsViewer = false;
       if (thread.vouchInvited) {
         thread.vouchedByMe = true;
+      }
+      if (thread.signInvited) {
+        thread.signedByMe = true;
       }
       await persistState();
       if (thread.sync) syncPushThread(thread);
@@ -3741,6 +3771,7 @@
 
     const rawAfter = hash.slice(isLive ? '#live='.length : '#record='.length).trim();
     const isVouchInvite = /(?:^|&)vouch=1(?:&|$)/.test(rawAfter);
+    const isSignInvite = /(?:^|&)sign=1(?:&|$)/.test(rawAfter);
     const actionMatch = rawAfter.match(/(?:^|&)action=([a-z_]+)(?:&|$)/);
     const quickAction = actionMatch ? actionMatch[1] : '';
     const encoded = rawAfter.split('&')[0].trim();
@@ -3768,6 +3799,9 @@
       }
       if (isVouchInvite) {
         res.thread.vouchInvited = true;
+      }
+      if (isSignInvite) {
+        res.thread.signInvited = true;
       }
 
       if (res.action === 'merge') {
