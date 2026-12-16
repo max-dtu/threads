@@ -171,6 +171,7 @@
       <button id="tab-my" class="nav-tab-btn" type="button">My Threads</button>
     </div>
     <div class="header-actions">
+      <button id="my-id-btn" class="nav-tab-btn" type="button" title="Your Public ID">My ID</button>
       <button id="intro-lang-toggle" class="lang-btn" type="button" aria-label="Switch language">AR</button>
       <button id="intro-theme-toggle" class="icon-btn" type="button" aria-label="Toggle color theme">
         <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -357,6 +358,13 @@
           <input id="id-name" class="text-input" type="text" required maxlength="60" placeholder="e.g. Abu Ahmad" />
           <label class="field-label field-gap" for="id-role" id="id-role-lbl">Your Role (optional)</label>
           <input id="id-role" class="text-input" type="text" maxlength="60" placeholder="e.g. Father / Wali / Village Coordinator" />
+          <div id="id-fp-box" class="guideline-box" style="margin-top:12px;margin-bottom:0;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap" hidden>
+            <div>
+              <div id="id-fp-lbl" style="font-size:0.75rem;color:var(--text-muted)">Your 12-char Public ID</div>
+              <code id="id-fp-code" style="font-size:0.98rem;font-weight:700;letter-spacing:0.06em"></code>
+            </div>
+            <button id="id-copy-btn" class="btn btn-primary small-btn" type="button">Copy ID</button>
+          </div>
           <div class="modal-actions">
             <button id="id-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
             <button id="id-save-btn" class="btn btn-primary" type="submit">Continue</button>

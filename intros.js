@@ -174,11 +174,16 @@
     cCoord: document.getElementById('c-coord'),
 
     idModal: document.getElementById('id-modal'),
+    myIdBtn: document.getElementById('my-id-btn'),
     idCloseBtn: document.getElementById('id-close-btn'),
     idCancelBtn: document.getElementById('id-cancel-btn'),
     idForm: document.getElementById('id-form'),
     idName: document.getElementById('id-name'),
     idRole: document.getElementById('id-role'),
+    idFpBox: document.getElementById('id-fp-box'),
+    idFpLbl: document.getElementById('id-fp-lbl'),
+    idFpCode: document.getElementById('id-fp-code'),
+    idCopyBtn: document.getElementById('id-copy-btn'),
 
     inquiryModal: document.getElementById('inquiry-modal'),
     inquiryCloseBtn: document.getElementById('inquiry-close-btn'),
@@ -377,6 +382,7 @@
     el.langToggle.textContent = lang === 'ar' ? 'EN' : 'AR';
     el.navBrandTitle.textContent = c('navTitle');
     el.tabBrowse.textContent = c('tabBrowse');
+    if (el.myIdBtn) el.myIdBtn.textContent = lang === 'ar' ? 'هويّتي' : 'My ID';
     updateMyTabCount();
     el.heroTitle.textContent = c('heroTitle');
     el.heroSubtitle.textContent = c('heroSub');
@@ -1323,6 +1329,38 @@
     });
     el.createForm.addEventListener('submit', handleCreateSubmit);
 
+    if (el.myIdBtn) {
+      el.myIdBtn.addEventListener('click', async () => {
+        pendingIdentityCallback = null;
+        let existing = await loadStoredIdentity();
+        if (!existing) {
+          existing = await window.ThreadsCrypto.generateSigningIdentity('Coordinator', '');
+          await saveIdentity(existing);
+        }
+        const isAr = lang === 'ar';
+        el.idName.value = existing.displayName === 'Coordinator' ? '' : existing.displayName || '';
+        el.idRole.value = existing.role || '';
+        if (el.idFpBox && el.idFpCode) {
+          el.idFpCode.textContent = existing.fingerprint;
+          if (el.idFpLbl) el.idFpLbl.textContent = isAr ? 'معرّفك العام (12 خانة):' : 'Your 12-char Public ID:';
+          if (el.idCopyBtn) el.idCopyBtn.textContent = isAr ? 'نسخ المعرّف' : 'Copy ID';
+          el.idFpBox.hidden = false;
+        }
+        el.idModal.hidden = false;
+      });
+    }
+    if (el.idCopyBtn) {
+      el.idCopyBtn.addEventListener('click', async () => {
+        const fp = (el.idFpCode && el.idFpCode.textContent.trim()) || '';
+        if (!fp) return;
+        try {
+          await navigator.clipboard.writeText(fp);
+          showToast(lang === 'ar' ? `✓ تم نسخ المعرّف: ${fp}` : `✓ Copied ID: ${fp}`);
+        } catch {
+          window.prompt(lang === 'ar' ? 'انسخ المعرّف:' : 'Copy ID:', fp);
+        }
+      });
+    }
     el.idCloseBtn.addEventListener('click', () => (el.idModal.hidden = true));
     el.idCancelBtn.addEventListener('click', () => (el.idModal.hidden = true));
     el.idForm.addEventListener('submit', async (e) => {
