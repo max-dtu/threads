@@ -18,7 +18,7 @@
         'Open to browse. Every listed profile is mutually signed by the family (Person ↔ Wali) and verified by a Trusted Village Coordinator / Imam / Elder.',
       addBtn: '+ Add Profile',
       promises: [
-        '✓ Open to browse · Everyone can see listed posts',
+        '✓ Open to browse · Auto-deleted after 6 months (or delete anytime)',
         '✓ Zero photos & zero identifiable info on women\'s listings',
         '✓ Mutual Family sign-off (Person ↔ Wali) required',
         '✓ Trusted Coordinator / Imam / Elder verification required',
@@ -61,7 +61,7 @@
         'التصفّح مفتوح للجميع. كل ملف منشور موقّع بالتراضي من العائلة (الشخص ↔ الولي) وموثّق من منسّق / إمام / كبير عائلة موثّق.',
       addBtn: '+ إضافة ملف',
       promises: [
-        '✓ التصفّح مفتوح للجميع · يمكن للجميع رؤية المنشورات المُدرجة',
+        '✓ التصفّح مفتوح للجميع · يُحذف الملف تلقائياً بعد 6 أشهر (أو في أي وقت)',
         '✓ بدون صور أو معلومات شخصية لملفات النساء',
         '✓ يتطلب توقيعاً متبادلاً للعائلة (الشخص ↔ الولي)',
         '✓ يتطلب توثيق منسّق / إمام / كبير عائلة موثّق',
@@ -658,6 +658,17 @@
         btn.addEventListener('click', () => handleShareInvite('voucher'));
         el.threadActionRow.appendChild(btn);
       }
+
+      if (thread.listedOnBoard && thread.deleteToken) {
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn btn-ghost small-btn';
+        delBtn.style.color = 'var(--danger)';
+        delBtn.style.marginInlineStart = 'auto';
+        delBtn.textContent = isAr ? 'حذف الملف من القائمة' : 'Delete Public Profile';
+        delBtn.addEventListener('click', () => handleUnlistProfile(thread));
+        el.threadActionRow.appendChild(delBtn);
+      }
     } else {
       el.threadActionRow.hidden = true;
     }
@@ -822,6 +833,10 @@
         waliFingerprint: '',
       };
 
+      const deleteToken = window.ThreadsCrypto.generateSyncKeyB64Url();
+      const deleteTokenHash = await window.ThreadsCrypto.sha256Hex(deleteToken);
+      thread.deleteToken = deleteToken;
+
       thread.pendingIntroItem = {
         id: listingId,
         gender,
@@ -837,6 +852,7 @@
         waliRequired: true,
         voucherFingerprint: coordinatorConfirmed ? identity.fingerprint : '',
         signerFingerprint: identity.fingerprint,
+        deleteTokenHash,
         timestamped: true,
         ...(inquiryChannelId && inquiryKey ? { inquiryChannelId, inquiryKey } : {}),
         en: { name: nameVal, location: cityVal, origin: relocVal, profession: profVal, summary: valuesVal },
@@ -1098,6 +1114,9 @@
         if (bundle.thread.listingCategory) t.listingCategory = bundle.thread.listingCategory;
         if (bundle.thread.introMeta) t.introMeta = bundle.thread.introMeta;
         if (bundle.thread.pendingIntroItem) t.pendingIntroItem = bundle.thread.pendingIntroItem;
+        if (bundle.thread.deleteToken && !bundle.thread.coordinatorSnapshotOnly) {
+          t.deleteToken = bundle.thread.deleteToken;
+        }
         if (bundle.thread.listedOnBoard !== undefined) t.listedOnBoard = bundle.thread.listedOnBoard;
         if (bundle.thread.coordinatorSnapshotOnly) t.coordinatorSnapshotOnly = true;
       }
@@ -1288,6 +1307,43 @@
     }
   }
 
+  async function handleUnlistProfile(thread, { skipConfirm = false } = {}) {
+    if (!thread || !thread.listingId || !thread.deleteToken) return false;
+    const isAr = lang === 'ar';
+    if (!skipConfirm) {
+      const ok = window.confirm(
+        isAr
+          ? `هل تريد حذف ملف "${thread.title}" من قائمة التعارف العائلي؟`
+          : `Delete "${thread.title}" from the public Family Introductions list?`
+      );
+      if (!ok) return false;
+    }
+    try {
+      const res = await fetch(`${DEFAULT_RELAY_URL}/board/intros/delete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: thread.listingId, deleteToken: thread.deleteToken }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Delete failed (${res.status})`);
+      }
+      thread.listedOnBoard = false;
+      saveMyThreads();
+      if (thread.sync && !thread.coordinatorSnapshotOnly) {
+        window.ThreadsSync.pushThread(thread).catch(() => {});
+      }
+      await fetchRemoteProfiles();
+      renderGrid();
+      if (activeView === 'thread') renderActiveThread();
+      showToast(isAr ? '✓ تم حذف الملف من القائمة العامة.' : '✓ Profile deleted from the public list.');
+      return true;
+    } catch (err) {
+      showToast((err && err.message) || 'Could not delete profile');
+      return false;
+    }
+  }
+
   async function init() {
     initTheme();
     loadMyThreads();
@@ -1384,11 +1440,20 @@
     el.threadBackBtn.addEventListener('click', () => switchView(prevListView));
     el.threadVerifyBtn.addEventListener('click', handleConfirmSign);
     el.threadComposer.addEventListener('submit', handleSendMessage);
-    el.threadDeleteBtn.addEventListener('click', () => {
+    el.threadDeleteBtn.addEventListener('click', async () => {
       const th = getActiveThread();
       if (!th) return;
-      if (!window.confirm(lang === 'ar' ? `حذف "${th.title}" من هذا الجهاز؟` : `Delete "${th.title}" from this device?`)) {
-        return;
+      const isAr = lang === 'ar';
+      const promptMsg = th.listedOnBoard && th.deleteToken
+        ? isAr
+          ? `حذف "${th.title}" من قائمة التعارف العامة ومن هذا الجهاز؟`
+          : `Delete "${th.title}" from the public list AND this device?`
+        : isAr
+          ? `حذف "${th.title}" من هذا الجهاز؟`
+          : `Delete "${th.title}" from this device?`;
+      if (!window.confirm(promptMsg)) return;
+      if (th.listedOnBoard && th.deleteToken) {
+        await handleUnlistProfile(th, { skipConfirm: true });
       }
       myThreads = myThreads.filter((x) => x.id !== th.id);
       activeThreadId = null;

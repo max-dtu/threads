@@ -14,6 +14,7 @@ const MAX_BODY_BYTES = 10 * 1024 * 1024; // 10 MB per encrypted envelope
 const MAX_BOARD_ITEM_BYTES = 32 * 1024; // 32 KB per public listing/club
 const MAX_BOARD_ITEMS = 200;
 const BOARD_EXPIRY_MS = 30 * 24 * 60 * 60 * 1000; // 30 days auto-expiry for public posts
+const INTROS_EXPIRY_MS = 180 * 24 * 60 * 60 * 1000; // 6 months (180 days) auto-expiry for Family Introductions
 const AUTO_HIDE_FLAG_THRESHOLD = 3; // Hide public item after 3 distinct reporters
 const RATE_LIMIT_POSTS_PER_HOUR = 10;
 const RATE_LIMIT_FLAGS_PER_HOUR = 20;
@@ -22,6 +23,7 @@ const RATE_LIMIT_INBOX_PER_HOUR = 8;
 const MAX_INBOX_ITEM_BYTES = 64 * 1024;
 const MAX_INBOX_ITEMS = 50;
 const TTL_SECONDS = 60 * 60 * 24 * 90; // 90 days
+const INTROS_TTL_SECONDS = 60 * 60 * 24 * 185; // 185 days (> 6 months)
 const VOUCHERS_REGISTRY_URL = 'https://max-dtu.github.io/threads/vouchers.json';
 let cachedVouchers = { fetchedAt: 0, fps: new Set() };
 
@@ -80,12 +82,13 @@ async function checkRateLimit(env, ipHash, bucket, maxPerHour) {
   return true;
 }
 
-function isPublicItemVisible(item, now) {
+function isPublicItemVisible(item, now, boardKind = '') {
   if (!item || !item.id) return false;
   if ((Number(item.flagCount) || 0) >= AUTO_HIDE_FLAG_THRESHOLD) return false;
-  // Delivered donation audit records remain visible; open listings/clubs expire after 30 days
+  // Delivered donation audit records remain visible; intros expire after 6 months; other boards after 30 days
   if (item.status === 'delivered') return true;
-  if (item.postedAt && now - Number(item.postedAt) > BOARD_EXPIRY_MS) return false;
+  const expiryMs = boardKind === 'intros' ? INTROS_EXPIRY_MS : BOARD_EXPIRY_MS;
+  if (item.postedAt && now - Number(item.postedAt) > expiryMs) return false;
   return true;
 }
 
@@ -219,6 +222,38 @@ export default {
       return json({ ok: true, updated });
     }
 
+    // Owner-authenticated Delete / Unlist endpoint for Family Introductions
+    if (url.pathname === '/board/intros/delete' && request.method === 'POST') {
+      let body;
+      try {
+        body = JSON.parse(await request.text());
+      } catch {
+        return json({ error: 'Invalid JSON' }, 400);
+      }
+      const targetId = body && typeof body.id === 'string' ? body.id.trim() : '';
+      const deleteToken = body && typeof body.deleteToken === 'string' ? body.deleteToken.trim() : '';
+      if (!targetId || !deleteToken) {
+        return json({ error: 'Missing id or deleteToken' }, 400);
+      }
+      const boardKey = 'board:intros';
+      const existingRaw = await env.THREADS_RELAY.get(boardKey);
+      const existing = existingRaw ? JSON.parse(existingRaw) : [];
+      if (!Array.isArray(existing)) return json({ ok: true, deleted: false });
+
+      const target = existing.find((x) => x && x.id === targetId);
+      if (!target) return json({ ok: true, deleted: false });
+      const providedHash = await sha256Hex(deleteToken);
+      if (!target.deleteTokenHash || providedHash !== target.deleteTokenHash) {
+        return json({ error: 'Unauthorized: invalid delete token' }, 403);
+      }
+
+      const next = existing.filter((x) => x && x.id !== targetId);
+      await env.THREADS_RELAY.put(boardKey, JSON.stringify(next), {
+        expirationTtl: INTROS_TTL_SECONDS,
+      });
+      return json({ ok: true, deleted: true });
+    }
+
     // One-tap Report / Flag endpoint for public boards (auto-hides after 3 distinct reporters)
     const flagMatch = url.pathname.match(/^\/board\/(requests|circles|intros)\/flag$/);
     if (flagMatch && request.method === 'POST') {
@@ -277,7 +312,7 @@ export default {
         const isIntros = boardMatch[1] === 'intros';
         const visible = (Array.isArray(items) ? items : [])
           .filter((item) => {
-            if (!isPublicItemVisible(item, now)) return false;
+            if (!isPublicItemVisible(item, now, boardMatch[1])) return false;
             if (isIntros) {
               if (!item.waliConfirmed || !item.waliFingerprint) return false;
               if (!item.coordinatorConfirmed || !item.coordinatorFingerprint) return false;
@@ -285,7 +320,7 @@ export default {
             return true;
           })
           .map((item) => {
-            const { flaggedBy, ...publicItem } = item;
+            const { flaggedBy, deleteTokenHash, ...publicItem } = item;
             return publicItem;
           });
         return json({ ok: true, items: visible });
@@ -346,7 +381,7 @@ export default {
         const next = [stampedItem, ...filtered].slice(0, MAX_BOARD_ITEMS);
 
         await env.THREADS_RELAY.put(boardKey, JSON.stringify(next), {
-          expirationTtl: TTL_SECONDS,
+          expirationTtl: boardMatch[1] === 'intros' ? INTROS_TTL_SECONDS : TTL_SECONDS,
         });
         return json({ ok: true, count: next.length });
       }
