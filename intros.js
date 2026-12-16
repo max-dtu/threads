@@ -215,6 +215,7 @@
   function renderGrid() {
     const q = searchQuery.trim().toLowerCase();
     const list = (dataset.profiles || []).filter((p) => {
+      if (!p || !p.waliConfirmed || !p.waliFingerprint) return false;
       if (genderFilter !== 'all' && (p.gender || 'men') !== genderFilter) return false;
       if (regionFilter !== 'all' && p.region !== regionFilter) return false;
       if (!q) return true;
@@ -277,23 +278,11 @@
       trust.appendChild(coordChip);
 
       const waliChip = document.createElement('span');
-      if (p.waliConfirmed && p.waliName) {
-        waliChip.className = 'trust-tier-badge is-trusted';
-        waliChip.textContent =
-          lang === 'ar' ? `✓ الولي / العائلة: ${p.waliName}` : `✓ Wali / Family: ${p.waliName}`;
-      } else if (p.gender === 'women') {
-        waliChip.className = 'trust-tier-badge is-unvouched';
-        waliChip.textContent =
-          lang === 'ar'
-            ? `⚠ بانتظار تأكيد الولي${p.waliName ? ` (${p.waliName})` : ''}`
-            : `⚠ Wali required — pending${p.waliName ? ` (${p.waliName})` : ''}`;
-      } else {
-        waliChip.className = 'trust-tier-badge is-community';
-        waliChip.textContent =
-          lang === 'ar'
-            ? `الأب/الأم: ${p.waliName || 'مُوصى به'}`
-            : `Father/Mother: ${p.waliName || 'Recommended'}`;
-      }
+      waliChip.className = 'trust-tier-badge is-trusted';
+      waliChip.textContent =
+        lang === 'ar'
+          ? `✓ الولي / العائلة: ${p.waliName || 'موقّع'}`
+          : `✓ Wali / Family: ${p.waliName || 'Signed'}`;
       trust.appendChild(waliChip);
 
       const actions = document.createElement('div');

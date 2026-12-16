@@ -248,8 +248,13 @@ export default {
         const raw = await env.THREADS_RELAY.get(boardKey);
         const items = raw ? JSON.parse(raw) : [];
         const now = Date.now();
+        const isIntros = boardMatch[1] === 'intros';
         const visible = (Array.isArray(items) ? items : [])
-          .filter((item) => isPublicItemVisible(item, now))
+          .filter((item) => {
+            if (!isPublicItemVisible(item, now)) return false;
+            if (isIntros && (!item.waliConfirmed || !item.waliFingerprint)) return false;
+            return true;
+          })
           .map((item) => {
             const { flaggedBy, ...publicItem } = item;
             return publicItem;
@@ -275,6 +280,12 @@ export default {
         const item = body && body.item;
         if (!item || typeof item !== 'object' || !item.id || typeof item.id !== 'string') {
           return json({ error: 'Missing valid item.id' }, 400);
+        }
+        if (boardMatch[1] === 'intros' && (!item.waliConfirmed || !item.waliFingerprint)) {
+          return json(
+            { error: 'Wali / Father / Mother / Elder signature required before listing.' },
+            400
+          );
         }
 
         const existingRaw = await env.THREADS_RELAY.get(boardKey);
