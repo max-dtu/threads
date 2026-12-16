@@ -629,10 +629,14 @@ function renderBundle(b){
   }
 
   const firstAuthorFp=b.verifiable&&b.messages&&b.messages[0]&&b.messages[0].author?b.messages[0].author.fingerprint:null;
-  const imgs=[],docs=[],auds=[];
-  for(const m of (b.messages||[])){for(const a of (m.attachments||[])){const e={a,t:m.createdAt};if(a.kind==='image')imgs.push(e);else if(a.kind==='audio')auds.push(e);else docs.push(e);}}
+  const imgs=[],docs=[],auds=[],lnks=[];
+  const urlRe=/https?:\/\/[^\s<>"']+/gi;
+  for(const m of (b.messages||[])){
+    for(const a of (m.attachments||[])){const e={a,t:m.createdAt};if(a.kind==='image')imgs.push(e);else if(a.kind==='audio')auds.push(e);else docs.push(e);}
+    if(m.text){for(const raw of (m.text.match(urlRe)||[])){const u=raw.replace(/[.,;:!?)\]]+$/,'');if(/^https?:\/\//i.test(u))lnks.push({u,t:m.createdAt});}}
+  }
   const tabs=document.createElement('div');tabs.className='tabs';
-  const defs=[['messages','Messages',0],['gallery','Gallery',imgs.length],['documents','Documents',docs.length],['audio','Audio',auds.length]];
+  const defs=[['messages','Messages',0],['gallery','Gallery',imgs.length],['documents','Documents',docs.length],['audio','Audio',auds.length],['links','Links',lnks.length]];
   let active='messages',query='',filterKind='all';
   const panel=document.createElement('div');
   const searchWrap=document.createElement('div');searchWrap.className='search-bar';
@@ -731,6 +735,11 @@ function renderBundle(b){
       if(!auds.length){panel.innerHTML='<div class="empty">No audio in this thread.</div>';return;}
       const l=document.createElement('div');l.className='card-list';
       for(const it of auds.slice().reverse()){const src=dataUri(b.media,it.a.id);if(!src)continue;const c=document.createElement('div');c.className='card col';const t=document.createElement('div');t.className='card-title';t.textContent=(it.a.name||'Voice note')+' · '+fmtDate(it.t);const au=document.createElement('audio');au.controls=true;au.src=src;c.append(t,au);l.appendChild(c);}
+      panel.appendChild(l);
+    } else if(active==='links'){
+      if(!lnks.length){panel.innerHTML='<div class="empty">No links in this thread.</div>';return;}
+      const l=document.createElement('div');l.className='card-list';
+      for(const it of lnks.slice().reverse()){const a=document.createElement('a');a.className='card';a.href=it.u;a.target='_blank';a.rel='noopener noreferrer';let host=it.u;try{host=new URL(it.u).hostname.replace(/^www\./,'');}catch{}a.innerHTML='<div style="min-width:0"><div class="card-title"></div><div class="card-sub"></div></div><span class="card-sub" style="flex-shrink:0">Open ↗</span>';a.querySelector('.card-title').textContent=host;a.querySelector('.card-sub').textContent=it.u+' · '+fmtDate(it.t);l.appendChild(a);}
       panel.appendChild(l);
     }
   }

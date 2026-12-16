@@ -220,6 +220,7 @@
     tabCountGallery: document.getElementById('tab-count-gallery'),
     tabCountDocuments: document.getElementById('tab-count-documents'),
     tabCountAudio: document.getElementById('tab-count-audio'),
+    tabCountLinks: document.getElementById('tab-count-links'),
     chainBar: document.getElementById('chain-bar'),
     chainStatusPill: document.getElementById('chain-status-pill'),
     techDetailsToggle: document.getElementById('tech-details-toggle'),
@@ -936,6 +937,8 @@
     const gallery = [];
     const documents = [];
     const audio = [];
+    const links = [];
+    const urlRegex = /https?:\/\/[^\s<>"']+/gi;
     for (let msgIdx = 0; msgIdx < thread.messages.length; msgIdx += 1) {
       const msg = thread.messages[msgIdx];
       for (const att of msg.attachments || []) {
@@ -949,20 +952,34 @@
         else if (att.kind === 'audio') audio.push(entry);
         else documents.push(entry);
       }
+      if (msg.text) {
+        const matches = msg.text.match(urlRegex) || [];
+        for (const rawUrl of matches) {
+          const cleanUrl = rawUrl.replace(/[.,;:!?)\]]+$/, '');
+          if (!/^https?:\/\//i.test(cleanUrl)) continue;
+          links.push({
+            url: cleanUrl,
+            messageId: msg.id,
+            createdAt: msg.createdAt,
+          });
+        }
+      }
     }
     // Newest first inside media tabs
     gallery.reverse();
     documents.reverse();
     audio.reverse();
-    return { gallery, documents, audio };
+    links.reverse();
+    return { gallery, documents, audio, links };
   }
 
   function updateThreadTabUI(thread) {
-    const { gallery, documents, audio } = collectThreadMedia(thread);
+    const { gallery, documents, audio, links } = collectThreadMedia(thread);
     const counts = {
       gallery: gallery.length,
       documents: documents.length,
       audio: audio.length,
+      links: links.length,
     };
 
     el.tabCountGallery.textContent = String(counts.gallery);
@@ -971,6 +988,10 @@
     el.tabCountDocuments.hidden = counts.documents === 0;
     el.tabCountAudio.textContent = String(counts.audio);
     el.tabCountAudio.hidden = counts.audio === 0;
+    if (el.tabCountLinks) {
+      el.tabCountLinks.textContent = String(counts.links);
+      el.tabCountLinks.hidden = counts.links === 0;
+    }
 
     for (const tabBtn of el.threadTabs) {
       const isActive = tabBtn.dataset.tab === activeThreadTab;
@@ -1199,6 +1220,75 @@
             downloadLink.href = url;
           })
           .catch(() => {});
+      }
+
+      el.mediaTabContent.appendChild(list);
+      return;
+    }
+
+    if (tab === 'links') {
+      if (media.links.length === 0) {
+        renderMediaEmpty('No links yet', 'Any web link you share in Messages will be collected here automatically.');
+        return;
+      }
+      const list = document.createElement('div');
+      list.className = 'media-list';
+
+      for (const item of media.links) {
+        const card = document.createElement('div');
+        card.className = 'media-row-card';
+
+        const main = document.createElement('div');
+        main.className = 'media-row-main';
+
+        const icon = document.createElement('div');
+        icon.className = 'media-row-icon';
+        icon.innerHTML =
+          '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>';
+
+        const info = document.createElement('div');
+        info.className = 'media-row-info';
+        const link = document.createElement('a');
+        link.className = 'media-row-name';
+        link.href = item.url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.style.color = 'var(--accent)';
+        link.style.textDecoration = 'none';
+        let hostLabel = item.url;
+        try {
+          hostLabel = new URL(item.url).hostname.replace(/^www\./, '');
+        } catch {
+          // keep full url
+        }
+        link.textContent = hostLabel;
+
+        const meta = document.createElement('div');
+        meta.className = 'media-row-meta';
+        meta.textContent = `${item.url} · ${formatDateLabel(item.createdAt)}, ${formatTime(item.createdAt)}`;
+        info.append(link, meta);
+        main.append(icon, info);
+
+        const actions = document.createElement('div');
+        actions.className = 'media-row-actions';
+
+        const openLink = document.createElement('a');
+        openLink.className = 'jump-pill-btn';
+        openLink.style.textDecoration = 'none';
+        openLink.href = item.url;
+        openLink.target = '_blank';
+        openLink.rel = 'noopener noreferrer';
+        openLink.textContent = 'Open ↗';
+
+        const jumpBtn = document.createElement('button');
+        jumpBtn.type = 'button';
+        jumpBtn.className = 'jump-pill-btn';
+        jumpBtn.textContent = 'Jump';
+        jumpBtn.addEventListener('click', () => jumpToMessage(item.messageId));
+
+        actions.append(openLink, jumpBtn);
+        card.append(main, actions);
+        list.appendChild(card);
       }
 
       el.mediaTabContent.appendChild(list);
