@@ -2688,13 +2688,17 @@
 
   function updateSendButton() {
     const thread = getActiveThread();
+    const hasText = el.messageInput.value.trim().length > 0;
+    if (el.composerForm) {
+      el.composerForm.classList.toggle('has-text', hasText);
+    }
     const hasLedgerAmt =
       thread &&
       thread.verifiable &&
       composerKind === 'ledger' &&
       parseFloat(el.ledgerAmount.value) > 0;
     el.sendBtn.disabled =
-      el.messageInput.value.trim().length === 0 &&
+      !hasText &&
       pendingAttachments.length === 0 &&
       !hasLedgerAmt;
   }

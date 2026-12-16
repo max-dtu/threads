@@ -3389,3 +3389,13 @@ a.btn {
   background: var(--accent);
   color: #ffffff;
 }
+
+/* Maximize horizontal input width when typing */
+.composer-form.has-text #attach-btn,
+.composer-form.has-text #record-btn {
+  display: none;
+}
+
+.composer-form.has-text .composer-input {
+  padding-inline-start: 10px;
+}
