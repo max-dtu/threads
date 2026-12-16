@@ -1856,33 +1856,8 @@
     el.composerForm.hidden = false;
   }
 
-  // ---------- Thread Actions & Hash Routing ----------
-  function pushThreadHash(threadId) {
-    if (!window.history || !window.history.pushState) return;
-    const targetHash = threadId ? `#/thread/${encodeURIComponent(threadId)}` : '';
-    if ((window.location.hash || '') !== targetHash) {
-      window.history.pushState(null, '', `${window.location.pathname}${window.location.search}${targetHash}`);
-    }
-  }
-
-  async function applyRouteFromHash() {
-    const hash = window.location.hash || '';
-    if (/[#&](?:live|record)=/.test(hash)) {
-      await handleRecordHashParam();
-      return;
-    }
-    const match = hash.match(/^#\/thread\/([^/?#]+)$/);
-    if (match) {
-      const id = decodeURIComponent(match[1]);
-      if (state.threads.some((t) => t.id === id)) {
-        selectThread(id, { pushHash: false });
-        return;
-      }
-    }
-    el.app.setAttribute('data-view', 'list');
-  }
-
-  function selectThread(threadId, { pushHash = true } = {}) {
+  // ---------- Thread Actions ----------
+  function selectThread(threadId) {
     cancelEdit();
     clearPendingAttachments();
     if (mediaRecorder) stopRecording(false);
@@ -1895,7 +1870,6 @@
     }
     persistState();
     el.app.setAttribute('data-view', 'chat');
-    if (pushHash) pushThreadHash(threadId);
     renderThreadList();
     renderActiveThread({ scrollToBottom: true });
     if (window.innerWidth > 768) {
@@ -1961,7 +1935,6 @@
     activeThreadTab = 'messages';
     await persistState();
     el.app.setAttribute('data-view', 'chat');
-    pushThreadHash(thread.id);
     renderThreadList();
     renderActiveThread({ scrollToBottom: true });
 
@@ -1999,7 +1972,6 @@
     activeThreadTab = 'messages';
     await persistState();
     el.app.setAttribute('data-view', 'chat');
-    pushThreadHash(thread.id);
     renderThreadList();
     renderActiveThread({ scrollToBottom: true });
     el.messageInput.focus();
@@ -4380,7 +4352,6 @@
       activeThreadTab = 'messages';
       await persistState();
       el.app.setAttribute('data-view', 'chat');
-      pushThreadHash(res.thread.id);
       render();
       renderActiveThread({ scrollToBottom: true });
       showToast(
@@ -5115,7 +5086,6 @@
 
     el.backBtn.addEventListener('click', () => {
       el.app.setAttribute('data-view', 'list');
-      pushThreadHash(null);
     });
 
     el.pinThreadBtn.addEventListener('click', togglePinActiveThread);
@@ -5436,8 +5406,7 @@
     el.syncModal.addEventListener('click', (e) => {
       if (e.target === el.syncModal) closeSyncModal();
     });
-    window.addEventListener('hashchange', applyRouteFromHash);
-    window.addEventListener('popstate', applyRouteFromHash);
+    window.addEventListener('hashchange', handleRecordHashParam);
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
         const cur = getActiveThread();
@@ -5745,13 +5714,11 @@
       render();
       updateDocumentTitleUnread();
       restartSyncPolling();
-      if (window.location.hash) {
-        await applyRouteFromHash();
-      } else if (state.activeThreadId && getActiveThread()) {
+      if (state.activeThreadId && getActiveThread()) {
         el.app.setAttribute('data-view', 'chat');
-        pushThreadHash(state.activeThreadId);
         renderActiveThread({ scrollToBottom: true });
       }
+      await handleRecordHashParam();
       await handleFulfillParam();
       await handleIntroParam();
       await handleCircleParam();
