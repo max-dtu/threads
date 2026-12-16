@@ -288,6 +288,9 @@ a{color:var(--accent)}button{font:inherit;cursor:pointer;border:none;background:
 .site-contact-footer{margin-top:24px;padding-top:14px;border-top:1px solid var(--border);font-size:.84rem;color:var(--muted);text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px}
 .support-btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:999px;background:var(--accent);color:#fff!important;font-size:.82rem;font-weight:700;text-decoration:none!important;margin-top:10px}
 .support-btn:hover{opacity:.92}
+.sub-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:.7rem;font-weight:700;background:rgba(245,158,11,.16);color:#b45309;border:1px solid rgba(245,158,11,.45);margin-left:6px}
+@media (prefers-color-scheme:dark){.sub-badge{color:#fcd34d}}
+.copyright-note{margin-top:14px;font-size:.75rem;color:var(--muted);opacity:.85}
 .hero{display:flex;align-items:center;gap:14px;padding:18px;border-radius:16px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow);margin-bottom:14px}
 .avatar{width:44px;height:44px;border-radius:999px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;flex-shrink:0}
 .hero h1{margin:0;font-size:1.25rem;letter-spacing:-.02em}.hero p{margin:2px 0 0;font-size:.82rem;color:var(--muted)}
@@ -378,14 +381,16 @@ audio{width:100%;min-width:220px;height:36px}
 
   function generateIndexHtml(config) {
     const publicThreads = Object.values(config.published || {})
-      .filter((item) => item && item.mode === 'public')
+      .filter((item) => item && (item.mode === 'public' || item.mode === 'subscribers'))
       .sort((a, b) => (b.publishedAt || 0) - (a.publishedAt || 0));
 
+    const year = new Date().getFullYear();
     const cardsHtml =
       publicThreads.length === 0
         ? '<div class="empty">No public threads published yet.</div>'
         : `<div class="card-list">${publicThreads
             .map((t) => {
+              const isSub = t.mode === 'subscribers';
               const initials = escapeHtml(
                 (t.title || '#')
                   .trim()
@@ -401,12 +406,16 @@ audio{width:100%;min-width:220px;height:36px}
                 year: 'numeric',
               });
               const cleanHref = `./${escapeHtml((t.path || '').replace(/\/index\.html$/, '/'))}`;
+              const subBadge = isSub ? '<span class="sub-badge">🔒 Subscribers</span>' : '';
+              const previewText = isSub
+                ? 'Members-only encrypted thread — enter subscriber passcode to read'
+                : t.preview || `${t.messageCount || 0} messages`;
               return `<a class="card" href="${cleanHref}">
   <div style="display:flex;align-items:center;gap:12px;min-width:0">
     <div class="avatar" style="background:${escapeHtml(t.color || '#10b981')}">${initials}</div>
     <div style="min-width:0">
-      <div class="card-title">${escapeHtml(t.title)}</div>
-      <div class="card-sub">${escapeHtml(t.preview || `${t.messageCount || 0} messages`)}</div>
+      <div class="card-title">${escapeHtml(t.title)}${subBadge}</div>
+      <div class="card-sub">${escapeHtml(previewText)}</div>
     </div>
   </div>
   <div class="card-sub" style="flex-shrink:0">${escapeHtml(dateStr)}</div>
@@ -426,28 +435,35 @@ audio{width:100%;min-width:220px;height:36px}
 <div class="wrap">
   <header class="site-header">
     <h1>${escapeHtml(config.siteTitle || 'My Threads')}</h1>
-    <p>Published from Threads · ${publicThreads.length} public ${publicThreads.length === 1 ? 'thread' : 'threads'}</p>
+    <p>Published from Threads · ${publicThreads.length} ${publicThreads.length === 1 ? 'thread' : 'threads'}</p>
     ${config.contactInfo ? `<p class="site-contact">Feedback / Contact: ${formatContactHtml(config.contactInfo)}</p>` : ''}
     ${config.supportUrl ? `<div>${formatSupportButtonHtml(config.supportUrl)}</div>` : ''}
   </header>
   ${cardsHtml}
+  <footer class="site-contact-footer">
+    <span>© ${year} ${escapeHtml(config.siteTitle || 'My Threads')} · All rights reserved</span>
+  </footer>
 </div>
 </body>
 </html>`;
   }
 
   async function generateThreadHtml(bundle, options = {}) {
-    const isPrivate = Boolean(options.passphrase);
+    const isEncrypted = Boolean(options.passphrase);
+    const isSubscribers = Boolean(options.isSubscribers);
     const showBackLink = Boolean(options.showBackLink);
-    const contactHtml = !isPrivate && options.contactInfo ? formatContactHtml(options.contactInfo) : '';
-    const supportBtnHtml = !isPrivate && options.supportUrl ? formatSupportButtonHtml(options.supportUrl) : '';
+    const siteTitle = options.siteTitle || 'My Threads';
+    const year = new Date().getFullYear();
+    const contactHtml = (!isEncrypted || isSubscribers) && options.contactInfo ? formatContactHtml(options.contactInfo) : '';
+    const supportBtnHtml = (!isEncrypted || isSubscribers) && options.supportUrl ? formatSupportButtonHtml(options.supportUrl) : '';
     let embeddedData;
 
-    if (isPrivate) {
+    if (isEncrypted) {
       const { key, config } = await window.ThreadsCrypto.createVaultConfig(options.passphrase);
       const encryptedPayload = await window.ThreadsCrypto.encryptJSON(key, bundle);
       embeddedData = {
         encrypted: true,
+        isSubscribers,
         salt: config.salt,
         verifier: config.verifier,
         payload: encryptedPayload,
@@ -459,29 +475,36 @@ audio{width:100%;min-width:220px;height:36px}
       };
     }
 
-    const pageTitle = isPrivate ? 'Private Shared Thread' : bundle.title;
+    const pageTitle = isEncrypted && !isSubscribers ? 'Private Shared Thread' : bundle.title;
 
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<meta name="robots" content="${isPrivate ? 'noindex,nofollow' : 'index,follow'}" />
+<meta name="robots" content="${isEncrypted ? 'noindex,nofollow' : 'index,follow'}" />
 <title>${escapeHtml(pageTitle)}</title>
 <style>${SHARED_VIEWER_CSS}</style>
 </head>
 <body>
-<div id="lock-view" class="lock" ${isPrivate ? '' : 'hidden'}>
-  <h1>Private Thread</h1>
-  <p>This thread is encrypted end-to-end with AES-256-GCM. Enter the passphrase shared with you to read it.</p>
+<div id="lock-view" class="lock" ${isEncrypted ? '' : 'hidden'}>
+  ${isSubscribers && showBackLink ? '<div style="margin-bottom:10px"><a class="back" href="../">← All Threads</a></div>' : ''}
+  <h1>${isSubscribers ? `🔒 ${escapeHtml(bundle.title)}` : 'Private Thread'}</h1>
+  <p>${
+    isSubscribers
+      ? 'This thread is encrypted for subscribers (AES-256-GCM). Enter the member passcode below to unlock.'
+      : 'This thread is encrypted end-to-end with AES-256-GCM. Enter the passphrase shared with you to read it.'
+  }</p>
   <form id="unlock-form">
-    <input id="pass-input" type="password" placeholder="Passphrase" required autocomplete="off" />
+    <input id="pass-input" type="password" placeholder="${isSubscribers ? 'Subscriber passcode' : 'Passphrase'}" required autocomplete="off" />
     <p id="err" class="err" hidden></p>
-    <button type="submit">Unlock Thread</button>
+    <button type="submit">${isSubscribers ? 'Unlock Subscriber Thread' : 'Unlock Thread'}</button>
   </form>
+  ${isSubscribers && supportBtnHtml ? `<div style="margin-top:16px;text-align:center"><p style="margin:0 0 4px;font-size:.82rem">Not a subscriber yet? Support the creator to get the passcode:</p>${supportBtnHtml}</div>` : ''}
+  ${isSubscribers ? `<p class="copyright-note">© ${year} ${escapeHtml(siteTitle)} · Members-only — please do not redistribute.</p>` : ''}
 </div>
-<div id="reader" class="wrap" ${isPrivate ? 'hidden' : ''}></div>
-${contactHtml || supportBtnHtml ? `<div class="wrap" style="padding-top:0"><footer class="site-contact-footer">${supportBtnHtml}${contactHtml ? `<span>Enjoyed this thread? Send feedback: ${contactHtml}</span>` : ''}</footer></div>` : ''}
+<div id="reader" class="wrap" ${isEncrypted ? 'hidden' : ''}></div>
+${contactHtml || supportBtnHtml || isSubscribers ? `<div class="wrap" style="padding-top:0"><footer class="site-contact-footer">${supportBtnHtml}${contactHtml ? `<span>Enjoyed this thread? Send feedback: ${contactHtml}</span>` : ''}<span class="copyright-note" style="margin-top:0">© ${year} ${escapeHtml(siteTitle)}${isSubscribers ? ' · Members-only — do not redistribute' : ''}</span></footer></div>` : ''}
 <div id="lb" class="lb" hidden><img id="lb-img" alt="" /></div>
 <script>
 const DATA = ${safeEmbedJson(embeddedData)};
@@ -705,14 +728,24 @@ function renderBundle(b){
 }
 
 if(DATA.encrypted){
-  document.getElementById('unlock-form').addEventListener('submit',async(e)=>{
-    e.preventDefault();
+  const SUB_KEY='threads_site_sub_code';
+  async function tryUnlock(pass,silent){
     const err=document.getElementById('err');err.hidden=true;
     try{
-      const b=await decryptPayload(document.getElementById('pass-input').value);
+      const b=await decryptPayload(pass);
+      if(DATA.isSubscribers){try{localStorage.setItem(SUB_KEY,pass);}catch{}}
       document.getElementById('lock-view').hidden=true;
       renderBundle(b);
-    }catch{err.textContent='Incorrect passphrase. Please try again.';err.hidden=false;}
+    }catch{
+      if(!silent){err.textContent='Incorrect passcode. Please try again.';err.hidden=false;}
+    }
+  }
+  if(DATA.isSubscribers){
+    try{const saved=localStorage.getItem(SUB_KEY);if(saved)tryUnlock(saved,true);}catch{}
+  }
+  document.getElementById('unlock-form').addEventListener('submit',async(e)=>{
+    e.preventDefault();
+    await tryUnlock(document.getElementById('pass-input').value,false);
   });
 }else{
   renderBundle(DATA.bundle);
@@ -726,14 +759,18 @@ if(DATA.encrypted){
   async function publishThread(config, thread, { mode, passphrase }) {
     const existing = (config.published && config.published[thread.id]) || null;
     const isPrivate = mode === 'private';
-    if (isPrivate && (!passphrase || passphrase.length < 4)) {
-      throw new Error('Please enter a passphrase (at least 4 characters) for private sharing.');
+    const isSubscribers = mode === 'subscribers';
+    const isEncrypted = isPrivate || isSubscribers;
+    if (isEncrypted && (!passphrase || passphrase.length < 4)) {
+      throw new Error('Please enter a passcode (at least 4 characters).');
     }
 
     const bundle = await buildThreadBundle(thread);
     const html = await generateThreadHtml(bundle, {
-      passphrase: isPrivate ? passphrase : null,
+      passphrase: isEncrypted ? passphrase : null,
+      isSubscribers,
       showBackLink: !isPrivate,
+      siteTitle: config.siteTitle || 'My Threads',
       contactInfo: config.contactInfo || '',
       supportUrl: config.supportUrl || '',
     });
@@ -746,14 +783,14 @@ if(DATA.encrypted){
       filePath = `p/${slug}/index.html`;
       liveUrl = `${config.siteUrl}p/${slug}/`;
     } else {
-      if (existing && existing.mode === 'public' && existing.slug) {
+      if (existing && (existing.mode === 'public' || existing.mode === 'subscribers') && existing.slug) {
         slug = existing.slug;
       } else {
         const rawSlug = slugify(thread.title) || `thread-${thread.id.slice(0, 6)}`;
         const baseSlug = rawSlug === 'p' ? `thread-${thread.id.slice(0, 6)}` : rawSlug;
         const usedSlugs = new Set(
           Object.values(config.published || {})
-            .filter((r) => r && r.mode === 'public' && r.slug)
+            .filter((r) => r && (r.mode === 'public' || r.mode === 'subscribers') && r.slug)
             .map((r) => r.slug)
         );
         slug = baseSlug;

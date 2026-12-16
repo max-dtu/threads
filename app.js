@@ -361,8 +361,10 @@
     publishReconfigBtn: document.getElementById('publish-reconfig-btn'),
     publishThreadSection: document.getElementById('publish-thread-section'),
     modePublicBtn: document.getElementById('mode-public-btn'),
+    modeSubscribersBtn: document.getElementById('mode-subscribers-btn'),
     modePrivateBtn: document.getElementById('mode-private-btn'),
     privatePassGroup: document.getElementById('private-pass-group'),
+    sharePassphraseLabel: document.getElementById('share-passphrase-label'),
     sharePassphraseInput: document.getElementById('share-passphrase-input'),
     genPassphraseBtn: document.getElementById('gen-passphrase-btn'),
     publishedResultBox: document.getElementById('published-result-box'),
@@ -3201,14 +3203,27 @@
   }
 
   function setPublishMode(mode) {
-    publishMode = mode === 'private' ? 'private' : 'public';
+    publishMode = mode === 'private' || mode === 'subscribers' ? mode : 'public';
     const isPrivate = publishMode === 'private';
-    el.modePublicBtn.classList.toggle('is-active', !isPrivate);
-    el.modePublicBtn.setAttribute('aria-checked', String(!isPrivate));
+    const isSubscribers = publishMode === 'subscribers';
+    const needsPass = isPrivate || isSubscribers;
+    el.modePublicBtn.classList.toggle('is-active', publishMode === 'public');
+    el.modePublicBtn.setAttribute('aria-checked', String(publishMode === 'public'));
+    if (el.modeSubscribersBtn) {
+      el.modeSubscribersBtn.classList.toggle('is-active', isSubscribers);
+      el.modeSubscribersBtn.setAttribute('aria-checked', String(isSubscribers));
+    }
     el.modePrivateBtn.classList.toggle('is-active', isPrivate);
     el.modePrivateBtn.setAttribute('aria-checked', String(isPrivate));
-    el.privatePassGroup.hidden = !isPrivate;
-    if (isPrivate && !el.sharePassphraseInput.value.trim()) {
+    el.privatePassGroup.hidden = !needsPass;
+    if (el.sharePassphraseLabel) {
+      el.sharePassphraseLabel.textContent = isSubscribers
+        ? 'Subscriber passcode (share with Patreon / PayPal members)'
+        : 'Sharing passphrase (tell your family member)';
+    }
+    if (isSubscribers && publishConfig && publishConfig.subscriberPassphrase && !el.sharePassphraseInput.value.trim()) {
+      el.sharePassphraseInput.value = publishConfig.subscriberPassphrase;
+    } else if (needsPass && !el.sharePassphraseInput.value.trim()) {
       el.sharePassphraseInput.value = window.ThreadsPublish.generatePassphrase();
     }
     const thread = getActiveThread();
@@ -3217,10 +3232,14 @@
     el.publishNowBtn.textContent = rec
       ? isPrivate
         ? 'Update Private Share'
-        : 'Update Published Page'
+        : isSubscribers
+          ? 'Update Subscriber Post'
+          : 'Update Published Page'
       : isPrivate
         ? 'Create Private Link'
-        : 'Publish Thread';
+        : isSubscribers
+          ? 'Publish for Subscribers'
+          : 'Publish Thread';
   }
 
   function openPublishModal({ forceSetup = false } = {}) {
@@ -3296,7 +3315,12 @@
       setPublishMode(rec ? rec.mode : 'public');
       if (rec) {
         el.publishedResultBox.hidden = false;
-        el.publishedStatusTag.textContent = rec.mode === 'private' ? 'Private · Encrypted' : 'Public · Live';
+        el.publishedStatusTag.textContent =
+          rec.mode === 'private'
+            ? 'Private · Encrypted'
+            : rec.mode === 'subscribers'
+              ? '🔒 Subscribers · Encrypted'
+              : 'Public · Live';
         el.publishedTimeLabel.textContent = `Updated ${formatListTime(rec.publishedAt)}`;
         el.publishedUrlInput.value = rec.url;
         el.openPublishedUrlBtn.href = rec.url;
@@ -3809,6 +3833,7 @@
       el.publishContactInput,
       el.publishSupportInput,
       el.modePublicBtn,
+      el.modeSubscribersBtn,
       el.modePrivateBtn,
       el.sharePassphraseInput,
       el.genPassphraseBtn,
@@ -3862,31 +3887,35 @@
     if (!thread || !publishConfig) return;
     el.publishActionError.hidden = true;
 
-    const passphrase = publishMode === 'private' ? el.sharePassphraseInput.value.trim() : null;
-    if (publishMode === 'private' && (!passphrase || passphrase.length < 4)) {
-      el.publishActionError.textContent = 'Enter a passphrase (at least 4 characters) for private sharing.';
+    const needsPass = publishMode === 'private' || publishMode === 'subscribers';
+    const passphrase = needsPass ? el.sharePassphraseInput.value.trim() : null;
+    if (needsPass && (!passphrase || passphrase.length < 4)) {
+      el.publishActionError.textContent = 'Enter a passcode (at least 4 characters).';
       el.publishActionError.hidden = false;
       return;
     }
 
-    if (publishMode === 'public') {
+    if (publishMode === 'public' || publishMode === 'subscribers') {
       const confirmed = window.confirm(
-        `Publish "${thread.title}" publicly to your GitHub Pages website?\n\nThis thread will be marked Public and new messages you send will automatically update its live webpage.`
+        publishMode === 'subscribers'
+          ? `Publish "${thread.title}" as a 🔒 Subscribers-Only encrypted page on your website?`
+          : `Publish "${thread.title}" publicly to your GitHub Pages website?\n\nThis thread will be marked Public and new messages you send will automatically update its live webpage.`
       );
       if (!confirmed) return;
     }
 
-    if (el.publishContactInput || el.publishSupportInput) {
+    if (el.publishContactInput || el.publishSupportInput || publishMode === 'subscribers') {
       publishConfig = {
         ...publishConfig,
         ...(el.publishContactInput ? { contactInfo: el.publishContactInput.value.trim() } : {}),
         ...(el.publishSupportInput ? { supportUrl: el.publishSupportInput.value.trim() } : {}),
+        ...(publishMode === 'subscribers' && passphrase ? { subscriberPassphrase: passphrase } : {}),
       };
       await window.ThreadsStorage.savePublishConfig(publishConfig);
     }
 
     setPublishModalBusy(true);
-    el.publishNowBtn.textContent = publishMode === 'private' ? 'Encrypting & Uploading…' : 'Publishing…';
+    el.publishNowBtn.textContent = needsPass ? 'Encrypting & Uploading…' : 'Publishing…';
     let publishedOk = false;
     try {
       const { config, record } = await window.ThreadsPublish.publishThread(publishConfig, thread, {
@@ -3895,7 +3924,7 @@
       });
       publishConfig = config;
       await window.ThreadsStorage.savePublishConfig(publishConfig);
-      if (publishMode === 'public') {
+      if (publishMode === 'public' || publishMode === 'subscribers') {
         thread.published = true;
         if (record && record.url) thread.publishedUrl = record.url;
         await persistState();
@@ -3909,7 +3938,9 @@
       showToast(
         publishMode === 'private'
           ? '✓ Private encrypted link ready!'
-          : '✓ Published! Thread is now Public and new messages will auto-update its live page.',
+          : publishMode === 'subscribers'
+            ? '✓ Published! Listed on your homepage with 🔒 Subscribers lock.'
+            : '✓ Published! Thread is now Public and new messages will auto-update its live page.',
         4500
       );
     } catch (err) {
@@ -4655,6 +4686,7 @@
     }
     el.publishReconfigBtn.addEventListener('click', () => openPublishModal({ forceSetup: true }));
     el.modePublicBtn.addEventListener('click', () => setPublishMode('public'));
+    if (el.modeSubscribersBtn) el.modeSubscribersBtn.addEventListener('click', () => setPublishMode('subscribers'));
     el.modePrivateBtn.addEventListener('click', () => setPublishMode('private'));
     el.genPassphraseBtn.addEventListener('click', () => {
       el.sharePassphraseInput.value = window.ThreadsPublish.generatePassphrase();

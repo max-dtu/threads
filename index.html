@@ -776,16 +776,20 @@
           <div class="mode-switch" role="radiogroup" aria-label="Visibility">
             <button id="mode-public-btn" class="mode-option is-active" type="button" data-mode="public" role="radio" aria-checked="true">
               <strong>Public</strong>
-              <span>Listed on your website homepage</span>
+              <span>Free on homepage</span>
+            </button>
+            <button id="mode-subscribers-btn" class="mode-option" type="button" data-mode="subscribers" role="radio" aria-checked="false">
+              <strong>🔒 Subscribers</strong>
+              <span>Listed · Passcode to unlock</span>
             </button>
             <button id="mode-private-btn" class="mode-option" type="button" data-mode="private" role="radio" aria-checked="false">
               <strong>Private (Family)</strong>
-              <span>Unlisted link · AES-256 encrypted</span>
+              <span>Unlisted · Encrypted</span>
             </button>
           </div>
 
           <div id="private-pass-group" class="private-pass-group" hidden>
-            <label class="field-label" for="share-passphrase-input">Sharing passphrase (tell your family member)</label>
+            <label id="share-passphrase-label" class="field-label" for="share-passphrase-input">Sharing passphrase (tell your family member)</label>
             <div class="input-with-btn">
               <input id="share-passphrase-input" class="text-input" type="text" placeholder="e.g. cedar-river-amber-482" autocomplete="off" />
               <button id="gen-passphrase-btn" class="btn btn-ghost small-btn" type="button">Generate</button>
