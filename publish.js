@@ -140,12 +140,13 @@
     }
   }
 
-  async function setupSite({ token, repo, siteTitle, existingPublished }) {
+  async function setupSite({ token, repo, siteTitle, contactInfo, existingPublished }) {
     const cleanToken = String(token || '').trim();
     const cleanRepo = String(repo || 'threads-site')
       .trim()
       .replace(/[^a-zA-Z0-9._-]/g, '-');
     const cleanTitle = String(siteTitle || 'My Threads').trim() || 'My Threads';
+    const cleanContact = String(contactInfo || '').trim();
 
     if (!cleanToken) throw new Error('Please enter a GitHub Personal Access Token.');
     if (!cleanRepo) throw new Error('Please enter a repository name.');
@@ -199,6 +200,7 @@
       siteTitle: cleanTitle,
       branch,
       siteUrl: `https://${owner.toLowerCase()}.github.io/${cleanRepo}/`,
+      ...(cleanContact ? { contactInfo: cleanContact } : {}),
       published: existingPublished || {},
     };
 

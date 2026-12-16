@@ -348,6 +348,7 @@
     publishSetupForm: document.getElementById('publish-setup-form'),
     ghSiteTitle: document.getElementById('gh-site-title'),
     ghRepoName: document.getElementById('gh-repo-name'),
+    ghContactInput: document.getElementById('gh-contact-input'),
     ghTokenInput: document.getElementById('gh-token-input'),
     publishSetupError: document.getElementById('publish-setup-error'),
     publishSetupCancel: document.getElementById('publish-setup-cancel'),
@@ -3268,6 +3269,7 @@
     if (needsSetup) {
       el.ghSiteTitle.value = (publishConfig && publishConfig.siteTitle) || 'My Threads';
       el.ghRepoName.value = (publishConfig && publishConfig.repo) || 'threads-site';
+      if (el.ghContactInput) el.ghContactInput.value = (publishConfig && publishConfig.contactInfo) || '';
       el.ghTokenInput.value = (publishConfig && publishConfig.token) || '';
       el.publishSetupSubmit.textContent = publishConfig ? 'Save & Sync Website' : 'Create My Website';
       el.publishModal.hidden = false;
@@ -3827,6 +3829,7 @@
         token: el.ghTokenInput.value,
         repo: el.ghRepoName.value,
         siteTitle: el.ghSiteTitle.value,
+        contactInfo: el.ghContactInput ? el.ghContactInput.value.trim() : '',
         existingPublished: publishConfig ? publishConfig.published : {},
       });
       publishConfig = config;
