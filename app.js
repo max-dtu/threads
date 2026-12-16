@@ -3162,8 +3162,12 @@
 
   function updatePublishButton(thread) {
     const rec = thread ? getPublishedRecord(thread.id) : null;
+    const isPublicListing = Boolean(thread && (thread.listedOnBoard || thread.listingCategory));
+    const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
     el.publishThreadBtn.classList.toggle('is-published', Boolean(rec));
-    if (!rec) {
+    if (isPublicListing) {
+      el.publishBtnLabel.textContent = isAr ? 'مشاركة' : 'Share';
+    } else if (!rec) {
       el.publishBtnLabel.textContent = t('publish');
     } else {
       el.publishBtnLabel.textContent = rec.mode === 'private' ? t('shared') : t('published');
