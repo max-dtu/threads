@@ -9,11 +9,13 @@
     _initParams.get('app') === 'intros' ||
     _initParams.get('template') === 'intro' ||
     /[#&]wali=1\b/.test(_initHash);
+  const fav = document.querySelector('link[rel="icon"]');
   if (isIntrosAppMode) {
     document.documentElement.setAttribute('data-app-mode', 'intros');
     document.title = 'Family Introductions — My Threads';
-    const fav = document.querySelector('link[rel="icon"]');
     if (fav) fav.href = 'intros-icon.svg';
+  } else if (fav) {
+    fav.href = 'icon.svg?v=threads';
   }
 
   const COLORS = [
@@ -5738,7 +5740,8 @@
       const tplParam = new URLSearchParams(window.location.search).get('template');
       if (tplParam) {
         if (window.history && window.history.replaceState) {
-          window.history.replaceState({}, '', window.location.pathname + window.location.hash);
+          const cleanSearch = isIntrosAppMode ? '?app=intros' : '';
+          window.history.replaceState({}, '', window.location.pathname + cleanSearch + window.location.hash);
         }
         await startFromTemplate(tplParam);
       }
