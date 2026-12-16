@@ -3369,8 +3369,32 @@ a.btn {
 
 /* Standalone Family Introductions App Mode (?app=intros) */
 [data-app-mode="intros"] .threads-only,
-[data-app-mode="intros"] #publish-btn {
+[data-app-mode="intros"] #publish-btn,
+[data-app-mode="intros"] #pin-thread-btn,
+[data-app-mode="intros"] #active-thread-scope,
+[data-app-mode="intros"] .thread-tabs,
+[data-app-mode="intros"] #entry-type-bar,
+[data-app-mode="intros"] .chain-bar-top {
   display: none !important;
+}
+
+.intro-step-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.intro-step-btn:hover {
+  background: var(--accent);
+  color: #ffffff;
 }
 
 [data-app-mode="intros"] .intros-only {

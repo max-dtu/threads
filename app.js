@@ -2357,11 +2357,11 @@
       const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
       const confirmText = coordinatorConfirmed
         ? isAr
-          ? '⏳ تم حفظ الملف (لم يُنشر بعد). تنبيه: يمكن للجميع رؤية المنشور بعد إدراجه. اضغط «دعوة ولي أمر / عائلة» بالأعلى ليوقّع الولي / الأهل ويُدرج الملف تلقائياً.'
-          : '⏳ Profile saved (NOT listed yet). Reminder: Everyone can see this post once listed. Tap "Invite Wali / Family" above so the Wali / Family can sign and publish it.'
+          ? '⏳ تم حفظ الملف (لم يُنشر بعد). اضغط «إرسال للولي للتوقيع» بالأعلى لإتمام النشر.'
+          : '⏳ Profile saved (not listed yet). Tap "Send to Wali to Sign" above to publish.'
         : isAr
-          ? '⏳ تم حفظ الملف (لم يُنشر بعد). تنبيه: يمكن للجميع رؤية المنشور بعد إدراجه. يتطلب النشر توقيعين: (1) التوقيع المتبادل بين الشخص والولي عبر «دعوة ولي أمر / عائلة»، ثم (2) توثيق منسّق / إمام / كبير عائلة مسجّل في قائمة الموثّقين.'
-          : '⏳ Profile saved (NOT listed yet). Reminder: Everyone can see this post once listed. Publishing requires 2 signatures: (1) Mutual family sign-off (Person ↔ Wali) via "Invite Wali / Family", then (2) a Trusted Coordinator / Imam / Elder (in vouchers.json) to co-sign.';
+          ? '⏳ تم حفظ الملف (لم يُنشر بعد). للنشر، أرسله إلى الولي للتوقيع ثم إلى الموثّق للتوقيع عبر الزرّين بالأعلى.'
+          : '⏳ Profile saved (not listed yet). To list it, tap "Send to Wali to Sign" and "Send to Voucher to Sign" above.';
 
       const noticeNode = await window.ThreadsChain.createSignedNode({
         thread,
@@ -2936,37 +2936,42 @@
       el.ledgerSummaryBar.hidden = true;
     }
 
-    // Show explicit Coordinator & Wali / Family presence strip on Family Introduction threads
-    if (thread.listingCategory === 'intro' && thread.introMeta) {
+    // Simple, non-tech 2-button bar for Family Introductions: Send to Wali to Sign + Send to Voucher to Sign
+    if (thread.listingCategory === 'intro' && thread.introMeta && !thread.coordinatorSnapshotOnly) {
       el.ledgerSummaryBar.hidden = false;
       const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
-      const coordChip = document.createElement('span');
-      if (thread.introMeta.coordinatorConfirmed) {
-        coordChip.className = 'trust-tier-badge is-trusted';
-        coordChip.textContent = isAr
-          ? `✓ منسّق موثّق: ${thread.introMeta.coordinatorName}`
-          : `✓ Trusted Coordinator: ${thread.introMeta.coordinatorName}`;
-      } else {
-        coordChip.className = 'trust-tier-badge is-unvouched';
-        coordChip.textContent = isAr
-          ? `⚠ بانتظار توثيق منسّق / إمام موثّق${thread.introMeta.coordinatorName ? ` (${thread.introMeta.coordinatorName})` : ''}`
-          : `⚠ Waiting for Trusted Coordinator (vouchers.json)${thread.introMeta.coordinatorName ? ` (${thread.introMeta.coordinatorName})` : ''}`;
-      }
-      el.ledgerSummaryBar.appendChild(coordChip);
 
-      const waliChip = document.createElement('span');
       if (thread.introMeta.waliConfirmed) {
+        const waliChip = document.createElement('span');
         waliChip.className = 'trust-tier-badge is-trusted';
         waliChip.textContent = isAr
-          ? `✓ توقيع العائلة / الولي: ${thread.introMeta.waliName}`
-          : `✓ Family / Wali signed: ${thread.introMeta.waliName}`;
+          ? `✓ وقّع الولي: ${thread.introMeta.waliName}`
+          : `✓ Wali signed: ${thread.introMeta.waliName}`;
+        el.ledgerSummaryBar.appendChild(waliChip);
       } else {
-        waliChip.className = 'trust-tier-badge is-unvouched';
-        waliChip.textContent = isAr
-          ? `⚠ بانتظار التوقيع المتبادل (الشخص ↔ الولي)${thread.introMeta.waliName ? ` (${thread.introMeta.waliName})` : ''}`
-          : `⚠ Waiting for Family mutual sign (Person ↔ Wali)${thread.introMeta.waliName ? ` (${thread.introMeta.waliName})` : ''}`;
+        const waliBtn = document.createElement('button');
+        waliBtn.type = 'button';
+        waliBtn.className = 'intro-step-btn';
+        waliBtn.textContent = isAr ? 'إرسال للولي للتوقيع' : 'Send to Wali to Sign';
+        waliBtn.addEventListener('click', () => handleInviteVoucher('wali'));
+        el.ledgerSummaryBar.appendChild(waliBtn);
       }
-      el.ledgerSummaryBar.appendChild(waliChip);
+
+      if (thread.introMeta.coordinatorConfirmed) {
+        const coordChip = document.createElement('span');
+        coordChip.className = 'trust-tier-badge is-trusted';
+        coordChip.textContent = isAr
+          ? `✓ وقّع الموثّق: ${thread.introMeta.coordinatorName}`
+          : `✓ Voucher signed: ${thread.introMeta.coordinatorName}`;
+        el.ledgerSummaryBar.appendChild(coordChip);
+      } else {
+        const vouchBtn = document.createElement('button');
+        vouchBtn.type = 'button';
+        vouchBtn.className = 'intro-step-btn';
+        vouchBtn.textContent = isAr ? 'إرسال للموثّق للتوقيع' : 'Send to Voucher to Sign';
+        vouchBtn.addEventListener('click', () => handleInviteVoucher('voucher'));
+        el.ledgerSummaryBar.appendChild(vouchBtn);
+      }
     }
 
     const threadIdAtCall = thread.id;
@@ -3140,18 +3145,21 @@
     }
   }
 
-  async function handleInviteVoucher() {
+  async function handleInviteVoucher(forcedRole = '') {
     const thread = getActiveThread();
     if (!thread || !thread.verifiable) return;
     const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
     const isPublicListing = Boolean(thread.listedOnBoard || thread.listingCategory);
     const isIntroListing = thread.listingCategory === 'intro';
+    const roleMode = typeof forcedRole === 'string' ? forcedRole : '';
 
     const introNeedsCoordinator =
       isIntroListing &&
-      thread.introMeta &&
-      thread.introMeta.waliConfirmed &&
-      !thread.introMeta.coordinatorConfirmed;
+      (roleMode === 'voucher' ||
+        (!roleMode &&
+          thread.introMeta &&
+          thread.introMeta.waliConfirmed &&
+          !thread.introMeta.coordinatorConfirmed));
 
     const relayUrl = getEffectiveRelayUrl();
     const baseAppUrl = isIntroListing
