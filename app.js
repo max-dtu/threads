@@ -2230,6 +2230,20 @@
     if (thread.sync) {
       syncPushThread(thread);
     }
+    // Auto-anchor Bitcoin OpenTimestamps proof in background for public listings
+    if (window.ThreadsChain && window.ThreadsChain.anchorToBitcoin) {
+      window.ThreadsChain.anchorToBitcoin(thread)
+        .then(async (res) => {
+          if (res && res.anchor) {
+            thread.anchors = thread.anchors || [];
+            thread.anchors.push(res.anchor);
+            await persistState();
+            if (thread.sync) syncPushThread(thread);
+          }
+        })
+        .catch(() => {});
+    }
+
     restartSyncPolling();
   }
 
@@ -2815,6 +2829,9 @@
 
   function updatePutOnChainButton(thread) {
     if (!thread) return;
+    const isPublicThread = Boolean(thread.listedOnBoard || thread.listingCategory || thread.published);
+    el.putOnChainBtn.hidden = isPublicThread;
+    if (isPublicThread) return;
     if (!thread.verifiable) {
       el.putOnChainBtn.classList.remove('is-published');
       el.putOnChainLabel.textContent = t('lockAndTimestamp');
