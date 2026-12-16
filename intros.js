@@ -343,7 +343,6 @@
 
   const el = {
     navHomeLink: document.getElementById('nav-home-link'),
-    tabBrowse: document.getElementById('tab-browse'),
     tabMy: document.getElementById('tab-my'),
     langToggle: document.getElementById('intro-lang-toggle'),
     themeToggle: document.getElementById('intro-theme-toggle'),
@@ -674,7 +673,6 @@
     el.viewBrowse.hidden = view !== 'browse';
     el.viewMy.hidden = view !== 'my';
     el.viewThread.hidden = view !== 'thread';
-    el.tabBrowse.classList.toggle('is-active', view === 'browse');
     el.tabMy.classList.toggle('is-active', view === 'my' || view === 'thread');
     if (view === 'my') renderMyThreads();
     if (view === 'thread') renderActiveThread();
@@ -721,7 +719,6 @@
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
     el.langToggle.textContent = lang === 'ar' ? 'EN' : 'AR';
-    el.tabBrowse.textContent = c('tabBrowse');
     if (el.myIdBtn) el.myIdBtn.textContent = lang === 'ar' ? 'هويّتي' : 'My ID';
     updateMyTabCount();
     el.heroTitle.textContent = c('heroTitle');
@@ -2024,7 +2021,6 @@
         switchView('browse');
       });
     }
-    el.tabBrowse.addEventListener('click', () => switchView('browse'));
     el.tabMy.addEventListener('click', () => switchView('my'));
     el.themeToggle.addEventListener('click', toggleTheme);
     el.langToggle.addEventListener('click', () => {
