@@ -110,6 +110,8 @@
       requester: 'Signed by',
       voucher: 'Independent voucher',
       tipHash: 'SHA-256 Proof',
+      listingIdLabel: 'Public Item ID',
+      copiedIdToast: '✓ Copied ID',
       milestones: 'Verified Timeline',
       submitTitle: 'Vet & Add Request to Board',
       dropTitle: 'Select signed record (.vthread.json)',
@@ -208,6 +210,8 @@
       requester: 'موقّع من قِبل',
       voucher: 'الجهة الضامنة المستقلة',
       tipHash: 'بصمة التحقق SHA-256',
+      listingIdLabel: 'معرّف العنصر العام',
+      copiedIdToast: '✓ تم نسخ المعرّف',
       milestones: 'التسلسل الزمني الموثّق',
       submitTitle: 'فحص وإضافة طلب إلى القائمة',
       dropTitle: 'اختر ملف السجل الموقّع (.vthread.json)',
@@ -670,6 +674,21 @@
     return c('pastDeliveriesMany').replace('{n}', String(count));
   }
 
+  function createPublicIdChip(itemId) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'public-id-chip';
+    btn.title = `${c('listingIdLabel')}: ${itemId}`;
+    btn.textContent = `ID: #${itemId}`;
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(itemId).then(() => showToast(`${c('copiedIdToast')}: ${itemId}`)).catch(() => {});
+      }
+    });
+    return btn;
+  }
+
   function renderClubsGrid() {
     const flagged = getFlaggedSet();
     const q = searchQuery.trim().toLowerCase();
@@ -747,6 +766,9 @@
       const clubDev = resolveDevInfo(item, item.hostFingerprint);
       if (clubDev) {
         trust.appendChild(createDevTestBadge(clubDev, item.hostFingerprint));
+      }
+      if (item.id) {
+        trust.appendChild(createPublicIdChip(item.id));
       }
 
       const seatWrap = document.createElement('div');
@@ -912,6 +934,10 @@
         cChip.className = 'participant-chip';
         cChip.textContent = `${c('claimedBy')}: ${req.claimedBy}`;
         trust.appendChild(cChip);
+      }
+
+      if (req.id) {
+        trust.appendChild(createPublicIdChip(req.id));
       }
 
       const actions = document.createElement('div');
@@ -1173,6 +1199,30 @@
 
       auditBox.append(auditLabel, auditBar);
       el.proofModalBody.appendChild(auditBox);
+    }
+
+    if (req.id) {
+      const idLine = document.createElement('div');
+      idLine.className = 'fingerprint-box';
+      const inner = document.createElement('div');
+      const lbl = document.createElement('span');
+      lbl.className = 'site-banner-label';
+      lbl.textContent = c('listingIdLabel');
+      const code = document.createElement('code');
+      code.className = 'fingerprint-code';
+      code.textContent = req.id;
+      inner.append(lbl, code);
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'jump-pill-btn';
+      copyBtn.textContent = lang === 'ar' ? 'نسخ' : 'Copy';
+      copyBtn.addEventListener('click', () => {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(req.id).then(() => showToast(`${c('copiedIdToast')}: ${req.id}`)).catch(() => {});
+        }
+      });
+      idLine.append(inner, copyBtn);
+      el.proofModalBody.appendChild(idLine);
     }
 
     if (req.tipHash) {

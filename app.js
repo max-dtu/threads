@@ -814,8 +814,9 @@
     }
 
     const count = thread.messages.length;
+    const publicIdPart = thread.listingId ? ` · ID #${thread.listingId}` : '';
     el.chatSubtitle.textContent = thread.verifiable
-      ? `Tamper-proof record · ${count} ${count === 1 ? 'entry' : 'entries'}`
+      ? `Tamper-proof record · ${count} ${count === 1 ? 'entry' : 'entries'}${publicIdPart}`
       : count === 0
         ? 'Empty thread'
         : `${count} ${count === 1 ? 'message' : 'messages'}`;

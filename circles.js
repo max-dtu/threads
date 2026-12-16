@@ -384,6 +384,20 @@
       if (devInfo) {
         badges.appendChild(createDevTestBadge(devInfo, item.hostFingerprint));
       }
+      if (item.id) {
+        const idChip = document.createElement('button');
+        idChip.type = 'button';
+        idChip.className = 'public-id-chip';
+        idChip.title = `ID: ${item.id}`;
+        idChip.textContent = `ID: #${item.id}`;
+        idChip.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(item.id).then(() => showToast(`✓ Copied ID: ${item.id}`)).catch(() => {});
+          }
+        });
+        badges.appendChild(idChip);
+      }
 
       const details = document.createElement('div');
       details.className = 'circle-details';
