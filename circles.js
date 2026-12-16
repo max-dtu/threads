@@ -673,44 +673,48 @@
       // ignore
     }
 
-    let staticCircles = { version: 1, isDemo: true, circles: [] };
+    let staticCircles = { version: 1, isDemo: false, circles: [] };
     try {
-      const res = await fetch('./circles.json');
+      const res = await fetch('./circles.json', { cache: 'no-store' });
       if (res.ok) staticCircles = await res.json();
     } catch {
       // ignore
     }
 
-    let remoteCircles = [];
+    let remoteCircles = null;
     try {
-      const rRes = await fetch(`${DEFAULT_RELAY_URL}/board/circles`);
+      const rRes = await fetch(`${DEFAULT_RELAY_URL}/board/circles`, { cache: 'no-store' });
       if (rRes.ok) {
         const rData = await rRes.json();
         if (Array.isArray(rData.items)) remoteCircles = rData.items;
       }
     } catch {
-      // ignore offline
+      remoteCircles = null;
     }
 
-    let localCircles = [];
-    try {
-      const raw = localStorage.getItem(LOCAL_CIRCLES_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && Array.isArray(parsed.circles)) {
-          localCircles = parsed.circles.filter((x) => x && !REMOVED_DEMO_IDS.has(x.id));
-          if (localCircles.length !== parsed.circles.length) {
-            localStorage.setItem(LOCAL_CIRCLES_KEY, JSON.stringify({ ...parsed, isDemo: false, circles: localCircles }));
+    let sourceLists;
+    if (remoteCircles !== null) {
+      sourceLists = [remoteCircles, staticCircles.circles || []];
+    } else {
+      // Offline fallback only when remote is unreachable
+      let localCircles = [];
+      try {
+        const raw = localStorage.getItem(LOCAL_CIRCLES_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.circles)) {
+            localCircles = parsed.circles.filter((x) => x && !REMOVED_DEMO_IDS.has(x.id));
           }
         }
+      } catch {
+        // ignore
       }
-    } catch {
-      // ignore
+      sourceLists = [localCircles, staticCircles.circles || []];
     }
 
     const seen = new Set();
     const merged = [];
-    for (const list of [remoteCircles, localCircles, staticCircles.circles || []]) {
+    for (const list of sourceLists) {
       for (const item of list) {
         if (!item || !item.id || seen.has(item.id)) continue;
         seen.add(item.id);
@@ -719,9 +723,16 @@
     }
     dataset = {
       version: 1,
-      isDemo: remoteCircles.length === 0 && localCircles.length === 0 && Boolean(staticCircles.isDemo),
+      isDemo: false,
       circles: merged,
     };
+    if (remoteCircles !== null) {
+      try {
+        localStorage.setItem(LOCAL_CIRCLES_KEY, JSON.stringify(dataset));
+      } catch {
+        // ignore
+      }
+    }
 
     el.demoBanner.hidden = !dataset.isDemo;
     renderFilters();

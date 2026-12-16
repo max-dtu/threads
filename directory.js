@@ -1537,74 +1537,86 @@
       // ignore
     }
 
-    let remoteRequests = [];
+    let remoteRequests = null;
     try {
-      const rRes = await fetch(`${DEFAULT_RELAY_URL}/board/requests`);
+      const rRes = await fetch(`${DEFAULT_RELAY_URL}/board/requests`, { cache: 'no-store' });
       if (rRes.ok) {
         const rData = await rRes.json();
         if (Array.isArray(rData.items)) remoteRequests = rData.items;
       }
     } catch {
-      // ignore offline
+      remoteRequests = null;
     }
 
-    const localSaved = loadLocalBoard();
-    const localRequests = (localSaved && Array.isArray(localSaved.requests) ? localSaved.requests : []).filter(
-      (x) => x && !REMOVED_DEMO_IDS.has(x.id)
-    );
-    if (localSaved && Array.isArray(localSaved.requests) && localRequests.length !== localSaved.requests.length) {
-      try {
-        localStorage.setItem(LOCAL_BOARD_KEY, JSON.stringify({ ...localSaved, isDemo: false, requests: localRequests }));
-      } catch {
-        // ignore
-      }
+    if (remoteRequests !== null) {
+      dataset = {
+        version: 1,
+        isDemo: false,
+        requests: mergeById(remoteRequests, staticBoard.requests || []),
+      };
+      saveLocalBoard();
+    } else {
+      // Offline fallback only when remote is unreachable
+      const localSaved = loadLocalBoard();
+      const localRequests = (localSaved && Array.isArray(localSaved.requests) ? localSaved.requests : []).filter(
+        (x) => x && !REMOVED_DEMO_IDS.has(x.id)
+      );
+      dataset = {
+        version: 1,
+        isDemo: false,
+        requests: mergeById(localRequests, staticBoard.requests || []),
+      };
     }
-    dataset = {
-      version: 1,
-      isDemo: false,
-      requests: mergeById(remoteRequests, localRequests, staticBoard.requests || []),
-    };
 
-    let staticCircles = { version: 1, isDemo: true, circles: [] };
+    let staticCircles = { version: 1, isDemo: false, circles: [] };
     try {
-      const cRes = await fetch('./circles.json');
+      const cRes = await fetch('./circles.json', { cache: 'no-store' });
       if (cRes.ok) staticCircles = await cRes.json();
     } catch {
       // ignore
     }
 
-    let remoteCircles = [];
+    let remoteCircles = null;
     try {
-      const rcRes = await fetch(`${DEFAULT_RELAY_URL}/board/circles`);
+      const rcRes = await fetch(`${DEFAULT_RELAY_URL}/board/circles`, { cache: 'no-store' });
       if (rcRes.ok) {
         const rcData = await rcRes.json();
         if (Array.isArray(rcData.items)) remoteCircles = rcData.items;
       }
     } catch {
-      // ignore offline
+      remoteCircles = null;
     }
 
-    let localCircles = [];
-    try {
-      const rawC = localStorage.getItem(LOCAL_CIRCLES_KEY);
-      if (rawC) {
-        const parsedC = JSON.parse(rawC);
-        if (parsedC && Array.isArray(parsedC.circles)) {
-          localCircles = parsedC.circles.filter((x) => x && !REMOVED_DEMO_IDS.has(x.id));
-          if (localCircles.length !== parsedC.circles.length) {
-            localStorage.setItem(LOCAL_CIRCLES_KEY, JSON.stringify({ ...parsedC, isDemo: false, circles: localCircles }));
+    if (remoteCircles !== null) {
+      circlesData = {
+        version: 1,
+        isDemo: false,
+        circles: mergeById(remoteCircles, staticCircles.circles || []),
+      };
+      try {
+        localStorage.setItem(LOCAL_CIRCLES_KEY, JSON.stringify(circlesData));
+      } catch {
+        // ignore
+      }
+    } else {
+      let localCircles = [];
+      try {
+        const rawC = localStorage.getItem(LOCAL_CIRCLES_KEY);
+        if (rawC) {
+          const parsedC = JSON.parse(rawC);
+          if (parsedC && Array.isArray(parsedC.circles)) {
+            localCircles = parsedC.circles.filter((x) => x && !REMOVED_DEMO_IDS.has(x.id));
           }
         }
+      } catch {
+        // ignore
       }
-    } catch {
-      // ignore
+      circlesData = {
+        version: 1,
+        isDemo: false,
+        circles: mergeById(localCircles, staticCircles.circles || []),
+      };
     }
-
-    circlesData = {
-      version: 1,
-      isDemo: false,
-      circles: mergeById(remoteCircles, localCircles, staticCircles.circles || []),
-    };
 
     const params = new URLSearchParams(window.location.search);
     const urlTab = params.get('tab');
