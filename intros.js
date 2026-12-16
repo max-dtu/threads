@@ -16,27 +16,42 @@
     'SA','SD','SE','SG','SI','SK','SO','SY','TN','TR','UA','US','UZ','YE','ZA'
   ];
 
-  // Common city suggestions per country (still allows typing any village/town)
-  const CITY_SUGGESTIONS = {
-    SY: ['Aleppo', 'Damascus', 'Homs', 'Hama', 'Idlib', 'Latakia', 'Tartus', 'Daraa', 'Deir ez-Zor', 'Raqqa', 'Qamishli', 'Hasakah', 'As-Suwayda', 'حلب', 'دمشق', 'حمص', 'حماة', 'إدلب', 'اللاذقية', 'طرطوس', 'درعا'],
+  // Standardized major cities per country (no small villages for privacy & typo-free filtering)
+  const CITIES_BY_COUNTRY = {
+    SY: ['Aleppo', 'Damascus', 'Homs', 'Hama', 'Idlib', 'Latakia', 'Tartus', 'Daraa', 'Deir ez-Zor', 'Raqqa', 'Qamishli', 'Hasakah', 'As-Suwayda', 'Quneitra'],
     DK: ['Copenhagen', 'Aarhus', 'Odense', 'Aalborg', 'Esbjerg', 'Randers', 'Kolding', 'Horsens', 'Vejle', 'Roskilde'],
-    DE: ['Berlin', 'Hamburg', 'Munich', 'Cologne', 'Frankfurt', 'Stuttgart', 'Düsseldorf', 'Leipzig', 'Dortmund', 'Essen', 'Bremen', 'Hannover', 'Nuremberg'],
+    DE: ['Berlin', 'Hamburg', 'Munich', 'Cologne', 'Frankfurt', 'Stuttgart', 'Düsseldorf', 'Leipzig', 'Dortmund', 'Essen', 'Bremen', 'Hannover', 'Nuremberg', 'Dresden'],
     SE: ['Stockholm', 'Gothenburg', 'Malmö', 'Uppsala', 'Västerås', 'Örebro', 'Linköping', 'Helsingborg'],
-    NL: ['Amsterdam', 'Rotterdam', 'The Hague', 'Utrecht', 'Eindhoven', 'Groningen', 'Tilburg'],
-    NO: ['Oslo', 'Bergen', 'Trondheim', 'Stavanger', 'Drammen'],
-    GB: ['London', 'Birmingham', 'Manchester', 'Leeds', 'Glasgow', 'Liverpool', 'Edinburgh', 'Bristol'],
-    FR: ['Paris', 'Lyon', 'Marseille', 'Toulouse', 'Nice', 'Nantes', 'Strasbourg', 'Lille'],
+    NL: ['Amsterdam', 'Rotterdam', 'The Hague', 'Utrecht', 'Eindhoven', 'Groningen', 'Tilburg', 'Breda'],
+    NO: ['Oslo', 'Bergen', 'Trondheim', 'Stavanger', 'Drammen', 'Kristiansand'],
+    GB: ['London', 'Birmingham', 'Manchester', 'Leeds', 'Glasgow', 'Liverpool', 'Edinburgh', 'Bristol', 'Sheffield'],
+    FR: ['Paris', 'Lyon', 'Marseille', 'Toulouse', 'Nice', 'Nantes', 'Strasbourg', 'Lille', 'Bordeaux'],
     AT: ['Vienna', 'Graz', 'Linz', 'Salzburg', 'Innsbruck'],
+    BE: ['Brussels', 'Antwerp', 'Ghent', 'Charleroi', 'Liège', 'Bruges'],
+    CH: ['Zurich', 'Geneva', 'Basel', 'Bern', 'Lausanne'],
+    IT: ['Rome', 'Milan', 'Naples', 'Turin', 'Florence', 'Bologna'],
+    ES: ['Madrid', 'Barcelona', 'Valencia', 'Seville', 'Bilbao', 'Malaga'],
     TR: ['Istanbul', 'Ankara', 'Izmir', 'Gaziantep', 'Bursa', 'Mersin', 'Adana', 'Konya', 'Antalya', 'Şanlıurfa', 'Hatay'],
     JO: ['Amman', 'Irbid', 'Zarqa', 'Aqaba', 'Madaba', 'Salt'],
     LB: ['Beirut', 'Tripoli', 'Sidon', 'Tyre', 'Zahle'],
+    PS: ['Jerusalem', 'Ramallah', 'Nablus', 'Hebron', 'Bethlehem', 'Gaza', 'Jenin'],
+    IQ: ['Baghdad', 'Basra', 'Mosul', 'Erbil', 'Sulaymaniyah', 'Najaf', 'Karbala'],
     SA: ['Riyadh', 'Jeddah', 'Mecca', 'Medina', 'Dammam', 'Khobar', 'Abha'],
     AE: ['Dubai', 'Abu Dhabi', 'Sharjah', 'Ajman', 'Al Ain'],
     QA: ['Doha', 'Al Wakrah', 'Al Khor'],
     KW: ['Kuwait City', 'Hawalli', 'Salmiya'],
-    EG: ['Cairo', 'Alexandria', 'Giza', 'Mansoura', 'Tanta'],
-    US: ['New York', 'Chicago', 'Houston', 'Los Angeles', 'Detroit', 'Dearborn', 'Dallas', 'Washington', 'Boston'],
+    BH: ['Manama', 'Muharraq', 'Riffa'],
+    OM: ['Muscat', 'Salalah', 'Sohar'],
+    EG: ['Cairo', 'Alexandria', 'Giza', 'Mansoura', 'Tanta', 'Aswan'],
+    MA: ['Casablanca', 'Rabat', 'Marrakesh', 'Fes', 'Tangier'],
+    DZ: ['Algiers', 'Oran', 'Constantine', 'Annaba'],
+    TN: ['Tunis', 'Sfax', 'Sousse'],
+    LY: ['Tripoli', 'Benghazi', 'Misrata'],
+    SD: ['Khartoum', 'Omdurman', 'Port Sudan'],
+    YE: ['Sanaa', 'Aden', 'Taiz', 'Mukalla'],
+    US: ['New York', 'Chicago', 'Houston', 'Los Angeles', 'Detroit', 'Dearborn', 'Dallas', 'Washington', 'Boston', 'San Francisco'],
     CA: ['Toronto', 'Montreal', 'Vancouver', 'Calgary', 'Ottawa', 'Edmonton', 'Mississauga'],
+    AU: ['Sydney', 'Melbourne', 'Brisbane', 'Perth', 'Adelaide'],
   };
 
   function getCountryName(code, locale = lang) {
@@ -73,6 +88,7 @@
       men: 'Men',
       women: 'Women (Anonymous)',
       allCountries: 'All Countries',
+      allCities: 'All Cities',
       yearsOld: 'yrs',
       anonBadge: 'Anonymous · Family-Filtered',
       messageBtn: 'Send Private Inquiry',
@@ -115,6 +131,7 @@
       men: 'رجال',
       women: 'نساء (مجهول الهوية)',
       allCountries: 'كل الدول',
+      allCities: 'كل المدن',
       yearsOld: 'سنة',
       anonBadge: 'مجهول الهوية · بإشراف الأهل',
       messageBtn: 'إرسال طلب تعارف خاص',
@@ -145,6 +162,7 @@
   let prevListView = 'my';
   let genderFilter = 'all';
   let countryFilter = 'all';
+  let cityFilter = 'all';
   let searchQuery = '';
   let dataset = { version: 1, profiles: [] };
   let myThreads = [];
@@ -174,6 +192,7 @@
     search: document.getElementById('intro-search'),
     genderFilters: document.getElementById('gender-filters'),
     countryFilter: document.getElementById('country-filter'),
+    cityFilter: document.getElementById('city-filter'),
     grid: document.getElementById('intro-grid'),
 
     myTitle: document.getElementById('my-title'),
@@ -211,7 +230,7 @@
     cAge: document.getElementById('c-age'),
     cCountry: document.getElementById('c-country'),
     cCity: document.getElementById('c-city'),
-    citySuggestions: document.getElementById('city-suggestions'),
+    cCityOther: document.getElementById('c-city-other'),
     cReloc: document.getElementById('c-reloc'),
     cProf: document.getElementById('c-prof'),
     cValues: document.getElementById('c-values'),
@@ -475,15 +494,40 @@
     if (prev) el.cCountry.value = prev;
   }
 
-  function updateCitySuggestions(countryCode) {
-    if (!el.citySuggestions) return;
-    el.citySuggestions.innerHTML = '';
-    const list = CITY_SUGGESTIONS[String(countryCode || '').toUpperCase()] || [];
+  function updateCitySelect(countryCode) {
+    if (!el.cCity) return;
+    const code = String(countryCode || '').trim().toUpperCase();
+    const isAr = lang === 'ar';
+    el.cCity.innerHTML = '';
+    if (el.cCityOther) {
+      el.cCityOther.hidden = true;
+      el.cCityOther.required = false;
+      el.cCityOther.value = '';
+    }
+    if (!code) {
+      el.cCity.disabled = true;
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = isAr ? 'اختر الدولة أولاً…' : 'Select country first…';
+      el.cCity.appendChild(opt);
+      return;
+    }
+    el.cCity.disabled = false;
+    const list = CITIES_BY_COUNTRY[code] || [];
+    const blank = document.createElement('option');
+    blank.value = '';
+    blank.textContent = isAr ? 'اختر المدينة…' : 'Select city…';
+    el.cCity.appendChild(blank);
     for (const city of list) {
       const opt = document.createElement('option');
       opt.value = city;
-      el.citySuggestions.appendChild(opt);
+      opt.textContent = city;
+      el.cCity.appendChild(opt);
     }
+    const otherOpt = document.createElement('option');
+    otherOpt.value = '__OTHER__';
+    otherOpt.textContent = isAr ? 'مدينة أخرى…' : 'Other city…';
+    el.cCity.appendChild(otherOpt);
   }
 
   function getProfileCountryCode(p) {
@@ -534,6 +578,36 @@
       }
       el.countryFilter.value = sorted.some((it) => it.code === countryFilter) ? countryFilter : 'all';
     }
+
+    if (el.cityFilter) {
+      if (countryFilter === 'all') {
+        el.cityFilter.hidden = true;
+        cityFilter = 'all';
+      } else {
+        const cities = new Set();
+        for (const p of dataset.profiles || []) {
+          if (!p || !p.waliConfirmed || !p.waliFingerprint || !p.coordinatorConfirmed || !p.coordinatorFingerprint) {
+            continue;
+          }
+          if (getProfileCountryCode(p) !== countryFilter) continue;
+          if (p.city) cities.add(String(p.city).trim());
+        }
+        const sortedCities = Array.from(cities).sort((a, b) => a.localeCompare(b));
+        el.cityFilter.innerHTML = '';
+        const allOpt = document.createElement('option');
+        allOpt.value = 'all';
+        allOpt.textContent = c('allCities');
+        el.cityFilter.appendChild(allOpt);
+        for (const ct of sortedCities) {
+          const opt = document.createElement('option');
+          opt.value = ct.toLowerCase();
+          opt.textContent = ct;
+          el.cityFilter.appendChild(opt);
+        }
+        el.cityFilter.hidden = sortedCities.length === 0;
+        el.cityFilter.value = sortedCities.some((ct) => ct.toLowerCase() === cityFilter) ? cityFilter : 'all';
+      }
+    }
   }
 
   function renderGrid() {
@@ -544,6 +618,7 @@
       if (genderFilter !== 'all' && (p.gender || 'men') !== genderFilter) return false;
       const pCode = getProfileCountryCode(p);
       if (countryFilter !== 'all' && pCode !== countryFilter) return false;
+      if (cityFilter !== 'all' && String(p.city || '').trim().toLowerCase() !== cityFilter) return false;
       if (!q) return true;
       const loc = p[lang] || p.en;
       const cnEn = getCountryName(pCode, 'en');
@@ -857,7 +932,10 @@
     const countryCode = el.cCountry.value.trim().toUpperCase();
     const countryEn = getCountryName(countryCode, 'en');
     const countryAr = getCountryName(countryCode, 'ar');
-    const cityVal = el.cCity.value.trim();
+    const cityVal =
+      el.cCity.value === '__OTHER__'
+        ? ((el.cCityOther && el.cCityOther.value.trim()) || '')
+        : el.cCity.value.trim();
     const locationEn = `${cityVal}, ${countryEn}`;
     const locationAr = `${cityVal}، ${countryAr}`;
     const relocVal = el.cReloc.value.trim() || locationEn;
@@ -1482,6 +1560,14 @@
     if (el.countryFilter) {
       el.countryFilter.addEventListener('change', (e) => {
         countryFilter = e.target.value;
+        cityFilter = 'all';
+        renderFilters();
+        renderGrid();
+      });
+    }
+    if (el.cityFilter) {
+      el.cityFilter.addEventListener('change', (e) => {
+        cityFilter = e.target.value;
         renderGrid();
       });
     }
@@ -1499,7 +1585,17 @@
     });
     el.createForm.addEventListener('submit', handleCreateSubmit);
     if (el.cCountry) {
-      el.cCountry.addEventListener('change', (e) => updateCitySuggestions(e.target.value));
+      el.cCountry.addEventListener('change', (e) => updateCitySelect(e.target.value));
+    }
+    if (el.cCity) {
+      el.cCity.addEventListener('change', (e) => {
+        const isOther = e.target.value === '__OTHER__';
+        if (el.cCityOther) {
+          el.cCityOther.hidden = !isOther;
+          el.cCityOther.required = isOther;
+          if (isOther) el.cCityOther.focus();
+        }
+      });
     }
 
     if (el.myIdBtn) {

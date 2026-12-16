@@ -209,8 +209,11 @@
       <div class="dir-filters">
         <input id="intro-search" class="dir-search" type="search" placeholder="Search any city, country, or profession..." autocomplete="off" />
         <div id="gender-filters" class="filter-group" role="group" aria-label="Filter by listing type"></div>
-        <select id="country-filter" class="dir-search" style="flex:0 1 180px;min-width:140px" aria-label="Filter by country">
+        <select id="country-filter" class="dir-search" style="flex:0 1 170px;min-width:130px" aria-label="Filter by country">
           <option value="all">All Countries</option>
+        </select>
+        <select id="city-filter" class="dir-search" style="flex:0 1 160px;min-width:120px" aria-label="Filter by city" hidden>
+          <option value="all">All Cities</option>
         </select>
       </div>
 
@@ -315,9 +318,11 @@
               </select>
             </div>
             <div>
-              <label class="field-label" for="c-city" id="lbl-city">City / Village (required)</label>
-              <input id="c-city" class="text-input" type="text" list="city-suggestions" required maxlength="60" placeholder="e.g. Aarhus, Aleppo, Berlin" autocomplete="off" />
-              <datalist id="city-suggestions"></datalist>
+              <label class="field-label" for="c-city" id="lbl-city">City (required)</label>
+              <select id="c-city" class="text-input" required disabled>
+                <option value="">Select country first…</option>
+              </select>
+              <input id="c-city-other" class="text-input" type="text" maxlength="60" placeholder="Enter city name" style="margin-top:6px" hidden />
             </div>
           </div>
 
