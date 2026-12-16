@@ -892,38 +892,52 @@
       const badges = document.createElement('div');
       badges.className = 'my-row-badges';
 
-      const m = th.introMeta || {};
-      const bWali = document.createElement('span');
-      bWali.className = `trust-tier-badge ${m.waliConfirmed ? 'is-trusted' : 'is-unvouched'}`;
-      bWali.textContent = m.waliConfirmed
-        ? `${c('waliSigned')} ${m.waliName}`
-        : lang === 'ar'
-          ? '⏳ بانتظار الولي'
-          : '⏳ Waiting for Wali';
-      badges.appendChild(bWali);
+      if (th.isMatchChat) {
+        const bMatch = document.createElement('span');
+        const accepted = th.matchStatus === 'active' || (th.messages || []).length > 1;
+        bMatch.className = `trust-tier-badge ${accepted ? 'is-trusted' : 'is-unvouched'}`;
+        bMatch.textContent = accepted
+          ? lang === 'ar'
+            ? '👥 محادثة ثلاثية نشطة (مع الولي)'
+            : '👥 3-Person Chat Active (with Wali)'
+          : lang === 'ar'
+            ? '⏳ بانتظار قبول العائلة'
+            : '⏳ Waiting for family to accept';
+        badges.appendChild(bMatch);
+      } else {
+        const m = th.introMeta || {};
+        const bWali = document.createElement('span');
+        bWali.className = `trust-tier-badge ${m.waliConfirmed ? 'is-trusted' : 'is-unvouched'}`;
+        bWali.textContent = m.waliConfirmed
+          ? `${c('waliSigned')} ${m.waliName}`
+          : lang === 'ar'
+            ? '⏳ بانتظار الولي'
+            : '⏳ Waiting for Wali';
+        badges.appendChild(bWali);
 
-      const bCoord = document.createElement('span');
-      bCoord.className = `trust-tier-badge ${m.coordinatorConfirmed ? 'is-trusted' : 'is-unvouched'}`;
-      bCoord.textContent = m.coordinatorConfirmed
-        ? `${c('voucherSigned')} ${m.coordinatorName}`
-        : lang === 'ar'
-          ? '⏳ بانتظار الموثّق'
-          : '⏳ Waiting for Voucher';
-      badges.appendChild(bCoord);
+        const bCoord = document.createElement('span');
+        bCoord.className = `trust-tier-badge ${m.coordinatorConfirmed ? 'is-trusted' : 'is-unvouched'}`;
+        bCoord.textContent = m.coordinatorConfirmed
+          ? `${c('voucherSigned')} ${m.coordinatorName}`
+          : lang === 'ar'
+            ? '⏳ بانتظار الموثّق'
+            : '⏳ Waiting for Voucher';
+        badges.appendChild(bCoord);
 
-      if (th.listedOnBoard) {
-        const bLive = document.createElement('span');
-        bLive.className = 'trust-tier-badge is-trusted';
-        bLive.textContent = lang === 'ar' ? '✓ منشور' : '✓ Live';
-        badges.appendChild(bLive);
-      }
+        if (th.listedOnBoard) {
+          const bLive = document.createElement('span');
+          bLive.className = 'trust-tier-badge is-trusted';
+          bLive.textContent = lang === 'ar' ? '✓ منشور' : '✓ Live';
+          badges.appendChild(bLive);
+        }
 
-      const inqCount = Array.isArray(th.donorInbox) ? th.donorInbox.length : 0;
-      if (inqCount > 0) {
-        const bInq = document.createElement('span');
-        bInq.className = 'participant-chip';
-        bInq.textContent = `📥 ${inqCount}`;
-        badges.appendChild(bInq);
+        const inqCount = Array.isArray(th.donorInbox) ? th.donorInbox.length : 0;
+        if (inqCount > 0) {
+          const bInq = document.createElement('span');
+          bInq.className = 'participant-chip';
+          bInq.textContent = `📥 ${inqCount}`;
+          badges.appendChild(bInq);
+        }
       }
 
       main.append(title, sub, badges);
@@ -961,10 +975,26 @@
       })
       .catch(() => {});
 
-    // Simple 2-button action row: Send to Wali to Sign + Send to Voucher to Sign
+    // Simple 2-button action row for profile threads, or 3-person participant strip for match chats
     el.threadActionRow.innerHTML = '';
     const m = thread.introMeta || {};
-    if (!thread.coordinatorSnapshotOnly) {
+    if (thread.isMatchChat) {
+      el.threadActionRow.hidden = false;
+      const chip = document.createElement('span');
+      const accepted = thread.matchStatus === 'active' || (thread.messages || []).length > 1;
+      chip.className = `trust-tier-badge ${accepted ? 'is-trusted' : 'is-unvouched'}`;
+      const participantsText = Array.isArray(thread.matchParticipants) && thread.matchParticipants.length > 0
+        ? thread.matchParticipants.join(' · ')
+        : thread.title;
+      chip.textContent = accepted
+        ? isAr
+          ? `👥 محادثة ثلاثية مشفّرة: ${participantsText}`
+          : `👥 3-Person Encrypted Chat: ${participantsText}`
+        : isAr
+          ? '⏳ تم إرسال الطلب — بانتظار قبول العائلة لفتح المحادثة الثلاثية'
+          : '⏳ Request sent — waiting for family & Wali to accept';
+      el.threadActionRow.appendChild(chip);
+    } else if (!thread.coordinatorSnapshotOnly) {
       el.threadActionRow.hidden = false;
       if (m.waliConfirmed) {
         const chip = document.createElement('span');
@@ -1039,6 +1069,9 @@
       for (const item of inbox) {
         const row = document.createElement('div');
         row.className = 'donor-inbox-item';
+        row.style.display = 'flex';
+        row.style.flexDirection = 'column';
+        row.style.gap = '6px';
         const hdr = document.createElement('div');
         hdr.className = 'donor-inbox-meta';
         hdr.textContent = `${item.senderName || 'Inquiry'} · ${formatTime(item.receivedAt || item.createdAt)}`;
@@ -1046,6 +1079,24 @@
         body.className = 'donor-inbox-text';
         body.textContent = item.text;
         row.append(hdr, body);
+
+        if (item.matchSync && item.matchSync.channelId && item.matchSync.syncKey) {
+          const existingMatch = myThreads.find((x) => x.id === item.matchThreadId);
+          const chatBtn = document.createElement('button');
+          chatBtn.type = 'button';
+          chatBtn.className = 'btn btn-primary small-btn';
+          chatBtn.style.alignSelf = 'flex-start';
+          chatBtn.textContent = existingMatch
+            ? isAr
+              ? 'فتح المحادثة الثلاثية ←'
+              : 'Open 3-Person Chat →'
+            : isAr
+              ? `قبول وبدء محادثة ثلاثية مع ${item.senderName || ''}`
+              : `Start 3-Person Chat with ${item.senderName || 'Sender'}`;
+          chatBtn.addEventListener('click', () => handleAcceptInquiry(thread, item));
+          row.appendChild(chatBtn);
+        }
+
         el.threadInquiriesList.appendChild(row);
       }
     } else {
@@ -1525,15 +1576,21 @@
           }
         }
 
-        // Pull live family messages / Wali signature
+        // Pull live family messages / Wali signature / accepted 3-person match chats
         try {
           const pullRes = await window.ThreadsSync.pullThread(thread);
           if (pullRes && pullRes.changed && pullRes.bundle) {
             const merged = await window.ThreadsChain.validateIncomingSignedThread(pullRes.bundle, myThreads);
             if (merged.action === 'merge') {
               merged.thread.sync = { ...thread.sync, lastVersion: pullRes.version || thread.sync.lastVersion };
+              if (merged.thread.isMatchChat && (merged.thread.messages || []).length > 1) {
+                merged.thread.matchStatus = 'active';
+              }
               if (pullRes.bundle.thread && pullRes.bundle.thread.introMeta) {
                 merged.thread.introMeta = { ...(thread.introMeta || {}), ...pullRes.bundle.thread.introMeta };
+              }
+              if (pullRes.bundle.thread && Array.isArray(pullRes.bundle.thread.acceptedMatches)) {
+                merged.thread.acceptedMatches = pullRes.bundle.thread.acceptedMatches;
               }
               if (pullRes.bundle.thread && pullRes.bundle.thread.listedOnBoard) {
                 merged.thread.listedOnBoard = true;
@@ -1546,6 +1603,39 @@
           }
         } catch {
           // ignore
+        }
+
+        // Auto-join any 3-person match chats accepted by the other family member (Person ↔ Wali)
+        if (Array.isArray(thread.acceptedMatches)) {
+          for (const am of thread.acceptedMatches) {
+            if (!am || !am.matchThreadId || !am.matchSync || myThreads.some((x) => x.id === am.matchThreadId)) {
+              continue;
+            }
+            try {
+              const mPull = await window.ThreadsSync.pullThread({
+                verifiable: true,
+                sync: { ...am.matchSync, lastVersion: 0 },
+              });
+              if (mPull && mPull.bundle && mPull.bundle.thread) {
+                const mRes = await window.ThreadsChain.validateIncomingSignedThread(mPull.bundle, myThreads);
+                const mt = mRes.thread;
+                mt.sync = { ...am.matchSync, readOnly: false, lastVersion: mPull.version || 0 };
+                mt.isMatchChat = true;
+                mt.matchStatus = 'active';
+                mt.matchParticipants = am.matchParticipants || [];
+                myThreads.unshift(mt);
+                changed = true;
+                showToast(
+                  lang === 'ar'
+                    ? `👥 تمت إضافتك كولي إلى محادثة ثلاثية: ${mt.title}`
+                    : `👥 Added to 3-person chat: ${mt.title}`,
+                  5000
+                );
+              }
+            } catch {
+              // ignore
+            }
+          }
         }
       }
       if (changed) {
@@ -1563,19 +1653,94 @@
     const isAr = lang === 'ar';
     el.inquiryTitle.textContent = isAr ? `إرسال طلب تعارف خاص إلى ${loc.name}` : `Send Private Inquiry to ${loc.name}`;
     el.inquirySub.textContent = isAr
-      ? 'رسالتك مشفّرة بالكامل وتصل بسرّية إلى العائلة والولي فقط.'
-      : 'Your message is end-to-end encrypted and delivered privately to the family & Wali only.';
+      ? 'لا حاجة لرقم هاتف أو بريد إلكتروني — إذا قبلت العائلة طلبك ستُفتح محادثة ثلاثية مشفّرة (أنت + الشخص + الولي) هنا تلقائياً.'
+      : 'No phone number or email needed — if the family accepts, a private 3-person encrypted chat (you + person + Wali) opens here automatically.';
     el.inqNameLabel.textContent = isAr ? 'الاسم والمدينة' : 'Your Name & City';
     el.inqTextLabel.textContent = isAr
-      ? 'نبذة مختصرة ووسيلة التواصل (واتساب / بريد / جهة عائلية)'
-      : 'Introduction & Contact (WhatsApp / Email / Family Reference)';
+      ? 'نبذة مختصرة عنك (بدون رقم هاتف أو بريد)'
+      : 'Short Introduction (no contact info needed)';
     el.inquiryCancelBtn.textContent = c('cancel');
-    el.inquirySubmitBtn.textContent = isAr ? 'إرسال مشفّر' : 'Send Encrypted Inquiry';
+    el.inquirySubmitBtn.textContent = isAr ? 'إرسال الطلب المشفّر' : 'Send Encrypted Request';
     el.inquirySubmitBtn.disabled = false;
     el.inqName.value = '';
     el.inqText.value = '';
     el.inquiryModal.hidden = false;
     requestAnimationFrame(() => el.inqName.focus());
+  }
+
+  async function handleAcceptInquiry(parentThread, item) {
+    if (!item || !item.matchSync || !item.matchSync.channelId || !item.matchSync.syncKey) return;
+    const existing = myThreads.find((x) => x.id === item.matchThreadId);
+    if (existing) {
+      activeThreadId = existing.id;
+      switchView('thread');
+      return;
+    }
+
+    await requireNamedIdentity(async (identity) => {
+      const isAr = lang === 'ar';
+      try {
+        const pullRes = await window.ThreadsSync.pullThread({
+          verifiable: true,
+          sync: { ...item.matchSync, lastVersion: 0 },
+        });
+        if (!pullRes || !pullRes.bundle || !pullRes.bundle.thread) {
+          throw new Error(isAr ? 'تعذّر فتح المحادثة الثلاثية.' : 'Could not load match thread.');
+        }
+        const validated = await window.ThreadsChain.validateIncomingSignedThread(pullRes.bundle, myThreads);
+        const matchThread = validated.thread;
+        matchThread.sync = { ...item.matchSync, readOnly: false, lastVersion: pullRes.version || 0 };
+        matchThread.isMatchChat = true;
+        matchThread.matchStatus = 'active';
+        const waliName = (parentThread.introMeta && parentThread.introMeta.waliName) || 'Wali';
+        const profileName = parentThread.title.split(' · ')[0] || parentThread.title;
+        matchThread.matchParticipants = [profileName, `Wali: ${waliName}`, item.senderName || 'Sender'];
+
+        const welcomeNode = await window.ThreadsChain.createSignedNode({
+          thread: matchThread,
+          identity,
+          text: isAr
+            ? `✓ قبل ${identity.displayName} طلب التعارف — بدأت المحادثة الثلاثية المشفّرة (${matchThread.matchParticipants.join(' · ')}).`
+            : `✓ ${identity.displayName} accepted the introduction — Private 3-person encrypted chat started (${matchThread.matchParticipants.join(' · ')}).`,
+          attachments: [],
+          kind: 'system',
+          id: createId(),
+        });
+        matchThread.messages.push(welcomeNode);
+        matchThread.updatedAt = welcomeNode.createdAt;
+
+        await window.ThreadsSync.pushThread(matchThread);
+        myThreads.unshift(matchThread);
+
+        // Share matchSync inside parentThread so the Wali (or Person) is automatically added to the 3-person chat!
+        parentThread.acceptedMatches = Array.isArray(parentThread.acceptedMatches)
+          ? parentThread.acceptedMatches.filter((x) => x && x.matchThreadId !== matchThread.id)
+          : [];
+        parentThread.acceptedMatches.unshift({
+          matchThreadId: matchThread.id,
+          matchSync: item.matchSync,
+          title: matchThread.title,
+          matchParticipants: matchThread.matchParticipants,
+          acceptedBy: identity.displayName,
+          acceptedAt: Date.now(),
+        });
+        if (parentThread.sync && !parentThread.coordinatorSnapshotOnly) {
+          window.ThreadsSync.pushThread(parentThread).catch(() => {});
+        }
+
+        activeThreadId = matchThread.id;
+        saveMyThreads();
+        switchView('thread');
+        showToast(
+          isAr
+            ? '✓ بدأت المحادثة الثلاثية (أنت + الولي + المُرسل)!'
+            : '✓ 3-person chat started (Receiver + Wali + Sender)!',
+          4500
+        );
+      } catch (err) {
+        showToast((err && err.message) || 'Could not start 3-person chat');
+      }
+    });
   }
 
   async function handleInquirySubmit(e) {
@@ -1589,11 +1754,55 @@
     el.inquirySubmitBtn.disabled = true;
     el.inquirySubmitBtn.textContent = isAr ? 'جارٍ التشفير والإرسال…' : 'Encrypting & Sending…';
     try {
+      // Ensure sender has a local cryptographic identity so they can chat directly once accepted
+      let senderIdentity = await loadStoredIdentity();
+      if (!senderIdentity) {
+        senderIdentity = await window.ThreadsCrypto.generateSigningIdentity(senderName, '');
+        await saveIdentity(senderIdentity);
+      }
+
+      const loc = activeInquiryProfile[lang] || activeInquiryProfile.en || { name: 'Profile' };
+      const now = Date.now();
+      const matchThreadId = createId();
+      const matchThread = {
+        id: matchThreadId,
+        title: `${senderName} ↔ ${loc.name}`,
+        color: '#10b981',
+        verifiable: true,
+        isMatchChat: true,
+        matchStatus: 'pending',
+        listingCategory: 'match',
+        createdAt: now,
+        updatedAt: now,
+        messages: [],
+        anchors: [],
+      };
+      matchThread.genesisHash = await window.ThreadsChain.computeGenesisHash(matchThread);
+      const introNode = await window.ThreadsChain.createSignedNode({
+        thread: matchThread,
+        identity: senderIdentity,
+        text,
+        attachments: [],
+        kind: 'message',
+        id: createId(),
+      });
+      matchThread.messages.push(introNode);
+
+      await window.ThreadsSync.ensureThreadSyncMeta(matchThread, DEFAULT_RELAY_URL);
+      await window.ThreadsSync.pushThread(matchThread);
+
       const envelope = await window.ThreadsCrypto.encryptJSONWithRawKey(activeInquiryProfile.inquiryKey, {
         senderName,
-        senderFp: '',
+        senderFp: senderIdentity.fingerprint,
         text,
-        createdAt: Date.now(),
+        createdAt: now,
+        matchThreadId: matchThread.id,
+        matchSync: {
+          relayUrl: matchThread.sync.relayUrl,
+          channelId: matchThread.sync.channelId,
+          syncKey: matchThread.sync.syncKey,
+          writeToken: matchThread.sync.writeToken,
+        },
       });
       const res = await fetch(`${DEFAULT_RELAY_URL}/inbox/${encodeURIComponent(activeInquiryProfile.inquiryChannelId)}`, {
         method: 'POST',
@@ -1604,18 +1813,22 @@
         const errData = await res.json().catch(() => ({}));
         throw new Error(errData.error || `Request failed (${res.status})`);
       }
+
+      myThreads.unshift(matchThread);
+      saveMyThreads();
       el.inquiryModal.hidden = true;
       activeInquiryProfile = null;
       showToast(
         isAr
-          ? '✓ تم إرسال طلبك بسرّية وتشفير إلى العائلة والولي!'
-          : '✓ Encrypted inquiry delivered privately to the family & Wali!'
+          ? '✓ تم إرسال طلبك! راقب «محادثاتي» — عند قبول العائلة ستُفتح المحادثة الثلاثية تلقائياً.'
+          : '✓ Request sent! Check "My Threads" — once the family accepts, your 3-person chat opens automatically.',
+        5500
       );
     } catch (err) {
       showToast((err && err.message) || 'Could not send inquiry');
     } finally {
       el.inquirySubmitBtn.disabled = false;
-      el.inquirySubmitBtn.textContent = isAr ? 'إرسال مشفّر' : 'Send Encrypted Inquiry';
+      el.inquirySubmitBtn.textContent = isAr ? 'إرسال الطلب المشفّر' : 'Send Encrypted Request';
     }
   }
 
