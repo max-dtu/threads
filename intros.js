@@ -107,8 +107,20 @@
     vProf: document.getElementById('v-prof'),
     vSummary: document.getElementById('v-summary'),
     vLiveLink: document.getElementById('v-livelink'),
+    inquiryModal: document.getElementById('inquiry-modal'),
+    inquiryCloseBtn: document.getElementById('inquiry-close-btn'),
+    inquiryCancelBtn: document.getElementById('inquiry-cancel-btn'),
+    inquiryForm: document.getElementById('inquiry-form'),
+    inquiryTitle: document.getElementById('inquiry-modal-title'),
+    inquirySub: document.getElementById('inquiry-modal-sub'),
+    inqNameLabel: document.getElementById('inq-name-label'),
+    inqTextLabel: document.getElementById('inq-text-label'),
+    inqName: document.getElementById('inq-name'),
+    inqText: document.getElementById('inq-text'),
+    inquirySubmitBtn: document.getElementById('inquiry-submit-btn'),
     toast: document.getElementById('intro-toast'),
   };
+  let activeInquiryProfile = null;
 
   function detectLang() {
     try {
@@ -283,18 +295,108 @@
       const actions = document.createElement('div');
       actions.className = 'intro-actions';
 
-      const msgLink = document.createElement('a');
-      msgLink.className = 'btn btn-primary small-btn';
-      msgLink.textContent = p.anonymous || p.gender === 'women' ? c('requestFamilyBtn') : c('messageBtn');
-      if (p.liveLink && p.liveLink.includes('#live=')) {
-        msgLink.href = p.liveLink;
+      if (p.inquiryChannelId && p.inquiryKey) {
+        const inqBtn = document.createElement('button');
+        inqBtn.type = 'button';
+        inqBtn.className = 'btn btn-primary small-btn';
+        inqBtn.textContent = p.anonymous || p.gender === 'women' ? c('requestFamilyBtn') : c('messageBtn');
+        inqBtn.addEventListener('click', () => openInquiryModal(p, loc));
+        actions.appendChild(inqBtn);
       } else {
+        const msgLink = document.createElement('a');
+        msgLink.className = 'btn btn-primary small-btn';
+        msgLink.textContent = p.anonymous || p.gender === 'women' ? c('requestFamilyBtn') : c('messageBtn');
         msgLink.href = `./index.html?intro=${encodeURIComponent(p.id)}`;
+        actions.appendChild(msgLink);
       }
-      actions.appendChild(msgLink);
 
       card.append(top, prof, summary, trust, actions);
       el.grid.appendChild(card);
+    }
+  }
+
+  function openInquiryModal(profile, loc) {
+    activeInquiryProfile = profile;
+    const isAr = lang === 'ar';
+    if (el.inquiryTitle) {
+      el.inquiryTitle.textContent = isAr
+        ? `إرسال طلب تعارف خاص إلى ${loc.name}`
+        : `Send Private Inquiry to ${loc.name}`;
+    }
+    if (el.inquirySub) {
+      el.inquirySub.textContent = isAr
+        ? 'رسالتك مشفّرة بالكامل وتصل بسرّية إلى العائلة والولي والمنسّق الموثّق فقط.'
+        : 'Your message is end-to-end encrypted and delivered privately to the family, Wali, and Trusted Coordinator only.';
+    }
+    if (el.inqNameLabel) el.inqNameLabel.textContent = isAr ? 'الاسم والمدينة' : 'Your Name & City';
+    if (el.inqTextLabel) {
+      el.inqTextLabel.textContent = isAr
+        ? 'نبذة مختصرة ووسيلة التواصل (واتساب / بريد / جهة عائلية)'
+        : 'Introduction & Contact (WhatsApp / Email / Family Reference)';
+    }
+    if (el.inquiryCancelBtn) el.inquiryCancelBtn.textContent = isAr ? 'إلغاء' : 'Cancel';
+    if (el.inquirySubmitBtn) {
+      el.inquirySubmitBtn.textContent = isAr ? 'إرسال مشفّر' : 'Send Encrypted Inquiry';
+      el.inquirySubmitBtn.disabled = false;
+    }
+    if (el.inqName) el.inqName.value = '';
+    if (el.inqText) el.inqText.value = '';
+    if (el.inquiryModal) {
+      el.inquiryModal.hidden = false;
+      requestAnimationFrame(() => el.inqName && el.inqName.focus());
+    }
+  }
+
+  async function handleInquirySubmit(e) {
+    e.preventDefault();
+    if (!activeInquiryProfile || !activeInquiryProfile.inquiryChannelId || !activeInquiryProfile.inquiryKey) {
+      return;
+    }
+    const senderName = (el.inqName && el.inqName.value.trim()) || '';
+    const text = (el.inqText && el.inqText.value.trim()) || '';
+    if (!senderName || !text) return;
+
+    const isAr = lang === 'ar';
+    if (el.inquirySubmitBtn) {
+      el.inquirySubmitBtn.disabled = true;
+      el.inquirySubmitBtn.textContent = isAr ? 'جارٍ التشفير والإرسال…' : 'Encrypting & Sending…';
+    }
+    try {
+      const envelope = await window.ThreadsCrypto.encryptJSONWithRawKey(
+        activeInquiryProfile.inquiryKey,
+        {
+          senderName,
+          senderFp: '',
+          text,
+          createdAt: Date.now(),
+        }
+      );
+      const res = await fetch(
+        `${DEFAULT_RELAY_URL}/inbox/${encodeURIComponent(activeInquiryProfile.inquiryChannelId)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ envelope }),
+        }
+      );
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || `Request failed (${res.status})`);
+      }
+      el.inquiryModal.hidden = true;
+      activeInquiryProfile = null;
+      showToast(
+        isAr
+          ? '✓ تم إرسال طلبك بسرّية وتشفير إلى العائلة والولي والمنسّق!'
+          : '✓ Encrypted inquiry delivered privately to the family, Wali & Coordinator!'
+      );
+    } catch (err) {
+      showToast((err && err.message) || 'Could not send inquiry');
+    } finally {
+      if (el.inquirySubmitBtn) {
+        el.inquirySubmitBtn.disabled = false;
+        el.inquirySubmitBtn.textContent = isAr ? 'إرسال مشفّر' : 'Send Encrypted Inquiry';
+      }
     }
   }
 
@@ -429,8 +531,20 @@
     });
     el.vetForm.addEventListener('submit', handleVetSubmit);
 
+    if (el.inquiryCloseBtn) el.inquiryCloseBtn.addEventListener('click', () => (el.inquiryModal.hidden = true));
+    if (el.inquiryCancelBtn) el.inquiryCancelBtn.addEventListener('click', () => (el.inquiryModal.hidden = true));
+    if (el.inquiryModal) {
+      el.inquiryModal.addEventListener('click', (e) => {
+        if (e.target === el.inquiryModal) el.inquiryModal.hidden = true;
+      });
+    }
+    if (el.inquiryForm) el.inquiryForm.addEventListener('submit', handleInquirySubmit);
+
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') el.vetModal.hidden = true;
+      if (e.key === 'Escape') {
+        el.vetModal.hidden = true;
+        if (el.inquiryModal) el.inquiryModal.hidden = true;
+      }
     });
 
     let staticIntros = { version: 1, isDemo: false, profiles: [] };

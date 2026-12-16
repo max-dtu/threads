@@ -307,9 +307,9 @@
     if (!thread || !thread.sync || thread.sync.readOnly || !thread.sync.writeToken) {
       return [];
     }
-    const { relayUrl, channelId, syncKey, writeToken } = thread.sync;
+    const { relayUrl, channelId, syncKey, inquiryKey, writeToken } = thread.sync;
     const base = cleanRelayUrl(relayUrl);
-    if (!base || !channelId || !syncKey) return [];
+    if (!base || !channelId || (!syncKey && !inquiryKey)) return [];
     const res = await fetch(
       `${base}/inbox/${encodeURIComponent(channelId)}?wt=${encodeURIComponent(writeToken)}`
     );
@@ -317,16 +317,20 @@
     const data = await res.json().catch(() => null);
     if (!data || !Array.isArray(data.items)) return [];
 
+    const keysToTry = [inquiryKey, syncKey].filter(Boolean);
     const decrypted = [];
     for (const item of data.items) {
       if (!item || !item.envelope) continue;
-      try {
-        const obj = await window.ThreadsCrypto.decryptJSONWithRawKey(syncKey, item.envelope);
-        if (obj && obj.text) {
-          decrypted.push({ ...obj, id: item.id, receivedAt: item.receivedAt || obj.createdAt });
+      for (const k of keysToTry) {
+        try {
+          const obj = await window.ThreadsCrypto.decryptJSONWithRawKey(k, item.envelope);
+          if (obj && obj.text) {
+            decrypted.push({ ...obj, id: item.id, receivedAt: item.receivedAt || obj.createdAt });
+            break;
+          }
+        } catch {
+          // try next key
         }
-      } catch {
-        // skip unreadable item
       }
     }
     return decrypted;

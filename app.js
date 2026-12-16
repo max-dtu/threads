@@ -122,9 +122,9 @@
       verifiable: true,
       starterKind: 'message',
       starterDraft:
-        '⚠️ Guideline: Everyone can see this post once verified. Do NOT share phone numbers, addresses, or real names/photos for women — keep private details for encrypted chat.\n\n--- Family Introduction ---\nPosted By (Person / Wali / Coordinator): \nListing Type (Man / Woman Anonymous): \nName / First Name (or anonymous code for women, e.g. #W-101): \nCity & Age Range: \nEducation & Profession: \nCore Values & Family Expectations: \nOpenness to Relocating (e.g. Europe / Local): \nWali / Father / Mother / Elder (REQUIRED for mutual sign-off): \nTrusted Village Coordinator / Imam / Elder (REQUIRED before listing): ',
+        '⚠️ Guideline: ONLY this first message is copied to the public list once verified — everyone can see it. All messages after this stay 100% private between you, your Wali, and the Coordinator.\n\n--- Family Introduction (Message #1 = Public Card) ---\nPosted By (Person / Wali / Coordinator): \nListing Type (Man / Woman Anonymous): \nName / First Name (or anonymous code for women, e.g. #W-101): \nCity & Age Range: \nEducation & Profession: \nCore Values & Family Expectations: \nOpenness to Relocating (e.g. Europe / Local): \nWali / Father / Mother / Elder (REQUIRED for mutual sign-off): \nTrusted Village Coordinator / Imam / Elder (REQUIRED before listing): ',
       starterDraftAr:
-        '⚠️ تنبيه: يمكن للجميع رؤية هذا المنشور بعد توثيقه. لا تكتب أرقام هواتف أو عناوين أو أسماء/صور حقيقية للنساء — شارك التفاصيل الخاصة في المحادثة المشفّرة فقط.\n\n--- بطاقة تعارف عائلية ---\nمُرسل البطاقة (الشخص نفسه / الولي / المنسّق): \nنوع الملف (رجل / امرأة بسرّية): \nالاسم الأول (أو رمز سري للنساء مثل #W-101): \nالمدينة والفئة العمرية: \nالتعليم والعمل: \nالقيم والتوقعات العائلية: \nالاستعداد للانتقال / السفر: \nالولي / الأب / الأم / كبير العائلة (إلزامي للتوقيع المتبادل): \nالمنسّق المجتمعي / الإمام / كبير العائلة الموثّق (إلزامي قبل النشر): ',
+        '⚠️ تنبيه: هذه الرسالة الأولى فقط هي التي تُنشر في القائمة العامة بعد توثيقها (ويمكن للجميع رؤيتها). أما جميع الرسائل التالية فتبقى سرّية 100% بينك وبين الولي والمنسّق.\n\n--- بطاقة تعارف عائلية (الرسالة #1 = البطاقة العامة) ---\nمُرسل البطاقة (الشخص نفسه / الولي / المنسّق): \nنوع الملف (رجل / امرأة بسرّية): \nالاسم الأول (أو رمز سري للنساء مثل #W-101): \nالمدينة والفئة العمرية: \nالتعليم والعمل: \nالقيم والتوقعات العائلية: \nالاستعداد للانتقال / السفر: \nالولي / الأب / الأم / كبير العائلة (إلزامي للتوقيع المتبادل): \nالمنسّق المجتمعي / الإمام / كبير العائلة الموثّق (إلزامي قبل النشر): ',
     },
     {
       id: 'evidence',
@@ -2276,18 +2276,25 @@
       const ageVal = ageMatch ? ageMatch[1] : '—';
       const regionVal = /syria|aleppo|damascus|homs|idlib|سوريا|حلب|دمشق|حمص/i.test(cityAgeVal) ? 'syria' : 'europe';
 
-      let liveLink = '';
+      let inquiryChannelId = '';
+      let inquiryKey = '';
       if (relayUrl && window.ThreadsSync) {
         try {
           await window.ThreadsSync.ensureThreadSyncMeta(thread, relayUrl);
-          const baseAppUrl = `${window.location.origin}${window.location.pathname}`;
-          liveLink = window.ThreadsSync.createLiveActionLink(baseAppUrl, thread, { includeWrite: false }) || '';
+          if (!thread.sync.inquiryKey) {
+            thread.sync.inquiryKey = window.ThreadsCrypto.generateSyncKeyB64Url();
+          }
+          inquiryChannelId = thread.sync.channelId || '';
+          inquiryKey = thread.sync.inquiryKey || '';
         } catch {
-          liveLink = '';
+          inquiryChannelId = '';
+          inquiryKey = '';
         }
       }
 
       const devGithub = getActiveDevGithub();
+      // Only Node #1 summary fields + isolated one-way inquiryKey are sent to the public list.
+      // The thread's E2EE syncKey is NEVER exposed publicly, so all subsequent messages stay private!
       const introItem = {
         id: thread.listingId || `intro-${thread.id.slice(0, 8)}`,
         gender: isWoman ? 'women' : 'men',
@@ -2304,7 +2311,7 @@
         signerFingerprint: identity.fingerprint || '',
         timestamped: true,
         ...(devGithub ? { isDevTest: true, devGithub } : {}),
-        ...(liveLink ? { liveLink } : {}),
+        ...(inquiryChannelId && inquiryKey ? { inquiryChannelId, inquiryKey } : {}),
         en: {
           name: nameVal,
           location: cityAgeVal,
@@ -2868,9 +2875,13 @@
       if (inbox.length > 0) {
         const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
         el.donorInboxBox.hidden = false;
-        el.donorInboxSummary.textContent = isAr
-          ? `📥 رسائل المتبرعين الواردة (${inbox.length})`
-          : `📥 Incoming Donor Inquiries (${inbox.length})`;
+        el.donorInboxSummary.textContent = isIntroListing
+          ? isAr
+            ? `📥 طلبات التعارف الواردة (${inbox.length})`
+            : `📥 Incoming Family Inquiries (${inbox.length})`
+          : isAr
+            ? `📥 رسائل المتبرعين الواردة (${inbox.length})`
+            : `📥 Incoming Donor Inquiries (${inbox.length})`;
         el.donorInboxList.innerHTML = '';
         for (const item of inbox) {
           const row = document.createElement('div');
