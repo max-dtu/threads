@@ -325,6 +325,8 @@
     publishModal: document.getElementById('publish-modal'),
     publishCloseBtn: document.getElementById('publish-close-btn'),
     publishEasyPanel: document.getElementById('publish-easy-panel'),
+    easyActionLinkCard: document.getElementById('easy-action-link-card'),
+    easyHtmlCardTitle: document.getElementById('easy-html-card-title'),
     easyLinkHint: document.getElementById('easy-link-hint'),
     easyLinkPwCheckbox: document.getElementById('easy-link-pw-checkbox'),
     easyLinkPwRow: document.getElementById('easy-link-pw-row'),
@@ -3216,6 +3218,14 @@
       el.easyPrivateCheckbox.checked = false;
       el.easyPassRow.hidden = true;
       el.easyPassInput.value = '';
+      if (el.easyActionLinkCard) {
+        el.easyActionLinkCard.hidden = !thread.verifiable;
+      }
+      if (el.easyHtmlCardTitle) {
+        el.easyHtmlCardTitle.textContent = thread.verifiable
+          ? '2. Share as a Standalone Webpage (.html)'
+          : 'Share as a Standalone Webpage (.html)';
+      }
       if (el.easyLinkPwCheckbox) {
         const isPublicListing = Boolean(thread.listedOnBoard || thread.listingCategory);
         el.easyLinkPwCheckbox.checked = !isPublicListing && Boolean(thread.sync && thread.sync.passwordProtected);
@@ -3223,7 +3233,9 @@
         el.easyLinkPwInput.value = '';
       }
       el.publishModal.hidden = false;
-      populateEasyShareLinks(thread);
+      if (thread.verifiable) {
+        populateEasyShareLinks(thread);
+      }
       return;
     }
 
