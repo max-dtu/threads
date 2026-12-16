@@ -631,6 +631,7 @@
     if (thread.listedOnBoard || thread.listingCategory || thread.published) {
       return {
         cls: 'is-public',
+        color: '#f59e0b',
         label: isAr ? '🌐 عام' : '🌐 Public',
         title: isAr ? 'منشور في قائمة التصفّح العامة' : 'Publicly listed on Browse',
       };
@@ -639,6 +640,7 @@
       const hasPw = Boolean(thread.sync && thread.sync.passwordProtected);
       return {
         cls: 'is-invite',
+        color: '#3b82f6',
         label: hasPw
           ? isAr
             ? '🔐 رابط + كلمة مرور'
@@ -657,6 +659,7 @@
     }
     return {
       cls: 'is-private',
+      color: '#10b981',
       label: isAr ? '🔒 خاص' : '🔒 Private',
       title: thread.verifiable
         ? isAr
@@ -750,9 +753,10 @@
       btn.setAttribute('aria-selected', String(isSelected));
       if (isSelected) btn.classList.add('is-selected');
 
+      const scope = getThreadScopeInfo(thread);
       const avatar = document.createElement('div');
       avatar.className = 'avatar';
-      avatar.style.backgroundColor = thread.color || COLORS[0];
+      avatar.style.backgroundColor = scope.color;
       const displayTitle = getThreadDisplayTitle(thread);
       avatar.textContent = getInitials(displayTitle);
 
@@ -785,7 +789,6 @@
       const badges = document.createElement('span');
       badges.className = 'thread-item-badges';
 
-      const scope = getThreadScopeInfo(thread);
       const scopePill = document.createElement('span');
       scopePill.className = `scope-badge is-compact ${scope.cls}`;
       scopePill.textContent = scope.label;
@@ -871,13 +874,13 @@
     el.emptyState.hidden = true;
     el.threadView.hidden = false;
 
+    const scope = getThreadScopeInfo(thread);
     const displayTitle = getThreadDisplayTitle(thread);
-    el.chatAvatar.style.backgroundColor = thread.color || COLORS[0];
+    el.chatAvatar.style.backgroundColor = scope.color;
     el.chatAvatar.textContent = getInitials(displayTitle);
     el.chatTitle.textContent = displayTitle;
 
     if (el.chatScopeBadge) {
-      const scope = getThreadScopeInfo(thread);
       el.chatScopeBadge.className = `scope-badge ${scope.cls}`;
       el.chatScopeBadge.textContent = scope.label;
       el.chatScopeBadge.title = scope.title;
