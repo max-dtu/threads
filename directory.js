@@ -42,7 +42,7 @@
       all: 'All',
       open: 'Open',
       in_progress: 'In Progress',
-      delivered: 'Delivered',
+      delivered: 'Met',
       equipment: 'Equipment',
       funds: 'Funds',
       skills: 'Skills & Tutoring',
@@ -116,7 +116,7 @@
       all: 'الكل',
       open: 'مفتوح',
       in_progress: 'قيد التنفيذ',
-      delivered: 'تم التسليم',
+      delivered: 'تمت التلبية',
       equipment: 'معدات',
       funds: 'تبرعات مالية',
       skills: 'مهارات وتعليم',
@@ -162,7 +162,7 @@
 
   let lang = detectLang();
   let activeSection = 'donations'; // 'donations' | 'teachers' | 'clubs'
-  let statusFilter = 'all';
+  let statusFilter = 'open';
   let categoryFilter = 'all';
   let clubAudienceFilter = 'all';
   let clubActivityFilter = 'all';
@@ -393,11 +393,24 @@
       return;
     }
 
-    for (const val of ['all', 'open', 'in_progress', 'delivered']) {
+    const flagged = getFlaggedSet();
+    const sectionItems = (dataset.requests || []).filter((r) => {
+      if (flagged.has(r.id)) return false;
+      if (activeSection === 'teachers') return r.category === 'skills';
+      return r.category !== 'skills';
+    });
+    const counts = {
+      open: sectionItems.filter((r) => r.status === 'open').length,
+      in_progress: sectionItems.filter((r) => r.status === 'in_progress').length,
+      delivered: sectionItems.filter((r) => r.status === 'delivered').length,
+      all: sectionItems.length,
+    };
+
+    for (const val of ['open', 'in_progress', 'delivered', 'all']) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `entry-pill${statusFilter === val ? ' is-active' : ''}`;
-      btn.textContent = c(val);
+      btn.textContent = `${c(val)} (${counts[val]})`;
       btn.addEventListener('click', () => {
         statusFilter = val;
         renderFilters();
@@ -454,6 +467,7 @@
     dataset.updatedAt = new Date().toISOString();
     saveLocalBoard();
     renderStats();
+    renderFilters();
     renderGrid();
 
     const itemToSync = changedItem || (dataset.requests && dataset.requests[0]) || null;
@@ -534,6 +548,7 @@
       // hidden locally even if offline
     }
     renderStats();
+    renderFilters();
     renderGrid();
     showToast(c('reportDone'));
   }
