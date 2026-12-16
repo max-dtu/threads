@@ -59,6 +59,7 @@
       askVoucherQuickBtn: 'Ask for Voucher',
       sendSampleBtn: 'Send Them a Sample',
       sendThirdPartyBtn: 'Send to a Trusted Third Party',
+      sendDirectlyBtn: 'Send Directly',
       checkMapsBtn: 'Check on Maps ↗',
       timestamped: '✓ Timestamped',
       claimedBy: 'Donor',
@@ -133,6 +134,7 @@
       askVoucherQuickBtn: 'اطلب جهة ضامنة',
       sendSampleBtn: 'أرسل دفعة تجريبية (عيّنة)',
       sendThirdPartyBtn: 'أرسل عبر طرف ثالث موثوق',
+      sendDirectlyBtn: 'أرسل مباشرة',
       checkMapsBtn: 'تحقق على الخريطة ↗',
       timestamped: '✓ موثّق زمنياً',
       claimedBy: 'المتبرع',
@@ -933,6 +935,7 @@
       }
       addAction('send_sample', c('sendSampleBtn'));
       addAction('third_party', c('sendThirdPartyBtn'));
+      addAction('send_direct', c('sendDirectlyBtn'));
 
       if (loc.location && loc.location !== 'Local / Online') {
         const mapsLink = document.createElement('a');

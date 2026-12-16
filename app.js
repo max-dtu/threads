@@ -3359,6 +3359,14 @@
         resizeComposer();
         updateSendButton();
         el.messageInput.focus();
+      } else if (quickAction === 'send_direct') {
+        const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+        el.messageInput.value = isAr
+          ? 'مرحباً! نرغب في تلبية هذا الطلب وإرسال التبرع إليكم مباشرة. يرجى مشاركة تفاصيل الاستلام أو العنوان، وسنقوم بتوثيق التسليم معاً في هذه المحادثة.'
+          : 'Hi! We would like to fulfill this request and send it to you directly. Please share the delivery details, and we can confirm receipt together right here in this thread.';
+        resizeComposer();
+        updateSendButton();
+        el.messageInput.focus();
       }
     } catch (err) {
       showToast(err.message || 'Could not verify shared link');
