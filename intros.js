@@ -1069,12 +1069,15 @@
     const waliFp = thread.isMatchChat
       ? thread.waliFingerprint || ''
       : (thread.introMeta && thread.introMeta.waliFingerprint) || '';
-    const isWaliUser = Boolean(myFp && waliFp && myFp === waliFp);
+    const ownerFp = thread.isMatchChat
+      ? thread.ownerFingerprint || ''
+      : (thread.messages[0] && thread.messages[0].author && thread.messages[0].author.fingerprint) || '';
+    const isFamilyMember = Boolean(myFp && ((waliFp && myFp === waliFp) || (ownerFp && myFp === ownerFp)));
     const canDeleteThread = Boolean(
       thread.closedByWali ||
       thread.coordinatorSnapshotOnly ||
       (!waliFp && !thread.isMatchChat) ||
-      isWaliUser
+      isFamilyMember
     );
     if (el.threadDeleteBtn) {
       el.threadDeleteBtn.hidden = !canDeleteThread;
@@ -1115,8 +1118,8 @@
         : thread.title;
       chip.textContent = closed
         ? isAr
-          ? `🔒 تم إغلاق المحادثة من قِبل الولي (${thread.closedByWaliName || 'الولي'}) — نسخة محلية للقراءة فقط`
-          : `🔒 Closed by Wali (${thread.closedByWaliName || 'Wali'}) — read-only local snapshot`
+          ? `🔒 تم إغلاق المحادثة من قِبل ${thread.closedByWaliName || 'العائلة'} — نسخة محلية للقراءة فقط`
+          : `🔒 Closed by ${thread.closedByWaliName || 'Family'} — read-only local snapshot`
         : accepted
           ? isAr
             ? `👥 محادثة ثلاثية مشفّرة: ${participantsText}`
@@ -1130,8 +1133,8 @@
         const ruleChip = document.createElement('span');
         ruleChip.className = 'participant-chip';
         ruleChip.textContent = isAr
-          ? `🛡️ الولي فقط (${thread.waliName || 'الولي'}) يمكنه إغلاق هذه المحادثة`
-          : `🛡️ Only Wali (${thread.waliName || 'Wali'}) can close this chat`;
+          ? '🛡️ صاحب الملف أو الولي يمكنه إغلاق المحادثة (تبقى جميع الرسائل السابقة ظاهرة)'
+          : '🛡️ Person or Wali can close this chat (all prior messages stay visible)';
         el.threadActionRow.appendChild(ruleChip);
       }
     } else if (!thread.coordinatorSnapshotOnly) {
@@ -1164,7 +1167,7 @@
         el.threadActionRow.appendChild(btn);
       }
 
-      if (thread.listedOnBoard && thread.deleteToken && isWaliUser) {
+      if (thread.listedOnBoard && thread.deleteToken && isFamilyMember) {
         const delBtn = document.createElement('button');
         delBtn.type = 'button';
         delBtn.className = 'btn btn-ghost small-btn';
@@ -1728,6 +1731,9 @@
                 if (pullRes.bundle.thread.waliFingerprint) {
                   merged.thread.waliFingerprint = pullRes.bundle.thread.waliFingerprint;
                 }
+                if (pullRes.bundle.thread.ownerFingerprint) {
+                  merged.thread.ownerFingerprint = pullRes.bundle.thread.ownerFingerprint;
+                }
                 if (pullRes.bundle.thread.waliName) {
                   merged.thread.waliName = pullRes.bundle.thread.waliName;
                 }
@@ -1777,6 +1783,7 @@
                 mt.matchStatus = 'active';
                 mt.matchParticipants = am.matchParticipants || [];
                 mt.waliFingerprint = am.waliFingerprint || (thread.introMeta && thread.introMeta.waliFingerprint) || '';
+                mt.ownerFingerprint = am.ownerFingerprint || (thread.messages[0] && thread.messages[0].author && thread.messages[0].author.fingerprint) || '';
                 mt.waliName = am.waliName || (thread.introMeta && thread.introMeta.waliName) || '';
                 myThreads.unshift(mt);
                 changed = true;
@@ -1849,17 +1856,19 @@
         matchThread.matchStatus = 'active';
         const waliName = (parentThread.introMeta && parentThread.introMeta.waliName) || 'Wali';
         const waliFp = (parentThread.introMeta && parentThread.introMeta.waliFingerprint) || '';
+        const ownerFp = (parentThread.messages[0] && parentThread.messages[0].author && parentThread.messages[0].author.fingerprint) || '';
         const profileName = parentThread.title.split(' · ')[0] || parentThread.title;
         matchThread.waliName = waliName;
         matchThread.waliFingerprint = waliFp;
+        matchThread.ownerFingerprint = ownerFp;
         matchThread.matchParticipants = [profileName, `Wali: ${waliName}`, item.senderName || 'Sender'];
 
         const welcomeNode = await window.ThreadsChain.createSignedNode({
           thread: matchThread,
           identity,
           text: isAr
-            ? `✓ قبل ${identity.displayName} طلب التعارف — بدأت المحادثة الثلاثية المشفّرة (${matchThread.matchParticipants.join(' · ')}). ملاحظة للجميع: الولي (${waliName}) فقط يمكنه إغلاق هذه المحادثة (مع احتفاظ كل طرف بنسخة محلية للقراءة فقط).`
-            : `✓ ${identity.displayName} accepted the introduction — Private 3-person encrypted chat started (${matchThread.matchParticipants.join(' · ')}). Note to all 3: Only the Wali (${waliName}) can close this chat (each person keeps a read-only local snapshot).`,
+            ? `✓ قبل ${identity.displayName} طلب التعارف — بدأت المحادثة الثلاثية المشفّرة (${matchThread.matchParticipants.join(' · ')}). ملاحظة للجميع: يمكن لصاحب الملف أو الولي (${waliName}) إغلاق المحادثة في أي وقت (مع بقاء جميع الرسائل السابقة ظاهرة كنسخة محلية للقراءة فقط).`
+            : `✓ ${identity.displayName} accepted the introduction — Private 3-person encrypted chat started (${matchThread.matchParticipants.join(' · ')}). Note to all 3: Either the Person or Wali (${waliName}) can close this chat anytime (all prior messages stay visible as a read-only local snapshot).`,
           attachments: [],
           kind: 'system',
           id: createId(),
@@ -1881,6 +1890,7 @@
           matchParticipants: matchThread.matchParticipants,
           waliName,
           waliFingerprint: waliFp,
+          ownerFingerprint: ownerFp,
           acceptedBy: identity.displayName,
           acceptedAt: Date.now(),
         });
@@ -2212,8 +2222,12 @@
       const waliFp = th.isMatchChat
         ? th.waliFingerprint || ''
         : (th.introMeta && th.introMeta.waliFingerprint) || '';
-      if (!th.closedByWali && !th.coordinatorSnapshotOnly && (waliFp || th.isMatchChat) && myFp !== waliFp) {
-        showToast(isAr ? 'الولي فقط يمكنه إغلاق هذه المحادثة.' : 'Only the Wali can close this chat.');
+      const ownerFp = th.isMatchChat
+        ? th.ownerFingerprint || ''
+        : (th.messages[0] && th.messages[0].author && th.messages[0].author.fingerprint) || '';
+      const isFamilyMember = Boolean(myFp && ((waliFp && myFp === waliFp) || (ownerFp && myFp === ownerFp)));
+      if (!th.closedByWali && !th.coordinatorSnapshotOnly && (waliFp || th.isMatchChat) && !isFamilyMember) {
+        showToast(isAr ? 'فقط صاحب الملف أو الولي يمكنه إغلاق هذه المحادثة.' : 'Only the Person or Wali can close this chat.');
         return;
       }
       const promptMsg = th.listedOnBoard && th.deleteToken
@@ -2229,22 +2243,23 @@
             : `Remove local snapshot of "${th.title}" from this device?`;
       if (!window.confirm(promptMsg)) return;
 
-      // Notify all participants when the Wali closes a synced thread
+      // Notify all participants when the Person or Wali closes a synced thread
       if (th.sync && !th.coordinatorSnapshotOnly && !th.closedByWali && myId) {
+        const closerRole = myFp === waliFp ? (isAr ? `الولي (${myId.displayName})` : `Wali (${myId.displayName})`) : myId.displayName;
         try {
           const closeNode = await window.ThreadsChain.createSignedNode({
             thread: th,
             identity: myId,
             text: isAr
-              ? `🔒 تم إغلاق هذه المحادثة من قِبل الولي (${myId.displayName}) — نسخة محلية للقراءة فقط.`
-              : `🔒 This chat was closed by Wali (${myId.displayName}) — read-only local snapshot.`,
+              ? `🔒 تم إغلاق هذه المحادثة من قِبل ${closerRole} — نسخة محلية للقراءة فقط.`
+              : `🔒 This chat was closed by ${closerRole} — read-only local snapshot.`,
             attachments: [],
             kind: 'system',
             id: createId(),
           });
           th.messages.push(closeNode);
           th.closedByWali = true;
-          th.closedByWaliName = myId.displayName;
+          th.closedByWaliName = closerRole;
           th.updatedAt = closeNode.createdAt;
           await window.ThreadsSync.pushThread(th);
         } catch {
