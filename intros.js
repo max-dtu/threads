@@ -4,8 +4,6 @@
   const THEME_KEY = 'threads_theme_v1';
   const LANG_KEY = 'threads_lang_v1';
   const LOCAL_INTROS_KEY = 'threads_intros_local_v1';
-  const INVITE_SESSION_KEY = 'threads_intros_unlocked_v1';
-  const COMMUNITY_INVITE_CODE = 'FAMILY2026';
   const DEFAULT_RELAY_URL = 'https://threads-zk-relay.xthreads.workers.dev';
 
   const COPY = {
@@ -17,10 +15,10 @@
         'A dignified, women-first space. Women and families browse privately without ever posting a public profile—and initiate an end-to-end encrypted conversation only if values align.',
       addBtn: 'Add Profile',
       promises: [
+        '✓ Open to browse · Everyone can see listed posts',
         '✓ Zero photos & zero identifiable info on women\'s listings',
-        '✓ Every profile vouched by a family/community reference',
-        '✓ End-to-end encrypted private chat',
-        '✓ Family / guardian welcome in every thread',
+        '✓ Mutual Family sign-off (Person ↔ Wali) required',
+        '✓ Trusted Coordinator / Imam / Elder verification required',
       ],
       demoBanner:
         'Showing sample vouched profiles. Use "Vet & Add Profile" to verify a signed introduction (.vthread.json) with voucher sign-off.',
@@ -45,10 +43,10 @@
         'مساحة محترمة تحمي خصوصية المرأة بالكامل. تتصفح المرأة أو أهلها الملفات الموثّقة بخصوصية تامة دون نشر أي ملف أو صورة، وتبدأ محادثة مشفّرة فقط عند التوافق.',
       addBtn: 'إضافة ملف تعارف',
       promises: [
+        '✓ التصفّح مفتوح للجميع · يمكن للجميع رؤية المنشورات المُدرجة',
         '✓ بدون صور أو معلومات شخصية لملفات النساء',
-        '✓ كل ملف معتمد من جهة عائلية أو مجتمعية',
-        '✓ محادثة خاصة ومشفّرة بالكامل',
-        '✓ يرحّب بمشاركة الأهل والولي في كل محادثة',
+        '✓ يتطلب توقيعاً متبادلاً للعائلة (الشخص ↔ الولي)',
+        '✓ يتطلب توثيق منسّق / إمام / كبير عائلة موثّق',
       ],
       demoBanner:
         'يتم عرض ملفات تجريبية. استخدم "فحص وإضافة ملف" للتحقق من سجل تعارف موقّع (.vthread.json) ومعتمد من جهة ضامنة.',
@@ -109,10 +107,6 @@
     vProf: document.getElementById('v-prof'),
     vSummary: document.getElementById('v-summary'),
     vLiveLink: document.getElementById('v-livelink'),
-    inviteGate: document.getElementById('invite-gate'),
-    gateForm: document.getElementById('gate-form'),
-    gateInput: document.getElementById('gate-input'),
-    gateError: document.getElementById('gate-error'),
     toast: document.getElementById('intro-toast'),
   };
 
@@ -216,6 +210,7 @@
     const q = searchQuery.trim().toLowerCase();
     const list = (dataset.profiles || []).filter((p) => {
       if (!p || !p.waliConfirmed || !p.waliFingerprint) return false;
+      if (!p.coordinatorConfirmed || !p.coordinatorFingerprint) return false;
       if (genderFilter !== 'all' && (p.gender || 'men') !== genderFilter) return false;
       if (regionFilter !== 'all' && p.region !== regionFilter) return false;
       if (!q) return true;
@@ -399,58 +394,9 @@
     showToast('Vouched profile added!');
   }
 
-  function initInviteGate() {
-    const urlCode = new URLSearchParams(window.location.search).get('code');
-    if (urlCode && urlCode.trim().toUpperCase() === COMMUNITY_INVITE_CODE) {
-      try {
-        sessionStorage.setItem(INVITE_SESSION_KEY, '1');
-      } catch {
-        // ignore
-      }
-      if (window.history && window.history.replaceState) {
-        window.history.replaceState({}, '', window.location.pathname);
-      }
-      return;
-    }
-
-    let unlocked = false;
-    try {
-      unlocked = sessionStorage.getItem(INVITE_SESSION_KEY) === '1';
-    } catch {
-      unlocked = false;
-    }
-    if (!unlocked && el.inviteGate) {
-      el.inviteGate.hidden = false;
-      requestAnimationFrame(() => el.gateInput && el.gateInput.focus());
-    }
-  }
-
   async function init() {
     initTheme();
     applyLang();
-    initInviteGate();
-
-    if (el.gateForm) {
-      el.gateForm.addEventListener('submit', (e) => {
-        e.preventDefault();
-        el.gateError.hidden = true;
-        if (el.gateInput.value.trim().toUpperCase() !== COMMUNITY_INVITE_CODE) {
-          el.gateError.textContent =
-            lang === 'ar'
-              ? 'رمز الدعوة غير صحيح. اطلب الرمز من الجهة العائلية الموثوقة.'
-              : 'Incorrect invite code. Ask your trusted family or community voucher.';
-          el.gateError.hidden = false;
-          el.gateInput.select();
-          return;
-        }
-        try {
-          sessionStorage.setItem(INVITE_SESSION_KEY, '1');
-        } catch {
-          // ignore
-        }
-        el.inviteGate.hidden = true;
-      });
-    }
 
     el.themeToggle.addEventListener('click', toggleTheme);
     el.langToggle.addEventListener('click', () => {

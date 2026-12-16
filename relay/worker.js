@@ -22,6 +22,32 @@ const RATE_LIMIT_INBOX_PER_HOUR = 8;
 const MAX_INBOX_ITEM_BYTES = 64 * 1024;
 const MAX_INBOX_ITEMS = 50;
 const TTL_SECONDS = 60 * 60 * 24 * 90; // 90 days
+const VOUCHERS_REGISTRY_URL = 'https://max-dtu.github.io/threads/vouchers.json';
+let cachedVouchers = { fetchedAt: 0, fps: new Set() };
+
+async function isTrustedVoucherFingerprint(fp) {
+  const norm = String(fp || '').trim().toUpperCase();
+  if (!norm) return false;
+  const now = Date.now();
+  if (now - cachedVouchers.fetchedAt > 2 * 60 * 1000) {
+    try {
+      const res = await fetch(`${VOUCHERS_REGISTRY_URL}?_=${now}`);
+      if (res.ok) {
+        const data = await res.json();
+        const list = Array.isArray(data && data.vouchers) ? data.vouchers : [];
+        const fps = new Set(
+          list
+            .map((v) => String((v && v.fingerprint) || '').trim().toUpperCase())
+            .filter(Boolean)
+        );
+        cachedVouchers = { fetchedAt: now, fps };
+      }
+    } catch {
+      // keep previous cache on transient fetch error
+    }
+  }
+  return cachedVouchers.fps.has(norm);
+}
 
 async function sha256Hex(str) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(str)));
@@ -252,7 +278,10 @@ export default {
         const visible = (Array.isArray(items) ? items : [])
           .filter((item) => {
             if (!isPublicItemVisible(item, now)) return false;
-            if (isIntros && (!item.waliConfirmed || !item.waliFingerprint)) return false;
+            if (isIntros) {
+              if (!item.waliConfirmed || !item.waliFingerprint) return false;
+              if (!item.coordinatorConfirmed || !item.coordinatorFingerprint) return false;
+            }
             return true;
           })
           .map((item) => {
@@ -281,11 +310,26 @@ export default {
         if (!item || typeof item !== 'object' || !item.id || typeof item.id !== 'string') {
           return json({ error: 'Missing valid item.id' }, 400);
         }
-        if (boardMatch[1] === 'intros' && (!item.waliConfirmed || !item.waliFingerprint)) {
-          return json(
-            { error: 'Wali / Father / Mother / Elder signature required before listing.' },
-            400
-          );
+        if (boardMatch[1] === 'intros') {
+          if (!item.waliConfirmed || !item.waliFingerprint) {
+            return json(
+              { error: 'Mutual Family (Person ↔ Wali) signature required before listing.' },
+              400
+            );
+          }
+          if (!item.coordinatorConfirmed || !item.coordinatorFingerprint) {
+            return json(
+              { error: 'Trusted Coordinator / Imam / Elder signature (vouchers.json) required before listing.' },
+              400
+            );
+          }
+          const verifiedCoord = await isTrustedVoucherFingerprint(item.coordinatorFingerprint);
+          if (!verifiedCoord) {
+            return json(
+              { error: 'Coordinator fingerprint is not registered in trusted vouchers.json.' },
+              403
+            );
+          }
         }
 
         const existingRaw = await env.THREADS_RELAY.get(boardKey);

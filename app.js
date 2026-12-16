@@ -122,9 +122,9 @@
       verifiable: true,
       starterKind: 'message',
       starterDraft:
-        '--- Private Introduction (Not for Public Posting) ---\nListing Type (Man / Woman Anonymous): \nName / First Name (or anonymous code for women, e.g. #W-101): \nCity & Age Range: \nEducation & Profession: \nCore Values & Family Expectations: \nOpenness to Relocating (e.g. Europe / Local): \nCommunity Coordinator: \nWali / Father / Mother / Elder (REQUIRED for both men & women before listing): ',
+        '⚠️ Guideline: Everyone can see this post once verified. Do NOT share phone numbers, addresses, or real names/photos for women — keep private details for encrypted chat.\n\n--- Family Introduction ---\nPosted By (Person / Wali / Coordinator): \nListing Type (Man / Woman Anonymous): \nName / First Name (or anonymous code for women, e.g. #W-101): \nCity & Age Range: \nEducation & Profession: \nCore Values & Family Expectations: \nOpenness to Relocating (e.g. Europe / Local): \nWali / Father / Mother / Elder (REQUIRED for mutual sign-off): \nTrusted Village Coordinator / Imam / Elder (REQUIRED before listing): ',
       starterDraftAr:
-        '--- بطاقة تعارف عائلية خاصة (ليست للنشر العام) ---\nنوع الملف (رجل / امرأة بسرّية): \nالاسم الأول (أو رمز سري للنساء مثل #W-101): \nالمدينة والفئة العمرية: \nالتعليم والعمل: \nالقيم والتوقعات العائلية: \nالاستعداد للانتقال / السفر: \nالمنسّق المجتمعي: \nالولي / الأب / الأم / كبير العائلة (إلزامي لكلٍّ من الشباب والفتيات قبل الإدراج): ',
+        '⚠️ تنبيه: يمكن للجميع رؤية هذا المنشور بعد توثيقه. لا تكتب أرقام هواتف أو عناوين أو أسماء/صور حقيقية للنساء — شارك التفاصيل الخاصة في المحادثة المشفّرة فقط.\n\n--- بطاقة تعارف عائلية ---\nمُرسل البطاقة (الشخص نفسه / الولي / المنسّق): \nنوع الملف (رجل / امرأة بسرّية): \nالاسم الأول (أو رمز سري للنساء مثل #W-101): \nالمدينة والفئة العمرية: \nالتعليم والعمل: \nالقيم والتوقعات العائلية: \nالاستعداد للانتقال / السفر: \nالولي / الأب / الأم / كبير العائلة (إلزامي للتوقيع المتبادل): \nالمنسّق المجتمعي / الإمام / كبير العائلة الموثّق (إلزامي قبل النشر): ',
     },
     {
       id: 'evidence',
@@ -2191,6 +2191,32 @@
     return '';
   }
 
+  let trustedVouchersCache = null;
+
+  async function loadTrustedVouchers() {
+    if (Array.isArray(trustedVouchersCache)) return trustedVouchersCache;
+    try {
+      const res = await fetch(`./vouchers.json?_=${Date.now()}`, { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        trustedVouchersCache = Array.isArray(data && data.vouchers) ? data.vouchers : [];
+        return trustedVouchersCache;
+      }
+    } catch {
+      // ignore offline
+    }
+    return [];
+  }
+
+  async function findTrustedVoucher(fingerprint) {
+    const norm = String(fingerprint || '').trim().toUpperCase();
+    if (!norm) return null;
+    const list = await loadTrustedVouchers();
+    return (
+      list.find((v) => v && String(v.fingerprint || '').trim().toUpperCase() === norm) || null
+    );
+  }
+
   function getActiveDevGithub() {
     try {
       const params = new URLSearchParams(window.location.search);
@@ -2209,7 +2235,9 @@
     const cat = thread.listingCategory || 'equipment';
     const relayUrl = getEffectiveRelayUrl();
 
-    // Private Family Introductions stay unlisted until a Wali / Father / Mother / Elder cryptographically signs
+    // Family Introductions stay unlisted until BOTH:
+    // 1. Mutual Family signature (Person ↔ Wali / Father / Mother / Elder), AND
+    // 2. Trusted Village Coordinator / Imam / Elder (registered in vouchers.json) co-signs
     if (cat === 'intro') {
       const typeRaw = parseLabeledField(firstText, [/^Listing Type[^:]*:\s*(.+)$/i, /^نوع الملف[^:]*:\s*(.+)$/i]).toLowerCase();
       const nameVal =
@@ -2225,7 +2253,11 @@
       const relocVal =
         parseLabeledField(firstText, [/^Openness to Relocating[^:]*:\s*(.+)$/i, /^الاستعداد للانتقال[^:]*:\s*(.+)$/i]) || '';
       const coordinatorVal =
-        parseLabeledField(firstText, [/^Community Coordinator[^:]*:\s*(.+)$/i, /^المنسّق المجتمعي[^:]*:\s*(.+)$/i]) || '';
+        parseLabeledField(firstText, [
+          /^Trusted Village Coordinator[^:]*:\s*(.+)$/i,
+          /^Community Coordinator[^:]*:\s*(.+)$/i,
+          /^المنسّق المجتمعي[^:]*:\s*(.+)$/i,
+        ]) || '';
       const waliVal =
         parseLabeledField(firstText, [
           /^Wali\s*\/\s*(?:Family|Father)[^:]*:\s*(.+)$/i,
@@ -2234,7 +2266,11 @@
           /^الجهة العائلية[^:]*:\s*(.+)$/i,
         ]) || '';
       const identity = await ensureIdentity();
-      const coordinatorLabel = coordinatorVal || identity.displayName || 'Coordinator';
+      const creatorTrustedVoucher = await findTrustedVoucher(identity.fingerprint);
+      const coordinatorConfirmed = Boolean(creatorTrustedVoucher);
+      const coordinatorLabel = creatorTrustedVoucher
+        ? creatorTrustedVoucher.name || identity.displayName || 'Trusted Coordinator'
+        : coordinatorVal || '';
 
       const ageMatch = cityAgeVal.match(/\b(\d{2}(?:\s*[-–]\s*\d{2})?)\b/);
       const ageVal = ageMatch ? ageMatch[1] : '—';
@@ -2258,12 +2294,13 @@
         region: regionVal,
         age: ageVal,
         coordinatorName: coordinatorLabel,
-        coordinatorFingerprint: identity.fingerprint || '',
-        vouchedBy: coordinatorLabel,
+        coordinatorConfirmed,
+        coordinatorFingerprint: coordinatorConfirmed ? identity.fingerprint : '',
+        vouchedBy: coordinatorLabel || 'Pending Trusted Coordinator',
         waliName: waliVal || '',
         waliConfirmed: false,
         waliRequired: true,
-        voucherFingerprint: '',
+        voucherFingerprint: coordinatorConfirmed ? identity.fingerprint : '',
         signerFingerprint: identity.fingerprint || '',
         timestamped: true,
         ...(devGithub ? { isDevTest: true, devGithub } : {}),
@@ -2287,17 +2324,24 @@
       thread.introMeta = {
         gender: isWoman ? 'women' : 'men',
         coordinatorName: coordinatorLabel,
+        coordinatorConfirmed,
+        coordinatorFingerprint: coordinatorConfirmed ? identity.fingerprint : '',
         waliName: waliVal || '',
         waliConfirmed: false,
+        waliFingerprint: '',
       };
       thread.pendingIntroItem = introItem;
       thread.listingId = introItem.id;
       thread.listedOnBoard = false;
 
       const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
-      const confirmText = isAr
-        ? '⏳ تم حفظ الملف بشكل خاص (لم يُدرج في القائمة بعد). لكلٍّ من الشباب والفتيات، اضغط «دعوة ولي أمر / عائلة» بالأعلى ليراجع الولي أو الأب أو الأم أو كبير العائلة ويوقّع — وسيُدرج الملف تلقائياً في التعارف العائلي فور تأكيدهم.'
-        : '⏳ Profile saved privately (NOT listed yet). For both men and women, tap "Invite Wali / Family" above so a Wali / Father / Mother / Elder can review and sign — it will automatically appear in Family Introductions once they confirm.';
+      const confirmText = coordinatorConfirmed
+        ? isAr
+          ? '⏳ تم حفظ الملف (لم يُنشر بعد). تنبيه: يمكن للجميع رؤية المنشور بعد إدراجه. اضغط «دعوة ولي أمر / عائلة» بالأعلى ليوقّع الولي / الأهل ويُدرج الملف تلقائياً.'
+          : '⏳ Profile saved (NOT listed yet). Reminder: Everyone can see this post once listed. Tap "Invite Wali / Family" above so the Wali / Family can sign and publish it.'
+        : isAr
+          ? '⏳ تم حفظ الملف (لم يُنشر بعد). تنبيه: يمكن للجميع رؤية المنشور بعد إدراجه. يتطلب النشر توقيعين: (1) التوقيع المتبادل بين الشخص والولي عبر «دعوة ولي أمر / عائلة»، ثم (2) توثيق منسّق / إمام / كبير عائلة مسجّل في قائمة الموثّقين.'
+          : '⏳ Profile saved (NOT listed yet). Reminder: Everyone can see this post once listed. Publishing requires 2 signatures: (1) Mutual family sign-off (Person ↔ Wali) via "Invite Wali / Family", then (2) a Trusted Coordinator / Imam / Elder (in vouchers.json) to co-sign.';
 
       const noticeNode = await window.ThreadsChain.createSignedNode({
         thread,
@@ -2748,15 +2792,26 @@
       if (thread.waliInvited && !thread.waliConfirmedByMe) {
         el.vouchBanner.hidden = false;
         el.vouchBannerText.textContent = isAr
-          ? '👨‍👩‍👧 تمت دعوتك بصفتك الولي / الأب / الأم / كبير العائلة. راجع الملف ثم اضغط «تأكيد وتوقيع لإدراج الملف» — لن يُدرج الملف في التعارف العائلي إلا بعد توقيعك.'
-          : '👨‍👩‍👧 You were invited as Wali / Father / Mother / Elder. Review this profile and tap "Confirm & List Profile" to sign — it will only be listed in Family Introductions after your signature.';
-        el.vouchBannerBtn.textContent = isAr ? '✓ تأكيد وتوقيع لإدراج الملف' : '✓ Confirm & List Profile';
+          ? '👨‍👩‍👧 تمت دعوتك للتوقيع المتبادل كولي أمر / أحد الوالدين (أو صاحب الملف). راجع التفاصيل ثم اضغط «تأكيد وتوقيع العائلة».'
+          : '👨‍👩‍👧 You were invited for mutual family sign-off (Person ↔ Wali / Parent). Review this profile and tap "Confirm & Sign".';
+        el.vouchBannerBtn.textContent = isAr ? '✓ تأكيد وتوقيع العائلة' : '✓ Confirm & Sign';
       } else if (thread.vouchInvited && !thread.vouchedByMe) {
         el.vouchBanner.hidden = false;
-        el.vouchBannerText.textContent = isAr
-          ? 'تمت دعوتك لاعتماد وتوثيق هذا الطلب. راجع التفاصيل ثم اضغط "اعتماد وتوقيع" لتحديثه في قائمة التصفّح.'
-          : 'You were invited to vouch for this listing. Review the thread and tap "Vouch & Sign Off" to verify it on Browse.';
-        el.vouchBannerBtn.textContent = isAr ? '✓ اعتماد وتوقيع' : '✓ Vouch & Sign Off';
+        const isIntroVouch = thread.listingCategory === 'intro';
+        el.vouchBannerText.textContent = isIntroVouch
+          ? isAr
+            ? '🛡️ تمت دعوتك كمنسّق مجتمعي / إمام / كبير عائلة موثّق لتأكيد هذا الملف ونشره. لن يُنشر الملف إلا بتوقيعك الموثّق.'
+            : '🛡️ You were invited as a Trusted Coordinator / Imam / Elder to verify this family & Wali and publish the profile.'
+          : isAr
+            ? 'تمت دعوتك لاعتماد وتوثيق هذا الطلب. راجع التفاصيل ثم اضغط "اعتماد وتوقيع" لتحديثه في قائمة التصفّح.'
+            : 'You were invited to vouch for this listing. Review the thread and tap "Vouch & Sign Off" to verify it on Browse.';
+        el.vouchBannerBtn.textContent = isIntroVouch
+          ? isAr
+            ? '✓ توثيق ونشر الملف'
+            : '✓ Verify & List Profile'
+          : isAr
+            ? '✓ اعتماد وتوقيع'
+            : '✓ Vouch & Sign Off';
       } else if (thread.signInvited && !thread.signedByMe) {
         el.vouchBanner.hidden = false;
         el.vouchBannerText.textContent = isAr
@@ -2773,10 +2828,19 @@
     const isIntroListing = thread.listingCategory === 'intro';
     if (el.inviteVoucherBtn) {
       const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+      const introNeedsCoordinator =
+        isIntroListing &&
+        thread.introMeta &&
+        thread.introMeta.waliConfirmed &&
+        !thread.introMeta.coordinatorConfirmed;
       el.inviteVoucherBtn.textContent = isIntroListing
-        ? isAr
-          ? 'دعوة ولي أمر / عائلة'
-          : 'Invite Wali / Family'
+        ? introNeedsCoordinator
+          ? isAr
+            ? 'دعوة منسّق للتوثيق'
+            : 'Invite Coordinator to Vouch'
+          : isAr
+            ? 'دعوة ولي أمر / عائلة'
+            : 'Invite Wali / Family'
         : isPublicListing
           ? isAr
             ? 'دعوة ضامن'
@@ -2853,23 +2917,30 @@
       el.ledgerSummaryBar.hidden = false;
       const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
       const coordChip = document.createElement('span');
-      coordChip.className = 'participant-chip';
-      coordChip.textContent = isAr
-        ? `المنسّق: ${thread.introMeta.coordinatorName}`
-        : `Coordinator: ${thread.introMeta.coordinatorName}`;
+      if (thread.introMeta.coordinatorConfirmed) {
+        coordChip.className = 'trust-tier-badge is-trusted';
+        coordChip.textContent = isAr
+          ? `✓ منسّق موثّق: ${thread.introMeta.coordinatorName}`
+          : `✓ Trusted Coordinator: ${thread.introMeta.coordinatorName}`;
+      } else {
+        coordChip.className = 'trust-tier-badge is-unvouched';
+        coordChip.textContent = isAr
+          ? `⚠ بانتظار توثيق منسّق / إمام موثّق${thread.introMeta.coordinatorName ? ` (${thread.introMeta.coordinatorName})` : ''}`
+          : `⚠ Waiting for Trusted Coordinator (vouchers.json)${thread.introMeta.coordinatorName ? ` (${thread.introMeta.coordinatorName})` : ''}`;
+      }
       el.ledgerSummaryBar.appendChild(coordChip);
 
       const waliChip = document.createElement('span');
       if (thread.introMeta.waliConfirmed) {
         waliChip.className = 'trust-tier-badge is-trusted';
         waliChip.textContent = isAr
-          ? `✓ الولي / العائلة في المحادثة: ${thread.introMeta.waliName}`
-          : `✓ Wali / Family in thread: ${thread.introMeta.waliName}`;
+          ? `✓ توقيع العائلة / الولي: ${thread.introMeta.waliName}`
+          : `✓ Family / Wali signed: ${thread.introMeta.waliName}`;
       } else {
         waliChip.className = 'trust-tier-badge is-unvouched';
         waliChip.textContent = isAr
-          ? `⚠ غير مُدرج بعد — بانتظار توقيع الولي / الأب / الأم / كبير العائلة${thread.introMeta.waliName ? ` (${thread.introMeta.waliName})` : ''}`
-          : `⚠ Not listed yet — waiting for Wali / Father / Mother / Elder to sign${thread.introMeta.waliName ? ` (${thread.introMeta.waliName})` : ''}`;
+          ? `⚠ بانتظار التوقيع المتبادل (الشخص ↔ الولي)${thread.introMeta.waliName ? ` (${thread.introMeta.waliName})` : ''}`
+          : `⚠ Waiting for Family mutual sign (Person ↔ Wali)${thread.introMeta.waliName ? ` (${thread.introMeta.waliName})` : ''}`;
       }
       el.ledgerSummaryBar.appendChild(waliChip);
     }
@@ -3052,6 +3123,12 @@
     const isPublicListing = Boolean(thread.listedOnBoard || thread.listingCategory);
     const isIntroListing = thread.listingCategory === 'intro';
 
+    const introNeedsCoordinator =
+      isIntroListing &&
+      thread.introMeta &&
+      thread.introMeta.waliConfirmed &&
+      !thread.introMeta.coordinatorConfirmed;
+
     const relayUrl = getEffectiveRelayUrl();
     let inviteLink = '';
     if (relayUrl && window.ThreadsSync) {
@@ -3063,7 +3140,13 @@
         const baseAppUrl = `${window.location.origin}${window.location.pathname}`;
         const liveUrl = window.ThreadsSync.createLiveActionLink(baseAppUrl, thread, { includeWrite: true });
         if (liveUrl) {
-          const param = isIntroListing ? 'wali=1' : isPublicListing ? 'vouch=1' : 'sign=1';
+          const param = isIntroListing
+            ? introNeedsCoordinator
+              ? 'vouch=1'
+              : 'wali=1'
+            : isPublicListing
+              ? 'vouch=1'
+              : 'sign=1';
           inviteLink = `${liveUrl}&${param}`;
         }
       } catch {
@@ -3077,9 +3160,13 @@
     }
 
     const shareMsg = isIntroListing
-      ? isAr
-        ? `مرحباً، تمت دعوتك بصفتك الولي / أحد الوالدين للانضمام إلى محادثة التعارف العائلي "${thread.title}" على تطبيق Threads. افتح الرابط المشفّر واضغط «تأكيد الحضور كولي أمر»:\n${inviteLink}`
-        : `Hi, you are invited as Wali / Family Guardian to join this private family introduction "${thread.title}" on Threads. Open this encrypted link and tap "Confirm as Wali / Family":\n${inviteLink}`
+      ? introNeedsCoordinator
+        ? isAr
+          ? `مرحباً، أحتاج توثيقك كمنسّق / إمام موثّق لملف التعارف العائلي "${thread.title}" على تطبيق Threads حتى يُدرج في القائمة. افتح الرابط المشفّر واضغط «توثيق ونشر الملف»:\n${inviteLink}`
+          : `Hi, could you please verify & vouch for this family introduction "${thread.title}" as a Trusted Coordinator on Threads so it can be listed? Open this encrypted link and tap "Verify & List Profile":\n${inviteLink}`
+        : isAr
+          ? `مرحباً، تمت دعوتك للتوقيع المتبادل كولي أمر / أحد الوالدين (أو صاحب الملف) في "${thread.title}" على تطبيق Threads. افتح الرابط المشفّر واضغط «تأكيد وتوقيع العائلة»:\n${inviteLink}`
+          : `Hi, you are invited for mutual family sign-off (Person ↔ Wali) on "${thread.title}" on Threads. Open this encrypted link and tap "Confirm & Sign":\n${inviteLink}`
       : isPublicListing
         ? isAr
           ? `مرحباً، أحتاج اعتمادك كجهة ضامنة لطلبي "${thread.title}" على تطبيق Threads. افتح الرابط واضغط "اعتماد وتوقيع":\n${inviteLink}`
@@ -3140,99 +3227,132 @@
         thread.messages[0] && thread.messages[0].author
           ? thread.messages[0].author.fingerprint
           : '';
-      const isWaliSigner =
-        thread.listingCategory === 'intro' &&
-        (Boolean(thread.waliInvited) ||
-          (Boolean(thread.pendingIntroItem) && firstAuthorFp && firstAuthorFp !== identity.fingerprint));
       let newlyListedIntro = false;
+      let introToastOverride = '';
 
-      if (isWaliSigner) {
-        const waliLabel = identity.role
+      if (thread.listingCategory === 'intro') {
+        const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+        const signerLabel = identity.role
           ? `${identity.displayName} (${identity.role})`
           : identity.displayName;
-        thread.waliConfirmedByMe = true;
-        thread.introMeta = {
-          ...(thread.introMeta || {}),
-          waliConfirmed: true,
-          waliName: waliLabel,
-        };
-        const relayUrl = getEffectiveRelayUrl();
+        const trustedVoucher = await findTrustedVoucher(identity.fingerprint);
+        thread.introMeta = { ...(thread.introMeta || {}) };
 
-        if (thread.pendingIntroItem && !thread.listedOnBoard) {
+        // 1. If signer is a registered Trusted Coordinator (in vouchers.json), record coordinator approval
+        if (trustedVoucher) {
+          thread.introMeta.coordinatorConfirmed = true;
+          thread.introMeta.coordinatorName = trustedVoucher.name || signerLabel;
+          thread.introMeta.coordinatorFingerprint = identity.fingerprint;
+        } else if (thread.vouchInvited && !thread.introMeta.coordinatorConfirmed) {
+          introToastOverride = isAr
+            ? `⚠ تم حفظ توقيعك، لكن معرّفك (${identity.fingerprint}) غير مسجّل بعد في قائمة الموثّقين (vouchers.json) — لا يمكن النشر قبل توقيع منسّق موثّق.`
+            : `⚠ Signature saved, but your ID (${identity.fingerprint}) is not registered in trusted vouchers.json yet — only a registered coordinator can publish.`;
+        }
+
+        // 2. If invited as Wali/Family (or independent family signer before Wali confirmed), record mutual family sign-off
+        const isFamilyCounterSigner =
+          Boolean(thread.waliInvited) ||
+          (!trustedVoucher && !thread.vouchInvited && firstAuthorFp && firstAuthorFp !== identity.fingerprint);
+        if (isFamilyCounterSigner && !thread.introMeta.waliConfirmed) {
+          thread.waliConfirmedByMe = true;
+          thread.introMeta.waliConfirmed = true;
+          thread.introMeta.waliName = signerLabel;
+          thread.introMeta.waliFingerprint = identity.fingerprint;
+        }
+
+        // 3. Publish ONLY when BOTH Family mutual sign-off AND Trusted Coordinator (vouchers.json) are confirmed!
+        const readyToPublish =
+          Boolean(thread.introMeta.waliConfirmed) &&
+          Boolean(thread.introMeta.waliFingerprint) &&
+          Boolean(thread.introMeta.coordinatorConfirmed) &&
+          Boolean(thread.introMeta.coordinatorFingerprint);
+
+        const relayUrl = getEffectiveRelayUrl();
+        if (readyToPublish && thread.pendingIntroItem && !thread.listedOnBoard) {
           const finalItem = {
             ...thread.pendingIntroItem,
             waliConfirmed: true,
-            waliName: waliLabel,
-            waliFingerprint: identity.fingerprint,
+            waliName: thread.introMeta.waliName,
+            waliFingerprint: thread.introMeta.waliFingerprint,
+            coordinatorConfirmed: true,
+            coordinatorName: thread.introMeta.coordinatorName,
+            coordinatorFingerprint: thread.introMeta.coordinatorFingerprint,
+            vouchedBy: thread.introMeta.coordinatorName,
+            voucherFingerprint: thread.introMeta.coordinatorFingerprint,
           };
+          let serverAccepted = false;
           if (relayUrl) {
             try {
-              await fetch(`${relayUrl.replace(/\/+$/, '')}/board/intros`, {
+              const pRes = await fetch(`${relayUrl.replace(/\/+$/, '')}/board/intros`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ item: finalItem }),
               });
+              serverAccepted = pRes.ok;
             } catch {
-              // ignore offline
+              serverAccepted = false;
             }
           }
-          try {
-            const INTROS_KEY = 'threads_intros_local_v1';
-            const raw = localStorage.getItem(INTROS_KEY);
-            const parsed = raw ? JSON.parse(raw) : { version: 1, isDemo: false, profiles: [] };
-            const prev = Array.isArray(parsed.profiles)
-              ? parsed.profiles.filter((p) => p && p.id !== finalItem.id)
-              : [];
-            localStorage.setItem(
-              INTROS_KEY,
-              JSON.stringify({ version: 1, isDemo: false, profiles: [finalItem, ...prev] })
-            );
-          } catch {
-            // ignore
-          }
-          thread.listedOnBoard = true;
-          thread.listedAt = Date.now();
-          delete thread.pendingIntroItem;
-          newlyListedIntro = true;
+          if (serverAccepted) {
+            try {
+              const INTROS_KEY = 'threads_intros_local_v1';
+              const raw = localStorage.getItem(INTROS_KEY);
+              const parsed = raw ? JSON.parse(raw) : { version: 1, isDemo: false, profiles: [] };
+              const prev = Array.isArray(parsed.profiles)
+                ? parsed.profiles.filter((p) => p && p.id !== finalItem.id)
+                : [];
+              localStorage.setItem(
+                INTROS_KEY,
+                JSON.stringify({ version: 1, isDemo: false, profiles: [finalItem, ...prev] })
+              );
+            } catch {
+              // ignore
+            }
+            thread.listedOnBoard = true;
+            thread.listedAt = Date.now();
+            delete thread.pendingIntroItem;
+            newlyListedIntro = true;
 
-          const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
-          const listedNotice = await window.ThreadsChain.createSignedNode({
+            const listedNotice = await window.ThreadsChain.createSignedNode({
+              thread,
+              identity,
+              text: isAr
+                ? `✓ تم توثيق الملف بالكامل (توقيع العائلة: ${thread.introMeta.waliName} + المنسّق الموثّق: ${thread.introMeta.coordinatorName}) — الملف منشور الآن في قائمة التعارف العائلي!`
+                : `✓ Fully verified (Family: ${thread.introMeta.waliName} + Trusted Coordinator: ${thread.introMeta.coordinatorName}) — Profile is now live in Family Introductions!`,
+              attachments: [],
+              kind: 'system',
+              ledger: null,
+              id: createId(),
+            });
+            thread.messages.push(listedNotice);
+            thread.updatedAt = listedNotice.createdAt;
+          } else {
+            introToastOverride = isAr
+              ? '⚠ لم يقبل الخادم النشر — تأكد من تسجيل معرّف المنسّق في vouchers.json.'
+              : '⚠ Server rejected listing — verify the Coordinator ID is registered in vouchers.json.';
+          }
+        } else if (!thread.listedOnBoard && thread.introMeta.waliConfirmed && !thread.introMeta.coordinatorConfirmed && isFamilyCounterSigner) {
+          const nextNotice = await window.ThreadsChain.createSignedNode({
             thread,
             identity,
             text: isAr
-              ? `✓ تم التأكيد والتوقيع من قِبل الولي / العائلة (${waliLabel}) — تم إدراج الملف الآن في قائمة التعارف العائلي!`
-              : `✓ Confirmed & signed by Wali / Family (${waliLabel}) — Profile is now live in Family Introductions!`,
+              ? `⏳ تم توثيق توقيع العائلة (${signerLabel}). الخطوة الأخيرة قبل النشر: اضغط «دعوة منسّق للتوثيق» بالأعلى ليوقّع منسّق / إمام موثّق في vouchers.json.`
+              : `⏳ Family mutual signature recorded (${signerLabel}). Final step before listing: Tap "Invite Coordinator to Vouch" above so a Trusted Coordinator / Imam / Elder (in vouchers.json) can verify and publish.`,
             attachments: [],
             kind: 'system',
             ledger: null,
             id: createId(),
           });
-          thread.messages.push(listedNotice);
-          thread.updatedAt = listedNotice.createdAt;
-        } else if (relayUrl) {
-          try {
-            await fetch(`${relayUrl.replace(/\/+$/, '')}/board/intros/wali`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                listingId: thread.listingId || '',
-                threadId: thread.id,
-                waliName: identity.displayName,
-                waliRole: identity.role || 'Wali / Family',
-                waliFingerprint: identity.fingerprint,
-              }),
-            });
-          } catch {
-            // ignore offline
-          }
+          thread.messages.push(nextNotice);
+          thread.updatedAt = nextNotice.createdAt;
         }
       }
       await persistState();
       if (thread.sync) syncPushThread(thread);
 
-      // If co-signing a listed thread (or invited as voucher), upgrade Browse listing live
+      // If co-signing a listed Browse thread (not intro), upgrade Browse listing live
       const isIndependentVoucher =
-        !isWaliSigner &&
+        thread.listingCategory !== 'intro' &&
         (Boolean(thread.vouchInvited) ||
           (firstAuthorFp && firstAuthorFp !== identity.fingerprint));
       let upgradedBoard = false;
@@ -3243,12 +3363,14 @@
       renderThreadList();
       renderActiveThread({ scrollToBottom: true });
       showToast(
-        newlyListedIntro
-          ? `✓ Confirmed as ${identity.displayName} — Profile is now live in Family Introductions!`
-          : upgradedBoard
-            ? `✓ Vouched & signed off as ${identity.displayName} — Browse badge upgraded!`
-            : `Signed off as ${identity.displayName}`,
-        4500
+        introToastOverride
+          ? introToastOverride
+          : newlyListedIntro
+            ? `✓ Verified as ${identity.displayName} — Profile is now live in Family Introductions!`
+            : upgradedBoard
+              ? `✓ Vouched & signed off as ${identity.displayName} — Browse badge upgraded!`
+              : `Signed off as ${identity.displayName}`,
+        5000
       );
     });
   }
@@ -3866,10 +3988,15 @@
               : prevUnread + mergedCheck.addedCount;
 
           mergedCheck.thread.unreadCount = nextUnread;
-          if (res.bundle.thread && res.bundle.thread.introMeta && res.bundle.thread.introMeta.waliConfirmed) {
-            mergedCheck.thread.introMeta = res.bundle.thread.introMeta;
-            mergedCheck.thread.listedOnBoard = true;
-            delete mergedCheck.thread.pendingIntroItem;
+          if (res.bundle.thread && res.bundle.thread.introMeta) {
+            mergedCheck.thread.introMeta = {
+              ...(mergedCheck.thread.introMeta || {}),
+              ...res.bundle.thread.introMeta,
+            };
+            if (res.bundle.thread.listedOnBoard) {
+              mergedCheck.thread.listedOnBoard = true;
+              delete mergedCheck.thread.pendingIntroItem;
+            }
           }
           mergedCheck.thread.sync = {
             ...thread.sync,
