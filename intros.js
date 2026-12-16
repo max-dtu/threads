@@ -267,11 +267,34 @@
       const trust = document.createElement('div');
       trust.className = 'privacy-promises';
       trust.style.marginTop = '0';
-      const vChip = document.createElement('span');
-      vChip.className = 'participant-chip';
-      vChip.title = `Voucher ID: ${p.voucherFingerprint || ''}`;
-      vChip.textContent = `✓ ${c('vouchedBy')}: ${p.vouchedBy}`;
-      trust.appendChild(vChip);
+
+      const coordChip = document.createElement('span');
+      coordChip.className = 'participant-chip';
+      coordChip.textContent =
+        lang === 'ar'
+          ? `المنسّق: ${p.coordinatorName || p.vouchedBy}`
+          : `Coordinator: ${p.coordinatorName || p.vouchedBy}`;
+      trust.appendChild(coordChip);
+
+      const waliChip = document.createElement('span');
+      if (p.waliConfirmed && p.waliName) {
+        waliChip.className = 'trust-tier-badge is-trusted';
+        waliChip.textContent =
+          lang === 'ar' ? `✓ الولي / العائلة: ${p.waliName}` : `✓ Wali / Family: ${p.waliName}`;
+      } else if (p.gender === 'women') {
+        waliChip.className = 'trust-tier-badge is-unvouched';
+        waliChip.textContent =
+          lang === 'ar'
+            ? `⚠ بانتظار تأكيد الولي${p.waliName ? ` (${p.waliName})` : ''}`
+            : `⚠ Wali required — pending${p.waliName ? ` (${p.waliName})` : ''}`;
+      } else {
+        waliChip.className = 'trust-tier-badge is-community';
+        waliChip.textContent =
+          lang === 'ar'
+            ? `الأب/الأم: ${p.waliName || 'مُوصى به'}`
+            : `Father/Mother: ${p.waliName || 'Recommended'}`;
+      }
+      trust.appendChild(waliChip);
 
       const actions = document.createElement('div');
       actions.className = 'intro-actions';

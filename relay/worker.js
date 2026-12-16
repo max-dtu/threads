@@ -145,6 +145,54 @@ export default {
       return json({ ok: true, updated });
     }
 
+    // Cryptographic Wali / Family Guardian confirmation on Family Introductions
+    if (url.pathname === '/board/intros/wali' && request.method === 'POST') {
+      const ipHash = await hashIpShort(request);
+      if (!(await checkRateLimit(env, ipHash, 'post', RATE_LIMIT_POSTS_PER_HOUR))) {
+        return json({ error: 'Too many requests. Please try again later.' }, 429);
+      }
+      let body;
+      try {
+        body = JSON.parse(await request.text());
+      } catch {
+        return json({ error: 'Invalid JSON' }, 400);
+      }
+      const { listingId, threadId, waliName, waliRole, waliFingerprint } = body || {};
+      if (!waliName || !waliFingerprint || (!listingId && !threadId)) {
+        return json({ error: 'Missing required wali fields' }, 400);
+      }
+
+      const boardKey = 'board:intros';
+      const existingRaw = await env.THREADS_RELAY.get(boardKey);
+      const existing = existingRaw ? JSON.parse(existingRaw) : [];
+      if (!Array.isArray(existing)) return json({ ok: false, updated: false });
+
+      const prefix = threadId ? `${String(threadId).slice(0, 8)}-` : '';
+      const label = waliRole ? `${waliName} (${waliRole})` : String(waliName);
+      let updated = false;
+      const next = existing.map((item) => {
+        if (!item || !item.id) return item;
+        const matches =
+          (listingId && item.id === listingId) ||
+          (prefix && item.id.includes(prefix));
+        if (!matches) return item;
+        updated = true;
+        return {
+          ...item,
+          waliConfirmed: true,
+          waliName: label,
+          waliFingerprint: String(waliFingerprint),
+        };
+      });
+
+      if (updated) {
+        await env.THREADS_RELAY.put(boardKey, JSON.stringify(next), {
+          expirationTtl: TTL_SECONDS,
+        });
+      }
+      return json({ ok: true, updated });
+    }
+
     // One-tap Report / Flag endpoint for public boards (auto-hides after 3 distinct reporters)
     const flagMatch = url.pathname.match(/^\/board\/(requests|circles|intros)\/flag$/);
     if (flagMatch && request.method === 'POST') {

@@ -122,9 +122,9 @@
       verifiable: true,
       starterKind: 'message',
       starterDraft:
-        '--- Private Introduction (Not for Public Posting) ---\nListing Type (Man / Woman Anonymous): \nName / First Name (or anonymous code for women): \nCity & Age Range: \nEducation & Profession: \nCore Values & Family Expectations: \nOpenness to Relocating (e.g. Europe / Local): \nFamily / Community Voucher: ',
+        '--- Private Introduction (Not for Public Posting) ---\nListing Type (Man / Woman Anonymous): \nName / First Name (or anonymous code for women, e.g. #W-101): \nCity & Age Range: \nEducation & Profession: \nCore Values & Family Expectations: \nOpenness to Relocating (e.g. Europe / Local): \nCommunity Coordinator: \nWali / Family Guardian (REQUIRED for women; Father/Mother recommended for men): ',
       starterDraftAr:
-        '--- بطاقة تعارف عائلية خاصة (ليست للنشر العام) ---\nنوع الملف (رجل / امرأة بسرّية): \nالاسم الأول (أو رمز سري للنساء): \nالمدينة والفئة العمرية: \nالتعليم والعمل: \nالقيم والتوقعات العائلية: \nالاستعداد للانتقال / السفر: \nالجهة العائلية أو المعرّف الموثوق: ',
+        '--- بطاقة تعارف عائلية خاصة (ليست للنشر العام) ---\nنوع الملف (رجل / امرأة بسرّية): \nالاسم الأول (أو رمز سري للنساء مثل #W-101): \nالمدينة والفئة العمرية: \nالتعليم والعمل: \nالقيم والتوقعات العائلية: \nالاستعداد للانتقال / السفر: \nالمنسّق المجتمعي: \nالولي / أحد الوالدين (إلزامي للنساء؛ ويُنصح به بشدة للرجال كالأب أو الأم): ',
     },
     {
       id: 'evidence',
@@ -2219,9 +2219,28 @@
         parseLabeledField(firstText, [/^Core Values[^:]*:\s*(.+)$/i, /^القيم والتوقعات[^:]*:\s*(.+)$/i]) || firstText.slice(0, 320);
       const relocVal =
         parseLabeledField(firstText, [/^Openness to Relocating[^:]*:\s*(.+)$/i, /^الاستعداد للانتقال[^:]*:\s*(.+)$/i]) || '';
-      const voucherVal =
-        parseLabeledField(firstText, [/^Family\s*\/\s*Community Voucher[^:]*:\s*(.+)$/i, /^الجهة العائلية[^:]*:\s*(.+)$/i]) ||
-        'Pending family voucher sign-off';
+      const coordinatorVal =
+        parseLabeledField(firstText, [/^Community Coordinator[^:]*:\s*(.+)$/i, /^المنسّق المجتمعي[^:]*:\s*(.+)$/i]) || '';
+      const waliVal =
+        parseLabeledField(firstText, [
+          /^Wali\s*\/\s*Family[^:]*:\s*(.+)$/i,
+          /^الولي[^:]*:\s*(.+)$/i,
+          /^Family\s*\/\s*Community Voucher[^:]*:\s*(.+)$/i,
+          /^الجهة العائلية[^:]*:\s*(.+)$/i,
+        ]) || '';
+      const identity = await ensureIdentity();
+      const coordinatorLabel = coordinatorVal || identity.displayName || 'Coordinator';
+
+      if (isWoman && !waliVal) {
+        const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+        showToast(
+          isAr
+            ? '⚠ لملفات النساء يجب ذكر الولي / ولي الأمر أولاً ثم دعوته عبر «دعوة ولي أمر».'
+            : '⚠ For women\'s profiles, a Wali / Family Guardian is required — please fill in Wali / Family Guardian and invite them.',
+          6000
+        );
+      }
+
       const ageMatch = cityAgeVal.match(/\b(\d{2}(?:\s*[-–]\s*\d{2})?)\b/);
       const ageVal = ageMatch ? ageMatch[1] : '—';
       const regionVal = /syria|aleppo|damascus|homs|idlib|سوريا|حلب|دمشق|حمص/i.test(cityAgeVal) ? 'syria' : 'europe';
@@ -2238,14 +2257,18 @@
         }
       }
 
-      const identity = await ensureIdentity();
       const devGithub = getActiveDevGithub();
       const introItem = {
         id: thread.listingId || `intro-${thread.id.slice(0, 8)}`,
         gender: isWoman ? 'women' : 'men',
         region: regionVal,
         age: ageVal,
-        vouchedBy: voucherVal,
+        coordinatorName: coordinatorLabel,
+        coordinatorFingerprint: identity.fingerprint || '',
+        vouchedBy: coordinatorLabel,
+        waliName: waliVal || '',
+        waliConfirmed: false,
+        waliRequired: isWoman,
         voucherFingerprint: '',
         signerFingerprint: identity.fingerprint || '',
         timestamped: true,
@@ -2265,6 +2288,13 @@
           profession: profVal || 'يُشارك في المحادثة الخاصة',
           summary: valuesVal,
         },
+      };
+
+      thread.introMeta = {
+        gender: isWoman ? 'women' : 'men',
+        coordinatorName: coordinatorLabel,
+        waliName: waliVal || '',
+        waliConfirmed: false,
       };
 
       if (relayUrl) {
@@ -2289,9 +2319,16 @@
       }
 
       const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
-      const confirmText = isAr
-        ? '✓ تم إدراج ملفك الآن في قائمة التعارف العائلي الخاصة (غير مفهرسة ومحمية برمز الدعوة).'
-        : '✓ Your profile is now listed in Family Introductions (Private — unindexed & invite-code gated).';
+      const waliNextStep = isWoman
+        ? isAr
+          ? ' الخطوة التالية (إلزامية): اضغط «دعوة ولي أمر / عائلة» بالأعلى لإضافة الولي إلى هذه المحادثة.'
+          : ' Next step (required): Tap "Invite Wali / Family" above to add the Wali into this thread.'
+        : isAr
+          ? ' يُنصح بشدة بدعوة الأب أو الأم عبر زر «دعوة ولي أمر / عائلة» بالأعلى.'
+          : ' Highly recommended: Tap "Invite Wali / Family" above to add their father/mother into this thread.';
+      const confirmText = (isAr
+        ? '✓ تم إدراج الملف في قائمة التعارف العائلي الخاصة (غير مفهرسة ومحمية برمز الدعوة).'
+        : '✓ Profile listed in Family Introductions (Private — unindexed & invite-code gated).') + waliNextStep;
 
       const noticeNode = await window.ThreadsChain.createSignedNode({
         thread,
@@ -2736,7 +2773,13 @@
 
     if (el.vouchBanner) {
       const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
-      if (thread.vouchInvited && !thread.vouchedByMe) {
+      if (thread.waliInvited && !thread.waliConfirmedByMe) {
+        el.vouchBanner.hidden = false;
+        el.vouchBannerText.textContent = isAr
+          ? '👨‍👩‍👧 تمت دعوتك بصفتك الولي / أحد الوالدين في هذا التعارف العائلي. راجع التفاصيل ثم اضغط «تأكيد الحضور كولي أمر» للانضمام والتوثيق.'
+          : '👨‍👩‍👧 You were invited as Wali / Family Guardian for this introduction. Review the profile and tap "Confirm as Wali / Family" to join & co-sign.';
+        el.vouchBannerBtn.textContent = isAr ? '✓ تأكيد الحضور كولي أمر' : '✓ Confirm as Wali / Family';
+      } else if (thread.vouchInvited && !thread.vouchedByMe) {
         el.vouchBanner.hidden = false;
         el.vouchBannerText.textContent = isAr
           ? 'تمت دعوتك لاعتماد وتوثيق هذا الطلب. راجع التفاصيل ثم اضغط "اعتماد وتوقيع" لتحديثه في قائمة التصفّح.'
@@ -2755,15 +2798,20 @@
 
     const isReadOnly = Boolean(thread.sync && thread.sync.readOnly);
     const isPublicListing = Boolean(thread.listedOnBoard || thread.listingCategory);
+    const isIntroListing = thread.listingCategory === 'intro';
     if (el.inviteVoucherBtn) {
       const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
-      el.inviteVoucherBtn.textContent = isPublicListing
+      el.inviteVoucherBtn.textContent = isIntroListing
         ? isAr
-          ? 'دعوة ضامن'
-          : 'Invite Voucher'
-        : isAr
-          ? 'دعوة للتوقيع'
-          : 'Invite to Sign';
+          ? 'دعوة ولي أمر / عائلة'
+          : 'Invite Wali / Family'
+        : isPublicListing
+          ? isAr
+            ? 'دعوة ضامن'
+            : 'Invite Voucher'
+          : isAr
+            ? 'دعوة للتوقيع'
+            : 'Invite to Sign';
       el.inviteVoucherBtn.hidden = isReadOnly;
     }
 
@@ -2826,6 +2874,37 @@
       }
     } else {
       el.ledgerSummaryBar.hidden = true;
+    }
+
+    // Show explicit Coordinator & Wali / Family presence strip on Family Introduction threads
+    if (thread.listingCategory === 'intro' && thread.introMeta) {
+      el.ledgerSummaryBar.hidden = false;
+      const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+      const coordChip = document.createElement('span');
+      coordChip.className = 'participant-chip';
+      coordChip.textContent = isAr
+        ? `المنسّق: ${thread.introMeta.coordinatorName}`
+        : `Coordinator: ${thread.introMeta.coordinatorName}`;
+      el.ledgerSummaryBar.appendChild(coordChip);
+
+      const waliChip = document.createElement('span');
+      if (thread.introMeta.waliConfirmed) {
+        waliChip.className = 'trust-tier-badge is-trusted';
+        waliChip.textContent = isAr
+          ? `✓ الولي / العائلة في المحادثة: ${thread.introMeta.waliName}`
+          : `✓ Wali / Family in thread: ${thread.introMeta.waliName}`;
+      } else if (thread.introMeta.gender === 'women') {
+        waliChip.className = 'trust-tier-badge is-unvouched';
+        waliChip.textContent = isAr
+          ? `⚠ بانتظار انضمام الولي${thread.introMeta.waliName ? ` (${thread.introMeta.waliName})` : ''}`
+          : `⚠ Waiting for Wali to join${thread.introMeta.waliName ? ` (${thread.introMeta.waliName})` : ''}`;
+      } else {
+        waliChip.className = 'trust-tier-badge is-community';
+        waliChip.textContent = isAr
+          ? `الأب/الأم: ${thread.introMeta.waliName || 'مُوصى بدعوتهم'}`
+          : `Father/Mother: ${thread.introMeta.waliName || 'Recommended — invite above'}`;
+      }
+      el.ledgerSummaryBar.appendChild(waliChip);
     }
 
     const threadIdAtCall = thread.id;
@@ -3004,6 +3083,7 @@
     if (!thread || !thread.verifiable) return;
     const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
     const isPublicListing = Boolean(thread.listedOnBoard || thread.listingCategory);
+    const isIntroListing = thread.listingCategory === 'intro';
 
     const relayUrl = getEffectiveRelayUrl();
     let inviteLink = '';
@@ -3015,7 +3095,10 @@
         restartSyncPolling();
         const baseAppUrl = `${window.location.origin}${window.location.pathname}`;
         const liveUrl = window.ThreadsSync.createLiveActionLink(baseAppUrl, thread, { includeWrite: true });
-        if (liveUrl) inviteLink = `${liveUrl}&${isPublicListing ? 'vouch=1' : 'sign=1'}`;
+        if (liveUrl) {
+          const param = isIntroListing ? 'wali=1' : isPublicListing ? 'vouch=1' : 'sign=1';
+          inviteLink = `${liveUrl}&${param}`;
+        }
       } catch {
         inviteLink = '';
       }
@@ -3026,13 +3109,17 @@
       return;
     }
 
-    const shareMsg = isPublicListing
+    const shareMsg = isIntroListing
       ? isAr
-        ? `مرحباً، أحتاج اعتمادك كجهة ضامنة لطلبي "${thread.title}" على تطبيق Threads. افتح الرابط واضغط "اعتماد وتوقيع":\n${inviteLink}`
-        : `Hi, could you please vouch & sign off for "${thread.title}" on Threads so donors can verify it? Open this encrypted link and tap "Vouch & Sign Off":\n${inviteLink}`
-      : isAr
-        ? `مرحباً، أرسلت لك عقد/اتفاق "${thread.title}" للمراجعة والتوقيع على تطبيق Threads. افتح الرابط المشفّر واضغط "توقيع العقد":\n${inviteLink}`
-        : `Hi, please review and sign our contract/agreement "${thread.title}" on Threads. Open this encrypted link and tap "Sign Agreement":\n${inviteLink}`;
+        ? `مرحباً، تمت دعوتك بصفتك الولي / أحد الوالدين للانضمام إلى محادثة التعارف العائلي "${thread.title}" على تطبيق Threads. افتح الرابط المشفّر واضغط «تأكيد الحضور كولي أمر»:\n${inviteLink}`
+        : `Hi, you are invited as Wali / Family Guardian to join this private family introduction "${thread.title}" on Threads. Open this encrypted link and tap "Confirm as Wali / Family":\n${inviteLink}`
+      : isPublicListing
+        ? isAr
+          ? `مرحباً، أحتاج اعتمادك كجهة ضامنة لطلبي "${thread.title}" على تطبيق Threads. افتح الرابط واضغط "اعتماد وتوقيع":\n${inviteLink}`
+          : `Hi, could you please vouch & sign off for "${thread.title}" on Threads so donors can verify it? Open this encrypted link and tap "Vouch & Sign Off":\n${inviteLink}`
+        : isAr
+          ? `مرحباً، أرسلت لك عقد/اتفاق "${thread.title}" للمراجعة والتوقيع على تطبيق Threads. افتح الرابط المشفّر واضغط "توقيع العقد":\n${inviteLink}`
+          : `Hi, please review and sign our contract/agreement "${thread.title}" on Threads. Open this encrypted link and tap "Sign Agreement":\n${inviteLink}`;
 
     if (navigator.share) {
       try {
@@ -3081,6 +3168,32 @@
       }
       if (thread.signInvited) {
         thread.signedByMe = true;
+      }
+      if (thread.waliInvited) {
+        thread.waliConfirmedByMe = true;
+        thread.introMeta = {
+          ...(thread.introMeta || {}),
+          waliConfirmed: true,
+          waliName: identity.role ? `${identity.displayName} (${identity.role})` : identity.displayName,
+        };
+        const relayUrl = getEffectiveRelayUrl();
+        if (relayUrl) {
+          try {
+            await fetch(`${relayUrl.replace(/\/+$/, '')}/board/intros/wali`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                listingId: thread.listingId || '',
+                threadId: thread.id,
+                waliName: identity.displayName,
+                waliRole: identity.role || 'Wali / Family',
+                waliFingerprint: identity.fingerprint,
+              }),
+            });
+          } catch {
+            // ignore offline
+          }
+        }
       }
       await persistState();
       if (thread.sync) syncPushThread(thread);
@@ -3906,6 +4019,7 @@
     const rawAfter = hash.slice(isLive ? '#live='.length : '#record='.length).trim();
     const isVouchInvite = /(?:^|&)vouch=1(?:&|$)/.test(rawAfter);
     const isSignInvite = /(?:^|&)sign=1(?:&|$)/.test(rawAfter);
+    const isWaliInvite = /(?:^|&)wali=1(?:&|$)/.test(rawAfter);
     const actionMatch = rawAfter.match(/(?:^|&)action=([a-z_]+)(?:&|$)/);
     const quickAction = actionMatch ? actionMatch[1] : '';
     const encoded = rawAfter.split('&')[0].trim();
@@ -3931,11 +4045,17 @@
       if (bundle.thread && bundle.thread.listingCategory) {
         res.thread.listingCategory = bundle.thread.listingCategory;
       }
+      if (bundle.thread && bundle.thread.introMeta) {
+        res.thread.introMeta = bundle.thread.introMeta;
+      }
       if (isVouchInvite) {
         res.thread.vouchInvited = true;
       }
       if (isSignInvite) {
         res.thread.signInvited = true;
+      }
+      if (isWaliInvite) {
+        res.thread.waliInvited = true;
       }
 
       if (res.action === 'merge') {
