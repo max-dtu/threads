@@ -802,7 +802,9 @@
       name.textContent = `${loc.name} · ${p.age} ${c('yearsOld')}`;
       const meta = document.createElement('div');
       meta.className = 'intro-meta';
-      meta.textContent = `${loc.location} · ${loc.origin}`;
+      const showOrigin =
+        loc.origin && loc.origin.trim().toLowerCase() !== String(loc.location || '').trim().toLowerCase();
+      meta.textContent = showOrigin ? `${loc.location} · ${loc.origin}` : loc.location;
       head.append(name, meta);
       top.appendChild(head);
 
@@ -1088,7 +1090,7 @@
     const cityVal = el.cCity.value.trim();
     const locationEn = `${cityVal}, ${countryEn}`;
     const locationAr = `${cityVal}، ${countryAr}`;
-    const relocVal = el.cReloc.value.trim() || locationEn;
+    const relocVal = el.cReloc.value.trim();
     const profVal = el.cProf.value.trim();
     const valuesVal = el.cValues.value.trim();
     const waliVal = '';
