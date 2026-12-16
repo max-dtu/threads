@@ -2027,6 +2027,19 @@
       syncPushThread(thread);
     }
 
+    // Auto-update the thread's live GitHub Pages webpage whenever a new node is appended
+    if (thread.published && publishConfig && publishConfig.token && window.ThreadsPublish) {
+      const rec = getPublishedRecord(thread.id);
+      if (rec && rec.mode === 'public') {
+        window.ThreadsPublish.publishThread(publishConfig, thread, { mode: 'public', passphrase: null })
+          .then(async ({ config }) => {
+            publishConfig = config;
+            await window.ThreadsStorage.savePublishConfig(publishConfig);
+          })
+          .catch(() => {});
+      }
+    }
+
     renderThreadList();
     renderActiveThread({ scrollToBottom: true });
   }
@@ -3209,9 +3222,11 @@
 
     const hasGithub = Boolean(publishConfig && publishConfig.token);
     const thread = getActiveThread();
+    const isShareFlow = Boolean(thread && (thread.listedOnBoard || thread.listingCategory || thread.sync));
 
-    // Default for regular users without GitHub: clean zero-account Easy Share panel
-    if (!forceSetup && !hasGithub && thread) {
+    // Public / Invite-Only threads open Easy Share (WhatsApp, Email, Facebook, Link + Password).
+    // Private threads clicking "Publish" go straight to GitHub Pages setup / confirmation!
+    if (!forceSetup && isShareFlow && !hasGithub) {
       el.publishEasyPanel.hidden = false;
       el.publishSetupForm.hidden = true;
       el.publishMainPanel.hidden = true;
@@ -3812,22 +3827,37 @@
       return;
     }
 
+    if (publishMode === 'public') {
+      const confirmed = window.confirm(
+        `Publish "${thread.title}" publicly to your GitHub Pages website?\n\nThis thread will be marked Public and new messages you send will automatically update its live webpage.`
+      );
+      if (!confirmed) return;
+    }
+
     el.publishNowBtn.disabled = true;
     const prevLabel = el.publishNowBtn.textContent;
     el.publishNowBtn.textContent = publishMode === 'private' ? 'Encrypting & Uploading…' : 'Publishing…';
     try {
-      const { config } = await window.ThreadsPublish.publishThread(publishConfig, thread, {
+      const { config, record } = await window.ThreadsPublish.publishThread(publishConfig, thread, {
         mode: publishMode,
         passphrase,
       });
       publishConfig = config;
       await window.ThreadsStorage.savePublishConfig(publishConfig);
-      updatePublishButton(thread);
+      if (publishMode === 'public') {
+        thread.published = true;
+        if (record && record.url) thread.publishedUrl = record.url;
+        await persistState();
+        renderThreadList();
+        renderActiveThread();
+      } else {
+        updatePublishButton(thread);
+      }
       openPublishModal({ forceSetup: false });
       showToast(
         publishMode === 'private'
           ? 'Private encrypted link ready!'
-          : 'Thread published to your website!'
+          : '✓ Published! Thread is now Public and new messages will auto-update its live page.'
       );
     } catch (err) {
       el.publishActionError.textContent = err.message || 'Publish failed.';
@@ -3852,6 +3882,11 @@
     try {
       publishConfig = await window.ThreadsPublish.unpublishThread(publishConfig, thread.id);
       await window.ThreadsStorage.savePublishConfig(publishConfig);
+      thread.published = false;
+      delete thread.publishedUrl;
+      await persistState();
+      renderThreadList();
+      renderActiveThread();
       updatePublishButton(thread);
       openPublishModal({ forceSetup: false });
       showToast('Thread unpublished');
