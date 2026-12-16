@@ -6,6 +6,20 @@ Everything is stored **100% locally on your device** (IndexedDB with automatic S
 
 ---
 
+## Foundational Principles
+
+1. **Orgs Are Accountable to the People (*Transparent Institutions, Protected Individuals*)**
+   - Even large charities, schools, and intermediaries must answer to the people they serve. Every institutional request, pledge, ledger entry, and delivery receipt is an **immutable, append-only `SHA-256` + `ECDSA` chain** linked to public community witnesses (school social pages, village Facebook groups, and local vouchers).
+   - **Completed deliveries are never deleted**: they move permanently to the **Met** list so donors, parents, and villagers can always inspect proof, verify delivery, or report/dispute any discrepancy.
+2. **Dignity & Protection for Vulnerable Individuals**
+   - While **institutions** are radically transparent, **vulnerable individuals** (such as single mothers in *Anonymous Family Essentials* or women in *Vouched Introductions*) are strictly protected: zero real names, zero face photos, voucher-mediated communication, and direct-to-vendor support to prevent exploitation.
+3. **Zero Middlemen, Zero Platform Cut**
+   - 100% of donations and tutoring/service earnings go directly to the recipients — no fees, no ads, no data harvesting.
+4. **Open, Auditable Trust (No Black Boxes)**
+   - Zero frameworks, zero external CDNs, native Web Crypto only, public git-audited `vouchers.json` and `developers.json` registries (so developer tests are always clearly flagged as `🛠 Demo / Test Item`), and automatic past-delivery track records for every voucher.
+
+---
+
 ## Five Real-World Solutions in One Clean App
 
 1. **Private Local Threads (`index.html`)**

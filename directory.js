@@ -93,6 +93,9 @@
       schoolSocialBtn: 'School Video / Page ↗',
       villageGroupBtn: 'Village FB Group ↗',
       publicProofBtn: 'Public ID Post ↗',
+      auditGroupLabel: 'Community Audit & Accountability',
+      openRecordThreadBtn: 'Open Signed Record / Thread',
+      disputeDeliveryBtn: '⚑ Report / Dispute Record',
       regionalChainPrefix: 'Confirmed via Regional Coordinator',
       timestamped: '✓ Timestamped',
       claimedBy: 'Donor',
@@ -188,6 +191,9 @@
       schoolSocialBtn: 'فيديو / صفحة المدرسة ↗',
       villageGroupBtn: 'مجموعة القرية على فيسبوك ↗',
       publicProofBtn: 'منشور التحقق العام ↗',
+      auditGroupLabel: 'الرقابة المجتمعية والمساءلة',
+      openRecordThreadBtn: 'فتح السجل الموقّع / المحادثة',
+      disputeDeliveryBtn: '⚑ إبلاغ أو اعتراض على التسليم',
       regionalChainPrefix: 'معتمد عبر منسّق إقليمي',
       timestamped: '✓ موثّق زمنياً',
       claimedBy: 'المتبرع',
@@ -1111,6 +1117,62 @@
 
       checklist.append(verifyLabel, verifyBar, sendLabel, sendBar);
       el.proofModalBody.appendChild(checklist);
+    } else {
+      // Built-in Community Audit & Accountability for In Progress and Met (Delivered) records
+      const auditBox = document.createElement('div');
+      auditBox.className = 'verify-checklist-box';
+      const auditLabel = document.createElement('strong');
+      auditLabel.textContent = c('auditGroupLabel');
+      const auditBar = document.createElement('div');
+      auditBar.className = 'verify-quick-actions';
+
+      if (req.liveLink && req.liveLink.includes('#live=')) {
+        const openRec = document.createElement('a');
+        openRec.className = 'action-verify';
+        openRec.href = req.liveLink;
+        openRec.textContent = c('openRecordThreadBtn');
+        auditBar.appendChild(openRec);
+      }
+      if (req.socialVideoUrl && /^https?:\/\//i.test(req.socialVideoUrl)) {
+        const sv = document.createElement('a');
+        sv.className = 'action-verify';
+        sv.target = '_blank';
+        sv.rel = 'noopener noreferrer';
+        sv.href = req.socialVideoUrl;
+        sv.textContent = c('schoolSocialBtn');
+        auditBar.appendChild(sv);
+      }
+      if (req.villageGroupUrl && /^https?:\/\//i.test(req.villageGroupUrl)) {
+        const vg = document.createElement('a');
+        vg.className = 'action-verify';
+        vg.target = '_blank';
+        vg.rel = 'noopener noreferrer';
+        vg.href = req.villageGroupUrl;
+        vg.textContent = c('villageGroupBtn');
+        auditBar.appendChild(vg);
+      }
+      if (trustedMatch && trustedMatch.publicProofUrl && /^https?:\/\//i.test(trustedMatch.publicProofUrl)) {
+        const pub = document.createElement('a');
+        pub.className = 'action-verify';
+        pub.target = '_blank';
+        pub.rel = 'noopener noreferrer';
+        pub.href = trustedMatch.publicProofUrl;
+        pub.textContent = c('publicProofBtn');
+        auditBar.appendChild(pub);
+      }
+      const disputeBtn = document.createElement('button');
+      disputeBtn.type = 'button';
+      disputeBtn.className = 'flag-link-btn';
+      disputeBtn.style.marginInlineStart = '0';
+      disputeBtn.textContent = c('disputeDeliveryBtn');
+      disputeBtn.addEventListener('click', () => {
+        el.proofModal.hidden = true;
+        flagBoardItem('requests', req.id);
+      });
+      auditBar.appendChild(disputeBtn);
+
+      auditBox.append(auditLabel, auditBar);
+      el.proofModalBody.appendChild(auditBox);
     }
 
     if (req.tipHash) {
