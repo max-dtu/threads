@@ -482,7 +482,7 @@ function renderBundle(b){
   document.title=b.title;
   const root=document.getElementById('reader');root.hidden=false;root.innerHTML='';
   const bar=document.createElement('div');bar.className='topbar';
-  bar.innerHTML=(SHOW_BACK?'<a class="back" href="../../">← All Threads</a>':'<span></span>')+'<div style="display:flex;gap:8px;align-items:center"><button type="button" class="f-pill" onclick="window.print()">Print / PDF</button><span class="badge">Published</span></div>';
+  bar.innerHTML=(SHOW_BACK?'<a class="back" href="../">← All Threads</a>':'<span></span>')+'<div style="display:flex;gap:8px;align-items:center"><button type="button" class="f-pill" onclick="window.print()">Print / PDF</button><span class="badge">Published</span></div>';
   root.appendChild(bar);
   const hero=document.createElement('div');hero.className='hero';
   const av=document.createElement('div');av.className='avatar';av.style.background=b.color||'#10b981';
@@ -697,7 +697,8 @@ if(DATA.encrypted){
       if (existing && existing.mode === 'public' && existing.slug) {
         slug = existing.slug;
       } else {
-        const baseSlug = slugify(thread.title) || `thread-${thread.id.slice(0, 6)}`;
+        const rawSlug = slugify(thread.title) || `thread-${thread.id.slice(0, 6)}`;
+        const baseSlug = rawSlug === 'p' ? `thread-${thread.id.slice(0, 6)}` : rawSlug;
         const usedSlugs = new Set(
           Object.values(config.published || {})
             .filter((r) => r && r.mode === 'public' && r.slug)
@@ -710,8 +711,8 @@ if(DATA.encrypted){
           suffix += 1;
         }
       }
-      filePath = `t/${slug}/index.html`;
-      liveUrl = `${config.siteUrl}t/${slug}/`;
+      filePath = `${slug}/index.html`;
+      liveUrl = `${config.siteUrl}${slug}/`;
     }
 
     // If switching between public <-> private, remove old file
