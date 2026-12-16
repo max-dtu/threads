@@ -8,6 +8,51 @@
   const IDENTITY_KEY = 'threads_intros_identity_v1';
   const DEFAULT_RELAY_URL = 'https://threads-zk-relay.xthreads.workers.dev';
 
+  // Standard ISO 3166-1 alpha-2 country codes — rendered natively in EN & AR via Intl.DisplayNames
+  const ISO_COUNTRIES = [
+    'AE','AF','AL','AM','AT','AU','AZ','BA','BE','BG','BH','BR','CA','CH','CN','CY','CZ','DE','DK','DZ',
+    'EG','ES','FI','FR','GB','GE','GR','HR','HU','ID','IE','IL','IN','IQ','IR','IS','IT','JO','JP','KE',
+    'KW','KZ','LB','LY','MA','MR','MY','NG','NL','NO','NZ','OM','PK','PL','PS','PT','QA','RO','RS','RU',
+    'SA','SD','SE','SG','SI','SK','SO','SY','TN','TR','UA','US','UZ','YE','ZA'
+  ];
+
+  // Common city suggestions per country (still allows typing any village/town)
+  const CITY_SUGGESTIONS = {
+    SY: ['Aleppo', 'Damascus', 'Homs', 'Hama', 'Idlib', 'Latakia', 'Tartus', 'Daraa', 'Deir ez-Zor', 'Raqqa', 'Qamishli', 'Hasakah', 'As-Suwayda', 'حلب', 'دمشق', 'حمص', 'حماة', 'إدلب', 'اللاذقية', 'طرطوس', 'درعا'],
+    DK: ['Copenhagen', 'Aarhus', 'Odense', 'Aalborg', 'Esbjerg', 'Randers', 'Kolding', 'Horsens', 'Vejle', 'Roskilde'],
+    DE: ['Berlin', 'Hamburg', 'Munich', 'Cologne', 'Frankfurt', 'Stuttgart', 'Düsseldorf', 'Leipzig', 'Dortmund', 'Essen', 'Bremen', 'Hannover', 'Nuremberg'],
+    SE: ['Stockholm', 'Gothenburg', 'Malmö', 'Uppsala', 'Västerås', 'Örebro', 'Linköping', 'Helsingborg'],
+    NL: ['Amsterdam', 'Rotterdam', 'The Hague', 'Utrecht', 'Eindhoven', 'Groningen', 'Tilburg'],
+    NO: ['Oslo', 'Bergen', 'Trondheim', 'Stavanger', 'Drammen'],
+    GB: ['London', 'Birmingham', 'Manchester', 'Leeds', 'Glasgow', 'Liverpool', 'Edinburgh', 'Bristol'],
+    FR: ['Paris', 'Lyon', 'Marseille', 'Toulouse', 'Nice', 'Nantes', 'Strasbourg', 'Lille'],
+    AT: ['Vienna', 'Graz', 'Linz', 'Salzburg', 'Innsbruck'],
+    TR: ['Istanbul', 'Ankara', 'Izmir', 'Gaziantep', 'Bursa', 'Mersin', 'Adana', 'Konya', 'Antalya', 'Şanlıurfa', 'Hatay'],
+    JO: ['Amman', 'Irbid', 'Zarqa', 'Aqaba', 'Madaba', 'Salt'],
+    LB: ['Beirut', 'Tripoli', 'Sidon', 'Tyre', 'Zahle'],
+    SA: ['Riyadh', 'Jeddah', 'Mecca', 'Medina', 'Dammam', 'Khobar', 'Abha'],
+    AE: ['Dubai', 'Abu Dhabi', 'Sharjah', 'Ajman', 'Al Ain'],
+    QA: ['Doha', 'Al Wakrah', 'Al Khor'],
+    KW: ['Kuwait City', 'Hawalli', 'Salmiya'],
+    EG: ['Cairo', 'Alexandria', 'Giza', 'Mansoura', 'Tanta'],
+    US: ['New York', 'Chicago', 'Houston', 'Los Angeles', 'Detroit', 'Dearborn', 'Dallas', 'Washington', 'Boston'],
+    CA: ['Toronto', 'Montreal', 'Vancouver', 'Calgary', 'Ottawa', 'Edmonton', 'Mississauga'],
+  };
+
+  function getCountryName(code, locale = lang) {
+    const norm = String(code || '').trim().toUpperCase();
+    if (!norm) return '';
+    if (norm.length === 2 && typeof Intl !== 'undefined' && Intl.DisplayNames) {
+      try {
+        const dn = new Intl.DisplayNames([locale === 'ar' ? 'ar' : 'en'], { type: 'region' });
+        return dn.of(norm) || norm;
+      } catch {
+        return norm;
+      }
+    }
+    return code;
+  }
+
   const COPY = {
     en: {
       navTitle: 'Family Introductions',
@@ -166,6 +211,7 @@
     cAge: document.getElementById('c-age'),
     cCountry: document.getElementById('c-country'),
     cCity: document.getElementById('c-city'),
+    citySuggestions: document.getElementById('city-suggestions'),
     cReloc: document.getElementById('c-reloc'),
     cProf: document.getElementById('c-prof'),
     cValues: document.getElementById('c-values'),
@@ -405,13 +451,47 @@
       chip.textContent = p;
       el.privacyPromises.appendChild(chip);
     }
+    populateCountrySelect();
   }
 
-  function getProfileCountry(p) {
-    if (p && p.country) return String(p.country).trim();
+  function populateCountrySelect() {
+    if (!el.cCountry) return;
+    const prev = el.cCountry.value;
+    const items = ISO_COUNTRIES.map((code) => ({
+      code,
+      label: getCountryName(code, lang),
+    })).sort((a, b) => a.label.localeCompare(b.label, lang === 'ar' ? 'ar' : 'en'));
+    el.cCountry.innerHTML = '';
+    const blank = document.createElement('option');
+    blank.value = '';
+    blank.textContent = lang === 'ar' ? 'اختر الدولة…' : 'Select country…';
+    el.cCountry.appendChild(blank);
+    for (const item of items) {
+      const opt = document.createElement('option');
+      opt.value = item.code;
+      opt.textContent = item.label;
+      el.cCountry.appendChild(opt);
+    }
+    if (prev) el.cCountry.value = prev;
+  }
+
+  function updateCitySuggestions(countryCode) {
+    if (!el.citySuggestions) return;
+    el.citySuggestions.innerHTML = '';
+    const list = CITY_SUGGESTIONS[String(countryCode || '').toUpperCase()] || [];
+    for (const city of list) {
+      const opt = document.createElement('option');
+      opt.value = city;
+      el.citySuggestions.appendChild(opt);
+    }
+  }
+
+  function getProfileCountryCode(p) {
+    if (p && p.countryCode) return String(p.countryCode).trim().toUpperCase();
+    if (p && p.country) return String(p.country).trim().toUpperCase();
     const loc = (p && (p[lang] || p.en) && (p[lang] || p.en).location) || '';
     const parts = loc.split(/[,،-]/).map((s) => s.trim()).filter(Boolean);
-    return parts.length > 1 ? parts[parts.length - 1] : parts[0] || '';
+    return (parts.length > 1 ? parts[parts.length - 1] : parts[0] || '').toUpperCase();
   }
 
   function renderFilters() {
@@ -430,27 +510,29 @@
     }
 
     if (el.countryFilter) {
-      const countries = new Set();
+      const codes = new Set();
       for (const p of dataset.profiles || []) {
         if (!p || !p.waliConfirmed || !p.waliFingerprint || !p.coordinatorConfirmed || !p.coordinatorFingerprint) {
           continue;
         }
-        const country = getProfileCountry(p);
-        if (country) countries.add(country);
+        const code = getProfileCountryCode(p);
+        if (code) codes.add(code);
       }
-      const sorted = Array.from(countries).sort((a, b) => a.localeCompare(b));
+      const sorted = Array.from(codes)
+        .map((code) => ({ code, label: getCountryName(code, lang) }))
+        .sort((a, b) => a.label.localeCompare(b.label, lang === 'ar' ? 'ar' : 'en'));
       el.countryFilter.innerHTML = '';
       const allOpt = document.createElement('option');
       allOpt.value = 'all';
       allOpt.textContent = c('allCountries');
       el.countryFilter.appendChild(allOpt);
-      for (const cn of sorted) {
+      for (const item of sorted) {
         const opt = document.createElement('option');
-        opt.value = cn.toLowerCase();
-        opt.textContent = cn;
+        opt.value = item.code;
+        opt.textContent = item.label;
         el.countryFilter.appendChild(opt);
       }
-      el.countryFilter.value = sorted.some((cn) => cn.toLowerCase() === countryFilter) ? countryFilter : 'all';
+      el.countryFilter.value = sorted.some((it) => it.code === countryFilter) ? countryFilter : 'all';
     }
   }
 
@@ -460,10 +542,13 @@
       if (!p || !p.waliConfirmed || !p.waliFingerprint) return false;
       if (!p.coordinatorConfirmed || !p.coordinatorFingerprint) return false;
       if (genderFilter !== 'all' && (p.gender || 'men') !== genderFilter) return false;
-      if (countryFilter !== 'all' && getProfileCountry(p).toLowerCase() !== countryFilter) return false;
+      const pCode = getProfileCountryCode(p);
+      if (countryFilter !== 'all' && pCode !== countryFilter) return false;
       if (!q) return true;
       const loc = p[lang] || p.en;
-      const hay = `${loc.name} ${p.city || ''} ${p.country || ''} ${loc.location} ${loc.origin} ${loc.profession} ${loc.summary} ${p.vouchedBy || ''}`.toLowerCase();
+      const cnEn = getCountryName(pCode, 'en');
+      const cnAr = getCountryName(pCode, 'ar');
+      const hay = `${loc.name} ${p.city || ''} ${p.country || ''} ${cnEn} ${cnAr} ${loc.location} ${loc.origin} ${loc.profession} ${loc.summary} ${p.vouchedBy || ''}`.toLowerCase();
       return hay.includes(q);
     });
 
@@ -769,15 +854,18 @@
     const gender = el.cGender.value === 'women' ? 'women' : 'men';
     const nameVal = el.cName.value.trim();
     const ageVal = el.cAge.value.trim();
-    const countryVal = el.cCountry.value.trim();
+    const countryCode = el.cCountry.value.trim().toUpperCase();
+    const countryEn = getCountryName(countryCode, 'en');
+    const countryAr = getCountryName(countryCode, 'ar');
     const cityVal = el.cCity.value.trim();
-    const locationVal = `${cityVal}, ${countryVal}`;
-    const relocVal = el.cReloc.value.trim() || locationVal;
+    const locationEn = `${cityVal}, ${countryEn}`;
+    const locationAr = `${cityVal}، ${countryAr}`;
+    const relocVal = el.cReloc.value.trim() || locationEn;
     const profVal = el.cProf.value.trim();
     const valuesVal = el.cValues.value.trim();
     const waliVal = el.cWali.value.trim();
     const coordVal = el.cCoord.value.trim();
-    if (!nameVal || !ageVal || !countryVal || !cityVal || !profVal || !valuesVal) return;
+    if (!nameVal || !ageVal || !countryCode || !cityVal || !profVal || !valuesVal) return;
 
     el.createModal.hidden = true;
     await requireNamedIdentity(async (identity) => {
@@ -792,7 +880,7 @@
         `Name / Code: ${nameVal}\n` +
         `Age: ${ageVal}\n` +
         `City: ${cityVal}\n` +
-        `Country: ${countryVal}\n` +
+        `Country: ${countryEn} (${countryCode})\n` +
         `Relocation: ${relocVal}\n` +
         `Education & Profession: ${profVal}\n` +
         `Values & Expectations: ${valuesVal}` +
@@ -801,7 +889,7 @@
 
       const thread = {
         id: threadId,
-        title: `${nameVal} · ${cityVal}, ${countryVal}`,
+        title: `${nameVal} · ${cityVal}, ${countryEn}`,
         color: '#e11d48',
         verifiable: true,
         listingCategory: 'intro',
@@ -860,7 +948,8 @@
         gender,
         anonymous: gender === 'women',
         city: cityVal,
-        country: countryVal,
+        country: countryEn,
+        countryCode,
         age: ageVal,
         coordinatorName: coordinatorLabel,
         coordinatorConfirmed,
@@ -874,8 +963,8 @@
         deleteTokenHash,
         timestamped: true,
         ...(inquiryChannelId && inquiryKey ? { inquiryChannelId, inquiryKey } : {}),
-        en: { name: nameVal, location: locationVal, origin: relocVal, profession: profVal, summary: valuesVal },
-        ar: { name: nameVal, location: locationVal, origin: relocVal, profession: profVal, summary: valuesVal },
+        en: { name: nameVal, location: locationEn, origin: relocVal, profession: profVal, summary: valuesVal },
+        ar: { name: nameVal, location: locationAr, origin: relocVal, profession: profVal, summary: valuesVal },
       };
 
       const isAr = lang === 'ar';
@@ -1409,6 +1498,9 @@
       if (e.target === el.createModal) el.createModal.hidden = true;
     });
     el.createForm.addEventListener('submit', handleCreateSubmit);
+    if (el.cCountry) {
+      el.cCountry.addEventListener('change', (e) => updateCitySuggestions(e.target.value));
+    }
 
     if (el.myIdBtn) {
       el.myIdBtn.addEventListener('click', async () => {

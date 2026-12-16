@@ -310,11 +310,14 @@
           <div class="form-grid-2 field-gap">
             <div>
               <label class="field-label" for="c-country" id="lbl-country">Country (required)</label>
-              <input id="c-country" class="text-input" type="text" required maxlength="60" placeholder="e.g. Denmark, Syria, Germany, Jordan" />
+              <select id="c-country" class="text-input" required>
+                <option value="">Select country…</option>
+              </select>
             </div>
             <div>
-              <label class="field-label" for="c-city" id="lbl-city">City (required)</label>
-              <input id="c-city" class="text-input" type="text" required maxlength="60" placeholder="e.g. Aarhus, Aleppo, Berlin" />
+              <label class="field-label" for="c-city" id="lbl-city">City / Village (required)</label>
+              <input id="c-city" class="text-input" type="text" list="city-suggestions" required maxlength="60" placeholder="e.g. Aarhus, Aleppo, Berlin" autocomplete="off" />
+              <datalist id="city-suggestions"></datalist>
             </div>
           </div>
 
