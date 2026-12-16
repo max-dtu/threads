@@ -207,9 +207,11 @@
       </div>
 
       <div class="dir-filters">
-        <input id="intro-search" class="dir-search" type="search" placeholder="Search city, profession, or origin..." autocomplete="off" />
+        <input id="intro-search" class="dir-search" type="search" placeholder="Search any city, country, or profession..." autocomplete="off" />
         <div id="gender-filters" class="filter-group" role="group" aria-label="Filter by listing type"></div>
-        <div id="region-filters" class="filter-group" role="group" aria-label="Filter by region"></div>
+        <select id="country-filter" class="dir-search" style="flex:0 1 180px;min-width:140px" aria-label="Filter by country">
+          <option value="all">All Countries</option>
+        </select>
       </div>
 
       <div id="intro-grid" class="intro-grid"></div>
@@ -307,14 +309,17 @@
 
           <div class="form-grid-2 field-gap">
             <div>
-              <label class="field-label" for="c-city" id="lbl-city">Current City &amp; Country</label>
-              <input id="c-city" class="text-input" type="text" required maxlength="80" placeholder="e.g. Aleppo, Syria or Aarhus, Denmark" />
+              <label class="field-label" for="c-country" id="lbl-country">Country (required)</label>
+              <input id="c-country" class="text-input" type="text" required maxlength="60" placeholder="e.g. Denmark, Syria, Germany, Jordan" />
             </div>
             <div>
-              <label class="field-label" for="c-reloc" id="lbl-reloc">Openness to Relocating</label>
-              <input id="c-reloc" class="text-input" type="text" maxlength="80" placeholder="e.g. Europe / Local" />
+              <label class="field-label" for="c-city" id="lbl-city">City (required)</label>
+              <input id="c-city" class="text-input" type="text" required maxlength="60" placeholder="e.g. Aarhus, Aleppo, Berlin" />
             </div>
           </div>
+
+          <label class="field-label field-gap" for="c-reloc" id="lbl-reloc">Openness to Relocating (optional)</label>
+          <input id="c-reloc" class="text-input" type="text" maxlength="80" placeholder="e.g. Open to any country / Local only" />
 
           <label class="field-label field-gap" for="c-prof" id="lbl-prof">Education &amp; Profession</label>
           <input id="c-prof" class="text-input" type="text" required maxlength="100" placeholder="e.g. Teacher / Engineer" />

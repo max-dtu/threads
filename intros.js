@@ -23,12 +23,11 @@
         '✓ Mutual Family sign-off (Person ↔ Wali) required',
         '✓ Trusted Coordinator / Imam / Elder verification required',
       ],
-      searchPlaceholder: 'Search city, profession, or origin...',
+      searchPlaceholder: 'Search any city, country, or profession...',
       all: 'All',
       men: 'Men',
       women: 'Women (Anonymous)',
-      europe: 'Europe',
-      syria: 'Syria',
+      allCountries: 'All Countries',
       yearsOld: 'yrs',
       anonBadge: 'Anonymous · Family-Filtered',
       messageBtn: 'Send Private Inquiry',
@@ -66,12 +65,11 @@
         '✓ يتطلب توقيعاً متبادلاً للعائلة (الشخص ↔ الولي)',
         '✓ يتطلب توثيق منسّق / إمام / كبير عائلة موثّق',
       ],
-      searchPlaceholder: 'ابحث بالمدينة أو المهنة أو الأصل...',
+      searchPlaceholder: 'ابحث عن أي مدينة أو دولة أو مهنة...',
       all: 'الكل',
       men: 'رجال',
       women: 'نساء (مجهول الهوية)',
-      europe: 'أوروبا',
-      syria: 'سوريا',
+      allCountries: 'كل الدول',
       yearsOld: 'سنة',
       anonBadge: 'مجهول الهوية · بإشراف الأهل',
       messageBtn: 'إرسال طلب تعارف خاص',
@@ -101,7 +99,7 @@
   let activeView = 'browse'; // 'browse' | 'my' | 'thread'
   let prevListView = 'my';
   let genderFilter = 'all';
-  let regionFilter = 'all';
+  let countryFilter = 'all';
   let searchQuery = '';
   let dataset = { version: 1, profiles: [] };
   let myThreads = [];
@@ -130,7 +128,7 @@
     privacyPromises: document.getElementById('privacy-promises'),
     search: document.getElementById('intro-search'),
     genderFilters: document.getElementById('gender-filters'),
-    regionFilters: document.getElementById('region-filters'),
+    countryFilter: document.getElementById('country-filter'),
     grid: document.getElementById('intro-grid'),
 
     myTitle: document.getElementById('my-title'),
@@ -166,6 +164,7 @@
     cGender: document.getElementById('c-gender'),
     cName: document.getElementById('c-name'),
     cAge: document.getElementById('c-age'),
+    cCountry: document.getElementById('c-country'),
     cCity: document.getElementById('c-city'),
     cReloc: document.getElementById('c-reloc'),
     cProf: document.getElementById('c-prof'),
@@ -408,6 +407,13 @@
     }
   }
 
+  function getProfileCountry(p) {
+    if (p && p.country) return String(p.country).trim();
+    const loc = (p && (p[lang] || p.en) && (p[lang] || p.en).location) || '';
+    const parts = loc.split(/[,،-]/).map((s) => s.trim()).filter(Boolean);
+    return parts.length > 1 ? parts[parts.length - 1] : parts[0] || '';
+  }
+
   function renderFilters() {
     el.genderFilters.innerHTML = '';
     for (const val of ['all', 'men', 'women']) {
@@ -423,18 +429,28 @@
       el.genderFilters.appendChild(btn);
     }
 
-    el.regionFilters.innerHTML = '';
-    for (const val of ['all', 'europe', 'syria']) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `entry-pill${regionFilter === val ? ' is-active' : ''}`;
-      btn.textContent = c(val);
-      btn.addEventListener('click', () => {
-        regionFilter = val;
-        renderFilters();
-        renderGrid();
-      });
-      el.regionFilters.appendChild(btn);
+    if (el.countryFilter) {
+      const countries = new Set();
+      for (const p of dataset.profiles || []) {
+        if (!p || !p.waliConfirmed || !p.waliFingerprint || !p.coordinatorConfirmed || !p.coordinatorFingerprint) {
+          continue;
+        }
+        const country = getProfileCountry(p);
+        if (country) countries.add(country);
+      }
+      const sorted = Array.from(countries).sort((a, b) => a.localeCompare(b));
+      el.countryFilter.innerHTML = '';
+      const allOpt = document.createElement('option');
+      allOpt.value = 'all';
+      allOpt.textContent = c('allCountries');
+      el.countryFilter.appendChild(allOpt);
+      for (const cn of sorted) {
+        const opt = document.createElement('option');
+        opt.value = cn.toLowerCase();
+        opt.textContent = cn;
+        el.countryFilter.appendChild(opt);
+      }
+      el.countryFilter.value = sorted.some((cn) => cn.toLowerCase() === countryFilter) ? countryFilter : 'all';
     }
   }
 
@@ -444,10 +460,10 @@
       if (!p || !p.waliConfirmed || !p.waliFingerprint) return false;
       if (!p.coordinatorConfirmed || !p.coordinatorFingerprint) return false;
       if (genderFilter !== 'all' && (p.gender || 'men') !== genderFilter) return false;
-      if (regionFilter !== 'all' && p.region !== regionFilter) return false;
+      if (countryFilter !== 'all' && getProfileCountry(p).toLowerCase() !== countryFilter) return false;
       if (!q) return true;
       const loc = p[lang] || p.en;
-      const hay = `${loc.name} ${loc.location} ${loc.origin} ${loc.profession} ${loc.summary} ${p.vouchedBy || ''}`.toLowerCase();
+      const hay = `${loc.name} ${p.city || ''} ${p.country || ''} ${loc.location} ${loc.origin} ${loc.profession} ${loc.summary} ${p.vouchedBy || ''}`.toLowerCase();
       return hay.includes(q);
     });
 
@@ -753,20 +769,21 @@
     const gender = el.cGender.value === 'women' ? 'women' : 'men';
     const nameVal = el.cName.value.trim();
     const ageVal = el.cAge.value.trim();
+    const countryVal = el.cCountry.value.trim();
     const cityVal = el.cCity.value.trim();
-    const relocVal = el.cReloc.value.trim() || cityVal;
+    const locationVal = `${cityVal}, ${countryVal}`;
+    const relocVal = el.cReloc.value.trim() || locationVal;
     const profVal = el.cProf.value.trim();
     const valuesVal = el.cValues.value.trim();
     const waliVal = el.cWali.value.trim();
     const coordVal = el.cCoord.value.trim();
-    if (!nameVal || !ageVal || !cityVal || !profVal || !valuesVal) return;
+    if (!nameVal || !ageVal || !countryVal || !cityVal || !profVal || !valuesVal) return;
 
     el.createModal.hidden = true;
     await requireNamedIdentity(async (identity) => {
       const now = Date.now();
       const threadId = createId();
       const listingId = `intro-${threadId.slice(0, 8)}`;
-      const regionVal = /syria|aleppo|damascus|homs|idlib|سوريا|حلب|دمشق|حمص/i.test(cityVal) ? 'syria' : 'europe';
 
       const cardText =
         `--- Family Introduction (Card #1) ---\n` +
@@ -775,6 +792,7 @@
         `Name / Code: ${nameVal}\n` +
         `Age: ${ageVal}\n` +
         `City: ${cityVal}\n` +
+        `Country: ${countryVal}\n` +
         `Relocation: ${relocVal}\n` +
         `Education & Profession: ${profVal}\n` +
         `Values & Expectations: ${valuesVal}` +
@@ -783,7 +801,7 @@
 
       const thread = {
         id: threadId,
-        title: `${nameVal} · ${cityVal}`,
+        title: `${nameVal} · ${cityVal}, ${countryVal}`,
         color: '#e11d48',
         verifiable: true,
         listingCategory: 'intro',
@@ -841,7 +859,8 @@
         id: listingId,
         gender,
         anonymous: gender === 'women',
-        region: regionVal,
+        city: cityVal,
+        country: countryVal,
         age: ageVal,
         coordinatorName: coordinatorLabel,
         coordinatorConfirmed,
@@ -855,8 +874,8 @@
         deleteTokenHash,
         timestamped: true,
         ...(inquiryChannelId && inquiryKey ? { inquiryChannelId, inquiryKey } : {}),
-        en: { name: nameVal, location: cityVal, origin: relocVal, profession: profVal, summary: valuesVal },
-        ar: { name: nameVal, location: cityVal, origin: relocVal, profession: profVal, summary: valuesVal },
+        en: { name: nameVal, location: locationVal, origin: relocVal, profession: profVal, summary: valuesVal },
+        ar: { name: nameVal, location: locationVal, origin: relocVal, profession: profVal, summary: valuesVal },
       };
 
       const isAr = lang === 'ar';
@@ -1371,6 +1390,12 @@
       searchQuery = e.target.value;
       renderGrid();
     });
+    if (el.countryFilter) {
+      el.countryFilter.addEventListener('change', (e) => {
+        countryFilter = e.target.value;
+        renderGrid();
+      });
+    }
 
     const openCreate = () => {
       el.createModal.hidden = false;
@@ -1541,6 +1566,7 @@
     }
 
     await fetchRemoteProfiles();
+    renderFilters();
     renderGrid();
     await handleHashInvite();
     pollSyncedThreads();
