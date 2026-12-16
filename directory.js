@@ -13,6 +13,11 @@
     en: {
       backToApp: '← Open App',
       navTitle: 'Browse',
+      vouchersBtn: 'Trusted Vouchers',
+      vouchersModalTitle: 'Trusted Vouchers Registry',
+      vouchersModalDesc: 'Organizations, local mosques/churches, school offices, and regional coordinators whose public Verification IDs have been confirmed.',
+      vouchersEmpty: 'No trusted vouchers listed yet. Verified partner NGOs, local coordinators, and community references will appear here.',
+      viewRawRegistry: 'Inspect raw public list (vouchers.json) ↗',
       curatorBtn: 'Curator',
       tabDonations: 'Donations',
       tabTeachers: 'Services & Goods',
@@ -101,6 +106,11 @@
     ar: {
       backToApp: '← فتح التطبيق',
       navTitle: 'تصفّح',
+      vouchersBtn: 'الضامنون الموثوقون',
+      vouchersModalTitle: 'سجل الضامنين الموثوقين',
+      vouchersModalDesc: 'الجمعيات، المساجد والكنائس، المكاتب التعليمية، والمنسّقون الإقليميون الذين تم التحقق من معرّفاتهم العامة.',
+      vouchersEmpty: 'لا يوجد ضامنون موثوقون مضافون بعد. ستظهر هنا الجمعيات والمنسّقون والجهات المحلية الموثّقة.',
+      viewRawRegistry: 'فحص السجل العام الخام (vouchers.json) ↗',
       curatorBtn: 'إدارة القائمة',
       tabDonations: 'تبرعات',
       tabTeachers: 'خدمات ومنتجات',
@@ -206,6 +216,7 @@
   const el = {
     openAppLink: document.getElementById('open-app-link'),
     navBrandTitle: document.getElementById('nav-brand-title'),
+    vouchersBtn: document.getElementById('vouchers-btn'),
     curatorBtn: document.getElementById('curator-btn'),
     langToggle: document.getElementById('dir-lang-toggle'),
     themeToggle: document.getElementById('dir-theme-toggle'),
@@ -224,6 +235,10 @@
     proofModal: document.getElementById('proof-modal'),
     proofModalTitle: document.getElementById('proof-modal-title'),
     proofModalBody: document.getElementById('proof-modal-body'),
+    vouchersModal: document.getElementById('vouchers-modal'),
+    vouchersCloseBtn: document.getElementById('vouchers-close-btn'),
+    vouchersModalTitle: document.getElementById('vouchers-modal-title'),
+    vouchersModalBody: document.getElementById('vouchers-modal-body'),
     proofCloseBtn: document.getElementById('proof-close-btn'),
 
     submitModal: document.getElementById('submit-modal'),
@@ -346,6 +361,7 @@
     el.langToggle.textContent = lang === 'ar' ? 'EN' : 'AR';
     el.openAppLink.textContent = c('backToApp');
     el.navBrandTitle.textContent = c('navTitle');
+    if (el.vouchersBtn) el.vouchersBtn.textContent = c('vouchersBtn');
     el.curatorBtn.textContent = c('curatorBtn');
     el.heroTitle.textContent = c('heroTitle');
     el.heroSubtitle.textContent = c('heroSub');
@@ -1099,6 +1115,103 @@
     el.proofModal.hidden = false;
   }
 
+  function openVouchersModal() {
+    if (!el.vouchersModal || !el.vouchersModalBody) return;
+    el.vouchersModalTitle.textContent = c('vouchersModalTitle');
+    el.vouchersModalBody.innerHTML = '';
+
+    const desc = document.createElement('p');
+    desc.className = 'modal-desc';
+    desc.textContent = c('vouchersModalDesc');
+    el.vouchersModalBody.appendChild(desc);
+
+    const entries = Array.from(trustedVouchersMap.values());
+    if (entries.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'security-status-box';
+      empty.textContent = c('vouchersEmpty');
+      el.vouchersModalBody.appendChild(empty);
+    } else {
+      const list = document.createElement('div');
+      list.style.display = 'flex';
+      list.style.flexDirection = 'column';
+      list.style.gap = '10px';
+
+      for (const v of entries) {
+        const card = document.createElement('div');
+        card.className = 'security-status-box';
+        card.style.flexDirection = 'column';
+        card.style.alignItems = 'flex-start';
+        card.style.gap = '6px';
+
+        const top = document.createElement('div');
+        top.style.display = 'flex';
+        top.style.flexWrap = 'wrap';
+        top.style.alignItems = 'center';
+        top.style.gap = '8px';
+
+        const nameEl = document.createElement('strong');
+        nameEl.textContent = `✓ ${v.name || v.fingerprint}`;
+        const fpCode = document.createElement('code');
+        fpCode.className = 'fingerprint-code';
+        fpCode.textContent = v.fingerprint;
+        top.append(nameEl, fpCode);
+        card.appendChild(top);
+
+        const metaParts = [];
+        if (v.role) metaParts.push(v.role);
+        if (v.confirmedBy) metaParts.push(`${c('regionalChainPrefix')}: ${v.confirmedBy}`);
+        if (v.verifiedBy && !v.confirmedBy) metaParts.push(v.verifiedBy);
+        if (metaParts.length > 0) {
+          const meta = document.createElement('span');
+          meta.textContent = metaParts.join(' · ');
+          card.appendChild(meta);
+        }
+
+        const badgeBar = document.createElement('div');
+        badgeBar.className = 'verify-quick-actions';
+        badgeBar.style.marginTop = '4px';
+
+        const pastCount = getVoucherDeliveredCount(v.fingerprint);
+        if (pastCount > 0) {
+          const tr = document.createElement('span');
+          tr.className = 'track-record-badge';
+          tr.textContent = formatTrackRecord(pastCount);
+          badgeBar.appendChild(tr);
+        }
+
+        if (v.publicProofUrl && /^https?:\/\//i.test(v.publicProofUrl)) {
+          const pubLink = document.createElement('a');
+          pubLink.className = 'action-verify';
+          pubLink.href = v.publicProofUrl;
+          pubLink.target = '_blank';
+          pubLink.rel = 'noopener noreferrer';
+          pubLink.textContent = c('publicProofBtn');
+          badgeBar.appendChild(pubLink);
+        }
+
+        if (badgeBar.childElementCount > 0) {
+          card.appendChild(badgeBar);
+        }
+        list.appendChild(card);
+      }
+      el.vouchersModalBody.appendChild(list);
+    }
+
+    const footer = document.createElement('div');
+    footer.style.marginTop = '14px';
+    footer.style.fontSize = '0.8rem';
+    const rawLink = document.createElement('a');
+    rawLink.href = './vouchers.json';
+    rawLink.target = '_blank';
+    rawLink.rel = 'noopener noreferrer';
+    rawLink.textContent = c('viewRawRegistry');
+    footer.appendChild(rawLink);
+    el.vouchersModalBody.appendChild(footer);
+
+    el.vouchersModal.hidden = false;
+  }
+
   // ---------- Interactive Vetting & Approval Flow ----------
   function openSubmitModal() {
     vettedCandidate = null;
@@ -1348,6 +1461,17 @@
       if (e.target === el.curatorModal) el.curatorModal.hidden = true;
     });
 
+    if (el.vouchersBtn) {
+      el.vouchersBtn.addEventListener('click', openVouchersModal);
+    }
+    if (el.vouchersCloseBtn) {
+      el.vouchersCloseBtn.addEventListener('click', () => (el.vouchersModal.hidden = true));
+    }
+    if (el.vouchersModal) {
+      el.vouchersModal.addEventListener('click', (e) => {
+        if (e.target === el.vouchersModal) el.vouchersModal.hidden = true;
+      });
+    }
     el.proofCloseBtn.addEventListener('click', () => (el.proofModal.hidden = true));
     el.proofModal.addEventListener('click', (e) => {
       if (e.target === el.proofModal) el.proofModal.hidden = true;
@@ -1356,6 +1480,7 @@
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         el.proofModal.hidden = true;
+        if (el.vouchersModal) el.vouchersModal.hidden = true;
         el.submitModal.hidden = true;
         el.curatorModal.hidden = true;
       }
