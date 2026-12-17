@@ -4984,10 +4984,30 @@
   }
 
   async function clearAllData() {
+    const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+    const listedThreads = (state.threads || []).filter((t) => t && t.listedOnBoard && t.listingId && t.deleteToken);
+    const browseNote =
+      listedThreads.length > 0
+        ? isAr
+          ? '\n\nسيتم أيضاً إزالة إعلاناتك المفتوحة من قائمة التصفّح (بينما تبقى التبرعات قيد التنفيذ أو المُسلَّمة منشورة للشفافية).'
+          : '\n\nYour open Browse listings will also be unlisted (in-progress or delivered donations stay public for transparency).'
+        : '';
     const confirmed = window.confirm(
-      'Erase ALL threads, attachments, voice notes, and encryption settings stored in this browser? This cannot be undone.'
+      (isAr
+        ? 'مسح جميع المحادثات والمرفقات والرسائل الصوتية وإعدادات التشفير المحفوظة في هذا المتصفح؟ لا يمكن التراجع عن هذا الإجراء.'
+        : 'Erase ALL threads, attachments, voice notes, and encryption settings stored in this browser? This cannot be undone.') +
+        browseNote
     );
     if (!confirmed) return;
+
+    for (const th of listedThreads) {
+      await unlistBrowseListing(th, { skipConfirm: true });
+    }
+    try {
+      localStorage.removeItem('threads_board_local_v1');
+    } catch {
+      // ignore
+    }
 
     revokeRenderedUrls();
     await window.ThreadsStorage.clearAll();
@@ -4995,8 +5015,12 @@
     cancelEdit();
     clearPendingAttachments();
     el.lockScreen.hidden = true;
+    el.app.setAttribute('data-view', 'list');
+    if (window.location.hash.startsWith('#/thread/')) {
+      window.history.replaceState({}, '', window.location.pathname + window.location.search);
+    }
     render();
-    showToast('All local data erased');
+    showToast(isAr ? 'تم مسح جميع البيانات المحلية' : 'All local data erased');
   }
 
   // ---------- Thread Modal ----------
