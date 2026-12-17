@@ -192,28 +192,20 @@
     vetSummary: document.getElementById('vet-summary'),
     vetProofUrl: document.getElementById('vet-proof-url'),
     vetError: document.getElementById('vet-error'),
-    vetApproveBtn: document.getElementById('vet-approve-btn'),
-
-    curatorModal: document.getElementById('curator-modal'),
-    curatorCloseBtn: document.getElementById('curator-close-btn'),
-    curatorCancelBtn: document.getElementById('curator-cancel-btn'),
-    curatorForm: document.getElementById('curator-form'),
-    curOwner: document.getElementById('cur-owner'),
-    curRepo: document.getElementById('cur-repo'),
-    curToken: document.getElementById('cur-token'),
-    curModeCheckbox: document.getElementById('cur-mode-checkbox'),
-
     toast: document.getElementById('dir-toast'),
   };
 
-  function detectLang() {
-    try {
-      const saved = localStorage.getItem(LANG_KEY);
-      if (saved === 'en' || saved === 'ar') return saved;
-    } catch {
-      // ignore
-    }
-    return navigator.language && navigator.language.toLowerCase().startsWith('ar') ? 'ar' : 'en';
+  const { h } = window.ThreadsUI;
+  const showToast = window.ThreadsUI.createToaster(el.toast);
+
+  function shareBrowseListing(section, item, title) {
+    const url = `${window.location.origin}${window.location.pathname}?tab=${encodeURIComponent(section)}&id=${encodeURIComponent(item.id)}`;
+    window.ThreadsUI.shareOrCopyUrl({
+      title: title || 'Threads Listing',
+      text: title ? `${title} — Browse on Threads` : 'Browse on Threads',
+      url,
+      onCopied: () => showToast('✓ Listing link copied!'),
+    });
   }
 
   function loadCuratorConfig() {
@@ -250,17 +242,8 @@
     }
   }
 
-  function showToast(msg) {
-    el.toast.textContent = msg;
-    el.toast.hidden = false;
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-      el.toast.hidden = true;
-    }, 2800);
-  }
-
   function c(key) {
-    return (COPY[lang] && COPY[lang][key]) || COPY.en[key] || key;
+    return COPY.en[key] || key;
   }
 
   function initTheme() {
@@ -707,13 +690,28 @@
         actions.appendChild(fullNote);
       }
 
-      const flagBtn = document.createElement('button');
-      flagBtn.type = 'button';
-      flagBtn.className = 'flag-link-btn';
-      flagBtn.title = c('reportBtn');
-      flagBtn.textContent = `⚑ ${c('reportBtn')}`;
-      flagBtn.addEventListener('click', () => flagBoardItem('circles', item.id));
-      actions.appendChild(flagBtn);
+      actions.append(
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'btn btn-ghost small-btn',
+            style: 'border:1px solid var(--border)',
+            onclick: () => shareBrowseListing('clubs', item, loc.title),
+          },
+          '↗ Share'
+        ),
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'flag-link-btn',
+            title: c('reportBtn'),
+            onclick: () => flagBoardItem('circles', item.id),
+          },
+          `⚑ ${c('reportBtn')}`
+        )
+      );
 
       card.append(top, venueBox, summary, ice, trust, seatWrap, actions);
       el.reqGrid.appendChild(card);
@@ -736,7 +734,7 @@
       if (activeSection === 'donations' && categoryFilter !== 'all' && req.category !== categoryFilter) return false;
       if (!q) return true;
       const loc = req[lang] || req.en;
-      const hay = `${loc.title} ${loc.location} ${loc.need} ${loc.summary} ${req.vouchedBy || ''}`.toLowerCase();
+      const hay = `${req.id} ${loc.title} ${loc.location} ${loc.need} ${loc.summary} ${req.vouchedBy || ''}`.toLowerCase();
       return hay.includes(q);
     });
 
@@ -892,13 +890,28 @@
         }
       }
 
-      const flagBtn = document.createElement('button');
-      flagBtn.type = 'button';
-      flagBtn.className = 'flag-link-btn';
-      flagBtn.title = c('reportBtn');
-      flagBtn.textContent = `⚑ ${c('reportBtn')}`;
-      flagBtn.addEventListener('click', () => flagBoardItem('requests', req.id));
-      actions.appendChild(flagBtn);
+      actions.append(
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'btn btn-ghost small-btn',
+            style: 'border:1px solid var(--border)',
+            onclick: () => shareBrowseListing(activeSection, req, loc.title),
+          },
+          '↗ Share'
+        ),
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'flag-link-btn',
+            title: c('reportBtn'),
+            onclick: () => flagBoardItem('requests', req.id),
+          },
+          `⚑ ${c('reportBtn')}`
+        )
+      );
 
       card.append(top, needBox, summary, trust, actions);
 
@@ -1328,203 +1341,15 @@
     el.vouchersModal.hidden = false;
   }
 
-  // ---------- Interactive Vetting & Approval Flow ----------
-  function openSubmitModal() {
-    vettedCandidate = null;
-    el.vetChecks.hidden = true;
-    el.vetChecks.innerHTML = '';
-    el.vetForm.hidden = true;
-    el.vetNofileFooter.hidden = false;
-    el.vetError.hidden = true;
-    el.vetFileInput.value = '';
-    el.submitModal.hidden = false;
-  }
-
-  function addVetCheck(statusClass, text) {
-    const div = document.createElement('div');
-    div.className = `vet-check-item ${statusClass}`;
-    div.textContent = text;
-    el.vetChecks.appendChild(div);
-  }
-
-  async function handleVetFile(file) {
-    if (!file) return;
-    el.vetChecks.innerHTML = '';
-    el.vetChecks.hidden = false;
-    el.vetError.hidden = true;
-
-    try {
-      const raw = await file.text();
-      const bundle = JSON.parse(raw);
-      if (!bundle || bundle.format !== 'threads-verifiable-v1' || !bundle.thread) {
-        throw new Error('Not a valid Threads signed record (.vthread.json).');
-      }
-
-      const thread = bundle.thread;
-      const ver = await window.ThreadsChain.verifyThreadChain(thread);
-      if (!ver.valid) {
-        addVetCheck('bad', `✗ Rejected — Tampering detected: ${ver.reason}`);
-        el.vetForm.hidden = true;
-        el.vetNofileFooter.hidden = false;
-        vettedCandidate = null;
-        return;
-      }
-
-      addVetCheck('ok', `✓ Signatures & hash chain verified (${ver.checkedNodes} signed entries)`);
-
-      if (ver.participants.length >= 2) {
-        const voucher = ver.participants[1];
-        addVetCheck(
-          'ok',
-          `✓ Independent voucher signed off: ${voucher.name}${voucher.role ? ` (${voucher.role})` : ''} · ${voucher.fingerprint}`
-        );
-      } else {
-        addVetCheck(
-          'warn',
-          '⚠ Only 1 signer so far — recommended to get an independent local voucher Sign-Off before listing.'
-        );
-      }
-
-      const anchors = thread.anchors || [];
-      if (anchors.length > 0) {
-        addVetCheck('ok', `✓ Permanently timestamped (${anchors.length} checkpoint${anchors.length === 1 ? '' : 's'})`);
-      } else {
-        addVetCheck('warn', '⚠ Not timestamped yet — requester can click "Lock & Timestamp" first.');
-      }
-
-      vettedCandidate = { thread, verification: ver };
-
-      // Auto-populate form from thread metadata & first message
-      const firstText = (thread.messages && thread.messages[0] && thread.messages[0].text) || '';
-      const hasLedger = (thread.messages || []).some((m) => m.kind === 'ledger');
-      el.vetTitle.value = thread.title || '';
-      el.vetLocation.value = '';
-      el.vetCategory.value = hasLedger ? 'funds' : 'equipment';
-      el.vetStudents.value = '100';
-      el.vetNeed.value = thread.title || '';
-      el.vetSummary.value = firstText.slice(0, 380);
-      el.vetProofUrl.value = '';
-
-      el.vetForm.hidden = false;
-      el.vetNofileFooter.hidden = true;
-    } catch (err) {
-      addVetCheck('bad', `✗ ${err.message || 'Could not read signed file'}`);
-      el.vetForm.hidden = true;
-      el.vetNofileFooter.hidden = false;
-      vettedCandidate = null;
-    }
-  }
-
-  async function handleVetApprove(e) {
-    e.preventDefault();
-    if (!vettedCandidate) return;
-    el.vetError.hidden = true;
-
-    const { thread, verification } = vettedCandidate;
-    const reqPart = verification.participants[0] || { name: 'Requester', fingerprint: '' };
-    const voucherPart = verification.participants[1] || {
-      name: curatorCfg.owner ? `Curator (${curatorCfg.owner})` : 'Board Curator',
-      fingerprint: reqPart.fingerprint,
-    };
-
-    const titleVal = el.vetTitle.value.trim();
-    const locVal = el.vetLocation.value.trim();
-    const needVal = el.vetNeed.value.trim();
-    const sumVal = el.vetSummary.value.trim();
-    const studentsVal = Math.max(1, parseInt(el.vetStudents.value, 10) || 100);
-    const proofUrl = el.vetProofUrl.value.trim();
-    const today = new Date().toISOString().slice(0, 10);
-
-    const newReq = {
-      id: `${thread.id.slice(0, 12)}-${Date.now().toString(36)}`,
-      status: 'open',
-      category:
-        el.vetCategory.value === 'funds'
-          ? 'funds'
-          : el.vetCategory.value === 'skills'
-            ? 'skills'
-            : 'equipment',
-      studentsImpacted: studentsVal,
-      timestamped: (thread.anchors || []).length > 0,
-      vouchedBy: voucherPart.role ? `${voucherPart.name} (${voucherPart.role})` : voucherPart.name,
-      voucherFingerprint: voucherPart.fingerprint,
-      requesterName: reqPart.role ? `${reqPart.name} (${reqPart.role})` : reqPart.name,
-      requesterFingerprint: reqPart.fingerprint,
-      tipHash: verification.tipHash,
-      ...(proofUrl ? { proofUrl } : {}),
-      createdAt: today,
-      en: {
-        title: titleVal,
-        location: locVal,
-        need: needVal,
-        summary: sumVal,
-      },
-      ar: {
-        title: titleVal,
-        location: locVal,
-        need: needVal,
-        summary: sumVal,
-      },
-      milestones: [
-        {
-          date: today,
-          labelEn: `Cryptographically verified (${verification.checkedNodes} signed entries) & approved to board`,
-        },
-      ],
-    };
-
-    el.vetApproveBtn.disabled = true;
-    try {
-      dataset.requests = [newReq, ...(dataset.requests || [])];
-      dataset.isDemo = false;
-      el.demoBanner.hidden = true;
-      await persistBoard(`Approve vetted request: ${titleVal}`);
-      el.submitModal.hidden = true;
-    } finally {
-      el.vetApproveBtn.disabled = false;
-    }
-  }
-
-  // ---------- Curator Modal ----------
-  function openCuratorModal() {
-    el.curOwner.value = curatorCfg.owner || '';
-    el.curRepo.value = curatorCfg.repo || '';
-    el.curToken.value = curatorCfg.token || '';
-    el.curModeCheckbox.checked = Boolean(curatorCfg.curatorMode);
-    el.curatorModal.hidden = false;
-  }
-
-  function handleCuratorSave(e) {
-    e.preventDefault();
-    curatorCfg = {
-      owner: el.curOwner.value.trim(),
-      repo: el.curRepo.value.trim(),
-      token: el.curToken.value.trim(),
-      curatorMode: el.curModeCheckbox.checked,
-    };
-    saveCuratorConfig();
-    el.curatorModal.hidden = true;
-    renderGrid();
-    showToast('Curator settings saved');
-  }
-
   async function init() {
-    initTheme();
+    window.ThreadsUI.initTheme();
     applyLang();
 
-    el.themeToggle.addEventListener('click', toggleTheme);
+    el.themeToggle.addEventListener('click', () => window.ThreadsUI.toggleTheme());
 
     el.dirSearch.addEventListener('input', (e) => {
       searchQuery = e.target.value;
       renderGrid();
-    });
-
-    if (el.submitReqBtn) el.submitReqBtn.addEventListener('click', () => {
-      if (activeSection === 'clubs') {
-        window.location.href = './circles.html';
-        return;
-      }
-      openSubmitModal();
     });
 
     el.browseTabs.forEach((tab) => {
@@ -1535,42 +1360,6 @@
         renderGrid();
       });
     });
-    if (el.submitCloseBtn && el.submitModal) el.submitCloseBtn.addEventListener('click', () => (el.submitModal.hidden = true));
-    if (el.submitDoneBtn && el.submitModal) el.submitDoneBtn.addEventListener('click', () => (el.submitModal.hidden = true));
-    if (el.vetCancelBtn && el.submitModal) el.vetCancelBtn.addEventListener('click', () => (el.submitModal.hidden = true));
-    if (el.submitModal) {
-      el.submitModal.addEventListener('click', (e) => {
-        if (e.target === el.submitModal) el.submitModal.hidden = true;
-      });
-    }
-
-    if (el.vetDropzone && el.vetFileInput) {
-      el.vetDropzone.addEventListener('click', () => el.vetFileInput.click());
-      el.vetDropzone.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          el.vetFileInput.click();
-        }
-      });
-    }
-    if (el.vetFileInput) {
-      el.vetFileInput.addEventListener('change', (e) => {
-        const f = e.target.files && e.target.files[0];
-        handleVetFile(f);
-        e.target.value = '';
-      });
-    }
-    if (el.vetForm) el.vetForm.addEventListener('submit', handleVetApprove);
-
-    if (el.curatorBtn) el.curatorBtn.addEventListener('click', openCuratorModal);
-    if (el.curatorCloseBtn && el.curatorModal) el.curatorCloseBtn.addEventListener('click', () => (el.curatorModal.hidden = true));
-    if (el.curatorCancelBtn && el.curatorModal) el.curatorCancelBtn.addEventListener('click', () => (el.curatorModal.hidden = true));
-    if (el.curatorForm) el.curatorForm.addEventListener('submit', handleCuratorSave);
-    if (el.curatorModal) {
-      el.curatorModal.addEventListener('click', (e) => {
-        if (e.target === el.curatorModal) el.curatorModal.hidden = true;
-      });
-    }
 
     if (el.vouchersBtn) {
       el.vouchersBtn.addEventListener('click', openVouchersModal);
@@ -1592,8 +1381,6 @@
       if (e.key === 'Escape') {
         el.proofModal.hidden = true;
         if (el.vouchersModal) el.vouchersModal.hidden = true;
-        if (el.submitModal) el.submitModal.hidden = true;
-        if (el.curatorModal) el.curatorModal.hidden = true;
       }
     });
 
@@ -1719,6 +1506,7 @@
     const params = new URLSearchParams(window.location.search);
     const urlTab = params.get('tab');
     const urlCat = params.get('cat');
+    const urlId = (params.get('id') || '').trim();
     if (urlTab === 'donations' || urlTab === 'teachers' || urlTab === 'clubs') {
       activeSection = urlTab;
     } else if (urlCat === 'skills') {
@@ -1726,6 +1514,11 @@
     } else if (urlCat === 'equipment' || urlCat === 'funds') {
       activeSection = 'donations';
       categoryFilter = urlCat;
+    }
+    if (urlId) {
+      searchQuery = urlId;
+      if (el.dirSearch) el.dirSearch.value = urlId;
+      statusFilter = 'all';
     }
 
     applyLang();

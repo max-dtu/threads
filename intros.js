@@ -194,44 +194,8 @@
     return (COPY[lang] && COPY[lang][key]) || COPY.en[key] || key;
   }
 
-  function showToast(msg, ms = 3600) {
-    el.toast.textContent = msg;
-    el.toast.hidden = false;
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-      el.toast.hidden = true;
-    }, ms);
-  }
-
-  function formatTime(ts) {
-    try {
-      return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    } catch {
-      return '';
-    }
-  }
-
-  function initTheme() {
-    let saved = null;
-    try {
-      saved = localStorage.getItem(THEME_KEY);
-    } catch {
-      saved = null;
-    }
-    const prefersDark =
-      window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-    document.documentElement.setAttribute('data-theme', saved || (prefersDark ? 'dark' : 'light'));
-  }
-
-  function toggleTheme() {
-    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-    document.documentElement.setAttribute('data-theme', next);
-    try {
-      localStorage.setItem(THEME_KEY, next);
-    } catch {
-      // ignore
-    }
-  }
+  const { initTheme, toggleTheme, formatTime } = window.ThreadsUI;
+  const showToast = window.ThreadsUI.createToaster(el.toast);
 
   function loadMyThreads() {
     try {

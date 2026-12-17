@@ -482,30 +482,14 @@
     el.themeMenuLabel.textContent = isDark ? 'Light Mode' : 'Dark Mode';
   }
 
+  const { h } = window.ThreadsUI;
+
   function initTheme() {
-    let saved = null;
-    try {
-      saved = localStorage.getItem(THEME_KEY);
-    } catch {
-      saved = null;
-    }
-    const prefersDark =
-      window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-    const theme = saved || (prefersDark ? 'dark' : 'light');
-    document.documentElement.setAttribute('data-theme', theme);
-    updateThemeLabel();
+    window.ThreadsUI.initTheme(() => updateThemeLabel());
   }
 
   function toggleTheme() {
-    const current = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-    const next = current === 'dark' ? 'light' : 'dark';
-    document.documentElement.setAttribute('data-theme', next);
-    updateThemeLabel();
-    try {
-      localStorage.setItem(THEME_KEY, next);
-    } catch {
-      // ignore
-    }
+    window.ThreadsUI.toggleTheme(() => updateThemeLabel());
   }
 
   // ---------- Formatting Helpers ----------
@@ -597,14 +581,7 @@
     }
   }
 
-  function showToast(message, durationMs = 3200) {
-    el.toast.textContent = message;
-    el.toast.hidden = false;
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-      el.toast.hidden = true;
-    }, durationMs);
-  }
+  const showToast = window.ThreadsUI.createToaster(el.toast);
 
   function updatePrivacyIndicators() {
     const encrypted = window.ThreadsStorage.isEncryptionEnabled();
@@ -2203,21 +2180,8 @@
     return '';
   }
 
-  let trustedVouchersCache = null;
-
-  async function loadTrustedVouchers() {
-    if (Array.isArray(trustedVouchersCache)) return trustedVouchersCache;
-    try {
-      const res = await fetch(`./vouchers.json?_=${Date.now()}`, { cache: 'no-store' });
-      if (res.ok) {
-        const data = await res.json();
-        trustedVouchersCache = Array.isArray(data && data.vouchers) ? data.vouchers : [];
-        return trustedVouchersCache;
-      }
-    } catch {
-      // ignore offline
-    }
-    return [];
+  function loadTrustedVouchers() {
+    return window.ThreadsUI.loadTrustedVouchers();
   }
 
   async function findTrustedVoucher(fingerprint) {
@@ -4142,86 +4106,6 @@
     showToast('Live Sync disabled (local-only mode)');
   }
 
-  async function populateEasyShareLinks(thread) {
-    const baseAppUrl = `${window.location.origin}${window.location.pathname}`;
-    const firstMsg = (thread.messages && thread.messages[0] && thread.messages[0].text) || '';
-    const snippet = firstMsg
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter(Boolean)
-      .slice(0, 4)
-      .join('\n')
-      .slice(0, 240);
-
-    let actionUrl = baseAppUrl;
-    let hintText =
-      'Anyone who taps your link can verify your signature, reply, or sign off directly in Threads.';
-
-    const pubRec = getPublishedRecord(thread.id);
-    const activeRelayUrl =
-      (thread.sync && thread.sync.relayUrl) || getEffectiveRelayUrl();
-
-    if (thread.verifiable && activeRelayUrl && window.ThreadsSync) {
-      try {
-        await window.ThreadsSync.ensureThreadSyncMeta(thread, activeRelayUrl);
-        await window.ThreadsSync.pushThread(thread);
-        await persistState();
-        restartSyncPolling();
-        const wantPw = Boolean(el.easyLinkPwCheckbox && el.easyLinkPwCheckbox.checked);
-        const linkPw = wantPw && el.easyLinkPwInput ? el.easyLinkPwInput.value.trim() : '';
-        const liveUrl =
-          wantPw && linkPw && window.ThreadsSync.createPasswordProtectedLiveLink
-            ? await window.ThreadsSync.createPasswordProtectedLiveLink(baseAppUrl, thread, linkPw)
-            : window.ThreadsSync.createLiveActionLink(baseAppUrl, thread);
-        if (liveUrl) {
-          actionUrl = liveUrl;
-          if (wantPw && linkPw) {
-            thread.sync.passwordProtected = true;
-            await persistState();
-            renderThreadList();
-            renderActiveThread();
-            hintText =
-              '🔐 Link + Password active — share the link here and send the password separately. Nobody can open it without both!';
-          } else {
-            hintText =
-              '✓ Live E2EE Sync active — replies from the other person will appear in your thread automatically!';
-          }
-        }
-      } catch {
-        // Fallback smoothly to offline #record= link if relay unreachable
-      }
-    }
-
-    if (actionUrl === baseAppUrl) {
-      if (pubRec && pubRec.url) {
-        actionUrl = pubRec.url;
-      } else if (thread.verifiable && window.ThreadsChain && window.ThreadsChain.encodeThreadForLink) {
-        const res = await window.ThreadsChain.encodeThreadForLink(thread);
-        if (res.fitsInUrl && res.encoded) {
-          actionUrl = `${baseAppUrl}#record=${res.encoded}`;
-        } else {
-          hintText =
-            'This record includes photos/audio, so share the message below along with the .vthread.json file.';
-        }
-      } else if (!thread.verifiable) {
-        hintText =
-          'Tip: Click "Save Proof to Chain" first to turn this into a self-verifying signed Action Link.';
-      }
-    }
-
-    const headerLine = `${thread.title} — Verified Record`;
-    const ctaLine = `Verify, sign off, or reply here:\n${actionUrl}`;
-
-    const fullText = [headerLine, snippet, '', ctaLine].filter((p, i) => i === 2 || Boolean(p)).join('\n');
-    const shortQuote = snippet ? `${headerLine}\n${snippet}` : headerLine;
-
-    el.easyLinkHint.textContent = hintText;
-    el.easySharePreview.value = fullText;
-    el.shareWhatsappBtn.href = `https://wa.me/?text=${encodeURIComponent(fullText)}`;
-    el.shareEmailBtn.href = `mailto:?subject=${encodeURIComponent(headerLine)}&body=${encodeURIComponent(fullText)}`;
-    el.shareFacebookBtn.href = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(actionUrl)}&quote=${encodeURIComponent(shortQuote)}`;
-  }
-
   async function handleRecordHashParam() {
     const hash = window.location.hash || '';
     const isLive = hash.startsWith('#live=');
@@ -5229,86 +5113,68 @@
     // Voice Recording
     el.recordBtn.addEventListener('click', startRecording);
 
-    function closeComposerTemplatesMenu() {
-      if (!el.composerTemplatesMenu || !el.composerTemplatesBtn) return;
-      el.composerTemplatesMenu.hidden = true;
-      el.composerTemplatesBtn.setAttribute('aria-expanded', 'false');
-    }
-
     let composerTplLang = 'en';
 
-    function openComposerTemplatesMenu() {
-      if (!el.composerTemplatesMenu || !el.composerTemplatesBtn) return;
+    function renderComposerTemplatesMenu() {
+      if (!el.composerTemplatesMenu) return;
       el.composerTemplatesMenu.innerHTML = '';
 
-      const langBar = document.createElement('div');
-      langBar.style.cssText = 'display:flex;gap:4px;padding:2px 4px 6px;border-bottom:1px solid var(--border);margin-bottom:4px';
-      const mkLangBtn = (code, label) => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.textContent = label;
-        b.style.cssText =
-          'flex:1;padding:4px 8px;border-radius:6px;font-size:0.75rem;font-weight:600;border:1px solid var(--border);' +
-          (composerTplLang === code ? 'background:var(--accent);color:#fff;border-color:var(--accent)' : 'background:var(--bg-input);color:var(--text-secondary)');
-        b.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          composerTplLang = code;
-          openComposerTemplatesMenu();
-        });
-        return b;
-      };
-      langBar.append(mkLangBtn('en', 'English'), mkLangBtn('ar', 'العربية'));
-      el.composerTemplatesMenu.appendChild(langBar);
+      const mkLangBtn = (code, label) =>
+        h(
+          'button',
+          {
+            type: 'button',
+            style:
+              'flex:1;padding:4px 8px;border-radius:6px;font-size:0.75rem;font-weight:600;border:1px solid var(--border);' +
+              (composerTplLang === code
+                ? 'background:var(--accent);color:#fff;border-color:var(--accent)'
+                : 'background:var(--bg-input);color:var(--text-secondary)'),
+            onclick: (ev) => {
+              ev.stopPropagation();
+              composerTplLang = code;
+              renderComposerTemplatesMenu();
+            },
+          },
+          label
+        );
 
-      const usable = THREAD_TEMPLATES.filter((t) => t.id !== 'blank' && t.id !== 'intro' && t.starterDraft);
-      for (const tpl of usable) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'composer-template-item';
-        btn.setAttribute('role', 'menuitem');
-        const strong = document.createElement('strong');
-        strong.textContent = tpl.name;
-        const span = document.createElement('span');
-        span.textContent = tpl.subtitle;
-        btn.append(strong, span);
-        btn.addEventListener('click', () => {
-          const draft = composerTplLang === 'ar' && tpl.starterDraftAr ? tpl.starterDraftAr : tpl.starterDraft;
-          const cur = el.messageInput.value.trim();
-          el.messageInput.value = cur ? `${el.messageInput.value}\n\n${draft}` : draft;
-          el.messageInput.dispatchEvent(new Event('input'));
-          updateSendButton();
-          el.messageInput.focus();
-          closeComposerTemplatesMenu();
-        });
-        el.composerTemplatesMenu.appendChild(btn);
+      el.composerTemplatesMenu.appendChild(
+        h(
+          'div',
+          { style: 'display:flex;gap:4px;padding:2px 4px 6px;border-bottom:1px solid var(--border);margin-bottom:4px' },
+          mkLangBtn('en', 'English'),
+          mkLangBtn('ar', 'العربية')
+        )
+      );
+
+      for (const tpl of THREAD_TEMPLATES.filter((t) => t.id !== 'blank' && t.id !== 'intro' && t.starterDraft)) {
+        el.composerTemplatesMenu.appendChild(
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'composer-template-item',
+              role: 'menuitem',
+              onclick: () => {
+                const draft = composerTplLang === 'ar' && tpl.starterDraftAr ? tpl.starterDraftAr : tpl.starterDraft;
+                const cur = el.messageInput.value.trim();
+                el.messageInput.value = cur ? `${el.messageInput.value}\n\n${draft}` : draft;
+                el.messageInput.dispatchEvent(new Event('input'));
+                updateSendButton();
+                el.messageInput.focus();
+                if (el.composerTemplatesMenu.hidePopover) el.composerTemplatesMenu.hidePopover();
+              },
+            },
+            h('strong', null, tpl.name),
+            h('span', null, tpl.subtitle)
+          )
+        );
       }
-      el.composerTemplatesMenu.hidden = false;
-      el.composerTemplatesBtn.setAttribute('aria-expanded', 'true');
     }
 
-    if (el.composerTemplatesBtn && el.composerTemplatesMenu) {
-      el.composerTemplatesBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (el.composerTemplatesMenu.hidden) {
-          openComposerTemplatesMenu();
-        } else {
-          closeComposerTemplatesMenu();
-        }
-      });
-      document.addEventListener('click', (e) => {
-        if (
-          !el.composerTemplatesMenu.hidden &&
-          !el.composerTemplatesMenu.contains(e.target) &&
-          e.target !== el.composerTemplatesBtn &&
-          !el.composerTemplatesBtn.contains(e.target)
-        ) {
-          closeComposerTemplatesMenu();
-        }
-      });
-      document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && !el.composerTemplatesMenu.hidden) {
-          closeComposerTemplatesMenu();
-        }
+    if (el.composerTemplatesMenu) {
+      el.composerTemplatesMenu.addEventListener('beforetoggle', (e) => {
+        if (e.newState === 'open') renderComposerTemplatesMenu();
       });
     }
     el.cancelRecordBtn.addEventListener('click', () => stopRecording(false));

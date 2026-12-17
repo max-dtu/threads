@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process';
 
 const JS_FILES = [
   'config.js',
+  'ui.js',
   'locations.js',
   'i18n.js',
   'crypto.js',

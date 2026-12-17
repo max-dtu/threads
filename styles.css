@@ -760,32 +760,23 @@ textarea:focus-visible {
   gap: 4px;
 }
 
-.composer-templates-wrap {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-}
-
 .composer-templates-menu {
-  position: absolute;
-  bottom: calc(100% + 10px);
-  inset-inline-start: 0;
+  margin: auto auto 76px 14px;
   width: 260px;
   max-height: 290px;
   overflow-y: auto;
   background: var(--bg-surface);
+  color: var(--text-primary);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
   padding: 6px;
-  z-index: 40;
+}
+
+.composer-templates-menu:popover-open {
   display: flex;
   flex-direction: column;
   gap: 2px;
-}
-
-.composer-templates-menu[hidden] {
-  display: none !important;
 }
 
 .composer-template-item {

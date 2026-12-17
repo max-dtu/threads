@@ -213,7 +213,7 @@
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
               </svg>
-              <span id="put-on-chain-label">Save Proof to Chain</span>
+              <span id="put-on-chain-label">Chain</span>
             </button>
 
             <button id="publish-thread-btn" class="publish-btn" type="button" title="Publish or share this thread">
@@ -421,17 +421,15 @@
                     <line x1="8" y1="23" x2="16" y2="23"></line>
                   </svg>
                 </button>
-                <div class="composer-templates-wrap">
-                  <button id="composer-templates-btn" class="composer-tool-btn" type="button" aria-label="Insert template" title="Insert template" aria-haspopup="true" aria-expanded="false">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <rect x="3" y="3" width="7" height="7" rx="1"></rect>
-                      <rect x="14" y="3" width="7" height="7" rx="1"></rect>
-                      <rect x="14" y="14" width="7" height="7" rx="1"></rect>
-                      <rect x="3" y="14" width="7" height="7" rx="1"></rect>
-                    </svg>
-                  </button>
-                  <div id="composer-templates-menu" class="composer-templates-menu" role="menu" hidden></div>
-                </div>
+                <button id="composer-templates-btn" class="composer-tool-btn" type="button" popovertarget="composer-templates-menu" aria-label="Insert template" title="Insert template">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                    <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                    <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+                    <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+                  </svg>
+                </button>
+                <div id="composer-templates-menu" class="composer-templates-menu" popover role="menu"></div>
               </div>
               <button id="send-btn" class="send-btn" type="submit" aria-label="Send message" disabled>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -856,6 +854,7 @@
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="config.js"></script>
+  <script src="ui.js"></script>
   <script src="i18n.js"></script>
   <script src="crypto.js"></script>
   <script src="storage.js"></script>
