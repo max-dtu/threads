@@ -2156,9 +2156,16 @@
         const roleVal = (el.idRole && el.idRole.value.trim()) || '';
         const voucherObj = {
           fingerprint: fp.toLowerCase(),
-          name: nameVal,
+          legalName: nameVal,
+          knownAs: '',
           role: roleVal,
           region: '',
+          cvr: '',
+          orgReg: '',
+          linkedin: '',
+          facebook: '',
+          x: '',
+          website: '',
           device: dev.model,
           os: dev.os,
           browser: dev.browser,

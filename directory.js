@@ -1356,10 +1356,13 @@
         top.style.gap = '8px';
 
         const nameEl = document.createElement('strong');
-        const displayTitle =
-          v.legalName && v.name && v.legalName !== v.name
-            ? `${v.legalName} (${v.name})`
-            : v.legalName || v.name || v.fingerprint;
+        const baseName = v.legalName || v.name || v.fingerprint;
+        const aka = v.knownAs ? String(v.knownAs).trim() : '';
+        const displayTitle = aka
+          ? lang === 'ar'
+            ? `${baseName} (يُعرف بـ: ${aka})`
+            : `${baseName} (known as: ${aka})`
+          : baseName;
         nameEl.textContent = `✓ ${displayTitle}`;
         const fpCode = document.createElement('code');
         fpCode.className = 'fingerprint-code';
