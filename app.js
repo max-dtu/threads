@@ -332,6 +332,20 @@
     publishModal: document.getElementById('publish-modal'),
     publishCloseBtn: document.getElementById('publish-close-btn'),
     publishEasyPanel: document.getElementById('publish-easy-panel'),
+    publishEasyDesc: document.getElementById('publish-easy-desc'),
+    publishBrowseCard: document.getElementById('publish-browse-card'),
+    publishBrowseTitle: document.getElementById('publish-browse-title'),
+    publishBrowseHint: document.getElementById('publish-browse-hint'),
+    publishBrowseForm: document.getElementById('publish-browse-form'),
+    publishBrowseCategory: document.getElementById('publish-browse-category'),
+    publishBrowseLocation: document.getElementById('publish-browse-location'),
+    publishBrowseBtn: document.getElementById('publish-browse-btn'),
+    publishBrowseListed: document.getElementById('publish-browse-listed'),
+    publishBrowseStatus: document.getElementById('publish-browse-status'),
+    publishBrowseOpenLink: document.getElementById('publish-browse-open-link'),
+    publishBrowseUnlistBtn: document.getElementById('publish-browse-unlist-btn'),
+    publishGithubTitle: document.getElementById('publish-github-title'),
+    publishGithubHint: document.getElementById('publish-github-hint'),
     easyActionLinkCard: document.getElementById('easy-action-link-card'),
     easyHtmlCardTitle: document.getElementById('easy-html-card-title'),
     easyLinkHint: document.getElementById('easy-link-hint'),
@@ -2274,7 +2288,7 @@
     }
   }
 
-  async function autoListThreadOnBrowseBoard(thread, firstText) {
+  async function autoListThreadOnBrowseBoard(thread, firstText, { locationOverride = '' } = {}) {
     const cat = thread.listingCategory || 'equipment';
     const relayUrl = getEffectiveRelayUrl();
 
@@ -2292,7 +2306,9 @@
         /^Circle\s*\/\s*Cooperative[^:]*:\s*(.+)$/i,
       ]) || thread.title;
     const locVal =
-      parseLabeledField(firstText, [/^City\s*\/\s*Area[^:]*:\s*(.+)$/i, /^المدينة[^:]*:\s*(.+)$/i, /^Location[^:]*:\s*(.+)$/i]) || 'Local / Online';
+      (locationOverride || '').trim() ||
+      parseLabeledField(firstText, [/^City\s*\/\s*Area[^:]*:\s*(.+)$/i, /^المدينة[^:]*:\s*(.+)$/i, /^Location[^:]*:\s*(.+)$/i]) ||
+      'Local / Online';
     const needVal =
       parseLabeledField(firstText, [
         /^Household[^:]*:\s*(.+)$/i,
@@ -3758,7 +3774,117 @@
           : 'Publish Thread';
   }
 
-  function openPublishModal({ forceSetup = false } = {}) {
+  function syncPublishBrowseCard(thread) {
+    if (!el.publishBrowseCard) return;
+    const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+    if (el.publishEasyDesc) {
+      el.publishEasyDesc.textContent = isAr
+        ? 'اختر كيف تريد نشر هذه المحادثة أو مشاركتها.'
+        : 'Choose how you want to publish or share this thread.';
+    }
+    if (el.publishBrowseTitle) {
+      el.publishBrowseTitle.textContent = isAr ? '1. نشر كإعلان في صفحة التصفّح' : '1. Publish Listing on Browse';
+    }
+    if (el.publishBrowseHint) {
+      el.publishBrowseHint.textContent = isAr
+        ? 'انشر هذه المحادثة كإعلان عام في السوق المجتمعي (يُحذف تلقائياً بعد 6 أشهر).'
+        : 'List this thread publicly on the Browse marketplace (auto-expires after 6 months).';
+    }
+    if (el.publishGithubTitle) {
+      el.publishGithubTitle.textContent = isAr ? '2. النشر على GitHub Pages' : '2. Publish to GitHub Pages';
+    }
+    if (el.publishGithubHint) {
+      el.publishGithubHint.textContent = isAr
+        ? 'استضف هذه المحادثة على موقعك الثابت المجاني في GitHub Pages.'
+        : 'Host this thread on your own free static website on GitHub Pages.';
+    }
+    const hasGithub = Boolean(publishConfig && publishConfig.token);
+    if (el.openGhSetupBtn) {
+      el.openGhSetupBtn.textContent = hasGithub
+        ? isAr
+          ? 'إدارة / النشر على GitHub Pages ←'
+          : 'Manage / Publish on GitHub Pages →'
+        : isAr
+          ? 'النشر على GitHub Pages ←'
+          : 'Publish to GitHub Pages →';
+    }
+    if (el.publishBrowseBtn) {
+      el.publishBrowseBtn.textContent = isAr ? 'نشر في التصفّح' : 'Publish to Browse';
+      el.publishBrowseBtn.disabled = false;
+    }
+    if (el.publishBrowseLocation) {
+      el.publishBrowseLocation.placeholder = isAr ? 'المدينة / الموقع (اختياري)' : 'City / Location (optional)';
+    }
+    if (el.publishBrowseStatus) {
+      el.publishBrowseStatus.textContent = isAr ? '✓ منشور في قائمة التصفّح' : '✓ Listed on Browse';
+    }
+    if (el.publishBrowseOpenLink) {
+      el.publishBrowseOpenLink.textContent = isAr ? 'فتح التصفّح ↗' : 'Open Browse ↗';
+      const tab = thread && thread.listingCategory === 'skills' ? 'teachers' : 'donations';
+      el.publishBrowseOpenLink.href = `./directory.html?tab=${tab}`;
+    }
+    if (el.publishBrowseUnlistBtn) {
+      el.publishBrowseUnlistBtn.textContent = isAr ? 'إزالة من التصفّح' : 'Unlist';
+    }
+    const isListed = Boolean(thread && thread.listedOnBoard);
+    if (el.publishBrowseForm) el.publishBrowseForm.hidden = isListed;
+    if (el.publishBrowseListed) el.publishBrowseListed.hidden = !isListed;
+    if (!isListed && thread && el.publishBrowseCategory && thread.listingCategory) {
+      el.publishBrowseCategory.value = thread.listingCategory;
+    }
+  }
+
+  async function handlePublishToBrowse() {
+    const thread = getActiveThread();
+    if (!thread) return;
+    const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+    el.publishEasyError.hidden = true;
+
+    const firstMsg = (thread.messages || []).find((m) => m && m.kind !== 'system' && String(m.text || '').trim());
+    const firstText = firstMsg ? String(firstMsg.text).trim() : '';
+    if (!firstText) {
+      el.publishEasyError.textContent = isAr
+        ? 'اكتب رسالة واحدة على الأقل في المحادثة أولاً لتوضيح تفاصيل إعلانك.'
+        : 'Write at least one message in this thread first so people know what your listing is about.';
+      el.publishEasyError.hidden = false;
+      return;
+    }
+
+    const cat = (el.publishBrowseCategory && el.publishBrowseCategory.value) || 'equipment';
+    const loc = (el.publishBrowseLocation && el.publishBrowseLocation.value.trim()) || '';
+
+    if (el.publishBrowseBtn) {
+      el.publishBrowseBtn.disabled = true;
+      el.publishBrowseBtn.textContent = isAr ? 'جارٍ النشر...' : 'Publishing...';
+    }
+
+    try {
+      if (!thread.verifiable) {
+        thread.verifiable = true;
+        await ensureIdentity();
+        if (!thread.genesisHash) {
+          thread.genesisHash = await window.ThreadsChain.computeGenesisHash(thread);
+        }
+        thread.anchors = thread.anchors || [];
+      }
+      thread.listingCategory = cat;
+      await autoListThreadOnBrowseBoard(thread, firstText, { locationOverride: loc });
+      render();
+      syncPublishBrowseCard(thread);
+      if (el.easyActionLinkCard) {
+        el.easyActionLinkCard.hidden = false;
+        populateEasyShareLinks(thread);
+      }
+      showToast(isAr ? '✓ تم النشر في قائمة التصفّح!' : '✓ Published to Browse!');
+    } catch (err) {
+      el.publishEasyError.textContent =
+        (err && err.message) || (isAr ? 'تعذّر النشر في قائمة التصفّح.' : 'Could not publish to Browse.');
+      el.publishEasyError.hidden = false;
+      syncPublishBrowseCard(thread);
+    }
+  }
+
+  function openPublishModal({ forceSetup = false, forceGithub = false } = {}) {
     closeDropdowns();
     el.publishSetupError.hidden = true;
     el.publishActionError.hidden = true;
@@ -3766,33 +3892,34 @@
 
     const hasGithub = Boolean(publishConfig && publishConfig.token);
     const thread = getActiveThread();
-    const isShareFlow = Boolean(thread && (thread.listedOnBoard || thread.listingCategory || thread.sync));
 
-    // Public / Invite-Only threads open Easy Share (WhatsApp, Email, Facebook, Link + Password).
-    // Private threads clicking "Publish" go straight to GitHub Pages setup / confirmation!
-    if (!forceSetup && isShareFlow && !hasGithub) {
+    // Always open the unified Publish & Share hub first (Browse + GitHub Pages + Action Link + HTML),
+    // unless the user explicitly clicked GitHub Pages setup or management.
+    if (!forceSetup && !forceGithub) {
       el.publishEasyPanel.hidden = false;
       el.publishSetupForm.hidden = true;
       el.publishMainPanel.hidden = true;
       el.easyPrivateCheckbox.checked = false;
       el.easyPassRow.hidden = true;
       el.easyPassInput.value = '';
+      syncPublishBrowseCard(thread);
       if (el.easyActionLinkCard) {
-        el.easyActionLinkCard.hidden = !thread.verifiable;
+        el.easyActionLinkCard.hidden = !thread || !thread.verifiable;
       }
       if (el.easyHtmlCardTitle) {
-        el.easyHtmlCardTitle.textContent = thread.verifiable
-          ? '2. Share as a Standalone Webpage (.html)'
-          : 'Share as a Standalone Webpage (.html)';
+        el.easyHtmlCardTitle.textContent =
+          thread && thread.verifiable
+            ? '4. Share as a Standalone Webpage (.html)'
+            : '3. Share as a Standalone Webpage (.html)';
       }
-      if (el.easyLinkPwCheckbox) {
+      if (el.easyLinkPwCheckbox && thread) {
         const isPublicListing = Boolean(thread.listedOnBoard || thread.listingCategory);
         el.easyLinkPwCheckbox.checked = !isPublicListing && Boolean(thread.sync && thread.sync.passwordProtected);
         el.easyLinkPwRow.hidden = !el.easyLinkPwCheckbox.checked;
         el.easyLinkPwInput.value = '';
       }
       el.publishModal.hidden = false;
-      if (thread.verifiable) {
+      if (thread && thread.verifiable) {
         populateEasyShareLinks(thread);
       }
       return;
@@ -5267,7 +5394,21 @@
       el.easyPassInput.value = window.ThreadsPublish.generatePassphrase();
     });
     el.easyShareHtmlBtn.addEventListener('click', handleEasyShareHtml);
-    el.openGhSetupBtn.addEventListener('click', () => openPublishModal({ forceSetup: true }));
+    if (el.publishBrowseBtn) {
+      el.publishBrowseBtn.addEventListener('click', handlePublishToBrowse);
+    }
+    if (el.publishBrowseUnlistBtn) {
+      el.publishBrowseUnlistBtn.addEventListener('click', async () => {
+        const thread = getActiveThread();
+        if (!thread) return;
+        const ok = await unlistBrowseListing(thread);
+        if (ok) syncPublishBrowseCard(thread);
+      });
+    }
+    el.openGhSetupBtn.addEventListener('click', () => {
+      const hasGithub = Boolean(publishConfig && publishConfig.token);
+      openPublishModal(hasGithub ? { forceGithub: true } : { forceSetup: true });
+    });
     el.publishSetupCancel.addEventListener('click', closePublishModal);
     el.publishSetupForm.addEventListener('submit', handlePublishSetupSubmit);
     if (el.publishContactInput) {

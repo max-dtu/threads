@@ -580,13 +580,54 @@
         </button>
       </div>
 
-      <!-- Zero-Account Easy Share Panel (Default when GitHub is not connected) -->
+      <!-- Unified Publish & Share Panel -->
       <div id="publish-easy-panel" class="modal-body" hidden>
-        <p class="modal-desc">Share your verified record with a ready-to-send message and clickable action link—<strong>no account needed</strong>.</p>
+        <p id="publish-easy-desc" class="modal-desc">Choose how you want to publish or share this thread.</p>
 
-        <div id="easy-action-link-card" class="share-option-card is-featured">
+        <!-- 1. Publish Listing to Browse Marketplace -->
+        <div id="publish-browse-card" class="share-option-card is-featured">
           <div class="share-option-body">
-            <strong>1. Share with Action Link (WhatsApp · Email · Facebook)</strong>
+            <strong id="publish-browse-title">1. Publish Listing on Browse</strong>
+            <span id="publish-browse-hint">List this thread publicly on the Browse marketplace (auto-expires after 6 months).</span>
+          </div>
+
+          <div id="publish-browse-form" class="easy-html-controls" style="gap:8px">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+              <select id="publish-browse-category" class="text-input" aria-label="Listing category">
+                <option value="equipment">Donation — Equipment</option>
+                <option value="funds">Donation — Relief / Funds</option>
+                <option value="family_essentials">Donation — Family Essentials</option>
+                <option value="skills">Service / Goods</option>
+              </select>
+              <input id="publish-browse-location" class="text-input" type="text" placeholder="City / Location (optional)" maxlength="80" autocomplete="off" />
+            </div>
+            <button id="publish-browse-btn" class="btn btn-primary small-btn" style="align-self:flex-start" type="button">Publish to Browse</button>
+          </div>
+
+          <div id="publish-browse-listed" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap" hidden>
+            <span id="publish-browse-status" style="font-size:0.84rem;font-weight:650;color:var(--accent)">✓ Listed on Browse</span>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <a id="publish-browse-open-link" class="btn btn-ghost small-btn" style="border:1px solid var(--border)" href="./directory.html">Open Browse ↗</a>
+              <button id="publish-browse-unlist-btn" class="btn btn-danger-outline small-btn" type="button">Unlist</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Publish to GitHub Pages -->
+        <div id="publish-github-card" class="share-option-card">
+          <div class="share-option-body">
+            <strong id="publish-github-title">2. Publish to GitHub Pages</strong>
+            <span id="publish-github-hint">Host this thread on your own free static website on GitHub Pages.</span>
+          </div>
+          <div class="easy-html-controls">
+            <button id="open-gh-setup-btn" class="btn btn-ghost small-btn" style="border:1px solid var(--border);align-self:flex-start" type="button">Publish to GitHub Pages →</button>
+          </div>
+        </div>
+
+        <!-- 3. Share with Action Link -->
+        <div id="easy-action-link-card" class="share-option-card">
+          <div class="share-option-body">
+            <strong>3. Share with Action Link (WhatsApp · Email · Facebook)</strong>
             <span id="easy-link-hint">Anyone who taps your link can verify your signature, reply, or sign off directly in Threads.</span>
           </div>
 
@@ -615,9 +656,10 @@
           </div>
         </div>
 
+        <!-- 4. Share as Offline Webpage (.html) -->
         <div class="share-option-card">
           <div class="share-option-body">
-            <strong id="easy-html-card-title">2. Share as a Standalone Webpage (.html)</strong>
+            <strong id="easy-html-card-title">4. Share as a Standalone Webpage (.html)</strong>
             <span>Works offline in any browser. Optionally protect it with a password for family.</span>
           </div>
           <div class="easy-html-controls">
@@ -634,10 +676,6 @@
         </div>
 
         <p id="publish-easy-error" class="form-error" hidden></p>
-
-        <div class="easy-advanced-row">
-          <button id="open-gh-setup-btn" class="text-link" style="margin-top:0" type="button">Advanced: Auto-publish to my own website (GitHub Pages) →</button>
-        </div>
       </div>
 
       <!-- Setup Website Form (Optional GitHub Pages setup for orgs/curators) -->

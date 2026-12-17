@@ -246,11 +246,6 @@
 
   const el = {
     openAppLink: document.getElementById('open-app-link'),
-    myListingsBtn: document.getElementById('my-listings-btn'),
-    myListingsModal: document.getElementById('my-listings-modal'),
-    myListingsClose: document.getElementById('my-listings-close'),
-    myListingsTitle: document.getElementById('my-listings-title'),
-    myListingsBody: document.getElementById('my-listings-body'),
     navBrandTitle: document.getElementById('nav-brand-title'),
     vouchersBtn: document.getElementById('vouchers-btn'),
     curatorBtn: document.getElementById('curator-btn'),
@@ -259,14 +254,6 @@
     heroTitle: document.getElementById('hero-title'),
     heroSubtitle: document.getElementById('hero-subtitle'),
     submitReqBtn: document.getElementById('submit-req-btn'),
-    createListingBtn: document.getElementById('create-listing-btn'),
-    createListingModal: document.getElementById('create-listing-modal'),
-    createListingClose: document.getElementById('create-listing-close'),
-    createListingTitle: document.getElementById('create-listing-title'),
-    clAid: document.getElementById('cl-aid'),
-    clSkills: document.getElementById('cl-skills'),
-    clClub: document.getElementById('cl-club'),
-    clTemplates: document.getElementById('cl-templates'),
     dirStats: document.getElementById('dir-stats'),
     demoBanner: document.getElementById('demo-banner'),
     demoBannerText: document.getElementById('demo-banner-text'),
@@ -404,8 +391,6 @@
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
     el.langToggle.textContent = lang === 'ar' ? 'EN' : 'AR';
     if (el.openAppLink) el.openAppLink.textContent = c('backToApp');
-    if (el.myListingsBtn) el.myListingsBtn.textContent = lang === 'ar' ? 'إعلاناتي' : 'My Listings';
-    if (el.myListingsTitle) el.myListingsTitle.textContent = lang === 'ar' ? 'إعلاناتي' : 'My Listings';
     el.navBrandTitle.textContent = c('navTitle');
     if (el.vouchersBtn) el.vouchersBtn.textContent = c('vouchersBtn');
     if (el.curatorBtn) el.curatorBtn.textContent = c('curatorBtn');
@@ -414,16 +399,6 @@
     if (el.submitReqBtn) {
       el.submitReqBtn.textContent = activeSection === 'clubs' ? c('hostClubBtn') : c('submitBtn');
     }
-    if (el.createListingBtn) {
-      el.createListingBtn.textContent = lang === 'ar' ? '+ إنشاء إعلان' : '+ Create a Listing';
-    }
-    if (el.createListingTitle) {
-      el.createListingTitle.textContent = lang === 'ar' ? 'إنشاء إعلان جديد' : 'Create a Listing';
-    }
-    if (el.clAid) el.clAid.textContent = lang === 'ar' ? '❤️ طلب تبرّع' : '❤️ Request Donation';
-    if (el.clSkills) el.clSkills.textContent = lang === 'ar' ? '🛍️ تقديم خدمة / بيع' : '🛍️ Offer Service / Sell';
-    if (el.clClub) el.clClub.textContent = lang === 'ar' ? '👥 إنشاء نادٍ محلي (4–6 مقاعد)' : '👥 Create Club (4–6 Seats)';
-    if (el.clTemplates) el.clTemplates.textContent = lang === 'ar' ? '⊞ قوالب جاهزة' : '⊞ Starter Templates';
     el.browseTabs.forEach((tab) => {
       const sec = tab.dataset.section;
       if (sec === 'donations') tab.textContent = c('tabDonations');
@@ -1656,81 +1631,6 @@
     showToast('Curator settings saved');
   }
 
-  async function openMyListingsModal() {
-    if (!el.myListingsModal || !el.myListingsBody) return;
-    const isAr = lang === 'ar';
-    el.myListingsBody.innerHTML = '';
-    el.myListingsModal.hidden = false;
-
-    try {
-      const res = window.ThreadsStorage && window.ThreadsStorage.init
-        ? await window.ThreadsStorage.init()
-        : { locked: false, state: { threads: [] } };
-      if (res && res.locked) {
-        const p = document.createElement('p');
-        p.className = 'muted-note';
-        p.textContent = isAr
-          ? 'التطبيق مقفل بكلمة مرور — افتح Threads لفك القفل وعرض إعلاناتك.'
-          : 'Your Threads vault is password-locked — open Threads to unlock and view your listings.';
-        const a = document.createElement('a');
-        a.className = 'btn btn-primary';
-        a.href = './index.html';
-        a.textContent = isAr ? 'فتح Threads' : 'Open Threads';
-        el.myListingsBody.append(p, a);
-        return;
-      }
-
-      const threads = (res && res.state && Array.isArray(res.state.threads)) ? res.state.threads : [];
-      const listings = threads
-        .filter((th) => th && th.listingCategory && th.listingCategory !== 'intro')
-        .sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
-
-      if (listings.length === 0) {
-        const empty = document.createElement('p');
-        empty.className = 'muted-note';
-        empty.style.margin = '4px 0';
-        empty.textContent = isAr
-          ? 'لم تنشئ أي إعلان بعد. اضغط «+ إنشاء إعلان» للبدء.'
-          : 'You have not created any listings yet. Tap "+ Create a Listing" to start.';
-        el.myListingsBody.appendChild(empty);
-        return;
-      }
-
-      for (const th of listings) {
-        const card = document.createElement('a');
-        card.href = `./index.html#/thread/${encodeURIComponent(th.id)}`;
-        card.style.cssText =
-          'display:flex;flex-direction:column;gap:4px;padding:12px 14px;border-radius:12px;background:var(--bg-input);border:1px solid var(--border);text-decoration:none;color:var(--text-primary)';
-        const top = document.createElement('div');
-        top.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px';
-        const title = document.createElement('strong');
-        title.textContent = th.title || th.listingId || 'Listing';
-        const badge = document.createElement('span');
-        badge.className = `trust-tier-badge ${th.listedOnBoard ? 'is-trusted' : 'is-unvouched'}`;
-        badge.textContent = th.listedOnBoard
-          ? isAr ? '✓ منشور' : '✓ Live'
-          : isAr ? 'مسودة' : 'Unlisted';
-        top.append(title, badge);
-
-        const sub = document.createElement('div');
-        sub.style.cssText = 'font-size:0.8rem;color:var(--text-muted)';
-        const msgCount = Array.isArray(th.messages) ? th.messages.length : 0;
-        const inqCount = Array.isArray(th.donorInbox) ? th.donorInbox.length : 0;
-        sub.textContent = isAr
-          ? `${msgCount} رسائل${inqCount > 0 ? ` · 📥 ${inqCount} استفسارات` : ''}`
-          : `${msgCount} entries${inqCount > 0 ? ` · 📥 ${inqCount} inquiries` : ''}`;
-
-        card.append(top, sub);
-        el.myListingsBody.appendChild(card);
-      }
-    } catch {
-      const err = document.createElement('p');
-      err.className = 'muted-note';
-      err.textContent = isAr ? 'تعذّر تحميل إعلاناتك.' : 'Could not load your local listings.';
-      el.myListingsBody.appendChild(err);
-    }
-  }
-
   async function init() {
     initTheme();
     applyLang();
@@ -1754,28 +1654,6 @@
       renderGrid();
     });
 
-    if (el.myListingsBtn && el.myListingsModal) {
-      el.myListingsBtn.addEventListener('click', openMyListingsModal);
-    }
-    if (el.myListingsClose && el.myListingsModal) {
-      el.myListingsClose.addEventListener('click', () => (el.myListingsModal.hidden = true));
-    }
-    if (el.myListingsModal) {
-      el.myListingsModal.addEventListener('click', (e) => {
-        if (e.target === el.myListingsModal) el.myListingsModal.hidden = true;
-      });
-    }
-    if (el.createListingBtn && el.createListingModal) {
-      el.createListingBtn.addEventListener('click', () => (el.createListingModal.hidden = false));
-    }
-    if (el.createListingClose && el.createListingModal) {
-      el.createListingClose.addEventListener('click', () => (el.createListingModal.hidden = true));
-    }
-    if (el.createListingModal) {
-      el.createListingModal.addEventListener('click', (e) => {
-        if (e.target === el.createListingModal) el.createListingModal.hidden = true;
-      });
-    }
     if (el.submitReqBtn) el.submitReqBtn.addEventListener('click', () => {
       if (activeSection === 'clubs') {
         window.location.href = './circles.html';
@@ -1851,8 +1729,6 @@
         if (el.vouchersModal) el.vouchersModal.hidden = true;
         if (el.submitModal) el.submitModal.hidden = true;
         if (el.curatorModal) el.curatorModal.hidden = true;
-        if (el.createListingModal) el.createListingModal.hidden = true;
-        if (el.myListingsModal) el.myListingsModal.hidden = true;
       }
     });
 
