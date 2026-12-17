@@ -710,36 +710,6 @@
       empty.className = 'thread-list-empty';
       empty.textContent = t('noThreads');
       el.threadList.appendChild(empty);
-
-      // On mobile first use, show the public Browse options cleanly (Family Intros stays quiet under More)
-      const hub = document.createElement('div');
-      hub.className = 'sidebar-pillars';
-      const items = [
-        { title: t('pillar1Title'), sub: t('pillar1Sub'), action: createInstantPrivateThread, primary: true },
-        { title: t('pillar2Title'), sub: t('pillar2Sub'), href: './directory.html?tab=donations' },
-        { title: t('pillar3Title'), sub: t('pillar3Sub'), href: './directory.html?tab=teachers' },
-        { title: t('pillar5Title'), sub: t('pillar5Sub'), href: './directory.html?tab=clubs' },
-      ];
-      for (const it of items) {
-        const card = document.createElement(it.href ? 'a' : 'button');
-        card.className = `pillar-card${it.primary ? ' is-primary' : ''}`;
-        if (it.href) {
-          card.href = it.href;
-        } else {
-          card.type = 'button';
-          card.addEventListener('click', it.action);
-        }
-        const txt = document.createElement('span');
-        txt.className = 'pillar-text';
-        const st = document.createElement('strong');
-        st.textContent = it.title;
-        const sp = document.createElement('span');
-        sp.textContent = it.sub;
-        txt.append(st, sp);
-        card.appendChild(txt);
-        hub.appendChild(card);
-      }
-      el.threadList.appendChild(hub);
       return;
     }
 
