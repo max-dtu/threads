@@ -1869,6 +1869,10 @@
     }
     persistState();
     el.app.setAttribute('data-view', 'chat');
+    const targetHash = `#/thread/${encodeURIComponent(threadId)}`;
+    if (window.location.hash !== targetHash) {
+      window.location.hash = targetHash;
+    }
     renderThreadList();
     renderActiveThread({ scrollToBottom: true });
     if (window.innerWidth > 768) {
@@ -5160,7 +5164,30 @@
     });
 
     el.backBtn.addEventListener('click', () => {
+      state.activeThreadId = null;
       el.app.setAttribute('data-view', 'list');
+      if (window.location.hash.startsWith('#/thread/')) {
+        window.history.replaceState({}, '', window.location.pathname + window.location.search);
+      }
+      persistState();
+      render();
+    });
+
+    window.addEventListener('hashchange', () => {
+      const m = (window.location.hash || '').match(/^#\/thread\/([^/?#]+)$/);
+      if (m) {
+        const id = decodeURIComponent(m[1]);
+        if (state.threads.some((t) => t.id === id) && state.activeThreadId !== id) {
+          selectThread(id);
+        }
+      } else if (!window.location.hash || window.location.hash === '#' || window.location.hash === '#/') {
+        if (state.activeThreadId || el.app.getAttribute('data-view') === 'chat') {
+          state.activeThreadId = null;
+          el.app.setAttribute('data-view', 'list');
+          persistState();
+          render();
+        }
+      }
     });
 
     el.pinThreadBtn.addEventListener('click', togglePinActiveThread);
@@ -5874,12 +5901,22 @@
         typeof window.ThreadsStorage.getSyncConfig === 'function'
           ? await window.ThreadsStorage.getSyncConfig()
           : null;
+      const hashThreadMatch = (window.location.hash || '').match(/^#\/thread\/([^/?#]+)$/);
+      if (hashThreadMatch) {
+        const hashThreadId = decodeURIComponent(hashThreadMatch[1]);
+        state.activeThreadId = state.threads.some((t) => t.id === hashThreadId) ? hashThreadId : null;
+      } else {
+        // Stay on Home when refreshing "/" without a #/thread/<id> hash
+        state.activeThreadId = null;
+      }
       render();
       updateDocumentTitleUnread();
       restartSyncPolling();
       if (state.activeThreadId && getActiveThread()) {
         el.app.setAttribute('data-view', 'chat');
         renderActiveThread({ scrollToBottom: true });
+      } else {
+        el.app.setAttribute('data-view', 'list');
       }
       await handleRecordHashParam();
       await handleFulfillParam();
