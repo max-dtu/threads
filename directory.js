@@ -436,6 +436,7 @@
   }
 
   function renderStats() {
+    if (!el.dirStats) return;
     const list = dataset.requests || [];
     const openCount = list.filter((r) => r.status === 'open').length;
     const progCount = list.filter((r) => r.status === 'in_progress').length;
