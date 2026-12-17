@@ -439,14 +439,9 @@
           <h1 id="hero-title">Verified School &amp; Community Requests</h1>
           <p id="hero-subtitle">Every request below is signed by the school or coordinator, vouched for by an independent partner, and timestamped so donors can track delivery all the way to the classroom.</p>
         </div>
+        <button id="create-listing-btn" class="btn btn-primary" type="button">+ Create a Listing</button>
       </div>
       <div id="dir-stats" class="dir-stats"></div>
-      <div class="dir-stats" style="margin-top:12px">
-        <a class="jump-pill-btn" href="./index.html?template=skills" style="text-decoration:none">🛍️ Offer Service / Sell</a>
-        <a class="jump-pill-btn" href="./index.html?template=aid" style="text-decoration:none">❤️ Request Donation</a>
-        <a class="jump-pill-btn" href="./circles.html?host=1" style="text-decoration:none">👥 Create Club</a>
-        <a class="jump-pill-btn" href="./index.html?templates=1" style="text-decoration:none">⊞ Starter Templates</a>
-      </div>
     </section>
 
     <div id="browse-tabs" class="browse-tabs" role="tablist" aria-label="Marketplace sections">
@@ -613,6 +608,22 @@
           <button class="btn btn-primary" type="submit">Save Settings</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Create a Listing Chooser Modal -->
+  <div id="create-listing-modal" class="modal-backdrop" role="dialog" aria-modal="true" hidden>
+    <div class="modal" style="max-width:420px">
+      <div class="modal-header">
+        <h3 id="create-listing-title">Create a Listing</h3>
+        <button id="create-listing-close" class="icon-btn" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:10px">
+        <a id="cl-aid" class="btn btn-primary" href="./index.html?template=aid" style="justify-content:flex-start;gap:10px">❤️ Request Donation</a>
+        <a id="cl-skills" class="btn btn-ghost" href="./index.html?template=skills" style="justify-content:flex-start;gap:10px;border:1px solid var(--border)">🛍️ Offer Service / Sell</a>
+        <a id="cl-club" class="btn btn-ghost" href="./circles.html?host=1" style="justify-content:flex-start;gap:10px;border:1px solid var(--border)">👥 Create Club (4–6 Seats)</a>
+        <a id="cl-templates" class="btn btn-ghost" href="./index.html?templates=1" style="justify-content:flex-start;gap:10px;border:1px solid var(--border)">⊞ Starter Templates</a>
+      </div>
     </div>
   </div>
 

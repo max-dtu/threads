@@ -252,6 +252,14 @@
     heroTitle: document.getElementById('hero-title'),
     heroSubtitle: document.getElementById('hero-subtitle'),
     submitReqBtn: document.getElementById('submit-req-btn'),
+    createListingBtn: document.getElementById('create-listing-btn'),
+    createListingModal: document.getElementById('create-listing-modal'),
+    createListingClose: document.getElementById('create-listing-close'),
+    createListingTitle: document.getElementById('create-listing-title'),
+    clAid: document.getElementById('cl-aid'),
+    clSkills: document.getElementById('cl-skills'),
+    clClub: document.getElementById('cl-club'),
+    clTemplates: document.getElementById('cl-templates'),
     dirStats: document.getElementById('dir-stats'),
     demoBanner: document.getElementById('demo-banner'),
     demoBannerText: document.getElementById('demo-banner-text'),
@@ -397,6 +405,16 @@
     if (el.submitReqBtn) {
       el.submitReqBtn.textContent = activeSection === 'clubs' ? c('hostClubBtn') : c('submitBtn');
     }
+    if (el.createListingBtn) {
+      el.createListingBtn.textContent = lang === 'ar' ? '+ إنشاء إعلان' : '+ Create a Listing';
+    }
+    if (el.createListingTitle) {
+      el.createListingTitle.textContent = lang === 'ar' ? 'إنشاء إعلان جديد' : 'Create a Listing';
+    }
+    if (el.clAid) el.clAid.textContent = lang === 'ar' ? '❤️ طلب تبرّع' : '❤️ Request Donation';
+    if (el.clSkills) el.clSkills.textContent = lang === 'ar' ? '🛍️ تقديم خدمة / بيع' : '🛍️ Offer Service / Sell';
+    if (el.clClub) el.clClub.textContent = lang === 'ar' ? '👥 إنشاء نادٍ محلي (4–6 مقاعد)' : '👥 Create Club (4–6 Seats)';
+    if (el.clTemplates) el.clTemplates.textContent = lang === 'ar' ? '⊞ قوالب جاهزة' : '⊞ Starter Templates';
     el.browseTabs.forEach((tab) => {
       const sec = tab.dataset.section;
       if (sec === 'donations') tab.textContent = c('tabDonations');
@@ -1595,6 +1613,17 @@
       renderGrid();
     });
 
+    if (el.createListingBtn && el.createListingModal) {
+      el.createListingBtn.addEventListener('click', () => (el.createListingModal.hidden = false));
+    }
+    if (el.createListingClose && el.createListingModal) {
+      el.createListingClose.addEventListener('click', () => (el.createListingModal.hidden = true));
+    }
+    if (el.createListingModal) {
+      el.createListingModal.addEventListener('click', (e) => {
+        if (e.target === el.createListingModal) el.createListingModal.hidden = true;
+      });
+    }
     if (el.submitReqBtn) el.submitReqBtn.addEventListener('click', () => {
       if (activeSection === 'clubs') {
         window.location.href = './circles.html';
