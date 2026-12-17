@@ -2012,9 +2012,10 @@
       if (!ok) return false;
     }
     const relayUrl = getEffectiveRelayUrl();
+    const boardKind = thread.listingCategory === 'club' ? 'circles' : 'requests';
     if (relayUrl) {
       try {
-        const res = await fetch(`${relayUrl.replace(/\/+$/, '')}/board/requests/delete`, {
+        const res = await fetch(`${relayUrl.replace(/\/+$/, '')}/board/${boardKind}/delete`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ id: thread.listingId, deleteToken: thread.deleteToken }),
@@ -2389,49 +2390,74 @@
     const deleteTokenHash = await window.ThreadsCrypto.sha256Hex(deleteToken);
     thread.deleteToken = deleteToken;
 
-    const listing = {
-      id: thread.listingId || `${thread.id.slice(0, 8)}-${Date.now().toString(36).slice(-4)}`,
-      status: 'open',
-      category: cat,
-      studentsImpacted: 1,
-      timestamped: (thread.anchors || []).length > 0,
-      vouchedBy: voucherVal,
-      voucherFingerprint: '',
-      requesterName: identity.displayName || nameVal,
-      requesterFingerprint: identity.fingerprint || '',
-      deleteTokenHash,
-      ...(socialVideoUrl ? { socialVideoUrl } : {}),
-      ...(villageGroupUrl ? { villageGroupUrl } : {}),
-      ...(cat === 'family_essentials' ? { anonymousFamily: true } : {}),
-      ...(devGithub ? { isDevTest: true, devGithub } : {}),
-      tipHash: (thread.messages[thread.messages.length - 1] && thread.messages[thread.messages.length - 1].nodeHash) || '',
-      ...(liveLink ? { liveLink } : {}),
-      createdAt: today,
-      en: {
-        title: nameVal,
-        location: locVal,
-        need: needLine,
-        summary: firstText.slice(0, 380),
-      },
-      ar: {
-        title: nameVal,
-        location: locVal,
-        need: needLine,
-        summary: firstText.slice(0, 380),
-      },
-      milestones: [
-        {
-          date: today,
-          labelEn: `Signed by ${identity.displayName || nameVal} & added to Browse`,
-          labelAr: `تم التوقيع من ${identity.displayName || nameVal} والإضافة إلى قائمة التصفّح`,
-        },
-      ],
-    };
+    const isClub = cat === 'club';
+    const listing = isClub
+      ? {
+          id: thread.listingId || `${thread.id.slice(0, 8)}-${Date.now().toString(36).slice(-4)}`,
+          status: 'open',
+          category: 'club',
+          seatsTaken: 1,
+          seatsMax: 6,
+          hostName: identity.displayName || nameVal,
+          hostFingerprint: identity.fingerprint || '',
+          deleteTokenHash,
+          ...(devGithub ? { isDevTest: true, devGithub } : {}),
+          ...(liveLink ? { liveLink } : {}),
+          createdAt: today,
+          en: {
+            title: nameVal,
+            location: locVal,
+            summary: firstText.slice(0, 380),
+          },
+          ar: {
+            title: nameVal,
+            location: locVal,
+            summary: firstText.slice(0, 380),
+          },
+        }
+      : {
+          id: thread.listingId || `${thread.id.slice(0, 8)}-${Date.now().toString(36).slice(-4)}`,
+          status: 'open',
+          category: cat,
+          studentsImpacted: 1,
+          timestamped: (thread.anchors || []).length > 0,
+          vouchedBy: voucherVal,
+          voucherFingerprint: '',
+          requesterName: identity.displayName || nameVal,
+          requesterFingerprint: identity.fingerprint || '',
+          deleteTokenHash,
+          ...(socialVideoUrl ? { socialVideoUrl } : {}),
+          ...(villageGroupUrl ? { villageGroupUrl } : {}),
+          ...(cat === 'family_essentials' ? { anonymousFamily: true } : {}),
+          ...(devGithub ? { isDevTest: true, devGithub } : {}),
+          tipHash: (thread.messages[thread.messages.length - 1] && thread.messages[thread.messages.length - 1].nodeHash) || '',
+          ...(liveLink ? { liveLink } : {}),
+          createdAt: today,
+          en: {
+            title: nameVal,
+            location: locVal,
+            need: needLine,
+            summary: firstText.slice(0, 380),
+          },
+          ar: {
+            title: nameVal,
+            location: locVal,
+            need: needLine,
+            summary: firstText.slice(0, 380),
+          },
+          milestones: [
+            {
+              date: today,
+              labelEn: `Signed by ${identity.displayName || nameVal} & added to Browse`,
+              labelAr: `تم التوقيع من ${identity.displayName || nameVal} والإضافة إلى قائمة التصفّح`,
+            },
+          ],
+        };
 
     // Publish to shared Cloudflare board so other browsers/devices see it immediately
     if (relayUrl) {
       try {
-        await fetch(`${relayUrl.replace(/\/+$/, '')}/board/requests`, {
+        await fetch(`${relayUrl.replace(/\/+$/, '')}/board/${isClub ? 'circles' : 'requests'}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ item: listing }),
@@ -2441,23 +2467,29 @@
       }
     }
 
-    board.requests = [listing, ...board.requests];
-    board.updatedAt = new Date().toISOString();
-    try {
-      localStorage.setItem(BOARD_KEY, JSON.stringify(board));
-    } catch {
-      // ignore
+    if (!isClub) {
+      board.requests = [listing, ...board.requests];
+      board.updatedAt = new Date().toISOString();
+      try {
+        localStorage.setItem(BOARD_KEY, JSON.stringify(board));
+      } catch {
+        // ignore
+      }
     }
 
     const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
     const sectionName =
-      cat === 'skills'
+      cat === 'club'
         ? isAr
-          ? 'خدمات ومنتجات'
-          : 'Services & Goods'
-        : isAr
-          ? 'التبرعات'
-          : 'Donations';
+          ? 'نادٍ محلي'
+          : 'Find a Club'
+        : cat === 'skills'
+          ? isAr
+            ? 'خدمات ومنتجات'
+            : 'Services & Goods'
+          : isAr
+            ? 'التبرعات'
+            : 'Donations';
     const confirmText = isAr
       ? `✓ تم نشر إعلانك الآن في قائمة التصفّح (${sectionName}). يمكن للآخرين العثور عليه ومراسلتك مباشرة في هذه المحادثة.`
       : `✓ Your listing is now live on Browse (${sectionName}). People can find it and message you directly in this thread.`;
@@ -3818,15 +3850,23 @@
       el.publishBrowseBtn.textContent = isAr ? 'نشر في التصفّح' : 'Publish to Browse';
       el.publishBrowseBtn.disabled = false;
     }
-    if (el.publishBrowseLocation) {
-      el.publishBrowseLocation.placeholder = isAr ? 'المدينة / الموقع (اختياري)' : 'City / Location (optional)';
+    if (el.publishBrowseCategory) {
+      const opts = el.publishBrowseCategory.options;
+      if (opts[0]) opts[0].textContent = isAr ? 'التبرعات' : 'Donations';
+      if (opts[1]) opts[1].textContent = isAr ? 'خدمات ومنتجات' : 'Services & Goods';
+      if (opts[2]) opts[2].textContent = isAr ? 'نادٍ محلي' : 'Find a Club';
     }
     if (el.publishBrowseStatus) {
       el.publishBrowseStatus.textContent = isAr ? '✓ منشور في قائمة التصفّح' : '✓ Listed on Browse';
     }
     if (el.publishBrowseOpenLink) {
       el.publishBrowseOpenLink.textContent = isAr ? 'فتح التصفّح ↗' : 'Open Browse ↗';
-      const tab = thread && thread.listingCategory === 'skills' ? 'teachers' : 'donations';
+      const tab =
+        thread && thread.listingCategory === 'club'
+          ? 'clubs'
+          : thread && thread.listingCategory === 'skills'
+            ? 'teachers'
+            : 'donations';
       el.publishBrowseOpenLink.href = `./directory.html?tab=${tab}`;
     }
     if (el.publishBrowseUnlistBtn) {
@@ -3886,13 +3926,9 @@
         }
       }
       thread.listingCategory = cat;
-      await autoListThreadOnBrowseBoard(thread, firstText, { locationOverride: loc });
+      await autoListThreadOnBrowseBoard(thread, firstText);
       render();
       syncPublishBrowseCard(thread);
-      if (el.easyActionLinkCard) {
-        el.easyActionLinkCard.hidden = false;
-        populateEasyShareLinks(thread);
-      }
       showToast(isAr ? '✓ تم النشر في قائمة التصفّح!' : '✓ Published to Browse!');
     } catch (err) {
       el.publishEasyError.textContent =
@@ -3917,29 +3953,11 @@
       el.publishEasyPanel.hidden = false;
       el.publishSetupForm.hidden = true;
       el.publishMainPanel.hidden = true;
-      el.easyPrivateCheckbox.checked = false;
-      el.easyPassRow.hidden = true;
-      el.easyPassInput.value = '';
+      if (el.easyPrivateCheckbox) el.easyPrivateCheckbox.checked = false;
+      if (el.easyPassRow) el.easyPassRow.hidden = true;
+      if (el.easyPassInput) el.easyPassInput.value = '';
       syncPublishBrowseCard(thread);
-      if (el.easyActionLinkCard) {
-        el.easyActionLinkCard.hidden = !thread || !thread.verifiable;
-      }
-      if (el.easyHtmlCardTitle) {
-        el.easyHtmlCardTitle.textContent =
-          thread && thread.verifiable
-            ? '4. Share as a Standalone Webpage (.html)'
-            : '3. Share as a Standalone Webpage (.html)';
-      }
-      if (el.easyLinkPwCheckbox && thread) {
-        const isPublicListing = Boolean(thread.listedOnBoard || thread.listingCategory);
-        el.easyLinkPwCheckbox.checked = !isPublicListing && Boolean(thread.sync && thread.sync.passwordProtected);
-        el.easyLinkPwRow.hidden = !el.easyLinkPwCheckbox.checked;
-        el.easyLinkPwInput.value = '';
-      }
       el.publishModal.hidden = false;
-      if (thread && thread.verifiable) {
-        populateEasyShareLinks(thread);
-      }
       return;
     }
 
@@ -4531,8 +4549,8 @@
     const thread = getActiveThread();
     if (!thread) return;
     el.publishEasyError.hidden = true;
-    const isPriv = el.easyPrivateCheckbox.checked;
-    const passphrase = isPriv ? el.easyPassInput.value.trim() : null;
+    const isPriv = Boolean(el.easyPrivateCheckbox && el.easyPrivateCheckbox.checked);
+    const passphrase = isPriv && el.easyPassInput ? el.easyPassInput.value.trim() : null;
     if (isPriv && (!passphrase || passphrase.length < 4)) {
       el.publishEasyError.textContent = 'Enter a password (at least 4 characters) or click Generate.';
       el.publishEasyError.hidden = false;
@@ -5266,6 +5284,7 @@
       const action = item.dataset.action;
       if (action === 'rename-thread') openModal('rename');
       if (action === 'export-thread') exportActiveThreadMarkdown();
+      if (action === 'export-html') handleEasyShareHtml();
       if (action === 'pass-thread') handlePassSignedThread();
       if (action === 'pdf-report') handleOpenCertificate();
       if (action === 'delete-thread') deleteActiveThread();
@@ -5495,10 +5514,14 @@
 
     // Publish & Share Modal
     el.publishCloseBtn.addEventListener('click', closePublishModal);
-    el.shareCopyMsgBtn.addEventListener('click', () => {
-      if (el.easySharePreview.value) copyMessage(el.easySharePreview.value);
-    });
-    el.easySendVoucherBtn.addEventListener('click', handleEasySendVoucher);
+    if (el.shareCopyMsgBtn) {
+      el.shareCopyMsgBtn.addEventListener('click', () => {
+        if (el.easySharePreview && el.easySharePreview.value) copyMessage(el.easySharePreview.value);
+      });
+    }
+    if (el.easySendVoucherBtn) {
+      el.easySendVoucherBtn.addEventListener('click', handleEasySendVoucher);
+    }
     if (el.easyLinkPwCheckbox) {
       el.easyLinkPwCheckbox.addEventListener('change', () => {
         el.easyLinkPwRow.hidden = !el.easyLinkPwCheckbox.checked;
@@ -5522,17 +5545,23 @@
         if (th) populateEasyShareLinks(th);
       });
     }
-    el.easyPrivateCheckbox.addEventListener('change', () => {
-      const on = el.easyPrivateCheckbox.checked;
-      el.easyPassRow.hidden = !on;
-      if (on && !el.easyPassInput.value.trim()) {
+    if (el.easyPrivateCheckbox) {
+      el.easyPrivateCheckbox.addEventListener('change', () => {
+        const on = el.easyPrivateCheckbox.checked;
+        el.easyPassRow.hidden = !on;
+        if (on && !el.easyPassInput.value.trim()) {
+          el.easyPassInput.value = window.ThreadsPublish.generatePassphrase();
+        }
+      });
+    }
+    if (el.easyPassGen) {
+      el.easyPassGen.addEventListener('click', () => {
         el.easyPassInput.value = window.ThreadsPublish.generatePassphrase();
-      }
-    });
-    el.easyPassGen.addEventListener('click', () => {
-      el.easyPassInput.value = window.ThreadsPublish.generatePassphrase();
-    });
-    el.easyShareHtmlBtn.addEventListener('click', handleEasyShareHtml);
+      });
+    }
+    if (el.easyShareHtmlBtn) {
+      el.easyShareHtmlBtn.addEventListener('click', handleEasyShareHtml);
+    }
     if (el.publishBrowseBtn) {
       el.publishBrowseBtn.addEventListener('click', handlePublishToBrowse);
     }

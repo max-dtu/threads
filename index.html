@@ -268,6 +268,14 @@
                   </svg>
                   Export as Markdown
                 </button>
+                <button type="button" class="dropdown-item" data-action="export-html" role="menuitem">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <line x1="2" y1="12" x2="22" y2="12"></line>
+                    <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+                  </svg>
+                  <span id="menu-export-html-label">Save Webpage (.html)</span>
+                </button>
                 <button type="button" class="dropdown-item" data-action="pdf-report" role="menuitem" hidden>
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <polyline points="6 9 6 2 18 2 18 9"></polyline>
@@ -592,9 +600,9 @@
         </button>
       </div>
 
-      <!-- Unified Publish & Share Panel -->
+      <!-- Unified Publish Panel -->
       <div id="publish-easy-panel" class="modal-body" hidden>
-        <p id="publish-easy-desc" class="modal-desc">Choose how you want to publish or share this thread.</p>
+        <p id="publish-easy-desc" class="modal-desc">Choose how you want to publish this thread.</p>
 
         <!-- 1. Publish Listing to Browse Marketplace -->
         <div id="publish-browse-card" class="share-option-card is-featured">
@@ -604,15 +612,11 @@
           </div>
 
           <div id="publish-browse-form" class="easy-html-controls" style="gap:8px">
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-              <select id="publish-browse-category" class="text-input" aria-label="Listing category">
-                <option value="equipment">Donation — Equipment</option>
-                <option value="funds">Donation — Relief / Funds</option>
-                <option value="family_essentials">Donation — Family Essentials</option>
-                <option value="skills">Service / Goods</option>
-              </select>
-              <input id="publish-browse-location" class="text-input" type="text" placeholder="City / Location (optional)" maxlength="80" autocomplete="off" />
-            </div>
+            <select id="publish-browse-category" class="text-input" aria-label="Listing section">
+              <option value="equipment">Donations</option>
+              <option value="skills">Services &amp; Goods</option>
+              <option value="club">Find a Club</option>
+            </select>
             <button id="publish-browse-btn" class="btn btn-primary small-btn" style="align-self:flex-start" type="button">Publish to Browse</button>
           </div>
 
@@ -633,57 +637,6 @@
           </div>
           <div class="easy-html-controls">
             <button id="open-gh-setup-btn" class="btn btn-ghost small-btn" style="border:1px solid var(--border);align-self:flex-start" type="button">Publish to GitHub Pages →</button>
-          </div>
-        </div>
-
-        <!-- 3. Share with Action Link -->
-        <div id="easy-action-link-card" class="share-option-card">
-          <div class="share-option-body">
-            <strong>3. Share with Action Link (WhatsApp · Email · Facebook)</strong>
-            <span id="easy-link-hint">Anyone who taps your link can verify your signature, reply, or sign off directly in Threads.</span>
-          </div>
-
-          <div class="easy-html-controls" style="margin-bottom:8px">
-            <label class="easy-pass-toggle">
-              <input id="easy-link-pw-checkbox" type="checkbox" />
-              <span>Require group password (Link + Password)</span>
-            </label>
-            <div id="easy-link-pw-row" class="input-with-btn" hidden>
-              <input id="easy-link-pw-input" class="text-input" type="text" placeholder="Enter group password (share separately)" autocomplete="off" />
-              <button id="easy-link-pw-gen" class="btn btn-ghost small-btn" type="button">Generate</button>
-            </div>
-          </div>
-
-          <textarea id="easy-share-preview" class="share-preview-box" rows="4" readonly aria-label="Share message preview"></textarea>
-
-          <div class="social-share-row">
-            <a id="share-whatsapp-btn" class="social-btn is-whatsapp" href="#" target="_blank" rel="noopener noreferrer">WhatsApp</a>
-            <a id="share-email-btn" class="social-btn is-email" href="#">Email</a>
-            <a id="share-facebook-btn" class="social-btn is-facebook" href="#" target="_blank" rel="noopener noreferrer">Facebook</a>
-            <button id="share-copy-msg-btn" class="social-btn" type="button">Copy Message</button>
-          </div>
-
-          <div class="easy-file-row">
-            <button id="easy-send-voucher-btn" class="jump-pill-btn" type="button">Or send file (.vthread.json)</button>
-          </div>
-        </div>
-
-        <!-- 4. Share as Offline Webpage (.html) -->
-        <div class="share-option-card">
-          <div class="share-option-body">
-            <strong id="easy-html-card-title">4. Share as a Standalone Webpage (.html)</strong>
-            <span>Works offline in any browser. Optionally protect it with a password for family.</span>
-          </div>
-          <div class="easy-html-controls">
-            <label class="easy-pass-toggle">
-              <input id="easy-private-checkbox" type="checkbox" />
-              <span>Password-protect (Private)</span>
-            </label>
-            <div id="easy-pass-row" class="input-with-btn" hidden>
-              <input id="easy-pass-input" class="text-input" type="text" placeholder="Passphrase" autocomplete="off" />
-              <button id="easy-pass-gen" class="btn btn-ghost small-btn" type="button">Generate</button>
-            </div>
-            <button id="easy-share-html-btn" class="btn btn-ghost small-btn" style="border:1px solid var(--border);align-self:flex-start" type="button">Share / Save Webpage (.html)</button>
           </div>
         </div>
 
