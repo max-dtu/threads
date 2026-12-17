@@ -435,13 +435,13 @@
     });
     el.demoBannerText.textContent = c('demoBanner');
     el.dirSearch.placeholder = c('searchPlaceholder');
-    el.proofModalTitle.textContent = c('proofTitle');
-    el.submitModalTitle.textContent = c('submitTitle');
-    el.vetDropTitle.textContent = c('dropTitle');
-    el.vetDropSub.textContent = c('dropSub');
-    el.vetCancelBtn.textContent = c('close');
-    el.submitOpenAppBtn.textContent = c('startInApp');
-    el.vetApproveBtn.textContent = c('approveBtn');
+    if (el.proofModalTitle) el.proofModalTitle.textContent = c('proofTitle');
+    if (el.submitModalTitle) el.submitModalTitle.textContent = c('submitTitle');
+    if (el.vetDropTitle) el.vetDropTitle.textContent = c('dropTitle');
+    if (el.vetDropSub) el.vetDropSub.textContent = c('dropSub');
+    if (el.vetCancelBtn) el.vetCancelBtn.textContent = c('close');
+    if (el.submitOpenAppBtn) el.submitOpenAppBtn.textContent = c('startInApp');
+    if (el.vetApproveBtn) el.vetApproveBtn.textContent = c('approveBtn');
   }
 
   function renderStats() {
