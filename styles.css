@@ -760,6 +760,60 @@ textarea:focus-visible {
   gap: 4px;
 }
 
+.composer-templates-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.composer-templates-menu {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  inset-inline-start: 0;
+  width: 260px;
+  max-height: 290px;
+  overflow-y: auto;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  padding: 6px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.composer-templates-menu[hidden] {
+  display: none !important;
+}
+
+.composer-template-item {
+  width: 100%;
+  text-align: start;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--text-primary);
+  transition: background 0.12s ease;
+}
+
+.composer-template-item:hover {
+  background: var(--bg-hover);
+}
+
+.composer-template-item strong {
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.composer-template-item span {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
 .composer-form:focus-within {
   border-color: var(--accent);
   background: var(--bg-surface);

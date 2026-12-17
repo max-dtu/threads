@@ -275,6 +275,8 @@
     attachBtn: document.getElementById('attach-btn'),
     messageInput: document.getElementById('message-input'),
     recordBtn: document.getElementById('record-btn'),
+    composerTemplatesBtn: document.getElementById('composer-templates-btn'),
+    composerTemplatesMenu: document.getElementById('composer-templates-menu'),
     sendBtn: document.getElementById('send-btn'),
 
     modalBackdrop: document.getElementById('thread-modal'),
@@ -5324,6 +5326,80 @@
 
     // Voice Recording
     el.recordBtn.addEventListener('click', startRecording);
+
+    function closeComposerTemplatesMenu() {
+      if (!el.composerTemplatesMenu || !el.composerTemplatesBtn) return;
+      el.composerTemplatesMenu.hidden = true;
+      el.composerTemplatesBtn.setAttribute('aria-expanded', 'false');
+    }
+
+    function openComposerTemplatesMenu() {
+      if (!el.composerTemplatesMenu || !el.composerTemplatesBtn) return;
+      const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+      const arLabels = {
+        aid: ['معدات / تبرّع لمدرسة', 'طلب أجهزة وسلسلة توثيق'],
+        donation: ['صندوق تبرّع', 'سجل شفاف وإيصالات'],
+        family_essentials: ['احتياجات أسرة (سرّي)', 'بدون أسماء حقيقية أو صور'],
+        skills: ['تقديم خدمة / بيع', 'دروس، مهارات، ومنتجات يدوية'],
+        agreement: ['عقد / اتفاق', 'شروط وتواقيع الأطراف'],
+        governance: ['قرارات مجموعة', 'التصويت ومحاضر الجلسات'],
+        care: ['سجل رعاية عائلية', 'الأدوية والملاحظات اليومية'],
+        evidence: ['شهادة / إثبات', 'سجل موثّق بالوقت'],
+      };
+      el.composerTemplatesMenu.innerHTML = '';
+      const usable = STARTER_TEMPLATES.filter((t) => t.id !== 'blank' && t.id !== 'intro' && t.starterDraft);
+      for (const tpl of usable) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'composer-template-item';
+        btn.setAttribute('role', 'menuitem');
+        const label = isAr && arLabels[tpl.id] ? arLabels[tpl.id][0] : tpl.name;
+        const sub = isAr && arLabels[tpl.id] ? arLabels[tpl.id][1] : tpl.subtitle;
+        const strong = document.createElement('strong');
+        strong.textContent = label;
+        const span = document.createElement('span');
+        span.textContent = sub;
+        btn.append(strong, span);
+        btn.addEventListener('click', () => {
+          const draft = isAr && tpl.starterDraftAr ? tpl.starterDraftAr : tpl.starterDraft;
+          const cur = el.messageInput.value.trim();
+          el.messageInput.value = cur ? `${el.messageInput.value}\n\n${draft}` : draft;
+          el.messageInput.dispatchEvent(new Event('input'));
+          updateSendButton();
+          el.messageInput.focus();
+          closeComposerTemplatesMenu();
+        });
+        el.composerTemplatesMenu.appendChild(btn);
+      }
+      el.composerTemplatesMenu.hidden = false;
+      el.composerTemplatesBtn.setAttribute('aria-expanded', 'true');
+    }
+
+    if (el.composerTemplatesBtn && el.composerTemplatesMenu) {
+      el.composerTemplatesBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (el.composerTemplatesMenu.hidden) {
+          openComposerTemplatesMenu();
+        } else {
+          closeComposerTemplatesMenu();
+        }
+      });
+      document.addEventListener('click', (e) => {
+        if (
+          !el.composerTemplatesMenu.hidden &&
+          !el.composerTemplatesMenu.contains(e.target) &&
+          e.target !== el.composerTemplatesBtn &&
+          !el.composerTemplatesBtn.contains(e.target)
+        ) {
+          closeComposerTemplatesMenu();
+        }
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !el.composerTemplatesMenu.hidden) {
+          closeComposerTemplatesMenu();
+        }
+      });
+    }
     el.cancelRecordBtn.addEventListener('click', () => stopRecording(false));
     el.sendRecordBtn.addEventListener('click', () => stopRecording(true));
 
