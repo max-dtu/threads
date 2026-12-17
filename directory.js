@@ -7,7 +7,9 @@
   const LOCAL_BOARD_KEY = 'threads_board_local_v1';
   const LOCAL_CIRCLES_KEY = 'threads_circles_local_v1';
   const FLAGGED_KEY = 'threads_flagged_ids_v1';
-  const DEFAULT_RELAY_URL = 'https://threads-zk-relay.xthreads.workers.dev';
+  const DEFAULT_RELAY_URL =
+    (window.ThreadsConfig && window.ThreadsConfig.DEFAULT_RELAY_URL) ||
+    'https://threads-zk-relay.xthreads.workers.dev';
   const REMOVED_DEMO_IDS = new Set([
     'al-noor-aleppo-2026',
     'al-amal-idlib-2026',
@@ -1790,34 +1792,42 @@
         renderGrid();
       });
     });
-    el.submitCloseBtn.addEventListener('click', () => (el.submitModal.hidden = true));
-    el.submitDoneBtn.addEventListener('click', () => (el.submitModal.hidden = true));
-    el.vetCancelBtn.addEventListener('click', () => (el.submitModal.hidden = true));
-    el.submitModal.addEventListener('click', (e) => {
-      if (e.target === el.submitModal) el.submitModal.hidden = true;
-    });
+    if (el.submitCloseBtn && el.submitModal) el.submitCloseBtn.addEventListener('click', () => (el.submitModal.hidden = true));
+    if (el.submitDoneBtn && el.submitModal) el.submitDoneBtn.addEventListener('click', () => (el.submitModal.hidden = true));
+    if (el.vetCancelBtn && el.submitModal) el.vetCancelBtn.addEventListener('click', () => (el.submitModal.hidden = true));
+    if (el.submitModal) {
+      el.submitModal.addEventListener('click', (e) => {
+        if (e.target === el.submitModal) el.submitModal.hidden = true;
+      });
+    }
 
-    el.vetDropzone.addEventListener('click', () => el.vetFileInput.click());
-    el.vetDropzone.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        el.vetFileInput.click();
-      }
-    });
-    el.vetFileInput.addEventListener('change', (e) => {
-      const f = e.target.files && e.target.files[0];
-      handleVetFile(f);
-      e.target.value = '';
-    });
-    el.vetForm.addEventListener('submit', handleVetApprove);
+    if (el.vetDropzone && el.vetFileInput) {
+      el.vetDropzone.addEventListener('click', () => el.vetFileInput.click());
+      el.vetDropzone.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          el.vetFileInput.click();
+        }
+      });
+    }
+    if (el.vetFileInput) {
+      el.vetFileInput.addEventListener('change', (e) => {
+        const f = e.target.files && e.target.files[0];
+        handleVetFile(f);
+        e.target.value = '';
+      });
+    }
+    if (el.vetForm) el.vetForm.addEventListener('submit', handleVetApprove);
 
     if (el.curatorBtn) el.curatorBtn.addEventListener('click', openCuratorModal);
-    el.curatorCloseBtn.addEventListener('click', () => (el.curatorModal.hidden = true));
-    el.curatorCancelBtn.addEventListener('click', () => (el.curatorModal.hidden = true));
-    el.curatorForm.addEventListener('submit', handleCuratorSave);
-    el.curatorModal.addEventListener('click', (e) => {
-      if (e.target === el.curatorModal) el.curatorModal.hidden = true;
-    });
+    if (el.curatorCloseBtn && el.curatorModal) el.curatorCloseBtn.addEventListener('click', () => (el.curatorModal.hidden = true));
+    if (el.curatorCancelBtn && el.curatorModal) el.curatorCancelBtn.addEventListener('click', () => (el.curatorModal.hidden = true));
+    if (el.curatorForm) el.curatorForm.addEventListener('submit', handleCuratorSave);
+    if (el.curatorModal) {
+      el.curatorModal.addEventListener('click', (e) => {
+        if (e.target === el.curatorModal) el.curatorModal.hidden = true;
+      });
+    }
 
     if (el.vouchersBtn) {
       el.vouchersBtn.addEventListener('click', openVouchersModal);
@@ -1839,8 +1849,10 @@
       if (e.key === 'Escape') {
         el.proofModal.hidden = true;
         if (el.vouchersModal) el.vouchersModal.hidden = true;
-        el.submitModal.hidden = true;
-        el.curatorModal.hidden = true;
+        if (el.submitModal) el.submitModal.hidden = true;
+        if (el.curatorModal) el.curatorModal.hidden = true;
+        if (el.createListingModal) el.createListingModal.hidden = true;
+        if (el.myListingsModal) el.myListingsModal.hidden = true;
       }
     });
 

@@ -5,7 +5,9 @@
   const LANG_KEY = 'threads_lang_v1';
   const LOCAL_CIRCLES_KEY = 'threads_circles_local_v1';
   const FLAGGED_KEY = 'threads_flagged_ids_v1';
-  const DEFAULT_RELAY_URL = 'https://threads-zk-relay.xthreads.workers.dev';
+  const DEFAULT_RELAY_URL =
+    (window.ThreadsConfig && window.ThreadsConfig.DEFAULT_RELAY_URL) ||
+    'https://threads-zk-relay.xthreads.workers.dev';
   const REMOVED_DEMO_IDS = new Set([
     'aarhus-harbor-walk-2026',
     'aarhus-laptop-purpose-2026',

@@ -2,7 +2,9 @@
   'use strict';
 
   const THEME_KEY = 'threads_theme_v1';
-  const DEFAULT_RELAY_URL = 'https://threads-zk-relay.xthreads.workers.dev';
+  const DEFAULT_RELAY_URL =
+    (window.ThreadsConfig && window.ThreadsConfig.DEFAULT_RELAY_URL) ||
+    'https://threads-zk-relay.xthreads.workers.dev';
 
   const COLORS = [
     '#10b981', // emerald
