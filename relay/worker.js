@@ -248,6 +248,21 @@ export default {
         return json({ error: 'Unauthorized: invalid delete token' }, 403);
       }
 
+      // Transparency lock: once a donation is In Progress or Delivered, it cannot be erased from the public audit trail
+      if (
+        boardKind === 'requests' &&
+        target.category !== 'skills' &&
+        (target.status === 'in_progress' || target.status === 'delivered')
+      ) {
+        return json(
+          {
+            error:
+              'Transparency lock: In-progress or delivered donation records cannot be deleted so donors and the community can audit where donations went.',
+          },
+          403
+        );
+      }
+
       const next = existing.filter((x) => x && x.id !== targetId);
       await env.THREADS_RELAY.put(boardKey, JSON.stringify(next), {
         expirationTtl: boardKind === 'intros' ? INTROS_TTL_SECONDS : TTL_SECONDS,

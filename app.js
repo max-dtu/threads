@@ -3000,6 +3000,9 @@
       unlistBtn.className = 'btn btn-ghost small-btn';
       unlistBtn.style.color = 'var(--danger)';
       unlistBtn.textContent = isAr ? 'إزالة من التصفّح' : 'Unlist from Browse';
+      unlistBtn.title = isAr
+        ? 'يمكن إزالة الإعلانات المفتوحة فقط — التبرعات قيد التنفيذ أو المُسلّمة تبقى عامة للشفافية'
+        : 'Only open listings can be unlisted — In Progress or Delivered donations stay public for audit transparency';
       unlistBtn.addEventListener('click', () => unlistBrowseListing(thread));
       el.ledgerSummaryBar.appendChild(unlistBtn);
     }
