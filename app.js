@@ -706,9 +706,20 @@
         return;
       }
 
+      const esc = (s) => String(s || '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
       const empty = document.createElement('div');
       empty.className = 'thread-list-empty';
-      empty.textContent = t('noThreads');
+      empty.innerHTML =
+        `<strong style="display:block;font-size:1.05rem;color:var(--text-primary);margin-bottom:6px">${esc(t('emptyHeading'))}</strong>` +
+        `<span>${esc(t('emptyDescLead'))}</span><br />` +
+        `<span>${esc(t('emptyDescClick'))} </span>` +
+        `<strong>${esc(t('emptyBrowseLabel'))}</strong>` +
+        `<svg class="inline-hint-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon></svg>, ` +
+        `<strong>${esc(t('emptyNewLabel'))}</strong>` +
+        `<svg class="inline-hint-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg> ` +
+        `<span>${esc(t('emptyOrLabel'))} </span>` +
+        `<strong>${esc(t('emptyMoreLabel'))}</strong>` +
+        `<svg class="inline-hint-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1"></circle><circle cx="12" cy="5" r="1"></circle><circle cx="12" cy="19" r="1"></circle></svg>.`;
       el.threadList.appendChild(empty);
       return;
     }
