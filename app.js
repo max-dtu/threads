@@ -5125,7 +5125,9 @@
   // ---------- Events ----------
   function bindEvents() {
     el.newThreadBtn.addEventListener('click', createInstantPrivateThread);
-    el.emptyNewThreadBtn.addEventListener('click', createInstantPrivateThread);
+    if (el.emptyNewThreadBtn) {
+      el.emptyNewThreadBtn.addEventListener('click', createInstantPrivateThread);
+    }
     if (el.quickOfferBtn) {
       el.quickOfferBtn.addEventListener('click', () => startFromTemplate('skills'));
     }

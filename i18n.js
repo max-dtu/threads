@@ -12,7 +12,7 @@
       searchPlaceholder: 'Search threads or messages...',
       emptyHeading: 'Welcome to Threads',
       emptyDesc:
-        'Privacy-first, local-only messaging and verifiable community trust—choose where to start:',
+        'Privacy-first, local-only messaging and verifiable community trust. Click Browse, + or More.',
       pillar1Title: 'Private Local Threads',
       pillar1Sub: 'Instant private notes & chat stored only on your device',
       pillar2Title: 'Transparent Donations',
@@ -154,7 +154,7 @@
       searchPlaceholder: 'ابحث في المحادثات أو الرسائل...',
       emptyHeading: 'أهلاً بك في خيوط',
       emptyDesc:
-        'محادثات محلية خاصة وثقة مجتمعية موثّقة—اختر من أين تبدأ:',
+        'محادثات محلية خاصة وثقة مجتمعية موثّقة. اضغط على تصفّح أو + أو المزيد.',
       pillar1Title: 'محادثات محلية خاصة',
       pillar1Sub: 'ملاحظات ومحادثات فورية تُحفظ على جهازك فقط',
       pillar2Title: 'تبرعات شفافة وموثّقة',
