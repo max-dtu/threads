@@ -5347,7 +5347,7 @@
         evidence: ['شهادة / إثبات', 'سجل موثّق بالوقت'],
       };
       el.composerTemplatesMenu.innerHTML = '';
-      const usable = STARTER_TEMPLATES.filter((t) => t.id !== 'blank' && t.id !== 'intro' && t.starterDraft);
+      const usable = THREAD_TEMPLATES.filter((t) => t.id !== 'blank' && t.id !== 'intro' && t.starterDraft);
       for (const tpl of usable) {
         const btn = document.createElement('button');
         btn.type = 'button';
