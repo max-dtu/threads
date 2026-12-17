@@ -198,17 +198,19 @@
   const { h } = window.ThreadsUI;
   const showToast = window.ThreadsUI.createToaster(el.toast);
 
-  function shareBrowseListing(section, item, title) {
+  function copyBrowseListingLink(section, item) {
     const url =
       item && item.liveLink && item.liveLink.includes('#live=')
         ? `${item.liveLink}&vouch=1`
         : `${window.location.origin}${window.location.pathname}?tab=${encodeURIComponent(section)}&id=${encodeURIComponent(item.id)}`;
-    window.ThreadsUI.shareOrCopyUrl({
-      title: title || 'Threads Listing',
-      text: title ? `Review & Sign Off: ${title}` : 'Review & Sign Off on Threads',
-      url,
-      onCopied: () => showToast('✓ Thread link copied — open to review & sign off!'),
-    });
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard
+        .writeText(url)
+        .then(() => showToast('✓ Link copied!'))
+        .catch(() => window.prompt('Copy link:', url));
+    } else {
+      window.prompt('Copy link:', url);
+    }
   }
 
   function loadCuratorConfig() {
@@ -700,9 +702,9 @@
             type: 'button',
             className: 'btn btn-ghost small-btn',
             style: 'border:1px solid var(--border)',
-            onclick: () => shareBrowseListing('clubs', item, loc.title),
+            onclick: () => copyBrowseListingLink('clubs', item),
           },
-          '↗ Share'
+          'Copy'
         ),
         h(
           'button',
@@ -900,9 +902,9 @@
             type: 'button',
             className: 'btn btn-ghost small-btn',
             style: 'border:1px solid var(--border)',
-            onclick: () => shareBrowseListing(activeSection, req, loc.title),
+            onclick: () => copyBrowseListingLink(activeSection, req),
           },
-          '↗ Share'
+          'Copy'
         ),
         h(
           'button',
