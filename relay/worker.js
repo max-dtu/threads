@@ -222,8 +222,9 @@ export default {
       return json({ ok: true, updated });
     }
 
-    // Owner-authenticated Delete / Unlist endpoint for Family Introductions
-    if (url.pathname === '/board/intros/delete' && request.method === 'POST') {
+    // Owner-authenticated Delete / Unlist endpoint for all shared boards (requests, circles, intros)
+    const deleteMatch = url.pathname.match(/^\/board\/(requests|circles|intros)\/delete$/);
+    if (deleteMatch && request.method === 'POST') {
       let body;
       try {
         body = JSON.parse(await request.text());
@@ -235,7 +236,8 @@ export default {
       if (!targetId || !deleteToken) {
         return json({ error: 'Missing id or deleteToken' }, 400);
       }
-      const boardKey = 'board:intros';
+      const boardKind = deleteMatch[1];
+      const boardKey = `board:${boardKind}`;
       const existingRaw = await env.THREADS_RELAY.get(boardKey);
       const existing = existingRaw ? JSON.parse(existingRaw) : [];
       if (!Array.isArray(existing)) return json({ ok: true, deleted: false });
@@ -249,7 +251,7 @@ export default {
 
       const next = existing.filter((x) => x && x.id !== targetId);
       await env.THREADS_RELAY.put(boardKey, JSON.stringify(next), {
-        expirationTtl: INTROS_TTL_SECONDS,
+        expirationTtl: boardKind === 'intros' ? INTROS_TTL_SECONDS : TTL_SECONDS,
       });
       return json({ ok: true, deleted: true });
     }

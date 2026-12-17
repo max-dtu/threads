@@ -1997,13 +1997,73 @@
     showToast(thread.pinned ? 'Thread pinned' : 'Thread unpinned');
   }
 
+  async function unlistBrowseListing(thread, { skipConfirm = false } = {}) {
+    if (!thread || !thread.listingId || !thread.deleteToken) return false;
+    const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+    if (!skipConfirm) {
+      const ok = window.confirm(
+        isAr
+          ? `إزالة "${thread.title}" من قائمة التصفّح العامة؟`
+          : `Unlist "${thread.title}" from the public Browse page?`
+      );
+      if (!ok) return false;
+    }
+    const relayUrl = getEffectiveRelayUrl();
+    if (relayUrl) {
+      try {
+        const res = await fetch(`${relayUrl.replace(/\/+$/, '')}/board/requests/delete`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: thread.listingId, deleteToken: thread.deleteToken }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || `Unlist failed (${res.status})`);
+        }
+      } catch (err) {
+        if (!skipConfirm) {
+          showToast((err && err.message) || 'Could not unlist from Browse');
+          return false;
+        }
+      }
+    }
+    try {
+      const BOARD_KEY = 'threads_board_local_v1';
+      const raw = localStorage.getItem(BOARD_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.requests)) {
+          parsed.requests = parsed.requests.filter((r) => r && r.id !== thread.listingId);
+          localStorage.setItem(BOARD_KEY, JSON.stringify(parsed));
+        }
+      }
+    } catch {
+      // ignore
+    }
+    thread.listedOnBoard = false;
+    await persistState();
+    render();
+    if (!skipConfirm) {
+      showToast(isAr ? '✓ تمت إزالة الإعلان من قائمة التصفّح.' : '✓ Listing removed from Browse.');
+    }
+    return true;
+  }
+
   async function deleteActiveThread() {
     const thread = getActiveThread();
     if (!thread) return;
+    const extraWarn =
+      thread.listedOnBoard && thread.deleteToken
+        ? ' This will also remove the public listing from Browse.'
+        : '';
     const confirmed = window.confirm(
-      `Delete "${thread.title}" and its ${thread.messages.length} message(s)? This cannot be undone.`
+      `Delete "${thread.title}" and its ${thread.messages.length} message(s)?${extraWarn} This cannot be undone.`
     );
     if (!confirmed) return;
+
+    if (thread.listedOnBoard && thread.deleteToken) {
+      await unlistBrowseListing(thread, { skipConfirm: true });
+    }
 
     const mediaIds = [];
     for (const m of thread.messages) {
@@ -2455,6 +2515,9 @@
     const devGithub = getActiveDevGithub();
     const today = new Date().toISOString().slice(0, 10);
     const needLine = priceVal ? `${needVal} · ${priceVal}` : needVal;
+    const deleteToken = window.ThreadsCrypto.generateSyncKeyB64Url();
+    const deleteTokenHash = await window.ThreadsCrypto.sha256Hex(deleteToken);
+    thread.deleteToken = deleteToken;
 
     const listing = {
       id: thread.listingId || `${thread.id.slice(0, 8)}-${Date.now().toString(36).slice(-4)}`,
@@ -2466,6 +2529,7 @@
       voucherFingerprint: '',
       requesterName: identity.displayName || nameVal,
       requesterFingerprint: identity.fingerprint || '',
+      deleteTokenHash,
       ...(socialVideoUrl ? { socialVideoUrl } : {}),
       ...(villageGroupUrl ? { villageGroupUrl } : {}),
       ...(cat === 'family_essentials' ? { anonymousFamily: true } : {}),
@@ -2925,6 +2989,19 @@
       }
     } else {
       el.ledgerSummaryBar.hidden = true;
+    }
+
+    // Show Unlist button for the creator of a live Browse listing
+    if (thread.listedOnBoard && thread.deleteToken && !isReadOnly && thread.listingCategory !== 'intro') {
+      el.ledgerSummaryBar.hidden = false;
+      const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+      const unlistBtn = document.createElement('button');
+      unlistBtn.type = 'button';
+      unlistBtn.className = 'btn btn-ghost small-btn';
+      unlistBtn.style.color = 'var(--danger)';
+      unlistBtn.textContent = isAr ? 'إزالة من التصفّح' : 'Unlist from Browse';
+      unlistBtn.addEventListener('click', () => unlistBrowseListing(thread));
+      el.ledgerSummaryBar.appendChild(unlistBtn);
     }
 
     // Simple, non-tech 2-button bar for Family Introductions: Send to Wali to Sign + Send to Voucher to Sign
