@@ -2700,7 +2700,7 @@
       el.inviteVoucherBtn.hidden = isReadOnly;
     }
 
-    if (el.cosignBtn) el.cosignBtn.hidden = isReadOnly;
+    if (el.cosignBtn) el.cosignBtn.hidden = false;
     if (el.challengeBtn) el.challengeBtn.hidden = isReadOnly;
     if (el.readonlyBanner) {
       el.readonlyBanner.hidden = !isReadOnly;

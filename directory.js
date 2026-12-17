@@ -199,12 +199,15 @@
   const showToast = window.ThreadsUI.createToaster(el.toast);
 
   function shareBrowseListing(section, item, title) {
-    const url = `${window.location.origin}${window.location.pathname}?tab=${encodeURIComponent(section)}&id=${encodeURIComponent(item.id)}`;
+    const url =
+      item && item.liveLink && item.liveLink.includes('#live=')
+        ? `${item.liveLink}&vouch=1`
+        : `${window.location.origin}${window.location.pathname}?tab=${encodeURIComponent(section)}&id=${encodeURIComponent(item.id)}`;
     window.ThreadsUI.shareOrCopyUrl({
       title: title || 'Threads Listing',
-      text: title ? `${title} — Browse on Threads` : 'Browse on Threads',
+      text: title ? `Review & Sign Off: ${title}` : 'Review & Sign Off on Threads',
       url,
-      onCopied: () => showToast('✓ Listing link copied!'),
+      onCopied: () => showToast('✓ Thread link copied — open to review & sign off!'),
     });
   }
 
