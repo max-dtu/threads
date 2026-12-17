@@ -3860,12 +3860,24 @@
 
     try {
       if (!thread.verifiable) {
+        const identity = await ensureIdentity();
+        const existingMsgs = Array.isArray(thread.messages) ? thread.messages.slice() : [];
         thread.verifiable = true;
-        await ensureIdentity();
-        if (!thread.genesisHash) {
-          thread.genesisHash = await window.ThreadsChain.computeGenesisHash(thread);
-        }
+        thread.genesisHash = await window.ThreadsChain.computeGenesisHash(thread);
         thread.anchors = thread.anchors || [];
+        thread.messages = [];
+        for (const m of existingMsgs) {
+          const signed = await window.ThreadsChain.createSignedNode({
+            thread,
+            identity,
+            text: m.text || '',
+            attachments: m.attachments || [],
+            kind: m.kind || 'message',
+            ledger: m.ledger || null,
+            id: m.id || createId(),
+          });
+          thread.messages.push(signed);
+        }
       }
       thread.listingCategory = cat;
       await autoListThreadOnBrowseBoard(thread, firstText, { locationOverride: loc });
