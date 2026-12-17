@@ -2612,8 +2612,11 @@
   }
 
   function resizeComposer() {
-    el.messageInput.style.height = 'auto';
-    el.messageInput.style.height = `${Math.min(el.messageInput.scrollHeight, 150)}px`;
+    // Native CSS `field-sizing: content` + `resize: vertical` handles sizing without JS;
+    // only reset any manual height override when the input is cleared after sending.
+    if (!el.messageInput.value) {
+      el.messageInput.style.height = '';
+    }
   }
 
   function updateSendButton() {

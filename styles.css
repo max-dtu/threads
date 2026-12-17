@@ -823,8 +823,10 @@ textarea:focus-visible {
   width: 100%;
   border: none;
   background: transparent;
-  resize: none;
-  max-height: 180px;
+  resize: vertical;
+  field-sizing: content;
+  min-height: 2.2em;
+  max-height: 50vh;
   padding: 4px 2px;
   font-size: 0.95rem;
   line-height: 1.4;
@@ -3224,7 +3226,7 @@ a.btn {
   color: var(--text-primary);
   font-size: 0.8rem;
   line-height: 1.45;
-  resize: none;
+  resize: vertical;
 }
 
 .social-share-row {
