@@ -3405,3 +3405,10 @@ a.btn {
 }
 
 /* Full-width composer input with bottom action row */
+
+.inline-hint-icon {
+  display: inline-block;
+  vertical-align: -2px;
+  margin-inline: 2px;
+  color: var(--accent);
+}
