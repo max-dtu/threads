@@ -1472,37 +1472,28 @@
       return;
     }
 
-    const msg =
-      role === 'voucher'
-        ? isAr
-          ? `مرحباً، أحتاج توثيقك كموثّق/منسّق معتمد لملف التعارف "${thread.title}". افتح الرابط واضغط «توثيق ونشر الملف» (الرسائل الخاصة معزولة):\n${inviteLink}`
-          : `Hi, could you please verify & vouch for "${thread.title}" on Family Introductions? Open this link and tap "Verify & List Profile" (private messages are never shared):\n${inviteLink}`
-        : isAr
-          ? `مرحباً، تمت دعوتك للتوقيع كولي أمر / عائلة على ملف التعارف "${thread.title}". افتح الرابط واضغط «تأكيد وتوقيع»:\n${inviteLink}`
-          : `Hi, you are invited to sign as Wali / Family on "${thread.title}". Open this private link and tap "Confirm & Sign":\n${inviteLink}`;
-
     if (navigator.share) {
       try {
-        await navigator.share({ title: thread.title, text: msg, url: inviteLink });
+        await navigator.share({ url: inviteLink });
         return;
       } catch {
         // fallback to clipboard
       }
     }
     try {
-      await navigator.clipboard.writeText(msg);
+      await navigator.clipboard.writeText(inviteLink);
       showToast(
         role === 'voucher'
           ? isAr
-            ? '✓ تم نسخ رابط التوثيق — أرسله للموثّق عبر واتساب!'
-            : '✓ Voucher link copied — paste into WhatsApp!'
+            ? '✓ تم نسخ رابط الموثّق!'
+            : '✓ Voucher link copied!'
           : isAr
-            ? '✓ تم نسخ رابط الولي — أرسله عبر واتساب!'
-            : '✓ Wali link copied — paste into WhatsApp!',
-        4500
+            ? '✓ تم نسخ رابط الولي!'
+            : '✓ Wali link copied!',
+        3500
       );
     } catch {
-      window.prompt(isAr ? 'انسخ الرابط:' : 'Copy link:', msg);
+      window.prompt(isAr ? 'انسخ الرابط:' : 'Copy link:', inviteLink);
     }
   }
 
