@@ -152,182 +152,19 @@
       tpl_evidence_name: 'Evidence / Witness',
       tpl_evidence_sub: 'Timestamped proof log',
     },
-    ar: {
-      appTitle: 'خيوط',
-      browseBtn: 'تصفّح',
-      local: 'محلي',
-      encrypted: 'مشفّر',
-      searchPlaceholder: 'ابحث في المحادثات أو الرسائل...',
-      emptyHeading: 'أهلاً بك في خيوط',
-      emptyDesc:
-        'محادثات محلية خاصة وثقة مجتمعية موثّقة. اضغط على تصفّح أو + أو المزيد.',
-      emptyDescLead: 'محادثات محلية خاصة وثقة مجتمعية موثّقة.',
-      emptyDescClick: 'اضغط على',
-      emptyBrowseLabel: 'تصفّح',
-      emptyNewLabel: 'محادثة خاصة جديدة',
-      emptyOrLabel: 'أو',
-      emptyMoreLabel: 'المزيد',
-      pillar1Title: 'محادثات محلية خاصة',
-      pillar1Sub: 'ملاحظات ومحادثات فورية تُحفظ على جهازك فقط',
-      pillar2Title: 'تبرعات شفافة وموثّقة',
-      pillar2Sub: 'طلبات حواسيب للمدارس وصناديق إغاثة مجتمعية',
-      pillar3Title: 'خدمات ومنتجات',
-      pillar3Sub: 'دروس عن بُعد ومهارات ومنتجات يدوية مباشرة (بدون عمولة)',
-      pillar4Title: 'تعارف عائلي موثّق',
-      pillar4Sub: 'تعارف خاص بإشراف الأهل (مع خيار إخفاء الهوية)',
-      pillar5Title: 'دوائر محلية (٤–٦ مقاعد)',
-      pillar5Sub: 'مجموعات نشاط هادف ومحترم لـ ٣ أسابيع في شمال أوروبا',
-      newThread: 'محادثة جديدة',
-      noThreads: 'لا توجد محادثات بعد. اضغط + لبدء محادثة.',
-      noMatches: 'لا توجد نتائج مطابقة.',
-      noMessagesYet: 'لا توجد رسائل بعد',
-      emptyThread: 'محادثة فارغة',
-      menuPasswordLock: 'قفل بكلمة مرور',
-      menuMyWebsite: 'موقعي الإلكتروني',
-      menuYourName: 'اسمك وصفتك',
-      menuOpenShared: 'فتح سجل مشترك',
-      menuRequestsBoard: 'تصفّح السوق المجتمعي',
-      menuIntrosBoard: 'تعارف عائلي خاص',
-      menuTemplates: 'قوالب جاهزة',
-      browseRequests: 'تصفّح الطلبات الموثّقة',
-      menuExportBackup: 'تصدير نسخة احتياطية JSON',
-      menuImportBackup: 'استيراد نسخة احتياطية JSON',
-      menuEraseAll: 'مسح جميع البيانات المحلية',
-      menuRenameThread: 'إعادة تسمية المحادثة',
-      menuExportMd: 'تصدير كملف Markdown',
-      menuDeleteThread: 'حذف المحادثة',
-      lockAndTimestamp: 'حفظ الإثبات على السلسلة',
-      timestamped: '✓ الإثبات على السلسلة',
-      publish: 'نشر',
-      published: 'منشور',
-      shared: 'مشارك',
-      tabMessages: 'الرسائل',
-      tabGallery: 'المعرض',
-      tabDocuments: 'المستندات',
-      tabAudio: 'الصوتيات',
-      tabLinks: 'الروابط',
-      signOff: 'اعتماد وتوقيع',
-      askForProof: 'طلب إثبات',
-      sendForReply: 'إرسال للرد',
-      pdfReport: 'تقرير PDF',
-      techDetails: 'تفاصيل تقنية',
-      hideTechDetails: 'إخفاء التفاصيل التقنية',
-      reTimestamp: 'تحديث الختم الزمني',
-      checking: 'جارٍ التحقق…',
-      verifiedOk: '✓ موثّق — لم يتم التعديل',
-      waitingProof: 'بانتظار إثبات مصوّر',
-      tamperedWarn: '⚠ تحذير — تم التلاعب بالسجل',
-      step1Hint: 'الخطوة ١: اكتب وأرسل أول رسالة بالأسفل لبدء هذا السجل الموثّق.',
-      stepWaitingHint: 'بانتظار الرد: اضغط "إرسال للرد" لإرسال الملف حتى يرفق الطرف الآخر صورة الإثبات.',
-      stepTimestampHint: 'الخطوة التالية: اضغط "حفظ الإثبات على السلسلة" بالأعلى لتوثيق بصمة الإثبات فقط على بيتكوين (رسائلك تبقى خاصة).',
-      stepShareHint: 'الخطوة التالية: اضغط "إرسال للرد" ليوقّع الشريك أو الشاهد، أو اضغط "نشر" للمشاركة عبر الإنترنت.',
-      kindNote: 'ملاحظة',
-      kindLedger: 'حسابات +/-',
-      kindDecision: 'قرار / اتفاق',
-      dirIn: '+ وارد',
-      dirOut: '- منصرف',
-      amountPlaceholder: 'المبلغ',
-      refPlaceholder: 'المرجع (مثال: REF-4821)',
-      autoBtn: 'تلقائي',
-      composerPlaceholder: 'اكتب رسالة، أو الصق/اسحب ملفات...',
-      composerDecisionPlaceholder: 'اكتب الاتفاق أو القرار المراد توقيعه...',
-      composerLedgerPlaceholder: 'ملاحظة اختيارية (مثال: فاتورة، متبرع)...',
-      editingMessage: 'تعديل الرسالة',
-      recordingHint: 'جارٍ تسجيل رسالة صوتية…',
-      dropFilesHint: 'أفلت الملفات لإرفاقها محلياً',
-      modalNewThread: 'محادثة جديدة',
-      modalRenameThread: 'إعادة تسمية المحادثة',
-      starterTemplate: 'قالب جاهز',
-      threadNameLabel: 'اسم المحادثة',
-      threadNamePlaceholder: 'مثال: طلب حواسيب للمدرسة، صندوق تبرعات',
-      accentLabel: 'اللون',
-      tamperProofTitle: 'سجل موثّق ضد التلاعب',
-      tamperProofDesc: 'تُوقّع كل رسالة باسمك ولا يمكن تعديلها أو حذفها بعد إرسالها.',
-      cancel: 'إلغاء',
-      create: 'إنشاء',
-      save: 'حفظ',
-      saveContinue: 'حفظ ومتابعة',
-      whoSigningTitle: 'من يقوم بالتوقيع؟',
-      whoSigningDesc: 'سيظهر اسمك وصفتك على كل رسالة ترسلها في السجلات الموثّقة حتى يعرف الآخرون أنها صادرة منك فعلاً.',
-      yourNameLabel: 'اسمك الكامل',
-      yourNamePlaceholder: 'مثال: المدير أحمد',
-      yourRoleLabel: 'صفتك أو الجهة (اختياري)',
-      yourRolePlaceholder: 'مثال: مدرسة النور، أمين الصندوق، شاهد',
-      showVerificationCode: 'عرض رمز التحقق (للمدققين)',
-      uniqueVerId: 'معرّف التحقق الفريد',
-      copy: 'نسخ',
-      open: 'فتح',
-      settings: 'إعدادات',
-      blurBtn: 'طمس',
-      redactTitle: 'طمس الوجوه أو البيانات الحساسة',
-      redactDesc: 'اسحب إصبعك أو الفأرة فوق الوجوه أو أرقام الهوية لطمسها نهائياً قبل الإرسال.',
-      brushSize: 'الحجم',
-      undo: 'تراجع',
-      reset: 'إعادة ضبط',
-      saveRedacted: 'تطبيق الطمس',
-      noPhotosTitle: 'لا توجد صور بعد',
-      noPhotosSub: 'أرفق أو اسحب صوراً في الرسائل لتظهر هنا.',
-      noDocsTitle: 'لا توجد مستندات بعد',
-      noDocsSub: 'أرفق ملفات PDF أو مستندات في الرسائل لتظهر هنا.',
-      noAudioTitle: 'لا توجد صوتيات بعد',
-      noAudioSub: 'سجّل رسالة صوتية أو أرفق ملفاً صوتياً لتظهر هنا.',
-      jump: 'انتقال',
-      today: 'اليوم',
-      yesterday: 'أمس',
-      photoLabel: 'صورة',
-      voiceNoteLabel: 'رسالة صوتية',
-      agreementBadge: 'اتفاق / قرار',
-      proofRequested: 'طلب إثبات',
-      signedOffBy: 'تم الاعتماد والتوقيع من قِبل',
-      tpl_blank_name: 'محادثة فارغة',
-      tpl_blank_sub: 'ملاحظات ومحادثة خاصة',
-      tpl_donation_name: 'صندوق تبرعات',
-      tpl_donation_sub: 'حسابات عامة وإيصالات',
-      tpl_family_essentials_name: 'احتياجات أسرة (سرّي)',
-      tpl_family_essentials_sub: 'عبر جهة ضامنة · بلا أسماء أو صور',
-      tpl_agreement_name: 'عقد / اتفاق',
-      tpl_agreement_sub: 'شروط وتوقيعات متعددة الأطراف',
-      tpl_governance_name: 'قرارات جماعية',
-      tpl_governance_sub: 'محاضر وتصويت الأعضاء',
-      tpl_care_name: 'سجل رعاية عائلية',
-      tpl_care_sub: 'متابعة الأدوية والرعاية',
-      tpl_aid_name: 'تبرع معدات / مدارس',
-      tpl_aid_sub: 'توثيق الطلب والتسليم',
-      tpl_skills_name: 'تقديم خدمة أو بيع',
-      tpl_skills_sub: 'تدريس ومهارات ومنتجات يدوية',
-      tpl_intro_name: 'تعارف عائلي موثّق',
-      tpl_intro_sub: 'تعارف خاص ومشفّر بإشراف الأهل',
-      tpl_evidence_name: 'توثيق شهادة / دليل',
-      tpl_evidence_sub: 'سجل مؤرّخ بالصور والصوت',
-    },
   };
 
-  let currentLang = detectInitialLang();
-
-  function detectInitialLang() {
-    try {
-      const saved = localStorage.getItem(LANG_KEY);
-      if (saved === 'en' || saved === 'ar') return saved;
-    } catch {
-      // ignore
-    }
-    if (typeof navigator !== 'undefined' && navigator.language && navigator.language.toLowerCase().startsWith('ar')) {
-      return 'ar';
-    }
+  function getLang() {
     return 'en';
   }
 
-  function getLang() {
-    return currentLang;
-  }
-
   function t(key) {
-    return (DICT[currentLang] && DICT[currentLang][key]) || DICT.en[key] || key;
+    return DICT.en[key] || key;
   }
 
   function applyDomTranslations() {
-    document.documentElement.lang = currentLang;
-    document.documentElement.dir = currentLang === 'ar' ? 'rtl' : 'ltr';
+    document.documentElement.lang = 'en';
+    document.documentElement.dir = 'ltr';
 
     document.querySelectorAll('[data-i18n]').forEach((node) => {
       const key = node.getAttribute('data-i18n');
@@ -339,19 +176,13 @@
     });
   }
 
-  function setLang(lang) {
-    currentLang = lang === 'ar' ? 'ar' : 'en';
-    try {
-      localStorage.setItem(LANG_KEY, currentLang);
-    } catch {
-      // ignore
-    }
+  function setLang() {
     applyDomTranslations();
-    return currentLang;
+    return 'en';
   }
 
   function toggleLang() {
-    return setLang(currentLang === 'ar' ? 'en' : 'ar');
+    return setLang();
   }
 
   window.ThreadsI18n = {

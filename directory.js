@@ -126,110 +126,9 @@
       reportConfirm: 'Report this listing as spam, misleading, or unsafe? It will be hidden for you immediately.',
       reportDone: '✓ Reported — thank you for keeping Browse safe.',
     },
-    ar: {
-      backToApp: '← فتح التطبيق',
-      navTitle: 'تصفّح',
-      vouchersBtn: 'الضامنون الموثوقون',
-      vouchersModalTitle: 'سجل الضامنين الموثوقين',
-      vouchersModalDesc: 'الجمعيات، المساجد والكنائس، المكاتب التعليمية، والمنسّقون الإقليميون الذين تم التحقق من معرّفاتهم العامة.',
-      vouchersEmpty: 'لا يوجد ضامنون موثوقون مضافون بعد. ستظهر هنا الجمعيات والمنسّقون والجهات المحلية الموثّقة.',
-      viewRawRegistry: 'فحص السجل العام الخام (vouchers.json) ↗',
-      curatorBtn: 'إدارة القائمة',
-      tabDonations: 'تبرعات',
-      tabTeachers: 'خدمات ومنتجات',
-      tabClubs: 'ابحث عن نادٍ / مجموعة',
-      heroTitle: 'تصفّح السوق المجتمعي الموثّق',
-      heroSub:
-        'ادعم المدارس وصناديق الإغاثة الموثّقة، تواصل مباشرة مع معلمات عن بُعد، أو انضم إلى مجموعة محلية صغيرة من ٤–٦ أشخاص—بشفافية كاملة وبدون عمولات.',
-      submitBtn: 'فحص وإضافة طلب',
-      hostClubBtn: 'استضافة مجموعة',
-      mixed: 'مختلط',
-      women_only: 'للنساء فقط',
-      walk: 'مشي وقهوة',
-      purpose: 'عمل خيري مشترك',
-      cowork: 'عمل هادئ',
-      language: 'تبادل لغات',
-      platonic: 'نشاط هادف',
-      miniCrew: '٣ أسابيع',
-      icebreaker: 'سؤال التعارف',
-      seatsFilled: 'مقاعد محجوزة',
-      spotsLeft: 'مقاعد متبقية',
-      spotLeft: 'مقعد متبقٍ',
-      full: 'اكتملت المقاعد',
-      takeSeat: 'احجز مقعداً',
-      demoBanner:
-        'يتم عرض طلبات تجريبية. استخدم "فحص وإضافة طلب" للتحقق من ملف .vthread.json وإضافته تلقائياً إلى القائمة.',
-      searchPlaceholder: 'ابحث عن مدرسة أو مدينة أو معدات...',
-      all: 'الكل',
-      open: 'مفتوح',
-      in_progress: 'قيد التنفيذ',
-      delivered: 'تمت التلبية',
-      equipment: 'معدات',
-      funds: 'تبرعات مالية',
-      family_essentials: 'احتياجات أسر (سري)',
-      skills: 'مهارات وتعليم',
-      students: 'طالب وطالبة',
-      families: 'أسرة (بسرّية)',
-      members: 'عضوات',
-      vouchedBy: 'معتمد من',
-      anonymousShield: '🔒 سرّي · عبر جهة ضامنة فقط (بلا تواصل مباشر)',
-      tierTrusted: '✓ معتمد من شريك موثوق',
-      tierCommunity: '✓ اعتماد مجتمعي موقّع',
-      tierUnvouched: '⚠ غير معتمد بعد',
-      pastDeliveryOne: '★ وثّق تسليماً سابقاً (١)',
-      pastDeliveriesMany: '★ وثّق {n} تسليمات سابقة',
-      verifyBtnLabel: 'تحقّق',
-      viewThreadBtn: 'عرض المحادثة',
-      verifyGroupLabel: 'تحقّق أولاً',
-      sendGroupLabel: 'إرسال التبرع',
-      sponsorGroupLabel: 'كفالة آمنة (عبر الضامن أو المورّد)',
-      verifyChecklistTitle: 'تحقّق وتبرّع بأمان',
-      askProofQuickBtn: 'اطلب إثباتاً مباشراً (صورة/فيديو + روابط)',
-      askSocialQuickBtn: 'اطلب روابط فيسبوك والقرية',
-      askVoucherQuickBtn: 'اطلب جهة ضامنة (مثلاً مسجد/كنيسة القرية أو جمعية)',
-      verifyWithVoucherBtn: 'تحقّق مع الجهة الضامنة (مسجد/كنيسة/جمعية)',
-      payLocalVendorBtn: 'ادفع للمورّد المحلي (بقالة / صيدلية / إيجار)',
-      joinMonthlyCircleBtn: 'انضم لكفالة شهرية (مثلاً $25/شهرياً)',
-      sendSampleBtn: 'أرسل عيّنة أولاً (مثلاً ٣–٥ قطع)',
-      sendThirdPartyBtn: 'أرسل عبر طرف ثالث موثوق (مثلاً محل محلي أو جمعية)',
-      sendDirectlyBtn: 'أرسل مباشرة (إن كنت تعرفهم)',
-      checkMapsBtn: 'تحقق على الخريطة ↗',
-      schoolSocialBtn: 'فيديو / صفحة المدرسة ↗',
-      villageGroupBtn: 'مجموعة القرية على فيسبوك ↗',
-      publicProofBtn: 'منشور التحقق العام ↗',
-      auditGroupLabel: 'الرقابة المجتمعية والمساءلة',
-      openRecordThreadBtn: 'فتح السجل الموقّع / المحادثة',
-      disputeDeliveryBtn: '⚑ إبلاغ أو اعتراض على التسليم',
-      regionalChainPrefix: 'معتمد عبر منسّق إقليمي',
-      timestamped: '✓ موثّق زمنياً',
-      claimedBy: 'المتبرع',
-      inspectProof: 'فحص الإثبات',
-      openProofPage: 'فتح صفحة الإثبات ↗',
-      fulfillBtn: 'تلبية هذا الطلب',
-      connectSkillBtn: 'تواصل وحجز',
-      viewDelivered: 'تم التسليم والتحقق',
-      inTransit: 'تم التبنّي وقيد الشحن',
-      noResults: 'لا توجد طلبات مطابقة.',
-      proofTitle: 'سجل التحقق وسلسلة التسليم',
-      requester: 'موقّع من قِبل',
-      voucher: 'الجهة الضامنة المستقلة',
-      tipHash: 'بصمة التحقق SHA-256',
-      listingIdLabel: 'معرّف العنصر العام',
-      copiedIdToast: '✓ تم نسخ المعرّف',
-      milestones: 'التسلسل الزمني الموثّق',
-      submitTitle: 'فحص وإضافة طلب إلى القائمة',
-      dropTitle: 'اختر ملف السجل الموقّع (.vthread.json)',
-      dropSub: 'يتحقق التطبيق تلقائياً من التوقيعات والجهة الضامنة والختم الزمني.',
-      close: 'إغلاق',
-      startInApp: 'إنشاء طلب في خيوط',
-      approveBtn: 'اعتماد وإضافة إلى القائمة',
-      reportBtn: 'إبلاغ',
-      reportConfirm: 'هل تريد الإبلاغ عن هذا الإعلان كمزعج أو غير آمن؟ سيتم إخفاؤه لديك فوراً.',
-      reportDone: '✓ تم الإبلاغ — شكراً لمساعدتك في حماية المجتمع.',
-    },
   };
 
-  let lang = detectLang();
+  let lang = 'en';
   let activeSection = 'donations'; // 'donations' | 'teachers' | 'clubs'
   let statusFilter = 'open';
   let categoryFilter = 'all';
@@ -387,9 +286,9 @@
   }
 
   function applyLang() {
-    document.documentElement.lang = lang;
-    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
-    el.langToggle.textContent = lang === 'ar' ? 'EN' : 'AR';
+    document.documentElement.lang = 'en';
+    document.documentElement.dir = 'ltr';
+    if (el.langToggle) el.langToggle.hidden = true;
     if (el.openAppLink) el.openAppLink.textContent = c('backToApp');
     el.navBrandTitle.textContent = c('navTitle');
     if (el.vouchersBtn) el.vouchersBtn.textContent = c('vouchersBtn');
@@ -588,12 +487,6 @@
           : nextStatus === 'in_progress'
             ? `Claimed & In Progress${req.claimedBy ? ` (${req.claimedBy})` : ''}`
             : 'Re-opened on board',
-      labelAr:
-        nextStatus === 'delivered'
-          ? 'تم تأكيد التسليم والتحقق'
-          : nextStatus === 'in_progress'
-            ? `قيد التنفيذ${req.claimedBy ? ` (${req.claimedBy})` : ''}`
-            : 'أُعيد فتح الطلب',
     });
     await persistBoard(`Update status for ${req.id} -> ${nextStatus}`);
   }
@@ -646,7 +539,7 @@
   function createDevTestBadge(devInfo, fp) {
     const badge = document.createElement('span');
     badge.className = 'dev-test-badge';
-    const label = lang === 'ar' ? '🛠 عنصر تجريبي من مطوّر · ' : '🛠 Demo / Test Item · ';
+    const label = '🛠 Demo / Test Item · ';
     badge.appendChild(document.createTextNode(label));
     if (devInfo.github && /^[a-zA-Z0-9-]{1,39}$/.test(devInfo.github)) {
       const link = document.createElement('a');
@@ -685,18 +578,7 @@
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'public-id-chip';
-    const prefix =
-      kind === 'skills'
-        ? lang === 'ar'
-          ? 'خدمة/بيع'
-          : 'service/sell'
-        : kind === 'club'
-          ? lang === 'ar'
-            ? 'نادٍ'
-            : 'club'
-          : lang === 'ar'
-            ? 'تبرّع'
-            : 'donation';
+    const prefix = kind === 'skills' ? 'service/sell' : kind === 'club' ? 'club' : 'donation';
     btn.title = `${c('listingIdLabel')}: ${itemId}`;
     btn.textContent = `${prefix} ${itemId}`;
     btn.addEventListener('click', (e) => {
@@ -1250,7 +1132,7 @@
       const copyBtn = document.createElement('button');
       copyBtn.type = 'button';
       copyBtn.className = 'jump-pill-btn';
-      copyBtn.textContent = lang === 'ar' ? 'نسخ' : 'Copy';
+      copyBtn.textContent = 'Copy';
       copyBtn.addEventListener('click', () => {
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(req.id).then(() => showToast(`${c('copiedIdToast')}: ${req.id}`)).catch(() => { });
@@ -1335,11 +1217,7 @@
         const nameEl = document.createElement('strong');
         const baseName = v.legalName || v.name || v.fingerprint;
         const aka = v.knownAs ? String(v.knownAs).trim() : '';
-        const displayTitle = aka
-          ? lang === 'ar'
-            ? `${baseName} (يُعرف بـ: ${aka})`
-            : `${baseName} (known as: ${aka})`
-          : baseName;
+        const displayTitle = aka ? `${baseName} (known as: ${aka})` : baseName;
         nameEl.textContent = `✓ ${displayTitle}`;
         const fpCode = document.createElement('code');
         fpCode.className = 'fingerprint-code';
@@ -1401,7 +1279,7 @@
           ['github', 'GitHub'],
           ['facebook', 'Facebook'],
           ['x', 'X'],
-          ['website', lang === 'ar' ? 'الموقع الرسمي' : 'Website'],
+          ['website', 'Website'],
         ];
         for (const [key, label] of socialDefs) {
           const url = v[key];
@@ -1591,7 +1469,6 @@
         {
           date: today,
           labelEn: `Cryptographically verified (${verification.checkedNodes} signed entries) & approved to board`,
-          labelAr: `تم التحقق التشفيري (${verification.checkedNodes} إدخالات موقّعة) والاعتماد في القائمة`,
         },
       ],
     };
@@ -1636,18 +1513,6 @@
     applyLang();
 
     el.themeToggle.addEventListener('click', toggleTheme);
-    el.langToggle.addEventListener('click', () => {
-      lang = lang === 'ar' ? 'en' : 'ar';
-      try {
-        localStorage.setItem(LANG_KEY, lang);
-      } catch {
-        // ignore
-      }
-      applyLang();
-      renderStats();
-      renderFilters();
-      renderGrid();
-    });
 
     el.dirSearch.addEventListener('input', (e) => {
       searchQuery = e.target.value;

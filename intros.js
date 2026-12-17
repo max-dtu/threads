@@ -58,52 +58,9 @@
       createSubmit: 'Create Private Thread',
       cancel: 'Cancel',
     },
-    ar: {
-      navTitle: 'التعارف العائلي',
-      tabBrowse: 'تصفّح',
-      tabMy: 'محادثاتي',
-      heroTitle: 'تعارف عائلي موثّق',
-      heroSub:
-        'التصفّح مفتوح للجميع. كل ملف منشور موقّع بالتراضي من العائلة (الشخص ↔ الولي) وموثّق من منسّق / إمام / كبير عائلة موثّق.',
-      addBtn: '+ إضافة ملف',
-      promises: [
-        '✓ التصفّح مفتوح للجميع · يُحذف الملف تلقائياً بعد 6 أشهر (أو في أي وقت)',
-        '✓ بدون صور أو معلومات شخصية لملفات النساء',
-        '✓ يتطلب توقيعاً متبادلاً للعائلة (الشخص ↔ الولي)',
-        '✓ يتطلب توثيق منسّق / إمام / كبير عائلة موثّق',
-      ],
-      searchPlaceholder: 'ابحث عن أي مدينة أو دولة أو مهنة...',
-      all: 'الكل',
-      men: 'رجال',
-      women: 'نساء (مجهول الهوية)',
-      allCountries: 'كل الدول',
-      allCities: 'كل المدن',
-      yearsOld: 'سنة',
-      anonBadge: 'مجهول الهوية · بإشراف الأهل',
-      messageBtn: 'إرسال طلب تعارف خاص',
-      requestFamilyBtn: 'طلب تعارف عبر الأهل',
-      noResults: 'لا توجد ملفات موثّقة منشورة بعد.',
-      myTitle: 'محادثات التعارف الخاصة بي',
-      mySub: 'محادثات التعارف العائلية الخاصة وطلبات التعارف المشفّرة الواردة.',
-      myEmpty: 'لا توجد محادثات بعد. اضغط «+ إضافة ملف» للبدء.',
-      backBtn: '← رجوع',
-      sendWali: 'إرسال للولي للتوقيع',
-      sendVoucher: 'إرسال للموثّق للتوقيع',
-      waliSigned: '✓ وقّع الولي:',
-      voucherSigned: '✓ وقّع الموثّق:',
-      verifiedOk: '✓ موثّق — لم يتم التعديل',
-      verifiedBad: '⚠ تحذير — تم تعديل السجل',
-      msgPlaceholder: 'اكتب رسالة خاصة لعائلتك…',
-      sendBtn: 'إرسال',
-      createTitle: 'إنشاء بطاقة تعارف عائلية',
-      createGuideline:
-        '⚠️ تنبيه: هذه البطاقة فقط هي التي تُنشر في القائمة العامة بعد توثيقها (ويمكن للجميع رؤيتها). لا تكتب أرقام هواتف أو عناوين أو أسماء/صور حقيقية للنساء. جميع الرسائل التالية تبقى سرّية 100% بينك وبين الولي.',
-      createSubmit: 'إنشاء المحادثة الخاصة',
-      cancel: 'إلغاء',
-    },
   };
 
-  let lang = detectLang();
+  let lang = 'en';
   let activeView = 'browse'; // 'browse' | 'my' | 'thread'
   let prevListView = 'my';
   let genderFilter = 'all';
@@ -290,12 +247,7 @@
     try {
       localStorage.setItem(MY_THREADS_KEY, JSON.stringify(myThreads));
     } catch {
-      showToast(
-        lang === 'ar'
-          ? '⚠ مساحة التخزين المحلية ممتلئة — احفظ نسخة احتياطية واحذف المحادثات القديمة.'
-          : '⚠ Local storage is full — export a backup and remove old closed threads.',
-        6000
-      );
+      showToast('⚠ Local storage is full — export a backup and remove old closed threads.', 6000);
     }
     updateMyTabCount();
     updateOfflineBanner();
@@ -305,16 +257,12 @@
     if (!el.offlineBanner) return;
     const pendingCount = myThreads.filter((t) => t && t.syncPending).length;
     const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
-    const isAr = lang === 'ar';
     if (isOffline) {
-      el.offlineBanner.textContent = isAr
-        ? '📡 غير متصل بالإنترنت — ستُزامن رسائلك تلقائياً فور عودة الاتصال.'
-        : '📡 Offline — your messages are saved locally and will sync automatically when online.';
+      el.offlineBanner.textContent =
+        '📡 Offline — your messages are saved locally and will sync automatically when online.';
       el.offlineBanner.hidden = false;
     } else if (pendingCount > 0) {
-      el.offlineBanner.textContent = isAr
-        ? `⏳ جارٍ إعادة مزامنة ${pendingCount} محادثة…`
-        : `⏳ Syncing ${pendingCount} pending thread(s)…`;
+      el.offlineBanner.textContent = `⏳ Syncing ${pendingCount} pending thread(s)…`;
       el.offlineBanner.hidden = false;
     } else {
       el.offlineBanner.hidden = true;
@@ -538,16 +486,12 @@
   }
 
   function applyLang() {
-    document.documentElement.lang = lang;
-    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
-    el.langToggle.textContent = lang === 'ar' ? 'EN' : 'AR';
-    if (el.myIdBtn) el.myIdBtn.textContent = lang === 'ar' ? 'هويّتي' : 'My ID';
-    if (el.exportBackupBtn) {
-      el.exportBackupBtn.textContent = lang === 'ar' ? 'تصدير نسخة احتياطية (.json)' : 'Export Backup (.json)';
-    }
-    if (el.importBackupBtn) {
-      el.importBackupBtn.textContent = lang === 'ar' ? 'استعادة نسخة احتياطية' : 'Restore Backup';
-    }
+    document.documentElement.lang = 'en';
+    document.documentElement.dir = 'ltr';
+    if (el.langToggle) el.langToggle.hidden = true;
+    if (el.myIdBtn) el.myIdBtn.textContent = 'My ID';
+    if (el.exportBackupBtn) el.exportBackupBtn.textContent = 'Export Backup (.json)';
+    if (el.importBackupBtn) el.importBackupBtn.textContent = 'Restore Backup';
     updateMyTabCount();
     updateOfflineBanner();
     el.heroTitle.textContent = c('heroTitle');
@@ -579,11 +523,11 @@
     const items = ISO_COUNTRIES.map((code) => ({
       code,
       label: getCountryName(code, lang),
-    })).sort((a, b) => a.label.localeCompare(b.label, lang === 'ar' ? 'ar' : 'en'));
+    })).sort((a, b) => a.label.localeCompare(b.label, 'en'));
     el.cCountry.innerHTML = '';
     const blank = document.createElement('option');
     blank.value = '';
-    blank.textContent = lang === 'ar' ? 'اختر الدولة…' : 'Select country…';
+    blank.textContent = 'Select country…';
     el.cCountry.appendChild(blank);
     for (const item of items) {
       const opt = document.createElement('option');
@@ -597,13 +541,12 @@
   function updateCitySelect(countryCode) {
     if (!el.cCity) return;
     const code = String(countryCode || '').trim().toUpperCase();
-    const isAr = lang === 'ar';
     el.cCity.innerHTML = '';
     if (!code) {
       el.cCity.disabled = true;
       const opt = document.createElement('option');
       opt.value = '';
-      opt.textContent = isAr ? 'اختر الدولة أولاً…' : 'Select country first…';
+      opt.textContent = 'Select country first…';
       el.cCity.appendChild(opt);
       return;
     }
@@ -611,7 +554,7 @@
     const list = CITIES_BY_COUNTRY[code] || [];
     const blank = document.createElement('option');
     blank.value = '';
-    blank.textContent = isAr ? 'اختر أقرب مدينة رئيسية…' : 'Select nearest major city…';
+    blank.textContent = 'Select nearest major city…';
     el.cCity.appendChild(blank);
     for (const city of list) {
       const opt = document.createElement('option');
@@ -740,8 +683,8 @@
       name.textContent = `${loc.name} · ${p.age} ${c('yearsOld')}`;
       const meta = document.createElement('div');
       meta.className = 'intro-meta';
-      const locLabel = lang === 'ar' ? 'الموقع' : 'Location';
-      const relocLabel = lang === 'ar' ? 'الانتقال' : 'Open to relocate';
+      const locLabel = 'Location';
+      const relocLabel = 'Open to relocate';
       const showOrigin =
         loc.origin && loc.origin.trim().toLowerCase() !== String(loc.location || '').trim().toLowerCase();
       meta.textContent = showOrigin
@@ -771,18 +714,12 @@
 
       const coordChip = document.createElement('span');
       coordChip.className = 'trust-tier-badge is-trusted';
-      coordChip.textContent =
-        lang === 'ar'
-          ? `✓ الموثّق: ${p.coordinatorName || p.vouchedBy}`
-          : `✓ Voucher: ${p.coordinatorName || p.vouchedBy}`;
+      coordChip.textContent = `✓ Voucher: ${p.coordinatorName || p.vouchedBy}`;
       trust.appendChild(coordChip);
 
       const waliChip = document.createElement('span');
       waliChip.className = 'trust-tier-badge is-trusted';
-      waliChip.textContent =
-        lang === 'ar'
-          ? `✓ الولي: ${p.waliName || 'موقّع'}`
-          : `✓ Wali: ${p.waliName || 'Signed'}`;
+      waliChip.textContent = `✓ Wali: ${p.waliName || 'Signed'}`;
       trust.appendChild(waliChip);
 
       const actions = document.createElement('div');
@@ -834,38 +771,24 @@
         const bMatch = document.createElement('span');
         const accepted = th.matchStatus === 'active' || (th.messages || []).length > 1;
         bMatch.className = `trust-tier-badge ${accepted ? 'is-trusted' : 'is-unvouched'}`;
-        bMatch.textContent = accepted
-          ? lang === 'ar'
-            ? '👥 محادثة ثلاثية نشطة (مع الولي)'
-            : '👥 3-Person Chat Active (with Wali)'
-          : lang === 'ar'
-            ? '⏳ بانتظار قبول العائلة'
-            : '⏳ Waiting for family to accept';
+        bMatch.textContent = accepted ? '👥 3-Person Chat Active (with Wali)' : '⏳ Waiting for family to accept';
         badges.appendChild(bMatch);
       } else {
         const m = th.introMeta || {};
         const bWali = document.createElement('span');
         bWali.className = `trust-tier-badge ${m.waliConfirmed ? 'is-trusted' : 'is-unvouched'}`;
-        bWali.textContent = m.waliConfirmed
-          ? `${c('waliSigned')} ${m.waliName}`
-          : lang === 'ar'
-            ? '⏳ بانتظار الولي'
-            : '⏳ Waiting for Wali';
+        bWali.textContent = m.waliConfirmed ? `${c('waliSigned')} ${m.waliName}` : '⏳ Waiting for Wali';
         badges.appendChild(bWali);
 
         const bCoord = document.createElement('span');
         bCoord.className = `trust-tier-badge ${m.coordinatorConfirmed ? 'is-trusted' : 'is-unvouched'}`;
-        bCoord.textContent = m.coordinatorConfirmed
-          ? `${c('voucherSigned')} ${m.coordinatorName}`
-          : lang === 'ar'
-            ? '⏳ بانتظار الموثّق'
-            : '⏳ Waiting for Voucher';
+        bCoord.textContent = m.coordinatorConfirmed ? `${c('voucherSigned')} ${m.coordinatorName}` : '⏳ Waiting for Voucher';
         badges.appendChild(bCoord);
 
         if (th.listedOnBoard) {
           const bLive = document.createElement('span');
           bLive.className = 'trust-tier-badge is-trusted';
-          bLive.textContent = lang === 'ar' ? '✓ منشور' : '✓ Live';
+          bLive.textContent = '✓ Live';
           badges.appendChild(bLive);
         }
 
@@ -912,9 +835,7 @@
     }
 
     el.threadTitle.textContent = thread.title;
-    el.threadSubtitle.textContent = isAr
-      ? `سجل محمي · ${(thread.messages || []).length} إدخالات`
-      : `Tamper-proof record · ${(thread.messages || []).length} entries`;
+    el.threadSubtitle.textContent = `Tamper-proof record · ${(thread.messages || []).length} entries`;
 
     // Verify hash chain and update pill directly under subtitle
     el.threadVerifiedPill.classList.remove('is-broken');
@@ -945,24 +866,16 @@
         ? thread.matchParticipants.join(' · ')
         : thread.title;
       chip.textContent = closed
-        ? isAr
-          ? `🔒 تم إغلاق المحادثة من قِبل ${thread.closedByWaliName || 'العائلة'} — نسخة محلية للقراءة فقط`
-          : `🔒 Closed by ${thread.closedByWaliName || 'Family'} — read-only local snapshot`
+        ? `🔒 Closed by ${thread.closedByWaliName || 'Family'} — read-only local snapshot`
         : accepted
-          ? isAr
-            ? `👥 محادثة ثلاثية مشفّرة: ${participantsText}`
-            : `👥 3-Person Encrypted Chat: ${participantsText}`
-          : isAr
-            ? '⏳ تم إرسال الطلب — بانتظار قبول العائلة لفتح المحادثة الثلاثية'
-            : '⏳ Request sent — waiting for family & Wali to accept';
+          ? `👥 3-Person Encrypted Chat: ${participantsText}`
+          : '⏳ Request sent — waiting for family & Wali to accept';
       el.threadActionRow.appendChild(chip);
 
       if (accepted && !closed) {
         const ruleChip = document.createElement('span');
         ruleChip.className = 'participant-chip';
-        ruleChip.textContent = isAr
-          ? '🛡️ صاحب الملف أو الولي يمكنه إغلاق المحادثة (تبقى جميع الرسائل السابقة ظاهرة)'
-          : '🛡️ Person or Wali can close this chat (all prior messages stay visible)';
+        ruleChip.textContent = '🛡️ Person or Wali can close this chat (all prior messages stay visible)';
         el.threadActionRow.appendChild(ruleChip);
       }
     } else if (!thread.coordinatorSnapshotOnly) {
@@ -1001,7 +914,7 @@
         delBtn.className = 'btn btn-ghost small-btn';
         delBtn.style.color = 'var(--danger)';
         delBtn.style.marginInlineStart = 'auto';
-        delBtn.textContent = isAr ? 'إلغاء النشر وإغلاق' : 'Unlist & Close';
+        delBtn.textContent = 'Unlist & Close';
         delBtn.addEventListener('click', () => handleUnlistProfile(thread));
         el.threadActionRow.appendChild(delBtn);
       }
@@ -1012,16 +925,14 @@
     // Verification banner for invited Wali or Voucher
     if (thread.waliInvited && !thread.waliConfirmedByMe) {
       el.threadVerifyBanner.hidden = false;
-      el.threadVerifyText.textContent = isAr
-        ? '👨‍👩‍👧 تمت دعوتك للتوقيع كولي أمر / عائلة. راجع البطاقة ثم اضغط «تأكيد وتوقيع».'
-        : '👨‍👩‍👧 You were invited to sign as Wali / Family. Review the card and tap "Confirm & Sign".';
-      el.threadVerifyBtn.textContent = isAr ? '✓ تأكيد وتوقيع' : '✓ Confirm & Sign';
+      el.threadVerifyText.textContent =
+        '👨‍👩‍👧 You were invited to sign as Wali / Family. Review the card and tap "Confirm & Sign".';
+      el.threadVerifyBtn.textContent = '✓ Confirm & Sign';
     } else if (thread.vouchInvited && !thread.vouchedByMe) {
       el.threadVerifyBanner.hidden = false;
-      el.threadVerifyText.textContent = isAr
-        ? '🛡️ لقطة توثيق للموثّق فقط — تظهر البطاقة #1 فقط (الرسائل الخاصة بين الطرفين معزولة تماماً). اضغط «توثيق ونشر الملف».'
-        : '🛡️ Voucher Verification Snapshot — Only Card #1 is shown (private family messages are never shared with you). Tap "Verify & List Profile".';
-      el.threadVerifyBtn.textContent = isAr ? '✓ توثيق ونشر الملف' : '✓ Verify & List Profile';
+      el.threadVerifyText.textContent =
+        '🛡️ Voucher Verification Snapshot — Only Card #1 is shown (private family messages are never shared with you). Tap "Verify & List Profile".';
+      el.threadVerifyBtn.textContent = '✓ Verify & List Profile';
     } else {
       el.threadVerifyBanner.hidden = true;
     }
@@ -1033,9 +944,7 @@
     const inbox = !thread.coordinatorSnapshotOnly && Array.isArray(thread.donorInbox) ? thread.donorInbox : [];
     if (inbox.length > 0) {
       el.threadInquiriesBox.hidden = false;
-      el.threadInquiriesSummary.textContent = isAr
-        ? `📥 طلبات التعارف الواردة (${inbox.length})`
-        : `📥 Incoming Family Inquiries (${inbox.length})`;
+      el.threadInquiriesSummary.textContent = `📥 Incoming Family Inquiries (${inbox.length})`;
       el.threadInquiriesList.innerHTML = '';
       for (const item of inbox) {
         const row = document.createElement('div');
@@ -1058,12 +967,8 @@
           chatBtn.className = 'btn btn-primary small-btn';
           chatBtn.style.alignSelf = 'flex-start';
           chatBtn.textContent = existingMatch
-            ? isAr
-              ? 'فتح المحادثة الثلاثية ←'
-              : 'Open 3-Person Chat →'
-            : isAr
-              ? `قبول وبدء محادثة ثلاثية مع ${item.senderName || ''}`
-              : `Start 3-Person Chat with ${item.senderName || 'Sender'}`;
+            ? 'Open 3-Person Chat →'
+            : `Start 3-Person Chat with ${item.senderName || 'Sender'}`;
           chatBtn.addEventListener('click', () => handleAcceptInquiry(thread, item));
           row.appendChild(chatBtn);
         }
@@ -1221,17 +1126,12 @@
         ar: { name: nameVal, location: locationAr, origin: relocVal, profession: profVal, summary: valuesVal },
       };
 
-      const isAr = lang === 'ar';
       const notice = await window.ThreadsChain.createSignedNode({
         thread,
         identity,
         text: coordinatorConfirmed
-          ? isAr
-            ? '⏳ تم حفظ الملف (لم يُنشر بعد). اضغط «إرسال للولي للتوقيع» بالأعلى لإتمام النشر.'
-            : '⏳ Profile saved (not listed yet). Tap "Send to Wali to Sign" above to publish.'
-          : isAr
-            ? '⏳ تم حفظ الملف (لم يُنشر بعد). للنشر، اضغط «إرسال للولي للتوقيع» و«إرسال للموثّق للتوقيع» بالأعلى.'
-            : '⏳ Profile saved (not listed yet). To list it, tap "Send to Wali to Sign" and "Send to Voucher to Sign" above.',
+          ? '⏳ Profile saved (not listed yet). Tap "Send to Wali to Sign" above to publish.'
+          : '⏳ Profile saved (not listed yet). To list it, tap "Send to Wali to Sign" and "Send to Voucher to Sign" above.',
         attachments: [],
         kind: 'system',
         id: createId(),
@@ -1247,7 +1147,7 @@
       }
       el.createForm.reset();
       switchView('thread');
-      showToast(isAr ? '✓ تم إنشاء المحادثة الخاصة!' : '✓ Private family thread created!');
+      showToast('✓ Private family thread created!');
     });
   }
 
@@ -1298,7 +1198,7 @@
     }
 
     if (!inviteLink) {
-      showToast(isAr ? 'تعذّر إنشاء الرابط — تأكد من الاتصال.' : 'Could not create link — check connection.');
+      showToast('Could not create link — check connection.');
       return;
     }
 
@@ -1312,18 +1212,9 @@
     }
     try {
       await navigator.clipboard.writeText(inviteLink);
-      showToast(
-        role === 'voucher'
-          ? isAr
-            ? '✓ تم نسخ رابط الموثّق!'
-            : '✓ Voucher link copied!'
-          : isAr
-            ? '✓ تم نسخ رابط الولي!'
-            : '✓ Wali link copied!',
-        3500
-      );
+      showToast(role === 'voucher' ? '✓ Voucher link copied!' : '✓ Wali link copied!', 3500);
     } catch {
-      window.prompt(isAr ? 'انسخ الرابط:' : 'Copy link:', inviteLink);
+      window.prompt('Copy link:', inviteLink);
     }
   }
 
@@ -1346,7 +1237,7 @@
 
       const signerLabel = identity.role ? `${identity.displayName} (${identity.role})` : identity.displayName;
       const trustedVoucher = await findTrustedVoucher(identity.fingerprint);
-      let toastMsg = isAr ? `✓ تم التوقيع باسم ${identity.displayName}` : `✓ Signed as ${identity.displayName}`;
+      let toastMsg = `✓ Signed as ${identity.displayName}`;
 
       if (trustedVoucher) {
         thread.vouchedByMe = true;
@@ -1355,9 +1246,7 @@
         thread.introMeta.coordinatorFingerprint = identity.fingerprint;
       } else if (thread.vouchInvited && !thread.introMeta.coordinatorConfirmed) {
         thread.vouchedByMe = true;
-        toastMsg = isAr
-          ? `⚠ معرّفك (${identity.fingerprint}) غير مسجّل بعد في قائمة الموثّقين — لا يمكن النشر قبل تسجيله.`
-          : `⚠ Your ID (${identity.fingerprint}) is not registered as a Trusted Voucher yet — cannot publish until registered.`;
+        toastMsg = `⚠ Your ID (${identity.fingerprint}) is not registered as a Trusted Voucher yet — cannot publish until registered.`;
       }
 
       if (thread.waliInvited && !thread.introMeta.waliConfirmed) {
@@ -1394,9 +1283,7 @@
           if (pRes.ok) {
             thread.listedOnBoard = true;
             delete thread.pendingIntroItem;
-            toastMsg = isAr
-              ? '✓ تم التوثيق والنشر في قائمة التعارف العائلي!'
-              : '✓ Verified & published to Family Introductions!';
+            toastMsg = '✓ Verified & published to Family Introductions!';
             await fetchRemoteProfiles();
             renderGrid();
           }
@@ -1609,12 +1496,7 @@
                 mt.waliName = am.waliName || (thread.introMeta && thread.introMeta.waliName) || '';
                 myThreads.unshift(mt);
                 changed = true;
-                showToast(
-                  lang === 'ar'
-                    ? `👥 تمت إضافتك كولي إلى محادثة ثلاثية: ${mt.title}`
-                    : `👥 Added to 3-person chat: ${mt.title}`,
-                  5000
-                );
+                showToast(`👥 Added to 3-person chat: ${mt.title}`, 5000);
               }
             } catch {
               // ignore
@@ -1634,17 +1516,13 @@
 
   function openInquiryModal(profile, loc) {
     activeInquiryProfile = profile;
-    const isAr = lang === 'ar';
-    el.inquiryTitle.textContent = isAr ? `إرسال طلب تعارف خاص إلى ${loc.name}` : `Send Private Inquiry to ${loc.name}`;
-    el.inquirySub.textContent = isAr
-      ? 'لا حاجة لرقم هاتف أو بريد إلكتروني — إذا قبلت العائلة طلبك ستُفتح محادثة ثلاثية مشفّرة (أنت + الشخص + الولي) هنا تلقائياً.'
-      : 'No phone number or email needed — if the family accepts, a private 3-person encrypted chat (you + person + Wali) opens here automatically.';
-    el.inqNameLabel.textContent = isAr ? 'الاسم والمدينة' : 'Your Name & City';
-    el.inqTextLabel.textContent = isAr
-      ? 'نبذة مختصرة عنك (بدون رقم هاتف أو بريد)'
-      : 'Short Introduction (no contact info needed)';
+    el.inquiryTitle.textContent = `Send Private Inquiry to ${loc.name}`;
+    el.inquirySub.textContent =
+      'No phone number or email needed — if the family accepts, a private 3-person encrypted chat (you + person + Wali) opens here automatically.';
+    el.inqNameLabel.textContent = 'Your Name & City';
+    el.inqTextLabel.textContent = 'Short Introduction (no contact info needed)';
     el.inquiryCancelBtn.textContent = c('cancel');
-    el.inquirySubmitBtn.textContent = isAr ? 'إرسال الطلب المشفّر' : 'Send Encrypted Request';
+    el.inquirySubmitBtn.textContent = 'Send Encrypted Request';
     el.inquirySubmitBtn.disabled = false;
     el.inqName.value = '';
     el.inqText.value = '';
@@ -1662,14 +1540,13 @@
     }
 
     await requireNamedIdentity(async (identity) => {
-      const isAr = lang === 'ar';
       try {
         const pullRes = await window.ThreadsSync.pullThread({
           verifiable: true,
           sync: { ...item.matchSync, lastVersion: 0 },
         });
         if (!pullRes || !pullRes.bundle || !pullRes.bundle.thread) {
-          throw new Error(isAr ? 'تعذّر فتح المحادثة الثلاثية.' : 'Could not load match thread.');
+          throw new Error('Could not load match thread.');
         }
         const validated = await window.ThreadsChain.validateIncomingSignedThread(pullRes.bundle, myThreads);
         const matchThread = validated.thread;
@@ -1688,9 +1565,7 @@
         const welcomeNode = await window.ThreadsChain.createSignedNode({
           thread: matchThread,
           identity,
-          text: isAr
-            ? `✓ قبل ${identity.displayName} طلب التعارف — بدأت المحادثة الثلاثية المشفّرة (${matchThread.matchParticipants.join(' · ')}). ملاحظة للجميع: يمكن لصاحب الملف أو الولي (${waliName}) إغلاق المحادثة في أي وقت (مع بقاء جميع الرسائل السابقة ظاهرة كنسخة محلية للقراءة فقط).`
-            : `✓ ${identity.displayName} accepted the introduction — Private 3-person encrypted chat started (${matchThread.matchParticipants.join(' · ')}). Note to all 3: Either the Person or Wali (${waliName}) can close this chat anytime (all prior messages stay visible as a read-only local snapshot).`,
+          text: `✓ ${identity.displayName} accepted the introduction — Private 3-person encrypted chat started (${matchThread.matchParticipants.join(' · ')}). Note to all 3: Either the Person or Wali (${waliName}) can close this chat anytime (all prior messages stay visible as a read-only local snapshot).`,
           attachments: [],
           kind: 'system',
           id: createId(),
@@ -1723,12 +1598,7 @@
         activeThreadId = matchThread.id;
         saveMyThreads();
         switchView('thread');
-        showToast(
-          isAr
-            ? '✓ بدأت المحادثة الثلاثية (أنت + الولي + المُرسل)!'
-            : '✓ 3-person chat started (Receiver + Wali + Sender)!',
-          4500
-        );
+        showToast('✓ 3-person chat started (Receiver + Wali + Sender)!', 4500);
       } catch (err) {
         showToast((err && err.message) || 'Could not start 3-person chat');
       }
@@ -1742,9 +1612,8 @@
     const text = el.inqText.value.trim();
     if (!senderName || !text) return;
 
-    const isAr = lang === 'ar';
     el.inquirySubmitBtn.disabled = true;
-    el.inquirySubmitBtn.textContent = isAr ? 'جارٍ التشفير والإرسال…' : 'Encrypting & Sending…';
+    el.inquirySubmitBtn.textContent = 'Encrypting & Sending…';
     try {
       // Ensure sender has a local cryptographic identity so they can chat directly once accepted
       let senderIdentity = await loadStoredIdentity();
@@ -1811,16 +1680,14 @@
       el.inquiryModal.hidden = true;
       activeInquiryProfile = null;
       showToast(
-        isAr
-          ? '✓ تم إرسال طلبك! راقب «محادثاتي» — عند قبول العائلة ستُفتح المحادثة الثلاثية تلقائياً.'
-          : '✓ Request sent! Check "My Threads" — once the family accepts, your 3-person chat opens automatically.',
+        '✓ Request sent! Check "My Threads" — once the family accepts, your 3-person chat opens automatically.',
         5500
       );
     } catch (err) {
       showToast((err && err.message) || 'Could not send inquiry');
     } finally {
       el.inquirySubmitBtn.disabled = false;
-      el.inquirySubmitBtn.textContent = isAr ? 'إرسال الطلب المشفّر' : 'Send Encrypted Request';
+      el.inquirySubmitBtn.textContent = 'Send Encrypted Request';
     }
   }
 
@@ -1856,13 +1723,8 @@
 
   async function handleUnlistProfile(thread, { skipConfirm = false } = {}) {
     if (!thread || !thread.listingId || !thread.deleteToken) return false;
-    const isAr = lang === 'ar';
     if (!skipConfirm) {
-      const ok = window.confirm(
-        isAr
-          ? `هل تريد حذف ملف "${thread.title}" من قائمة التعارف العائلي؟`
-          : `Delete "${thread.title}" from the public Family Introductions list?`
-      );
+      const ok = window.confirm(`Delete "${thread.title}" from the public Family Introductions list?`);
       if (!ok) return false;
     }
     try {
@@ -1883,7 +1745,7 @@
       await fetchRemoteProfiles();
       renderGrid();
       if (activeView === 'thread') renderActiveThread();
-      showToast(isAr ? '✓ تم حذف الملف من القائمة العامة.' : '✓ Profile deleted from the public list.');
+      showToast('✓ Profile deleted from the public list.');
       return true;
     } catch (err) {
       showToast((err && err.message) || 'Could not delete profile');
@@ -1905,19 +1767,6 @@
     }
     el.tabMy.addEventListener('click', () => switchView('my'));
     el.themeToggle.addEventListener('click', toggleTheme);
-    el.langToggle.addEventListener('click', () => {
-      lang = lang === 'ar' ? 'en' : 'ar';
-      try {
-        localStorage.setItem(LANG_KEY, lang);
-      } catch {
-        // ignore
-      }
-      applyLang();
-      renderFilters();
-      renderGrid();
-      if (activeView === 'my') renderMyThreads();
-      if (activeView === 'thread') renderActiveThread();
-    });
 
     el.search.addEventListener('input', (e) => {
       searchQuery = e.target.value;
@@ -1963,17 +1812,16 @@
           await saveIdentity(existing);
         }
         const dev = await getDeviceSummary();
-        const isAr = lang === 'ar';
         el.idName.value = existing.displayName === 'Coordinator' ? '' : existing.displayName || '';
         el.idRole.value = existing.role || '';
         if (el.idFpBox && el.idFpCode) {
           el.idFpCode.textContent = existing.fingerprint;
-          if (el.idFpLbl) el.idFpLbl.textContent = isAr ? 'المفتاح العام (12 خانة):' : 'Public ID (12-char):';
+          if (el.idFpLbl) el.idFpLbl.textContent = 'Public ID (12-char):';
           if (el.idDeviceInfo) {
-            el.idDeviceInfo.textContent = isAr ? `الجهاز: ${dev.label}` : `Device: ${dev.label}`;
+            el.idDeviceInfo.textContent = `Device: ${dev.label}`;
           }
           if (el.idCopyBtn) {
-            el.idCopyBtn.textContent = isAr ? 'نسخ المفتاح العام ومعلومات الجهاز' : 'Copy Public ID & Device Info';
+            el.idCopyBtn.textContent = 'Copy Public ID & Device Info';
           }
           el.idFpBox.hidden = false;
         }
@@ -2009,13 +1857,9 @@
         const copyBlock = JSON.stringify(voucherObj, null, 2);
         try {
           await navigator.clipboard.writeText(copyBlock);
-          showToast(
-            lang === 'ar'
-              ? `✓ تم نسخ بيانات الموثّق (${dev.model})`
-              : `✓ Copied voucher JSON (${dev.model})`
-          );
+          showToast(`✓ Copied voucher JSON (${dev.model})`);
         } catch {
-          window.prompt(lang === 'ar' ? 'انسخ المعلومات:' : 'Copy JSON:', copyBlock);
+          window.prompt('Copy JSON:', copyBlock);
         }
       });
     }
@@ -2056,32 +1900,24 @@
         : (th.messages[0] && th.messages[0].author && th.messages[0].author.fingerprint) || '';
       const isFamilyMember = Boolean(myFp && ((waliFp && myFp === waliFp) || (ownerFp && myFp === ownerFp)));
       if (!th.closedByWali && !th.coordinatorSnapshotOnly && (waliFp || th.isMatchChat) && !isFamilyMember) {
-        showToast(isAr ? 'فقط صاحب الملف أو الولي يمكنه إغلاق هذه المحادثة.' : 'Only the Person or Wali can close this chat.');
+        showToast('Only the Person or Wali can close this chat.');
         return;
       }
       const promptMsg = th.listedOnBoard && th.deleteToken
-        ? isAr
-          ? `إلغاء نشر "${th.title}" من القائمة العامة وإغلاقه؟`
-          : `Unlist "${th.title}" from Browse and close it?`
+        ? `Unlist "${th.title}" from Browse and close it?`
         : th.isMatchChat && !th.closedByWali
-          ? isAr
-            ? `إغلاق المحادثة الثلاثية "${th.title}" للجميع؟ (يحتفظ كل طرف بنسخة محلية للقراءة فقط)`
-            : `Close 3-person chat "${th.title}" for all 3 parties? (Each person keeps a read-only local snapshot.)`
-          : isAr
-            ? `إزالة النسخة المحلية من "${th.title}" من هذا الجهاز؟`
-            : `Remove local snapshot of "${th.title}" from this device?`;
+          ? `Close 3-person chat "${th.title}" for all 3 parties? (Each person keeps a read-only local snapshot.)`
+          : `Remove local snapshot of "${th.title}" from this device?`;
       if (!window.confirm(promptMsg)) return;
 
       // Notify all participants when the Person or Wali closes a synced thread
       if (th.sync && !th.coordinatorSnapshotOnly && !th.closedByWali && myId) {
-        const closerRole = myFp === waliFp ? (isAr ? `الولي (${myId.displayName})` : `Wali (${myId.displayName})`) : myId.displayName;
+        const closerRole = myFp === waliFp ? `Wali (${myId.displayName})` : myId.displayName;
         try {
           const closeNode = await window.ThreadsChain.createSignedNode({
             thread: th,
             identity: myId,
-            text: isAr
-              ? `🔒 تم إغلاق هذه المحادثة من قِبل ${closerRole} — نسخة محلية للقراءة فقط.`
-              : `🔒 This chat was closed by ${closerRole} — read-only local snapshot.`,
+            text: `🔒 This chat was closed by ${closerRole} — read-only local snapshot.`,
             attachments: [],
             kind: 'system',
             id: createId(),
@@ -2136,7 +1972,7 @@
         a.download = `family-intros-backup-${new Date().toISOString().slice(0, 10)}.json`;
         a.click();
         URL.revokeObjectURL(url);
-        showToast(lang === 'ar' ? '✓ تم حفظ النسخة الاحتياطية (هويّتك + محادثاتك).' : '✓ Backup exported (your ID + threads).');
+        showToast('✓ Backup exported (your ID + threads).');
       });
     }
     if (el.importBackupBtn && el.importBackupFile) {
@@ -2148,7 +1984,7 @@
         try {
           const parsed = JSON.parse(await file.text());
           if (!parsed || parsed.format !== 'family-intros-backup-v1') {
-            throw new Error(lang === 'ar' ? 'ملف النسخة الاحتياطية غير صالح.' : 'Invalid backup file format.');
+            throw new Error('Invalid backup file format.');
           }
           if (parsed.identity && parsed.identity.privateJwk && parsed.identity.fingerprint) {
             await saveIdentity(parsed.identity);
@@ -2164,7 +2000,7 @@
           el.idModal.hidden = true;
           renderMyThreads();
           if (activeView === 'thread') renderActiveThread();
-          showToast(lang === 'ar' ? '✓ تمت استعادة هويّتك ومحادثاتك بنجاح!' : '✓ Identity & threads restored!');
+          showToast('✓ Identity & threads restored!');
         } catch (err) {
           showToast((err && err.message) || 'Could not restore backup');
         }
@@ -2192,23 +2028,16 @@
 
     const showInstallBanner = () => {
       if (isStandalone || !el.installBanner) return;
-      const isAr = lang === 'ar';
-      el.installTitle.textContent = isAr ? 'تثبيت تطبيق التعارف العائلي' : 'Install Family Introductions';
+      el.installTitle.textContent = 'Install Family Introductions';
       if (deferredInstallPrompt) {
-        el.installDesc.textContent = isAr
-          ? 'أضفه مباشرةً إلى قائمة التطبيقات والشاشة الرئيسية بضغطة واحدة.'
-          : 'Add directly to your App Tray & Home Screen in one tap.';
-        el.installNowBtn.textContent = isAr ? 'تثبيت التطبيق' : 'Install App';
+        el.installDesc.textContent = 'Add directly to your App Tray & Home Screen in one tap.';
+        el.installNowBtn.textContent = 'Install App';
         el.installNowBtn.hidden = false;
       } else if (isIos) {
-        el.installDesc.textContent = isAr
-          ? 'في سفاري: اضغط زر المشاركة (⬆️) بالأسفل ثم اختر «إضافة إلى الشاشة الرئيسية».'
-          : 'In Safari: tap Share (⬆️) at the bottom, then tap "Add to Home Screen".';
+        el.installDesc.textContent = 'In Safari: tap Share (⬆️) at the bottom, then tap "Add to Home Screen".';
         el.installNowBtn.hidden = true;
       } else {
-        el.installDesc.textContent = isAr
-          ? 'افتح قائمة المتصفح (⋮) واختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».'
-          : 'Open browser menu (⋮) and tap "Install app" or "Add to Home screen".';
+        el.installDesc.textContent = 'Open browser menu (⋮) and tap "Install app" or "Add to Home screen".';
         el.installNowBtn.hidden = true;
       }
       el.installBanner.hidden = false;
@@ -2234,7 +2063,7 @@
         deferredInstallPrompt = null;
         if (choice && choice.outcome === 'accepted') {
           el.installBanner.hidden = true;
-          showToast(lang === 'ar' ? '✓ جارٍ التثبيت في قائمة التطبيقات!' : '✓ Installing to your App Tray!');
+          showToast('✓ Installing to your App Tray!');
         }
       });
     }

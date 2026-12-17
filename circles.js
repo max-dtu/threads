@@ -58,50 +58,9 @@
       reportConfirm: 'Report this club as spam, misleading, or unsafe? It will be hidden for you immediately.',
       reportDone: '✓ Reported — thank you for keeping Local Circles safe.',
     },
-    ar: {
-      backToApp: '← فتح التطبيق',
-      navTitle: 'دوائر محلية',
-      heroTitle: 'دوائر محلية — مجموعات صغيرة من ٤–٦ أشخاص',
-      heroSub:
-        'الصداقات الحقيقية تنمو عبر أنشطة مشتركة، مجموعات صغيرة وآمنة، ولقاء نفس الأشخاص ٣ مرات—وليست عبر محادثات عشوائية محرجة أو تجمعات مزدحمة.',
-      hostBtn: 'استضافة دائرة',
-      rules: [
-        '✓ ٤–٦ مقاعد كحد أقصى',
-        '✓ أماكن عامة فقط',
-        '✓ نشاط هادف ومحترم (ليس للمواعدة)',
-        '✓ ٣ أسابيع متتالية',
-        '✓ مضيفون معتمدون',
-      ],
-      demoBanner:
-        'يتم عرض دوائر تجريبية في شمال أوروبا. اضغط "استضافة دائرة" لبدء مجموعة حقيقية من ٤–٦ أشخاص في مدينتك.',
-      searchPlaceholder: 'ابحث بالمدينة أو المشي أو القهوة أو اللغات...',
-      all: 'الكل',
-      mixed: 'مختلط',
-      women_only: 'للنساء فقط',
-      walk: 'مشي وقهوة',
-      purpose: 'عمل خيري مشترك',
-      cowork: 'عمل هادئ مشترك',
-      language: 'تبادل لغات',
-      platonic: 'نشاط هادف',
-      miniCrew: '٣ أسابيع',
-      when: 'الموعد',
-      where: 'المكان العام',
-      host: 'المضيف',
-      vouchedBy: 'معتمد من',
-      icebreaker: 'سؤال التعارف',
-      seatsFilled: 'مقاعد محجوزة',
-      spotsLeft: 'مقاعد متبقية',
-      spotLeft: 'مقعد متبقٍ',
-      full: 'اكتملت المقاعد',
-      takeSeat: 'احجز مقعداً (انضم للمحادثة)',
-      noResults: 'لا توجد دوائر مطابقة حالياً.',
-      reportBtn: 'إبلاغ',
-      reportConfirm: 'هل تريد الإبلاغ عن هذه الدائرة كمزعجة أو غير آمنة؟ سيتم إخفاؤها لديك فوراً.',
-      reportDone: '✓ تم الإبلاغ — شكراً لمساعدتك في حماية المجتمع.',
-    },
   };
 
-  let lang = detectLang();
+  let lang = 'en';
   let audienceFilter = 'all';
   let activityFilter = 'all';
   let searchQuery = '';
@@ -231,9 +190,9 @@
   }
 
   function applyLang() {
-    document.documentElement.lang = lang;
-    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
-    el.langToggle.textContent = lang === 'ar' ? 'EN' : 'AR';
+    document.documentElement.lang = 'en';
+    document.documentElement.dir = 'ltr';
+    if (el.langToggle) el.langToggle.hidden = true;
     el.openAppLink.textContent = c('backToApp');
     el.navBrandTitle.textContent = c('navTitle');
     el.heroTitle.textContent = c('heroTitle');
@@ -644,17 +603,6 @@
     applyLang();
 
     el.themeToggle.addEventListener('click', toggleTheme);
-    el.langToggle.addEventListener('click', () => {
-      lang = lang === 'ar' ? 'en' : 'ar';
-      try {
-        localStorage.setItem(LANG_KEY, lang);
-      } catch {
-        // ignore
-      }
-      applyLang();
-      renderFilters();
-      renderGrid();
-    });
 
     el.search.addEventListener('input', (e) => {
       searchQuery = e.target.value;

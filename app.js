@@ -479,12 +479,7 @@
   function updateThemeLabel() {
     if (!el.themeMenuLabel) return;
     const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-    const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
-    if (isAr) {
-      el.themeMenuLabel.textContent = isDark ? 'الوضع الفاتح' : 'الوضع الداكن';
-    } else {
-      el.themeMenuLabel.textContent = isDark ? 'Light Mode' : 'Dark Mode';
-    }
+    el.themeMenuLabel.textContent = isDark ? 'Light Mode' : 'Dark Mode';
   }
 
   function initTheme() {
@@ -618,9 +613,7 @@
   }
 
   function updateLangButton() {
-    if (!el.langMenuLabel || !window.ThreadsI18n) return;
-    el.langMenuLabel.textContent =
-      window.ThreadsI18n.getLang() === 'ar' ? 'اللغة: English' : 'Language: العربية';
+    // UI is English-only; users can use browser/Google Translate
   }
 
   // ---------- Queries ----------
@@ -656,13 +649,12 @@
   }
 
   function getThreadScopeInfo(thread) {
-    const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
     if (thread.listedOnBoard || thread.listingCategory || thread.published) {
       return {
         cls: 'is-public',
         color: '#f59e0b',
-        label: isAr ? '🌐 عام' : '🌐 Public',
-        title: isAr ? 'منشور في قائمة التصفّح العامة' : 'Publicly listed on Browse',
+        label: '🌐 Public',
+        title: 'Publicly listed on Browse',
       };
     }
     if (thread.sync || thread.joinedAsViewer) {
@@ -670,33 +662,19 @@
       return {
         cls: 'is-invite',
         color: '#3b82f6',
-        label: hasPw
-          ? isAr
-            ? '🔐 رابط + كلمة مرور'
-            : '🔐 Link + Password'
-          : isAr
-            ? '👥 بدعوة فقط'
-            : '👥 Invite-Only',
+        label: hasPw ? '🔐 Link + Password' : '👥 Invite-Only',
         title: hasPw
-          ? isAr
-            ? 'مجموعة مشفّرة محمية برابط وكلمة مرور'
-            : 'Encrypted invite-only group protected by Link + Password'
-          : isAr
-            ? 'مجموعة مشفّرة بدعوة فقط — يمكن حمايتها برابط وكلمة مرور من زر المشاركة'
-            : 'Encrypted invite-only group — optionally protect with Link + Password in Share',
+          ? 'Encrypted invite-only group protected by Link + Password'
+          : 'Encrypted invite-only group — optionally protect with Link + Password in Share',
       };
     }
     return {
       cls: 'is-private',
       color: '#10b981',
-      label: isAr ? '🔒 خاص' : '🔒 Private',
+      label: '🔒 Private',
       title: thread.verifiable
-        ? isAr
-          ? 'خاص — رسائلك تبقى على جهازك فقط (بصمة الإثبات فقط موثّقة على السلسلة)'
-          : 'Private — your messages stay only on this device (only a proof hash is anchored on-chain)'
-        : isAr
-          ? 'محادثة خاصة — تبقى على جهازك فقط'
-          : 'Private — stays only on this device',
+        ? 'Private — your messages stay only on this device (only a proof hash is anchored on-chain)'
+        : 'Private — stays only on this device',
     };
   }
 
@@ -835,10 +813,10 @@
 
     if (viewedThreads.length > 0) {
       if (participatedThreads.length > 0) {
-        appendSectionHeader(isAr ? 'محادثاتي والمشارَكات' : 'Participated', participatedThreads.length);
+        appendSectionHeader('Participated', participatedThreads.length);
         for (const th of participatedThreads) appendThreadItem(th);
       }
-      appendSectionHeader(isAr ? 'محادثات عامة شاهدتها' : 'Viewed Public Threads', viewedThreads.length);
+      appendSectionHeader('Viewed Public Threads', viewedThreads.length);
       for (const th of viewedThreads) appendThreadItem(th);
     } else {
       for (const th of participatedThreads) appendThreadItem(th);
@@ -851,18 +829,11 @@
     if (!thread) return '';
     const pubId = thread.listingId || (thread.listingCategory ? thread.id.slice(0, 8) : '');
     if (!pubId) return '';
-    const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
     const cat = thread.listingCategory || '';
-    if (cat === 'skills') {
-      return isAr ? `خدمة/بيع ${pubId}` : `service/sell ${pubId}`;
-    }
-    if (cat === 'club' || String(pubId).startsWith('circle-')) {
-      return isAr ? `نادٍ ${pubId}` : `club ${pubId}`;
-    }
-    if (cat === 'intro') {
-      return isAr ? `تعارف ${pubId}` : `intro ${pubId}`;
-    }
-    return isAr ? `تبرّع ${pubId}` : `donation ${pubId}`;
+    if (cat === 'skills') return `service/sell ${pubId}`;
+    if (cat === 'club' || String(pubId).startsWith('circle-')) return `club ${pubId}`;
+    if (cat === 'intro') return `intro ${pubId}`;
+    return `donation ${pubId}`;
   }
 
   function getThreadDisplayTitle(thread) {
@@ -1404,13 +1375,7 @@
 
         const fbAuthor = document.createElement('div');
         fbAuthor.className = 'message-author';
-        fbAuthor.textContent = isIntro
-          ? isAr
-            ? 'Threads · تعارف عائلي خاص'
-            : 'Threads · Family Introductions'
-          : isAr
-            ? 'Threads · التصفّح'
-            : 'Threads · Browse';
+        fbAuthor.textContent = isIntro ? 'Threads · Family Introductions' : 'Threads · Browse';
 
         const fbText = document.createElement('div');
         fbText.className = 'message-text';
@@ -1421,13 +1386,7 @@
         const fbLink = document.createElement('a');
         fbLink.className = 'system-feedback-link';
         fbLink.href = browseHref;
-        fbLink.textContent = isIntro
-          ? isAr
-            ? 'عرض في التعارف العائلي ←'
-            : 'View in Family Introductions →'
-          : isAr
-            ? 'عرض في التصفّح ←'
-            : 'View on Browse →';
+        fbLink.textContent = isIntro ? 'View in Family Introductions →' : 'View on Browse →';
         fbActionWrap.appendChild(fbLink);
 
         const fbMeta = document.createElement('div');
@@ -2002,13 +1961,8 @@
 
   async function unlistBrowseListing(thread, { skipConfirm = false } = {}) {
     if (!thread || !thread.listingId || !thread.deleteToken) return false;
-    const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
     if (!skipConfirm) {
-      const ok = window.confirm(
-        isAr
-          ? `إزالة "${thread.title}" من قائمة التصفّح العامة؟`
-          : `Unlist "${thread.title}" from the public Browse page?`
-      );
+      const ok = window.confirm(`Unlist "${thread.title}" from the public Browse page?`);
       if (!ok) return false;
     }
     const relayUrl = getEffectiveRelayUrl();
@@ -2048,7 +2002,7 @@
     await persistState();
     render();
     if (!skipConfirm) {
-      showToast(isAr ? '✓ تمت إزالة الإعلان من قائمة التصفّح.' : '✓ Listing removed from Browse.');
+      showToast('✓ Listing removed from Browse.');
     }
     return true;
   }
@@ -2152,13 +2106,7 @@
         thread.joinedAsViewer = false;
         await persistState();
         renderThreadList();
-        const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
-        showToast(
-          isAr
-            ? '✓ تم إرسال رسالتك بسرّية إلى صندوق الوارد لصاحب الطلب (بدون تلويث السجل العام)!'
-            : '✓ Sent privately to the creator\'s Donor Inbox (public chain stays clean)!',
-          5000
-        );
+        showToast('✓ Sent privately to the creator\'s Donor Inbox (public chain stays clean)!', 5000);
       } catch (err) {
         showToast((err && err.message) || 'Could not send inquiry');
       }
@@ -2449,7 +2397,6 @@
             {
               date: today,
               labelEn: `Signed by ${identity.displayName || nameVal} & added to Browse`,
-              labelAr: `تم التوقيع من ${identity.displayName || nameVal} والإضافة إلى قائمة التصفّح`,
             },
           ],
         };
@@ -2477,22 +2424,9 @@
       }
     }
 
-    const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
     const sectionName =
-      cat === 'club'
-        ? isAr
-          ? 'نادٍ محلي'
-          : 'Find a Club'
-        : cat === 'skills'
-          ? isAr
-            ? 'خدمات ومنتجات'
-            : 'Services & Goods'
-          : isAr
-            ? 'التبرعات'
-            : 'Donations';
-    const confirmText = isAr
-      ? `✓ تم نشر إعلانك الآن في قائمة التصفّح (${sectionName}). يمكن للآخرين العثور عليه ومراسلتك مباشرة في هذه المحادثة.`
-      : `✓ Your listing is now live on Browse (${sectionName}). People can find it and message you directly in this thread.`;
+      cat === 'club' ? 'Find a Club' : cat === 'skills' ? 'Services & Goods' : 'Donations';
+    const confirmText = `✓ Your listing is now live on Browse (${sectionName}). People can find it and message you directly in this thread.`;
 
     const noticeNode = await window.ThreadsChain.createSignedNode({
       thread,
@@ -2734,19 +2668,15 @@
       return;
     }
 
-    const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
     el.identityFingerprint.textContent = ident.fingerprint;
     el.identityForm.hidden = true;
     if (el.identitySavedView) {
       const rolePart = role ? ` · ${role}` : '';
-      el.identitySavedSummary.textContent = isAr
-        ? `✓ تم الحفظ باسم: ${name}${rolePart}`
-        : `✓ Saved as ${name}${rolePart}`;
-      el.identitySavedHint.textContent = isAr
-        ? 'شارك هذا المعرّف العام مع منسّق إقليمي موثوق أو انشره مرة واحدة في منشور عام على صفحة المسجد/الكنيسة/المدرسة في فيسبوك لاعتمادك فوراً. مفتاحك الخاص لا يغادر جهازك أبداً.'
-        : 'Share this public ID with a trusted regional coordinator or post it once on your public Facebook page/website to get verified without joining closed groups. Your private key never leaves this device.';
-      el.identityEditBtn.textContent = isAr ? 'تعديل' : 'Edit';
-      el.identityDoneBtn.textContent = isAr ? 'تم' : 'Done';
+      el.identitySavedSummary.textContent = `✓ Saved as ${name}${rolePart}`;
+      el.identitySavedHint.textContent =
+        'Share this public ID with a trusted regional coordinator or post it once on your public Facebook page/website to get verified without joining closed groups. Your private key never leaves this device.';
+      el.identityEditBtn.textContent = 'Edit';
+      el.identityDoneBtn.textContent = 'Done';
       el.identitySavedView.hidden = false;
     } else {
       el.identityModal.hidden = true;
@@ -2765,36 +2695,23 @@
     el.chainMetaText.textContent = '';
 
     if (el.vouchBanner) {
-      const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
       if (thread.waliInvited && !thread.waliConfirmedByMe) {
         el.vouchBanner.hidden = false;
-        el.vouchBannerText.textContent = isAr
-          ? '👨‍👩‍👧 تمت دعوتك للتوقيع المتبادل كولي أمر / أحد الوالدين (أو صاحب الملف). راجع التفاصيل ثم اضغط «تأكيد وتوقيع العائلة».'
-          : '👨‍👩‍👧 You were invited for mutual family sign-off (Person ↔ Wali / Parent). Review this profile and tap "Confirm & Sign".';
-        el.vouchBannerBtn.textContent = isAr ? '✓ تأكيد وتوقيع العائلة' : '✓ Confirm & Sign';
+        el.vouchBannerText.textContent =
+          '👨‍👩‍👧 You were invited for mutual family sign-off (Person ↔ Wali / Parent). Review this profile and tap "Confirm & Sign".';
+        el.vouchBannerBtn.textContent = '✓ Confirm & Sign';
       } else if (thread.vouchInvited && !thread.vouchedByMe) {
         el.vouchBanner.hidden = false;
         const isIntroVouch = thread.listingCategory === 'intro';
         el.vouchBannerText.textContent = isIntroVouch
-          ? isAr
-            ? '🛡️ لقطة توثيق للمنسّق فقط — تظهر البطاقة #1 وتوقيع العائلة فقط (الرسائل الخاصة بين الطرفين معزولة ولا يمكنك رؤيتها). اضغط «توثيق ونشر الملف» بعد التأكد.'
-            : '🛡️ Coordinator Verification Snapshot — Only Profile Card #1 & Family sign-off are shown (private messages between the 2 parties are never shared with you). Tap "Verify & List Profile" to approve.'
-          : isAr
-            ? 'تمت دعوتك لاعتماد وتوثيق هذا الطلب. راجع التفاصيل ثم اضغط "اعتماد وتوقيع" لتحديثه في قائمة التصفّح.'
-            : 'You were invited to vouch for this listing. Review the thread and tap "Vouch & Sign Off" to verify it on Browse.';
-        el.vouchBannerBtn.textContent = isIntroVouch
-          ? isAr
-            ? '✓ توثيق ونشر الملف'
-            : '✓ Verify & List Profile'
-          : isAr
-            ? '✓ اعتماد وتوقيع'
-            : '✓ Vouch & Sign Off';
+          ? '🛡️ Coordinator Verification Snapshot — Only Profile Card #1 & Family sign-off are shown (private messages between the 2 parties are never shared with you). Tap "Verify & List Profile" to approve.'
+          : 'You were invited to vouch for this listing. Review the thread and tap "Vouch & Sign Off" to verify it on Browse.';
+        el.vouchBannerBtn.textContent = isIntroVouch ? '✓ Verify & List Profile' : '✓ Vouch & Sign Off';
       } else if (thread.signInvited && !thread.signedByMe) {
         el.vouchBanner.hidden = false;
-        el.vouchBannerText.textContent = isAr
-          ? '📝 تمت دعوتك لمراجعة وتوقيع هذا العقد. راجع الشروط ثم اضغط "توقيع العقد" لإضافة توقيعك الموثّق.'
-          : '📝 You were invited to review & sign this contract. Review the terms and tap "Sign Agreement" to add your signature.';
-        el.vouchBannerBtn.textContent = isAr ? '✓ توقيع العقد' : '✓ Sign Agreement';
+        el.vouchBannerText.textContent =
+          '📝 You were invited to review & sign this contract. Review the terms and tap "Sign Agreement" to add your signature.';
+        el.vouchBannerBtn.textContent = '✓ Sign Agreement';
       } else {
         el.vouchBanner.hidden = true;
       }
@@ -2804,7 +2721,6 @@
     const isPublicListing = Boolean(thread.listedOnBoard || thread.listingCategory);
     const isIntroListing = thread.listingCategory === 'intro';
     if (el.inviteVoucherBtn) {
-      const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
       const introNeedsCoordinator =
         isIntroListing &&
         thread.introMeta &&
@@ -2812,46 +2728,31 @@
         !thread.introMeta.coordinatorConfirmed;
       el.inviteVoucherBtn.textContent = isIntroListing
         ? introNeedsCoordinator
-          ? isAr
-            ? 'دعوة منسّق للتوثيق'
-            : 'Invite Coordinator to Vouch'
-          : isAr
-            ? 'دعوة ولي أمر / عائلة'
-            : 'Invite Wali / Family'
+          ? 'Invite Coordinator to Vouch'
+          : 'Invite Wali / Family'
         : isPublicListing
-          ? isAr
-            ? 'دعوة ضامن'
-            : 'Invite Voucher'
-          : isAr
-            ? 'دعوة للتوقيع'
-            : 'Invite to Sign';
+          ? 'Invite Voucher'
+          : 'Invite to Sign';
       el.inviteVoucherBtn.hidden = isReadOnly;
     }
 
     if (el.cosignBtn) el.cosignBtn.hidden = isReadOnly;
     if (el.challengeBtn) el.challengeBtn.hidden = isReadOnly;
     if (el.readonlyBanner) {
-      const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
       el.readonlyBanner.hidden = !isReadOnly;
       if (isReadOnly && el.readonlyBannerText) {
-        el.readonlyBannerText.textContent = isAr
-          ? '🔒 سجل عام للقراءة فقط — الرسائل التي ترسلها هنا تصل بسرّية إلى صندوق الوارد لصاحب الطلب (لحماية السجل العام من الإزعاج).'
-          : '🔒 Read-only public record — messages you send here go privately to the creator\'s Donor Inbox (keeping the public chain clean & spam-free).';
+        el.readonlyBannerText.textContent =
+          '🔒 Read-only public record — messages you send here go privately to the creator\'s Donor Inbox (keeping the public chain clean & spam-free).';
       }
     }
 
     if (el.donorInboxBox && el.donorInboxList && el.donorInboxSummary) {
       const inbox = !isReadOnly && Array.isArray(thread.donorInbox) ? thread.donorInbox : [];
       if (inbox.length > 0) {
-        const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
         el.donorInboxBox.hidden = false;
         el.donorInboxSummary.textContent = isIntroListing
-          ? isAr
-            ? `📥 طلبات التعارف الواردة (${inbox.length})`
-            : `📥 Incoming Family Inquiries (${inbox.length})`
-          : isAr
-            ? `📥 رسائل المتبرعين الواردة (${inbox.length})`
-            : `📥 Incoming Donor Inquiries (${inbox.length})`;
+          ? `📥 Incoming Family Inquiries (${inbox.length})`
+          : `📥 Incoming Donor Inquiries (${inbox.length})`;
         el.donorInboxList.innerHTML = '';
         for (const item of inbox) {
           const row = document.createElement('div');
@@ -2896,15 +2797,13 @@
     // Show Unlist button for the creator of a live Browse listing
     if (thread.listedOnBoard && thread.deleteToken && !isReadOnly && thread.listingCategory !== 'intro') {
       el.ledgerSummaryBar.hidden = false;
-      const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
       const unlistBtn = document.createElement('button');
       unlistBtn.type = 'button';
       unlistBtn.className = 'btn btn-ghost small-btn';
       unlistBtn.style.color = 'var(--danger)';
-      unlistBtn.textContent = isAr ? 'إزالة من التصفّح' : 'Unlist from Browse';
-      unlistBtn.title = isAr
-        ? 'يمكن إزالة الإعلانات المفتوحة فقط — التبرعات قيد التنفيذ أو المُسلّمة تبقى عامة للشفافية'
-        : 'Only open listings can be unlisted — In Progress or Delivered donations stay public for audit transparency';
+      unlistBtn.textContent = 'Unlist from Browse';
+      unlistBtn.title =
+        'Only open listings can be unlisted — In Progress or Delivered donations stay public for audit transparency';
       unlistBtn.addEventListener('click', () => unlistBrowseListing(thread));
       el.ledgerSummaryBar.appendChild(unlistBtn);
     }
@@ -2912,20 +2811,17 @@
     // Simple, non-tech 2-button bar for Family Introductions: Send to Wali to Sign + Send to Voucher to Sign
     if (thread.listingCategory === 'intro' && thread.introMeta && !thread.coordinatorSnapshotOnly) {
       el.ledgerSummaryBar.hidden = false;
-      const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
 
       if (thread.introMeta.waliConfirmed) {
         const waliChip = document.createElement('span');
         waliChip.className = 'trust-tier-badge is-trusted';
-        waliChip.textContent = isAr
-          ? `✓ وقّع الولي: ${thread.introMeta.waliName}`
-          : `✓ Wali signed: ${thread.introMeta.waliName}`;
+        waliChip.textContent = `✓ Wali signed: ${thread.introMeta.waliName}`;
         el.ledgerSummaryBar.appendChild(waliChip);
       } else {
         const waliBtn = document.createElement('button');
         waliBtn.type = 'button';
         waliBtn.className = 'intro-step-btn';
-        waliBtn.textContent = isAr ? 'إرسال للولي للتوقيع' : 'Send to Wali to Sign';
+        waliBtn.textContent = 'Send to Wali to Sign';
         waliBtn.addEventListener('click', () => handleInviteVoucher('wali'));
         el.ledgerSummaryBar.appendChild(waliBtn);
       }
@@ -2933,15 +2829,13 @@
       if (thread.introMeta.coordinatorConfirmed) {
         const coordChip = document.createElement('span');
         coordChip.className = 'trust-tier-badge is-trusted';
-        coordChip.textContent = isAr
-          ? `✓ وقّع الموثّق: ${thread.introMeta.coordinatorName}`
-          : `✓ Voucher signed: ${thread.introMeta.coordinatorName}`;
+        coordChip.textContent = `✓ Voucher signed: ${thread.introMeta.coordinatorName}`;
         el.ledgerSummaryBar.appendChild(coordChip);
       } else {
         const vouchBtn = document.createElement('button');
         vouchBtn.type = 'button';
         vouchBtn.className = 'intro-step-btn';
-        vouchBtn.textContent = isAr ? 'إرسال للموثّق للتوقيع' : 'Send to Voucher to Sign';
+        vouchBtn.textContent = 'Send to Voucher to Sign';
         vouchBtn.addEventListener('click', () => handleInviteVoucher('voucher'));
         el.ledgerSummaryBar.appendChild(vouchBtn);
       }
@@ -3090,7 +2984,6 @@
             milestones.push({
               date: today,
               labelEn: `Vouched & signed off by ${label} (${identity.fingerprint})`,
-              labelAr: `تم الاعتماد والتوقيع من ${label} (${identity.fingerprint})`,
             });
             return {
               ...item,
@@ -3203,25 +3096,17 @@
     }
 
     if (!inviteLink) {
-      showToast(isAr ? 'تعذّر إنشاء رابط الدعوة — تأكد من الاتصال.' : 'Could not create invite link — check connection.');
+      showToast('Could not create invite link — check connection.');
       return;
     }
 
     const shareMsg = isIntroListing
       ? introNeedsCoordinator
-        ? isAr
-          ? `مرحباً، أحتاج توثيقك كمنسّق / إمام موثّق لملف التعارف العائلي "${thread.title}" على تطبيق Threads حتى يُدرج في القائمة. افتح الرابط المشفّر واضغط «توثيق ونشر الملف»:\n${inviteLink}`
-          : `Hi, could you please verify & vouch for this family introduction "${thread.title}" as a Trusted Coordinator on Threads so it can be listed? Open this encrypted link and tap "Verify & List Profile":\n${inviteLink}`
-        : isAr
-          ? `مرحباً، تمت دعوتك للتوقيع المتبادل كولي أمر / أحد الوالدين (أو صاحب الملف) في "${thread.title}" على تطبيق Threads. افتح الرابط المشفّر واضغط «تأكيد وتوقيع العائلة»:\n${inviteLink}`
-          : `Hi, you are invited for mutual family sign-off (Person ↔ Wali) on "${thread.title}" on Threads. Open this encrypted link and tap "Confirm & Sign":\n${inviteLink}`
+        ? `Hi, could you please verify & vouch for this family introduction "${thread.title}" as a Trusted Coordinator on Threads so it can be listed? Open this encrypted link and tap "Verify & List Profile":\n${inviteLink}`
+        : `Hi, you are invited for mutual family sign-off (Person ↔ Wali) on "${thread.title}" on Threads. Open this encrypted link and tap "Confirm & Sign":\n${inviteLink}`
       : isPublicListing
-        ? isAr
-          ? `مرحباً، أحتاج اعتمادك كجهة ضامنة لطلبي "${thread.title}" على تطبيق Threads. افتح الرابط واضغط "اعتماد وتوقيع":\n${inviteLink}`
-          : `Hi, could you please vouch & sign off for "${thread.title}" on Threads so donors can verify it? Open this encrypted link and tap "Vouch & Sign Off":\n${inviteLink}`
-        : isAr
-          ? `مرحباً، أرسلت لك عقد/اتفاق "${thread.title}" للمراجعة والتوقيع على تطبيق Threads. افتح الرابط المشفّر واضغط "توقيع العقد":\n${inviteLink}`
-          : `Hi, please review and sign our contract/agreement "${thread.title}" on Threads. Open this encrypted link and tap "Sign Agreement":\n${inviteLink}`;
+        ? `Hi, could you please vouch & sign off for "${thread.title}" on Threads so donors can verify it? Open this encrypted link and tap "Vouch & Sign Off":\n${inviteLink}`
+        : `Hi, please review and sign our contract/agreement "${thread.title}" on Threads. Open this encrypted link and tap "Sign Agreement":\n${inviteLink}`;
 
     if (navigator.share) {
       try {
@@ -3236,16 +3121,12 @@
       await navigator.clipboard.writeText(shareMsg);
       showToast(
         isPublicListing
-          ? isAr
-            ? '✓ تم نسخ رسالة ورابط الضامن — أرسلها عبر واتساب لمدير المدرسة أو الجمعية.'
-            : '✓ Voucher invite message & link copied — paste into WhatsApp for the school principal or NGO!'
-          : isAr
-            ? '✓ تم نسخ رسالة ورابط توقيع العقد — أرسلها لأي طرف أو شاهد للتوقيع!'
-            : '✓ Contract signing invite copied — send to any party or witness to review & sign!',
+          ? '✓ Voucher invite message & link copied — paste into WhatsApp for the school principal or NGO!'
+          : '✓ Contract signing invite copied — send to any party or witness to review & sign!',
         5000
       );
     } catch {
-      window.prompt(isAr ? 'انسخ رابط الدعوة:' : 'Copy invite link:', shareMsg);
+      window.prompt('Copy invite link:', shareMsg);
     }
   }
 
@@ -3279,7 +3160,6 @@
       let introToastOverride = '';
 
       if (thread.listingCategory === 'intro') {
-        const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
         const signerLabel = identity.role
           ? `${identity.displayName} (${identity.role})`
           : identity.displayName;
@@ -3292,9 +3172,7 @@
           thread.introMeta.coordinatorName = trustedVoucher.legalName || trustedVoucher.name || signerLabel;
           thread.introMeta.coordinatorFingerprint = identity.fingerprint;
         } else if (thread.vouchInvited && !thread.introMeta.coordinatorConfirmed) {
-          introToastOverride = isAr
-            ? `⚠ تم حفظ توقيعك، لكن معرّفك (${identity.fingerprint}) غير مسجّل بعد في قائمة الموثّقين (vouchers.json) — لا يمكن النشر قبل توقيع منسّق موثّق.`
-            : `⚠ Signature saved, but your ID (${identity.fingerprint}) is not registered in trusted vouchers.json yet — only a registered coordinator can publish.`;
+          introToastOverride = `⚠ Signature saved, but your ID (${identity.fingerprint}) is not registered in trusted vouchers.json yet — only a registered coordinator can publish.`;
         }
 
         // 2. If invited as Wali/Family (or independent family signer before Wali confirmed), record mutual family sign-off
@@ -3364,9 +3242,7 @@
             const listedNotice = await window.ThreadsChain.createSignedNode({
               thread,
               identity,
-              text: isAr
-                ? `✓ تم توثيق الملف بالكامل (توقيع العائلة: ${thread.introMeta.waliName} + المنسّق الموثّق: ${thread.introMeta.coordinatorName}) — الملف منشور الآن في قائمة التعارف العائلي!`
-                : `✓ Fully verified (Family: ${thread.introMeta.waliName} + Trusted Coordinator: ${thread.introMeta.coordinatorName}) — Profile is now live in Family Introductions!`,
+              text: `✓ Fully verified (Family: ${thread.introMeta.waliName} + Trusted Coordinator: ${thread.introMeta.coordinatorName}) — Profile is now live in Family Introductions!`,
               attachments: [],
               kind: 'system',
               ledger: null,
@@ -3375,17 +3251,13 @@
             thread.messages.push(listedNotice);
             thread.updatedAt = listedNotice.createdAt;
           } else {
-            introToastOverride = isAr
-              ? '⚠ لم يقبل الخادم النشر — تأكد من تسجيل معرّف المنسّق في vouchers.json.'
-              : '⚠ Server rejected listing — verify the Coordinator ID is registered in vouchers.json.';
+            introToastOverride = '⚠ Server rejected listing — verify the Coordinator ID is registered in vouchers.json.';
           }
         } else if (!thread.listedOnBoard && thread.introMeta.waliConfirmed && !thread.introMeta.coordinatorConfirmed && isFamilyCounterSigner) {
           const nextNotice = await window.ThreadsChain.createSignedNode({
             thread,
             identity,
-            text: isAr
-              ? `⏳ تم توثيق توقيع العائلة (${signerLabel}). الخطوة الأخيرة قبل النشر: اضغط «دعوة منسّق للتوثيق» بالأعلى ليوقّع منسّق / إمام موثّق في vouchers.json.`
-              : `⏳ Family mutual signature recorded (${signerLabel}). Final step before listing: Tap "Invite Coordinator to Vouch" above so a Trusted Coordinator / Imam / Elder (in vouchers.json) can verify and publish.`,
+            text: `⏳ Family mutual signature recorded (${signerLabel}). Final step before listing: Tap "Invite Coordinator to Vouch" above so a Trusted Coordinator / Imam / Elder (in vouchers.json) can verify and publish.`,
             attachments: [],
             kind: 'system',
             ledger: null,
@@ -3761,10 +3633,9 @@
     const isPublicOrSynced = Boolean(
       thread && (thread.listedOnBoard || thread.listingCategory || thread.sync)
     );
-    const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
     el.publishThreadBtn.classList.toggle('is-published', Boolean(rec));
     if (isPublicOrSynced) {
-      el.publishBtnLabel.textContent = isAr ? 'مشاركة' : 'Share';
+      el.publishBtnLabel.textContent = 'Share';
     } else if (!rec) {
       el.publishBtnLabel.textContent = t('publish');
     } else {
@@ -3814,53 +3685,43 @@
 
   function syncPublishBrowseCard(thread) {
     if (!el.publishBrowseCard) return;
-    const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
     if (el.publishEasyDesc) {
-      el.publishEasyDesc.textContent = isAr
-        ? 'اختر كيف تريد نشر هذه المحادثة أو مشاركتها.'
-        : 'Choose how you want to publish or share this thread.';
+      el.publishEasyDesc.textContent = 'Choose how you want to publish this thread.';
     }
     if (el.publishBrowseTitle) {
-      el.publishBrowseTitle.textContent = isAr ? '1. نشر كإعلان في صفحة التصفّح' : '1. Publish Listing on Browse';
+      el.publishBrowseTitle.textContent = '1. Publish Listing on Browse';
     }
     if (el.publishBrowseHint) {
-      el.publishBrowseHint.textContent = isAr
-        ? 'انشر هذه المحادثة كإعلان عام في السوق المجتمعي (يُحذف تلقائياً بعد 6 أشهر).'
-        : 'List this thread publicly on the Browse marketplace (auto-expires after 6 months).';
+      el.publishBrowseHint.textContent =
+        'List this thread publicly on the Browse marketplace (auto-expires after 6 months).';
     }
     if (el.publishGithubTitle) {
-      el.publishGithubTitle.textContent = isAr ? '2. النشر على GitHub Pages' : '2. Publish to GitHub Pages';
+      el.publishGithubTitle.textContent = '2. Publish to GitHub Pages';
     }
     if (el.publishGithubHint) {
-      el.publishGithubHint.textContent = isAr
-        ? 'استضف هذه المحادثة على موقعك الثابت المجاني في GitHub Pages.'
-        : 'Host this thread on your own free static website on GitHub Pages.';
+      el.publishGithubHint.textContent = 'Host this thread on your own free static website on GitHub Pages.';
     }
     const hasGithub = Boolean(publishConfig && publishConfig.token);
     if (el.openGhSetupBtn) {
       el.openGhSetupBtn.textContent = hasGithub
-        ? isAr
-          ? 'إدارة / النشر على GitHub Pages ←'
-          : 'Manage / Publish on GitHub Pages →'
-        : isAr
-          ? 'النشر على GitHub Pages ←'
-          : 'Publish to GitHub Pages →';
+        ? 'Manage / Publish on GitHub Pages →'
+        : 'Publish to GitHub Pages →';
     }
     if (el.publishBrowseBtn) {
-      el.publishBrowseBtn.textContent = isAr ? 'نشر في التصفّح' : 'Publish to Browse';
+      el.publishBrowseBtn.textContent = 'Publish to Browse';
       el.publishBrowseBtn.disabled = false;
     }
     if (el.publishBrowseCategory) {
       const opts = el.publishBrowseCategory.options;
-      if (opts[0]) opts[0].textContent = isAr ? 'التبرعات' : 'Donations';
-      if (opts[1]) opts[1].textContent = isAr ? 'خدمات ومنتجات' : 'Services & Goods';
-      if (opts[2]) opts[2].textContent = isAr ? 'نادٍ محلي' : 'Find a Club';
+      if (opts[0]) opts[0].textContent = 'Donations';
+      if (opts[1]) opts[1].textContent = 'Services & Goods';
+      if (opts[2]) opts[2].textContent = 'Find a Club';
     }
     if (el.publishBrowseStatus) {
-      el.publishBrowseStatus.textContent = isAr ? '✓ منشور في قائمة التصفّح' : '✓ Listed on Browse';
+      el.publishBrowseStatus.textContent = '✓ Listed on Browse';
     }
     if (el.publishBrowseOpenLink) {
-      el.publishBrowseOpenLink.textContent = isAr ? 'فتح التصفّح ↗' : 'Open Browse ↗';
+      el.publishBrowseOpenLink.textContent = 'Open Browse ↗';
       const tab =
         thread && thread.listingCategory === 'club'
           ? 'clubs'
@@ -3870,7 +3731,7 @@
       el.publishBrowseOpenLink.href = `./directory.html?tab=${tab}`;
     }
     if (el.publishBrowseUnlistBtn) {
-      el.publishBrowseUnlistBtn.textContent = isAr ? 'إزالة من التصفّح' : 'Unlist';
+      el.publishBrowseUnlistBtn.textContent = 'Unlist';
     }
     const isListed = Boolean(thread && thread.listedOnBoard);
     if (el.publishBrowseForm) el.publishBrowseForm.hidden = isListed;
@@ -3883,25 +3744,22 @@
   async function handlePublishToBrowse() {
     const thread = getActiveThread();
     if (!thread) return;
-    const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
     el.publishEasyError.hidden = true;
 
     const firstMsg = (thread.messages || []).find((m) => m && m.kind !== 'system' && String(m.text || '').trim());
     const firstText = firstMsg ? String(firstMsg.text).trim() : '';
     if (!firstText) {
-      el.publishEasyError.textContent = isAr
-        ? 'اكتب رسالة واحدة على الأقل في المحادثة أولاً لتوضيح تفاصيل إعلانك.'
-        : 'Write at least one message in this thread first so people know what your listing is about.';
+      el.publishEasyError.textContent =
+        'Write at least one message in this thread first so people know what your listing is about.';
       el.publishEasyError.hidden = false;
       return;
     }
 
     const cat = (el.publishBrowseCategory && el.publishBrowseCategory.value) || 'equipment';
-    const loc = (el.publishBrowseLocation && el.publishBrowseLocation.value.trim()) || '';
 
     if (el.publishBrowseBtn) {
       el.publishBrowseBtn.disabled = true;
-      el.publishBrowseBtn.textContent = isAr ? 'جارٍ النشر...' : 'Publishing...';
+      el.publishBrowseBtn.textContent = 'Publishing...';
     }
 
     try {
@@ -3929,10 +3787,9 @@
       await autoListThreadOnBrowseBoard(thread, firstText);
       render();
       syncPublishBrowseCard(thread);
-      showToast(isAr ? '✓ تم النشر في قائمة التصفّح!' : '✓ Published to Browse!');
+      showToast('✓ Published to Browse!');
     } catch (err) {
-      el.publishEasyError.textContent =
-        (err && err.message) || (isAr ? 'تعذّر النشر في قائمة التصفّح.' : 'Could not publish to Browse.');
+      el.publishEasyError.textContent = (err && err.message) || 'Could not publish to Browse.';
       el.publishEasyError.hidden = false;
       syncPublishBrowseCard(thread);
     }
@@ -4352,13 +4209,8 @@
       }
     }
 
-    const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
-    const headerLine = isAr
-      ? `${thread.title} — سجل موثّق`
-      : `${thread.title} — Verified Record`;
-    const ctaLine = isAr
-      ? `للتحقق والتوقيع أو الرد افتح الرابط:\n${actionUrl}`
-      : `Verify, sign off, or reply here:\n${actionUrl}`;
+    const headerLine = `${thread.title} — Verified Record`;
+    const ctaLine = `Verify, sign off, or reply here:\n${actionUrl}`;
 
     const fullText = [headerLine, snippet, '', ctaLine].filter((p, i) => i === 2 || Boolean(p)).join('\n');
     const shortQuote = snippet ? `${headerLine}\n${snippet}` : headerLine;
@@ -4455,59 +4307,44 @@
           : '✓ Verified record opened — ready to review or Sign Off!'
       );
       if (quickAction === 'proof' || quickAction === 'ask_social') {
-        const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
         const code = window.ThreadsChain.generateChallengeCode();
-        el.messageInput.value = isAr
-          ? `مرحباً، للتحقق من المدرسة قبل التبرع يرجى مشاركة:\n1. صورة أو فيديو حديث يحمل رمز التحقق اليومي (${code}) أمام لافتة المدرسة أو الصف.\n2. رابط فيديو قصير من داخل المدرسة منشور على صفحة المدرسة في فيسبوك أو إنستغرام.\n3. رابط مجموعة القرية أو الحي النشطة على فيسبوك.\nشكراً جزيلاً!`
-          : `Hi! To verify the school before donating, could you please share:\n1. A fresh photo or short video holding today's code (${code}) by the school sign or classroom.\n2. A link to a short video from inside the school posted on the school's Facebook or Instagram.\n3. A link to your village or town's active Facebook group.\nThank you!`;
+        el.messageInput.value = `Hi! To verify the school before donating, could you please share:\n1. A fresh photo or short video holding today's code (${code}) by the school sign or classroom.\n2. A link to a short video from inside the school posted on the school's Facebook or Instagram.\n3. A link to your village or town's active Facebook group.\nThank you!`;
         resizeComposer();
         updateSendButton();
         el.messageInput.focus();
       } else if (quickAction === 'ask_voucher') {
-        const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
-        el.messageInput.value = isAr
-          ? 'مرحباً، قبل المتابعة هل يمكنك دعوة جهة ضامنة معروفة (مثل مسجد/كنيسة القرية، مدير المدرسة، أو منسّق إقليمي موثوق) عبر زر «دعوة ضامن» لتوثيق هذا الطلب؟ وإذا كانت للجهة صفحة عامة على فيسبوك يمكنها نشر معرّفها المكون من ١٢ حرفاً مرة واحدة في منشور عام لتسهيل التحقق. شكراً لك!'
-          : 'Hi! Before we proceed, could you please tap "Invite Voucher" above and ask a trusted local reference (e.g. village mosque/church, school principal, or regional coordinator) to vouch & sign off? If they have a public Facebook page, posting their 12-char ID publicly once makes verification instant. Thank you!';
+        el.messageInput.value =
+          'Hi! Before we proceed, could you please tap "Invite Voucher" above and ask a trusted local reference (e.g. village mosque/church, school principal, or regional coordinator) to vouch & sign off? If they have a public Facebook page, posting their 12-char ID publicly once makes verification instant. Thank you!';
         resizeComposer();
         updateSendButton();
         el.messageInput.focus();
       } else if (quickAction === 'send_sample') {
-        const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
-        el.messageInput.value = isAr
-          ? 'مرحباً! نود البدء بإرسال دفعة تجريبية صغيرة أولاً (مثلاً ٣ إلى ٥ أجهزة). بمجرد استلامكم لها وإرسال صورة الاستلام الموقّعة هنا، سنرسل باقي الدفعة. هل يناسبكم ذلك؟'
-          : 'Hi! We would like to start by sending a small first sample batch (e.g., 3–5 items). Once you receive it and post a signed delivery photo here, we will ship the rest. Does that work for you?';
+        el.messageInput.value =
+          'Hi! We would like to start by sending a small first sample batch (e.g., 3–5 items). Once you receive it and post a signed delivery photo here, we will ship the rest. Does that work for you?';
         resizeComposer();
         updateSendButton();
         el.messageInput.focus();
       } else if (quickAction === 'third_party') {
-        const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
-        el.messageInput.value = isAr
-          ? 'مرحباً! نفضّل إرسال التبرع أو الدفع عبر طرف ثالث موثوق (محل محلي معروف أو جمعية شريكة) يقوم بالتسليم وتوقيع الإيصال هنا في المحادثة. هل لديكم طرف ثالث موثوق تقترحونه؟'
-          : 'Hi! We prefer to send the donation or payment through a trusted third party (a verified local shop, NGO, or partner) who can hand it over and co-sign the receipt here. Could you share a trusted third party we can coordinate with?';
+        el.messageInput.value =
+          'Hi! We prefer to send the donation or payment through a trusted third party (a verified local shop, NGO, or partner) who can hand it over and co-sign the receipt here. Could you share a trusted third party we can coordinate with?';
         resizeComposer();
         updateSendButton();
         el.messageInput.focus();
       } else if (quickAction === 'verify_voucher') {
-        const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
-        el.messageInput.value = isAr
-          ? 'مرحباً، أقدّر خصوصية الأسرة تماماً (لا أطلب أي أسماء حقيقية أو صور وجوه). هل يمكنك كجهة ضامنة تأكيد آلية تسليم الاحتياجات وتوقيع إيصال الاستلام هنا في المحادثة؟ شكراً لك!'
-          : 'Hi! I completely respect the family\'s privacy (no real names or face photos needed). As the trusted voucher, could you please confirm how essentials are delivered and co-signed in this thread? Thank you!';
+        el.messageInput.value =
+          'Hi! I completely respect the family\'s privacy (no real names or face photos needed). As the trusted voucher, could you please confirm how essentials are delivered and co-signed in this thread? Thank you!';
         resizeComposer();
         updateSendButton();
         el.messageInput.focus();
       } else if (quickAction === 'monthly_circle') {
-        const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
-        el.messageInput.value = isAr
-          ? 'مرحباً! أرغب في الانضمام إلى دائرة كفالة شهرية لهذه الأسرة (مثلاً $25 شهرياً عبر المورّد المحلي أو الجهة الضامنة) مع توثيق كل دفعة في سجل المحادثة.'
-          : 'Hi! I would like to join a monthly sponsorship circle for this family (e.g. $25/month via the local vendor or trusted voucher), tracked transparently in this thread\'s ledger.';
+        el.messageInput.value =
+          'Hi! I would like to join a monthly sponsorship circle for this family (e.g. $25/month via the local vendor or trusted voucher), tracked transparently in this thread\'s ledger.';
         resizeComposer();
         updateSendButton();
         el.messageInput.focus();
       } else if (quickAction === 'send_direct') {
-        const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
-        el.messageInput.value = isAr
-          ? 'مرحباً! نرغب في تلبية هذا الطلب وإرسال التبرع إليكم مباشرة. يرجى مشاركة تفاصيل الاستلام أو العنوان، وسنقوم بتوثيق التسليم معاً في هذه المحادثة.'
-          : 'Hi! We would like to fulfill this request and send it to you directly. Please share the delivery details, and we can confirm receipt together right here in this thread.';
+        el.messageInput.value =
+          'Hi! We would like to fulfill this request and send it to you directly. Please share the delivery details, and we can confirm receipt together right here in this thread.';
         resizeComposer();
         updateSendButton();
         el.messageInput.focus();
@@ -5002,18 +4839,13 @@
   }
 
   async function clearAllData() {
-    const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
     const listedThreads = (state.threads || []).filter((t) => t && t.listedOnBoard && t.listingId && t.deleteToken);
     const browseNote =
       listedThreads.length > 0
-        ? isAr
-          ? '\n\nسيتم أيضاً إزالة إعلاناتك المفتوحة من قائمة التصفّح (بينما تبقى التبرعات قيد التنفيذ أو المُسلَّمة منشورة للشفافية).'
-          : '\n\nYour open Browse listings will also be unlisted (in-progress or delivered donations stay public for transparency).'
+        ? '\n\nYour open Browse listings will also be unlisted (in-progress or delivered donations stay public for transparency).'
         : '';
     const confirmed = window.confirm(
-      (isAr
-        ? 'مسح جميع المحادثات والمرفقات والرسائل الصوتية وإعدادات التشفير المحفوظة في هذا المتصفح؟ لا يمكن التراجع عن هذا الإجراء.'
-        : 'Erase ALL threads, attachments, voice notes, and encryption settings stored in this browser? This cannot be undone.') +
+      'Erase ALL threads, attachments, voice notes, and encryption settings stored in this browser? This cannot be undone.' +
         browseNote
     );
     if (!confirmed) return;
@@ -5038,7 +4870,7 @@
       window.history.replaceState({}, '', window.location.pathname + window.location.search);
     }
     render();
-    showToast(isAr ? 'تم مسح جميع البيانات المحلية' : 'All local data erased');
+    showToast('All local data erased');
   }
 
   // ---------- Thread Modal ----------
@@ -5403,35 +5235,44 @@
       el.composerTemplatesBtn.setAttribute('aria-expanded', 'false');
     }
 
+    let composerTplLang = 'en';
+
     function openComposerTemplatesMenu() {
       if (!el.composerTemplatesMenu || !el.composerTemplatesBtn) return;
-      const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
-      const arLabels = {
-        aid: ['معدات / تبرّع لمدرسة', 'طلب أجهزة وسلسلة توثيق'],
-        donation: ['صندوق تبرّع', 'سجل شفاف وإيصالات'],
-        family_essentials: ['احتياجات أسرة (سرّي)', 'بدون أسماء حقيقية أو صور'],
-        skills: ['تقديم خدمة / بيع', 'دروس، مهارات، ومنتجات يدوية'],
-        agreement: ['عقد / اتفاق', 'شروط وتواقيع الأطراف'],
-        governance: ['قرارات مجموعة', 'التصويت ومحاضر الجلسات'],
-        care: ['سجل رعاية عائلية', 'الأدوية والملاحظات اليومية'],
-        evidence: ['شهادة / إثبات', 'سجل موثّق بالوقت'],
-      };
       el.composerTemplatesMenu.innerHTML = '';
+
+      const langBar = document.createElement('div');
+      langBar.style.cssText = 'display:flex;gap:4px;padding:2px 4px 6px;border-bottom:1px solid var(--border);margin-bottom:4px';
+      const mkLangBtn = (code, label) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = label;
+        b.style.cssText =
+          'flex:1;padding:4px 8px;border-radius:6px;font-size:0.75rem;font-weight:600;border:1px solid var(--border);' +
+          (composerTplLang === code ? 'background:var(--accent);color:#fff;border-color:var(--accent)' : 'background:var(--bg-input);color:var(--text-secondary)');
+        b.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          composerTplLang = code;
+          openComposerTemplatesMenu();
+        });
+        return b;
+      };
+      langBar.append(mkLangBtn('en', 'English'), mkLangBtn('ar', 'العربية'));
+      el.composerTemplatesMenu.appendChild(langBar);
+
       const usable = THREAD_TEMPLATES.filter((t) => t.id !== 'blank' && t.id !== 'intro' && t.starterDraft);
       for (const tpl of usable) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'composer-template-item';
         btn.setAttribute('role', 'menuitem');
-        const label = isAr && arLabels[tpl.id] ? arLabels[tpl.id][0] : tpl.name;
-        const sub = isAr && arLabels[tpl.id] ? arLabels[tpl.id][1] : tpl.subtitle;
         const strong = document.createElement('strong');
-        strong.textContent = label;
+        strong.textContent = tpl.name;
         const span = document.createElement('span');
-        span.textContent = sub;
+        span.textContent = tpl.subtitle;
         btn.append(strong, span);
         btn.addEventListener('click', () => {
-          const draft = isAr && tpl.starterDraftAr ? tpl.starterDraftAr : tpl.starterDraft;
+          const draft = composerTplLang === 'ar' && tpl.starterDraftAr ? tpl.starterDraftAr : tpl.starterDraft;
           const cur = el.messageInput.value.trim();
           el.messageInput.value = cur ? `${el.messageInput.value}\n\n${draft}` : draft;
           el.messageInput.dispatchEvent(new Event('input'));
@@ -5730,12 +5571,8 @@
       const item = (data.circles || []).find((x) => x.id === circleId);
       if (!item) return;
 
-      const lang = window.ThreadsI18n ? window.ThreadsI18n.getLang() : 'en';
-      const loc = item[lang] || item.en;
-      const draft =
-        lang === 'ar'
-          ? `أحجز مقعداً في: ${loc.title} (${loc.city})\nالموعد: ${loc.schedule}\nالمكان العام: ${loc.venue}\nإجابتي على سؤال التعارف (${loc.icebreaker}):\n`
-          : `Taking a seat in: ${loc.title} (${loc.city})\nSchedule: ${loc.schedule}\nPublic Venue: ${loc.venue}\nIcebreaker (${loc.icebreaker}):\n`;
+      const loc = item.en;
+      const draft = `Taking a seat in: ${loc.title} (${loc.city})\nSchedule: ${loc.schedule}\nPublic Venue: ${loc.venue}\nIcebreaker (${loc.icebreaker}):\n`;
 
       await requireNamedIdentity(async () => {
         await createThread(loc.title, '#10b981', true, {
@@ -5765,16 +5602,11 @@
       const prof = (data.profiles || []).find((p) => p.id === introId);
       if (!prof) return;
 
-      const lang = window.ThreadsI18n ? window.ThreadsI18n.getLang() : 'en';
-      const loc = prof[lang] || prof.en;
+      const loc = prof.en;
       const isAnon = Boolean(prof.anonymous || prof.gender === 'women');
       const draft = isAnon
-        ? lang === 'ar'
-          ? `السلام عليكم ورحمة الله (بخصوص ${loc.name} — المعتمد من: ${prof.vouchedBy}):\nاسمي:\nمدينتي وعملي:\nجهة التعريف / المعرّف الموثوق:\nأرغب بطلب تعارف جاد عبر الأهل:`
-          : `Assalamu Alaikum (regarding ${loc.name} — vouched by: ${prof.vouchedBy}):\nMy Name:\nCity & Profession:\nMy Family / Community Voucher:\nI would like to respectfully request a family introduction:`
-        : lang === 'ar'
-          ? `السلام عليكم ${loc.name}،\nاطلعتُ على ملفك الموثّق (المعتمد من: ${prof.vouchedBy}).\nأرغب بالتعارف الجاد وبمشاركة الأهل:`
-          : `Assalamu Alaikum ${loc.name},\nI saw your vouched introduction (vouched by: ${prof.vouchedBy}).\nI would like to start a respectful, family-open introduction:`;
+        ? `Assalamu Alaikum (regarding ${loc.name} — vouched by: ${prof.vouchedBy}):\nMy Name:\nCity & Profession:\nMy Family / Community Voucher:\nI would like to respectfully request a family introduction:`
+        : `Assalamu Alaikum ${loc.name},\nI saw your vouched introduction (vouched by: ${prof.vouchedBy}).\nI would like to start a respectful, family-open introduction:`;
 
       await requireNamedIdentity(async () => {
         await createThread(loc.name, '#ec4899', true, {
@@ -5858,19 +5690,14 @@
     }
 
     function updateBannerCopy() {
-      const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
       if (deferredPrompt) {
-        titleEl.textContent = isAr ? 'ثبّت تطبيق Threads' : 'Install Threads App';
-        subEl.textContent = isAr
-          ? 'أضفه للشاشة الرئيسية للوصول السريع والعمل بدون إنترنت.'
-          : 'Add to your Home Screen for fast offline access.';
-        installBtn.textContent = isAr ? 'تثبيت' : 'Install';
+        titleEl.textContent = 'Install Threads App';
+        subEl.textContent = 'Add to your Home Screen for fast offline access.';
+        installBtn.textContent = 'Install';
         installBtn.hidden = false;
       } else if (isIos && !isStandalone) {
-        titleEl.textContent = isAr ? 'ثبّت تطبيق Threads' : 'Install Threads on iPhone';
-        subEl.textContent = isAr
-          ? 'اضغط زر المشاركة (⎋) ثم «إضافة إلى الشاشة الرئيسية».'
-          : 'Tap Share (⎋) then "Add to Home Screen".';
+        titleEl.textContent = 'Install Threads on iPhone';
+        subEl.textContent = 'Tap Share (⎋) then "Add to Home Screen".';
         installBtn.hidden = true;
       }
     }
