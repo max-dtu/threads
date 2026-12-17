@@ -1418,6 +1418,7 @@
 
         const socialDefs = [
           ['linkedin', 'LinkedIn'],
+          ['github', 'GitHub'],
           ['facebook', 'Facebook'],
           ['x', 'X'],
           ['website', lang === 'ar' ? 'الموقع الرسمي' : 'Website'],

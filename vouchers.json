@@ -1,13 +1,16 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-16",
+  "updatedAt": "2026-12-17",
   "description": "Curated registry of known community organizations, NGOs, and education coordinators whose Threads signing key fingerprints have been independently verified.",
   "vouchers": [
     {
       "fingerprint": "9717-f195-2ae4",
+      "legalName": "Kal Adam Kalo",
       "name": "max-dtu",
-      "role": "developer",
-      "region": "copenhagen",
+      "role": "Founder / Developer",
+      "region": "Copenhagen, Denmark",
+      "linkedin": "https://www.linkedin.com/in/jor-orgs/",
+      "github": "https://github.com/max-dtu",
       "device": "moto g24 power",
       "os": "Android 14",
       "browser": "Chrome",
