@@ -1338,7 +1338,7 @@
 
       const creatorVoucher = await findTrustedVoucher(identity.fingerprint);
       const coordinatorConfirmed = Boolean(creatorVoucher);
-      const coordinatorLabel = creatorVoucher ? creatorVoucher.name || identity.displayName : coordVal;
+      const coordinatorLabel = creatorVoucher ? creatorVoucher.legalName || creatorVoucher.name || identity.displayName : coordVal;
 
       let inquiryChannelId = '';
       let inquiryKey = '';
@@ -1521,7 +1521,7 @@
       if (trustedVoucher) {
         thread.vouchedByMe = true;
         thread.introMeta.coordinatorConfirmed = true;
-        thread.introMeta.coordinatorName = trustedVoucher.name || signerLabel;
+        thread.introMeta.coordinatorName = trustedVoucher.legalName || trustedVoucher.name || signerLabel;
         thread.introMeta.coordinatorFingerprint = identity.fingerprint;
       } else if (thread.vouchInvited && !thread.introMeta.coordinatorConfirmed) {
         thread.vouchedByMe = true;

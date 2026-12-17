@@ -3368,7 +3368,7 @@
         // 1. If signer is a registered Trusted Coordinator (in vouchers.json), record coordinator approval
         if (trustedVoucher) {
           thread.introMeta.coordinatorConfirmed = true;
-          thread.introMeta.coordinatorName = trustedVoucher.name || signerLabel;
+          thread.introMeta.coordinatorName = trustedVoucher.legalName || trustedVoucher.name || signerLabel;
           thread.introMeta.coordinatorFingerprint = identity.fingerprint;
         } else if (thread.vouchInvited && !thread.introMeta.coordinatorConfirmed) {
           introToastOverride = isAr
