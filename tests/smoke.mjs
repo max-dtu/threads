@@ -98,7 +98,48 @@ try {
   fail(`locations.js check failed: ${err.message}`);
 }
 
-// 5. Optional live Cloudflare Worker checks
+// 5. Core Web Crypto checks (AES-256-GCM + ECDSA P-256 + hash-chain tamper detection)
+try {
+  const { webcrypto } = await import('node:crypto');
+  const subtle = webcrypto.subtle;
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+
+  // AES-256-GCM round-trip + wrong-key rejection
+  const key = await subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+  const wrongKey = await subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+  const iv = webcrypto.getRandomValues(new Uint8Array(12));
+  const pt = JSON.stringify({ msg: 'private-family-test' });
+  const ct = await subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(pt));
+  const out = dec.decode(await subtle.decrypt({ name: 'AES-GCM', iv }, key, ct));
+  if (out !== pt) throw new Error('AES-GCM round-trip mismatch');
+  let wrongFailed = false;
+  try {
+    await subtle.decrypt({ name: 'AES-GCM', iv }, wrongKey, ct);
+  } catch {
+    wrongFailed = true;
+  }
+  if (!wrongFailed) throw new Error('AES-GCM accepted wrong key');
+  ok('Web Crypto AES-256-GCM round-trip & wrong-key rejection OK');
+
+  // ECDSA P-256 sign/verify + tamper detection
+  const kp = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const nodeBytes = enc.encode('node-1|genesis|hello');
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, kp.privateKey, nodeBytes);
+  const validOrig = await subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, kp.publicKey, sig, nodeBytes);
+  const validTampered = await subtle.verify(
+    { name: 'ECDSA', hash: 'SHA-256' },
+    kp.publicKey,
+    sig,
+    enc.encode('node-1|genesis|TAMPERED')
+  );
+  if (!validOrig || validTampered) throw new Error('ECDSA tamper check failed');
+  ok('Web Crypto ECDSA P-256 signing & tamper detection OK');
+} catch (err) {
+  fail(`Crypto unit check failed: ${err.message}`);
+}
+
+// 6. Optional live Cloudflare Worker checks
 if (process.argv.includes('--live')) {
   const relay = 'https://threads-zk-relay.xthreads.workers.dev';
   for (const board of ['requests', 'circles', 'intros']) {
@@ -133,6 +174,20 @@ if (process.argv.includes('--live')) {
     }
   } catch (err) {
     fail(`Live voucher gate check failed: ${err.message}`);
+  }
+  try {
+    const r = await fetch(`${relay}/board/requests/delete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: '', deleteToken: '' }),
+    });
+    if (r.status === 400) {
+      ok('Live POST /board/requests/delete validates required token (HTTP 400)');
+    } else {
+      fail(`Expected HTTP 400 on missing deleteToken, got HTTP ${r.status}`);
+    }
+  } catch (err) {
+    fail(`Live delete gate check failed: ${err.message}`);
   }
 }
 

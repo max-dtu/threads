@@ -12,6 +12,7 @@
   <link rel="icon" type="image/svg+xml" href="intros-icon.svg" />
   <link rel="apple-touch-icon" href="intros-apple-touch-icon.png" />
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="boards.css" />
   <style>
     body { height: auto; min-height: 100dvh; overflow-y: auto; }
     .dir-nav {
@@ -192,6 +193,8 @@
     </div>
   </header>
 
+  <div id="offline-sync-banner" class="demo-banner" style="margin:0;border-radius:0;text-align:center;font-size:0.82rem;padding:7px 14px" hidden></div>
+
   <main class="dir-main">
     <!-- VIEW 1: Browse Verified Profiles -->
     <section id="view-browse">
@@ -366,6 +369,11 @@
           <div class="modal-actions">
             <button id="id-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
             <button id="id-save-btn" class="btn btn-primary" type="submit">Continue</button>
+          </div>
+          <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);display:flex;gap:8px;flex-wrap:wrap">
+            <button id="intros-export-btn" class="btn btn-ghost small-btn" type="button" style="border:1px solid var(--border);flex:1">Export Backup (.json)</button>
+            <button id="intros-import-btn" class="btn btn-ghost small-btn" type="button" style="border:1px solid var(--border);flex:1">Restore Backup</button>
+            <input id="intros-import-file" type="file" accept="application/json,.json" hidden />
           </div>
         </form>
       </div>

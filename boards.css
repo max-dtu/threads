@@ -1,0 +1,138 @@
+/* Shared layout styles for Browse (directory.html), Family Introductions (intros.html), and Clubs (circles.html) */
+body {
+  height: auto;
+  min-height: 100dvh;
+  overflow-y: auto;
+}
+
+.dir-nav {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  height: var(--header-height);
+  background: var(--bg-sidebar);
+  border-bottom: 1px solid var(--border);
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dir-nav-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.dir-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-decoration: none;
+  padding: 6px 10px;
+  border-radius: var(--radius-full);
+  background: var(--bg-input);
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.dir-back-link:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.dir-main {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 24px 18px 64px;
+}
+
+.dir-hero {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 24px 22px;
+  box-shadow: var(--shadow-sm);
+  margin-bottom: 18px;
+}
+
+.dir-hero-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.dir-hero h1 {
+  margin: 0 0 6px;
+  font-size: 1.42rem;
+  letter-spacing: -0.02em;
+}
+
+.dir-hero p {
+  margin: 0;
+  max-width: 620px;
+  color: var(--text-muted);
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+
+.dir-filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.dir-search {
+  flex: 1;
+  min-width: 220px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  font-size: 0.9rem;
+}
+
+.dir-search:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.filter-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.form-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+@media (max-width: 600px) {
+  .dir-nav {
+    padding: 0 10px;
+    gap: 6px;
+  }
+  .dir-nav-left {
+    gap: 6px;
+  }
+  .dir-main {
+    padding: 14px 12px 48px;
+  }
+  .form-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}

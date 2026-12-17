@@ -189,6 +189,10 @@
     idFpCode: document.getElementById('id-fp-code'),
     idDeviceInfo: document.getElementById('id-device-info'),
     idCopyBtn: document.getElementById('id-copy-btn'),
+    exportBackupBtn: document.getElementById('intros-export-btn'),
+    importBackupBtn: document.getElementById('intros-import-btn'),
+    importBackupFile: document.getElementById('intros-import-file'),
+    offlineBanner: document.getElementById('offline-sync-banner'),
 
     inquiryModal: document.getElementById('inquiry-modal'),
     inquiryCloseBtn: document.getElementById('inquiry-close-btn'),
@@ -286,9 +290,49 @@
     try {
       localStorage.setItem(MY_THREADS_KEY, JSON.stringify(myThreads));
     } catch {
-      // ignore
+      showToast(
+        lang === 'ar'
+          ? '⚠ مساحة التخزين المحلية ممتلئة — احفظ نسخة احتياطية واحذف المحادثات القديمة.'
+          : '⚠ Local storage is full — export a backup and remove old closed threads.',
+        6000
+      );
     }
     updateMyTabCount();
+    updateOfflineBanner();
+  }
+
+  function updateOfflineBanner() {
+    if (!el.offlineBanner) return;
+    const pendingCount = myThreads.filter((t) => t && t.syncPending).length;
+    const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    const isAr = lang === 'ar';
+    if (isOffline) {
+      el.offlineBanner.textContent = isAr
+        ? '📡 غير متصل بالإنترنت — ستُزامن رسائلك تلقائياً فور عودة الاتصال.'
+        : '📡 Offline — your messages are saved locally and will sync automatically when online.';
+      el.offlineBanner.hidden = false;
+    } else if (pendingCount > 0) {
+      el.offlineBanner.textContent = isAr
+        ? `⏳ جارٍ إعادة مزامنة ${pendingCount} محادثة…`
+        : `⏳ Syncing ${pendingCount} pending thread(s)…`;
+      el.offlineBanner.hidden = false;
+    } else {
+      el.offlineBanner.hidden = true;
+    }
+  }
+
+  async function pushThreadSafe(thread) {
+    if (!thread || !thread.sync || thread.coordinatorSnapshotOnly) return;
+    try {
+      await window.ThreadsSync.pushThread(thread);
+      if (thread.syncPending) {
+        thread.syncPending = false;
+        saveMyThreads();
+      }
+    } catch {
+      thread.syncPending = true;
+      saveMyThreads();
+    }
   }
 
   function getActiveThread() {
@@ -498,7 +542,14 @@
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
     el.langToggle.textContent = lang === 'ar' ? 'EN' : 'AR';
     if (el.myIdBtn) el.myIdBtn.textContent = lang === 'ar' ? 'هويّتي' : 'My ID';
+    if (el.exportBackupBtn) {
+      el.exportBackupBtn.textContent = lang === 'ar' ? 'تصدير نسخة احتياطية (.json)' : 'Export Backup (.json)';
+    }
+    if (el.importBackupBtn) {
+      el.importBackupBtn.textContent = lang === 'ar' ? 'استعادة نسخة احتياطية' : 'Restore Backup';
+    }
     updateMyTabCount();
+    updateOfflineBanner();
     el.heroTitle.textContent = c('heroTitle');
     el.addProfileBtn.textContent = c('addBtn');
     el.myAddBtn.textContent = c('addBtn');
@@ -1192,7 +1243,7 @@
       activeThreadId = thread.id;
       saveMyThreads();
       if (thread.sync) {
-        window.ThreadsSync.pushThread(thread).catch(() => {});
+        pushThreadSafe(thread);
       }
       el.createForm.reset();
       switchView('thread');
@@ -1383,7 +1434,7 @@
       thread.updatedAt = node.createdAt;
       saveMyThreads();
       if (thread.sync) {
-        window.ThreadsSync.pushThread(thread).catch(() => {});
+        pushThreadSafe(thread);
       }
       renderActiveThread();
     });
@@ -1444,6 +1495,9 @@
     try {
       let changed = false;
       for (const thread of synced) {
+        if (thread.syncPending) {
+          await pushThreadSafe(thread);
+        }
         // Check if Voucher published this profile via snapshot
         if (thread.pendingIntroItem && !thread.listedOnBoard && thread.listingId) {
           try {
@@ -2065,6 +2119,63 @@
         el.inquiryModal.hidden = true;
       }
     });
+
+    if (el.exportBackupBtn) {
+      el.exportBackupBtn.addEventListener('click', async () => {
+        const identity = await loadStoredIdentity();
+        const payload = {
+          format: 'family-intros-backup-v1',
+          exportedAt: new Date().toISOString(),
+          identity: identity || null,
+          threads: myThreads,
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `family-intros-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast(lang === 'ar' ? '✓ تم حفظ النسخة الاحتياطية (هويّتك + محادثاتك).' : '✓ Backup exported (your ID + threads).');
+      });
+    }
+    if (el.importBackupBtn && el.importBackupFile) {
+      el.importBackupBtn.addEventListener('click', () => el.importBackupFile.click());
+      el.importBackupFile.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        e.target.value = '';
+        if (!file) return;
+        try {
+          const parsed = JSON.parse(await file.text());
+          if (!parsed || parsed.format !== 'family-intros-backup-v1') {
+            throw new Error(lang === 'ar' ? 'ملف النسخة الاحتياطية غير صالح.' : 'Invalid backup file format.');
+          }
+          if (parsed.identity && parsed.identity.privateJwk && parsed.identity.fingerprint) {
+            await saveIdentity(parsed.identity);
+          }
+          if (Array.isArray(parsed.threads)) {
+            const byId = new Map(myThreads.map((t) => [t.id, t]));
+            for (const t of parsed.threads) {
+              if (t && t.id) byId.set(t.id, t);
+            }
+            myThreads = Array.from(byId.values());
+            saveMyThreads();
+          }
+          el.idModal.hidden = true;
+          renderMyThreads();
+          if (activeView === 'thread') renderActiveThread();
+          showToast(lang === 'ar' ? '✓ تمت استعادة هويّتك ومحادثاتك بنجاح!' : '✓ Identity & threads restored!');
+        } catch (err) {
+          showToast((err && err.message) || 'Could not restore backup');
+        }
+      });
+    }
+
+    window.addEventListener('online', () => {
+      updateOfflineBanner();
+      pollSyncedThreads();
+    });
+    window.addEventListener('offline', updateOfflineBanner);
 
     window.addEventListener('hashchange', applyRouteFromHash);
     window.addEventListener('popstate', applyRouteFromHash);
