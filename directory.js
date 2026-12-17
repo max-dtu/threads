@@ -1356,15 +1356,22 @@
         top.style.gap = '8px';
 
         const nameEl = document.createElement('strong');
-        nameEl.textContent = `✓ ${v.name || v.fingerprint}`;
+        const displayTitle =
+          v.legalName && v.name && v.legalName !== v.name
+            ? `${v.legalName} (${v.name})`
+            : v.legalName || v.name || v.fingerprint;
+        nameEl.textContent = `✓ ${displayTitle}`;
         const fpCode = document.createElement('code');
         fpCode.className = 'fingerprint-code';
+        fpCode.dir = 'ltr';
+        fpCode.style.unicodeBidi = 'isolate';
         fpCode.textContent = v.fingerprint;
         top.append(nameEl, fpCode);
         card.appendChild(top);
 
         const metaParts = [];
         if (v.role) metaParts.push(v.role);
+        if (v.region) metaParts.push(v.region);
         if (v.confirmedBy) metaParts.push(`${c('regionalChainPrefix')}: ${v.confirmedBy}`);
         if (v.verifiedBy && !v.confirmedBy) metaParts.push(v.verifiedBy);
         if (metaParts.length > 0) {
@@ -1383,6 +1390,49 @@
           tr.className = 'track-record-badge';
           tr.textContent = formatTrackRecord(pastCount);
           badgeBar.appendChild(tr);
+        }
+
+        if (v.cvr) {
+          const cleanCvr = String(v.cvr).replace(/\D/g, '');
+          const cvrLink = document.createElement('a');
+          cvrLink.className = 'action-verify';
+          cvrLink.href = cleanCvr
+            ? `https://datacvr.virk.dk/enhed/virksomhed/${encodeURIComponent(cleanCvr)}`
+            : 'https://datacvr.virk.dk/';
+          cvrLink.target = '_blank';
+          cvrLink.rel = 'noopener noreferrer';
+          cvrLink.dir = 'ltr';
+          cvrLink.textContent = `CVR: ${cleanCvr || v.cvr} ↗`;
+          badgeBar.appendChild(cvrLink);
+        } else if (v.orgReg) {
+          const regEl = document.createElement(v.orgRegUrl && /^https?:\/\//i.test(v.orgRegUrl) ? 'a' : 'span');
+          regEl.className = 'action-verify';
+          if (regEl.tagName === 'A') {
+            regEl.href = v.orgRegUrl;
+            regEl.target = '_blank';
+            regEl.rel = 'noopener noreferrer';
+          }
+          regEl.textContent = `${v.orgReg}${regEl.tagName === 'A' ? ' ↗' : ''}`;
+          badgeBar.appendChild(regEl);
+        }
+
+        const socialDefs = [
+          ['linkedin', 'LinkedIn'],
+          ['facebook', 'Facebook'],
+          ['x', 'X'],
+          ['website', lang === 'ar' ? 'الموقع الرسمي' : 'Website'],
+        ];
+        for (const [key, label] of socialDefs) {
+          const url = v[key];
+          if (url && /^https?:\/\//i.test(url)) {
+            const sLink = document.createElement('a');
+            sLink.className = 'action-verify';
+            sLink.href = url;
+            sLink.target = '_blank';
+            sLink.rel = 'noopener noreferrer';
+            sLink.textContent = `${label} ↗`;
+            badgeBar.appendChild(sLink);
+          }
         }
 
         if (v.publicProofUrl && /^https?:\/\//i.test(v.publicProofUrl)) {
@@ -1405,11 +1455,13 @@
 
     const footer = document.createElement('div');
     footer.style.marginTop = '14px';
-    footer.style.fontSize = '0.8rem';
+    footer.style.fontSize = '0.82rem';
     const rawLink = document.createElement('a');
     rawLink.href = './vouchers.json';
     rawLink.target = '_blank';
     rawLink.rel = 'noopener noreferrer';
+    rawLink.style.color = 'var(--accent)';
+    rawLink.style.fontWeight = '600';
     rawLink.textContent = c('viewRawRegistry');
     footer.appendChild(rawLink);
     el.vouchersModalBody.appendChild(footer);

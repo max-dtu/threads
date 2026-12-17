@@ -20,7 +20,13 @@ Open `vouchers.json` in the repo root and add an entry inside the `"vouchers"` a
   "vouchers": [
     {
       "fingerprint": "A1B2-C3D4-E5F6",
+      "legalName": "Full Legal Name",
       "name": "Sheikh Ahmad — Al-Noor Mosque",
+      "cvr": "",
+      "linkedin": "",
+      "facebook": "",
+      "x": "",
+      "website": "",
       "device": "moto g24 power (Android · Chrome)",
       "role": "Village Imam / Family Coordinator",
       "region": "Aleppo, Syria",
