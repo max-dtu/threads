@@ -13,8 +13,8 @@ const CORS_HEADERS = {
 const MAX_BODY_BYTES = 10 * 1024 * 1024; // 10 MB per encrypted envelope
 const MAX_BOARD_ITEM_BYTES = 32 * 1024; // 32 KB per public listing/club
 const MAX_BOARD_ITEMS = 200;
-const BOARD_EXPIRY_MS = 30 * 24 * 60 * 60 * 1000; // 30 days auto-expiry for public posts
-const INTROS_EXPIRY_MS = 180 * 24 * 60 * 60 * 1000; // 6 months (180 days) auto-expiry for Family Introductions
+const BOARD_EXPIRY_MS = 180 * 24 * 60 * 60 * 1000; // 6 months (180 days) auto-expiry for all listings
+const INTROS_EXPIRY_MS = 180 * 24 * 60 * 60 * 1000; // 6 months (180 days) auto-expiry
 const AUTO_HIDE_FLAG_THRESHOLD = 3; // Hide public item after 3 distinct reporters
 const RATE_LIMIT_POSTS_PER_HOUR = 10;
 const RATE_LIMIT_FLAGS_PER_HOUR = 20;
@@ -22,7 +22,7 @@ const RATE_LIMIT_RELAY_PER_HOUR = 60;
 const RATE_LIMIT_INBOX_PER_HOUR = 8;
 const MAX_INBOX_ITEM_BYTES = 64 * 1024;
 const MAX_INBOX_ITEMS = 50;
-const TTL_SECONDS = 60 * 60 * 24 * 90; // 90 days
+const TTL_SECONDS = 60 * 60 * 24 * 185; // 185 days (> 6 months)
 const INTROS_TTL_SECONDS = 60 * 60 * 24 * 185; // 185 days (> 6 months)
 const VOUCHERS_REGISTRY_URL = 'https://max-dtu.github.io/threads/vouchers.json';
 let cachedVouchers = { fetchedAt: 0, fps: new Set() };
@@ -82,13 +82,12 @@ async function checkRateLimit(env, ipHash, bucket, maxPerHour) {
   return true;
 }
 
-function isPublicItemVisible(item, now, boardKind = '') {
+function isPublicItemVisible(item, now) {
   if (!item || !item.id) return false;
   if ((Number(item.flagCount) || 0) >= AUTO_HIDE_FLAG_THRESHOLD) return false;
-  // Delivered donation audit records remain visible; intros expire after 6 months; other boards after 30 days
+  // Delivered donation audit records remain visible; all other listings auto-expire after 6 months (180 days)
   if (item.status === 'delivered') return true;
-  const expiryMs = boardKind === 'intros' ? INTROS_EXPIRY_MS : BOARD_EXPIRY_MS;
-  if (item.postedAt && now - Number(item.postedAt) > expiryMs) return false;
+  if (item.postedAt && now - Number(item.postedAt) > BOARD_EXPIRY_MS) return false;
   return true;
 }
 
