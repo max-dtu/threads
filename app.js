@@ -5095,6 +5095,22 @@
       if (action === 'security-settings') openSecurityModal();
       if (action === 'publish-settings') openPublishModal({ forceSetup: !(publishConfig && publishConfig.token) });
       if (action === 'identity-settings') openIdentityModal();
+      if (action === 'copy-public-id') {
+        ensureIdentity()
+          .then((ident) => {
+            const fp = (ident && ident.fingerprint) || '';
+            if (!fp) return;
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard
+                .writeText(fp)
+                .then(() => showToast(`✓ Public ID copied: ${fp}`))
+                .catch(() => window.prompt('Your Public ID:', fp));
+            } else {
+              window.prompt('Your Public ID:', fp);
+            }
+          })
+          .catch(() => showToast('Could not read Public ID'));
+      }
       if (action === 'import-vthread') el.importVthreadInput.click();
       if (action === 'open-templates') openModal('create', { showTemplates: true });
       if (action === 'sync-settings') openSyncModal();
