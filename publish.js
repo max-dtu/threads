@@ -598,8 +598,9 @@ function renderBundle(b){
           for(const au of res.authors){
             const ch=document.createElement('span');ch.className='p-chip';
             ch.title='Verification ID: '+au.fp;
-            ch.innerHTML='<strong></strong> '+(au.role?'('+au.role+') ':'')+'· '+au.count;
-            ch.querySelector('strong').textContent=au.name;
+            const strong=document.createElement('strong');strong.textContent=au.name||'';
+            ch.appendChild(strong);
+            ch.appendChild(document.createTextNode(' '+(au.role?'('+au.role+') ':'')+'· '+au.count));
             pStrip.appendChild(ch);
           }
         }
@@ -622,7 +623,10 @@ function renderBundle(b){
     for(const r of ledgerMap.values()){
       const bal=r.inAmt-r.outAmt;
       const st=document.createElement('div');st.className='ledger-stat';
-      st.innerHTML='<span class="ledger-in">In: +'+r.inAmt.toFixed(2)+' '+r.c+'</span><span class="ledger-out">Out: -'+r.outAmt.toFixed(2)+' '+r.c+'</span><span class="ledger-bal">Balance: '+bal.toFixed(2)+' '+r.c+'</span>';
+      const sIn=document.createElement('span');sIn.className='ledger-in';sIn.textContent='In: +'+r.inAmt.toFixed(2)+' '+r.c;
+      const sOut=document.createElement('span');sOut.className='ledger-out';sOut.textContent='Out: -'+r.outAmt.toFixed(2)+' '+r.c;
+      const sBal=document.createElement('span');sBal.className='ledger-bal';sBal.textContent='Balance: '+bal.toFixed(2)+' '+r.c;
+      st.append(sIn,sOut,sBal);
       lb.appendChild(st);
     }
     root.appendChild(lb);
