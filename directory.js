@@ -37,6 +37,7 @@
       tabDonations: 'Donations',
       tabTeachers: 'Services & Goods',
       tabClubs: 'Find a Club',
+      tabOther: 'Other',
       heroTitle: 'Browse Verified Community Marketplace',
       heroSub:
         'Support vetted schools & relief funds, book direct online teachers & skill circles, or join a 4–6 person local club—100% transparent.',
@@ -291,6 +292,7 @@
       if (sec === 'donations') tab.textContent = c('tabDonations');
       if (sec === 'teachers') tab.textContent = c('tabTeachers');
       if (sec === 'clubs') tab.textContent = c('tabClubs');
+      if (sec === 'other') tab.textContent = c('tabOther');
       const isAct = sec === activeSection;
       tab.classList.toggle('is-active', isAct);
       tab.setAttribute('aria-selected', String(isAct));
@@ -363,7 +365,8 @@
     const sectionItems = (dataset.requests || []).filter((r) => {
       if (flagged.has(r.id)) return false;
       if (activeSection === 'teachers') return r.category === 'skills';
-      return r.category !== 'skills';
+      if (activeSection === 'other') return r.category === 'other';
+      return r.category !== 'skills' && r.category !== 'other';
     });
     const counts = {
       open: sectionItems.filter((r) => r.status === 'open').length,
@@ -566,7 +569,8 @@
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'public-id-chip';
-    const prefix = kind === 'skills' ? 'service/sell' : kind === 'club' ? 'club' : 'donation';
+    const prefix =
+      kind === 'skills' ? 'service/sell' : kind === 'club' ? 'club' : kind === 'other' ? 'other' : 'donation';
     btn.title = `${c('listingIdLabel')}: ${itemId}`;
     btn.textContent = `${prefix} ${itemId}`;
     btn.addEventListener('click', (e) => {
@@ -734,7 +738,8 @@
     const filtered = (dataset.requests || []).filter((req) => {
       if (flagged.has(req.id)) return false;
       if (activeSection === 'teachers' && req.category !== 'skills') return false;
-      if (activeSection === 'donations' && req.category === 'skills') return false;
+      if (activeSection === 'other' && req.category !== 'other') return false;
+      if (activeSection === 'donations' && (req.category === 'skills' || req.category === 'other')) return false;
       if (statusFilter !== 'all' && req.status !== statusFilter) return false;
       if (activeSection === 'donations' && categoryFilter !== 'all' && req.category !== categoryFilter) return false;
       if (!q) return true;
@@ -1512,8 +1517,10 @@
     const urlTab = params.get('tab');
     const urlCat = params.get('cat');
     const urlId = (params.get('id') || '').trim();
-    if (urlTab === 'donations' || urlTab === 'teachers' || urlTab === 'clubs') {
+    if (urlTab === 'donations' || urlTab === 'teachers' || urlTab === 'clubs' || urlTab === 'other') {
       activeSection = urlTab;
+    } else if (urlCat === 'other') {
+      activeSection = 'other';
     } else if (urlCat === 'skills') {
       activeSection = 'teachers';
     } else if (urlCat === 'equipment' || urlCat === 'funds') {

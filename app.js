@@ -810,6 +810,7 @@
     if (cat === 'skills') return `service/sell ${pubId}`;
     if (cat === 'club' || String(pubId).startsWith('circle-')) return `club ${pubId}`;
     if (cat === 'intro') return `intro ${pubId}`;
+    if (cat === 'other') return `other ${pubId}`;
     return `donation ${pubId}`;
   }
 
@@ -2389,7 +2390,13 @@
     }
 
     const sectionName =
-      cat === 'club' ? 'Find a Club' : cat === 'skills' ? 'Services & Goods' : 'Donations';
+      cat === 'club'
+        ? 'Find a Club'
+        : cat === 'skills'
+          ? 'Services & Goods'
+          : cat === 'other'
+            ? 'Other'
+            : 'Donations';
     const confirmText = `✓ Your listing is now live on Browse (${sectionName}). People can find it and message you directly in this thread.`;
 
     const noticeNode = await window.ThreadsChain.createSignedNode({
@@ -3680,6 +3687,7 @@
       if (opts[0]) opts[0].textContent = 'Donations';
       if (opts[1]) opts[1].textContent = 'Services & Goods';
       if (opts[2]) opts[2].textContent = 'Find a Club';
+      if (opts[3]) opts[3].textContent = 'Other';
     }
     if (el.publishBrowseStatus) {
       el.publishBrowseStatus.textContent = '✓ Listed on Browse';
@@ -3691,7 +3699,9 @@
           ? 'clubs'
           : thread && thread.listingCategory === 'skills'
             ? 'teachers'
-            : 'donations';
+            : thread && thread.listingCategory === 'other'
+              ? 'other'
+              : 'donations';
       el.publishBrowseOpenLink.href = `./directory.html?tab=${tab}`;
     }
     if (el.publishBrowseUnlistBtn) {
