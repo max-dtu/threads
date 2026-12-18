@@ -36,7 +36,7 @@
       curatorBtn: 'Curator',
       tabDonations: 'Donations',
       tabTeachers: 'Services & Goods',
-      tabClubs: 'Find a Club',
+      tabClubs: 'Find a Club or Member',
       tabOther: 'Other',
       heroTitle: 'Browse Verified Community Marketplace',
       heroSub:

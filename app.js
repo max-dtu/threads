@@ -2391,7 +2391,7 @@
 
     const sectionName =
       cat === 'club'
-        ? 'Find a Club'
+        ? 'Find a Club or Member'
         : cat === 'skills'
           ? 'Services & Goods'
           : cat === 'other'
