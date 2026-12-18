@@ -711,6 +711,12 @@ textarea:focus-visible {
   background: rgba(128, 128, 128, 0.16);
 }
 
+.message-text math[display="block"] {
+  margin: 8px 0;
+  font-size: 1.08em;
+  overflow-x: auto;
+}
+
 .message-meta {
   display: flex;
   align-items: center;

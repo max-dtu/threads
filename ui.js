@@ -119,8 +119,106 @@
   }
 
   function renderMarkdown(container, text) {
+    const MNS = 'http://www.w3.org/1998/Math/MathML';
+    const SYM = {
+      alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', varepsilon: 'ε',
+      zeta: 'ζ', eta: 'η', theta: 'θ', lambda: 'λ', mu: 'μ', nu: 'ν', xi: 'ξ',
+      pi: 'π', rho: 'ρ', sigma: 'σ', tau: 'τ', phi: 'φ', varphi: 'φ', chi: 'χ',
+      psi: 'ψ', omega: 'ω', Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ',
+      Pi: 'Π', Sigma: 'Σ', Phi: 'Φ', Psi: 'Ψ', Omega: 'Ω',
+      partial: '∂', nabla: '∇', infty: '∞', pm: '±', mp: '∓', times: '×',
+      cdot: '·', div: '÷', leq: '≤', le: '≤', geq: '≥', ge: '≥', neq: '≠', ne: '≠',
+      approx: '≈', equiv: '≡', propto: '∝', to: '→', rightarrow: '→', leftarrow: '←',
+      Rightarrow: '⇒', Leftarrow: '⇐', in: '∈', notin: '∉', subset: '⊂', cup: '∪',
+      cap: '∩', forall: '∀', exists: '∃', sum: '∑', prod: '∏', int: '∫',
+      ldots: '…', cdots: '⋯', quad: '\u2001', qquad: '\u2001\u2001',
+    };
+    const OPS = new Set(['+', '-', '=', '<', '>', ',', ';', ':', '(', ')', '[', ']', '|', '/', '!', '∂', '∇', '±', '∓', '×', '·', '÷', '≤', '≥', '≠', '≈', '≡', '∝', '→', '←', '⇒', '⇐', '∈', '∉', '⊂', '∪', '∩', '∀', '∃', '∑', '∏', '∫']);
+
+    function mEl(tag, ...kids) {
+      const n = document.createElementNS(MNS, tag);
+      for (const k of kids) n.appendChild(typeof k === 'string' ? document.createTextNode(k) : k);
+      return n;
+    }
+
+    function renderTex(tex, display) {
+      const s = String(tex || '').replace(/\\_/g, '_');
+      let i = 0;
+      const skip = () => { while (i < s.length && /\s/.test(s[i])) i++; };
+      function readAtom() {
+        skip();
+        if (i >= s.length) return mEl('mrow');
+        const ch = s[i];
+        if (ch === '{') {
+          i++;
+          const row = readSeq('}');
+          if (s[i] === '}') i++;
+          return row;
+        }
+        if (ch === '\\') {
+          i++;
+          if (i < s.length && !/[a-zA-Z]/.test(s[i])) {
+            const c = s[i++];
+            return mEl('mo', c === ',' ? '\u2009' : c);
+          }
+          let cmd = '';
+          while (i < s.length && /[a-zA-Z]/.test(s[i])) cmd += s[i++];
+          if (cmd === 'frac') return mEl('mfrac', readAtom(), readAtom());
+          if (cmd === 'sqrt') return mEl('msqrt', readAtom());
+          if (cmd === 'text' || cmd === 'mathrm' || cmd === 'operatorname') {
+            skip();
+            let txt = '';
+            if (s[i] === '{') {
+              i++;
+              let depth = 1;
+              while (i < s.length && depth > 0) {
+                if (s[i] === '{') depth++;
+                else if (s[i] === '}') { depth--; if (depth === 0) { i++; break; } }
+                txt += s[i++];
+              }
+            }
+            return mEl('mtext', txt);
+          }
+          if (cmd === 'left' || cmd === 'right') return readAtom();
+          if (SYM[cmd]) return mEl(OPS.has(SYM[cmd]) ? 'mo' : 'mi', SYM[cmd]);
+          return mEl('mi', cmd);
+        }
+        if (/[0-9]/.test(ch)) {
+          let num = '';
+          while (i < s.length && /[0-9.]/.test(s[i])) num += s[i++];
+          return mEl('mn', num);
+        }
+        i++;
+        return mEl(OPS.has(ch) ? 'mo' : 'mi', ch);
+      }
+      function readSeq(stopChar) {
+        const nodes = [];
+        while (i < s.length) {
+          skip();
+          if (i >= s.length || (stopChar && s[i] === stopChar)) break;
+          let base = readAtom();
+          let sub = null;
+          let sup = null;
+          for (let k = 0; k < 2; k++) {
+            skip();
+            if (s[i] === '_' && !sub) { i++; sub = readAtom(); }
+            else if (s[i] === '^' && !sup) { i++; sup = readAtom(); }
+            else break;
+          }
+          if (sub && sup) base = mEl('msubsup', base, sub, sup);
+          else if (sub) base = mEl('msub', base, sub);
+          else if (sup) base = mEl('msup', base, sup);
+          nodes.push(base);
+        }
+        return nodes.length === 1 ? nodes[0] : mEl('mrow', ...nodes);
+      }
+      const math = mEl('math', readSeq(''));
+      if (display) math.setAttribute('display', 'block');
+      return math;
+    }
+
     const inlineRe =
-      /(\*\*[^*\n]+\*\*|\*[^*\n]+\*|`[^`\n]+`|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<]+)/g;
+      /(\$\$[^$]+\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?!\s)[^$\n]+?(?<!\s)\$|\*\*[^*\n]+\*\*|\*[^*\n]+\*|`[^`\n]+`|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<]+)/g;
     function appendInline(parent, str) {
       let last = 0;
       let m;
@@ -128,7 +226,13 @@
       while ((m = inlineRe.exec(str)) !== null) {
         if (m.index > last) parent.appendChild(document.createTextNode(str.slice(last, m.index)));
         const tok = m[0];
-        if (tok.startsWith('**')) {
+        if (tok.startsWith('$$') || tok.startsWith('\\[')) {
+          parent.appendChild(renderTex(tok.slice(2, -2), true));
+        } else if (tok.startsWith('\\(')) {
+          parent.appendChild(renderTex(tok.slice(2, -2), false));
+        } else if (tok.startsWith('$')) {
+          parent.appendChild(renderTex(tok.slice(1, -1), false));
+        } else if (tok.startsWith('**')) {
           const el = document.createElement('strong');
           el.textContent = tok.slice(2, -2);
           parent.appendChild(el);
@@ -161,41 +265,53 @@
       if (last < str.length) parent.appendChild(document.createTextNode(str.slice(last)));
     }
 
-    const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
-    let listEl = null;
-    let listTag = '';
+    const normalized = String(text || '')
+      .replace(/\r\n?/g, '\n')
+      .replace(/\\\\([\[\]()])/g, '\\$1');
+    const blockParts = normalized.split(/(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\])/g);
     let prevWasText = false;
-    for (const line of lines) {
-      const hMatch = line.match(/^(#{1,3})\s+(.+)$/);
-      const ulMatch = !hMatch && line.match(/^[-*]\s+(.+)$/);
-      const olMatch = !hMatch && !ulMatch && line.match(/^\d+\.\s+(.+)$/);
-      if (hMatch) {
-        listEl = null;
-        listTag = '';
-        const hEl = document.createElement('h' + hMatch[1].length);
-        appendInline(hEl, hMatch[2]);
-        container.appendChild(hEl);
+    for (const part of blockParts) {
+      if (!part) continue;
+      if ((part.startsWith('$$') && part.endsWith('$$')) || (part.startsWith('\\[') && part.endsWith('\\]'))) {
+        container.appendChild(renderTex(part.slice(2, -2), true));
         prevWasText = false;
-      } else if (ulMatch || olMatch) {
-        const tag = ulMatch ? 'ul' : 'ol';
-        if (!listEl || listTag !== tag) {
-          listEl = document.createElement(tag);
-          listTag = tag;
-          container.appendChild(listEl);
-        }
-        const li = document.createElement('li');
-        appendInline(li, (ulMatch || olMatch)[1]);
-        listEl.appendChild(li);
-        prevWasText = false;
-      } else {
-        listEl = null;
-        listTag = '';
-        if (prevWasText) container.appendChild(document.createElement('br'));
-        if (line) {
-          appendInline(container, line);
-          prevWasText = true;
-        } else if (prevWasText) {
-          prevWasText = true;
+        continue;
+      }
+      const lines = part.split('\n');
+      let listEl = null;
+      let listTag = '';
+      for (const line of lines) {
+        const hMatch = line.match(/^(#{1,3})\s+(.+)$/);
+        const ulMatch = !hMatch && line.match(/^[-*]\s+(.+)$/);
+        const olMatch = !hMatch && !ulMatch && line.match(/^\d+\.\s+(.+)$/);
+        if (hMatch) {
+          listEl = null;
+          listTag = '';
+          const hEl = document.createElement('h' + hMatch[1].length);
+          appendInline(hEl, hMatch[2]);
+          container.appendChild(hEl);
+          prevWasText = false;
+        } else if (ulMatch || olMatch) {
+          const tag = ulMatch ? 'ul' : 'ol';
+          if (!listEl || listTag !== tag) {
+            listEl = document.createElement(tag);
+            listTag = tag;
+            container.appendChild(listEl);
+          }
+          const li = document.createElement('li');
+          appendInline(li, (ulMatch || olMatch)[1]);
+          listEl.appendChild(li);
+          prevWasText = false;
+        } else {
+          listEl = null;
+          listTag = '';
+          if (prevWasText) container.appendChild(document.createElement('br'));
+          if (line) {
+            appendInline(container, line);
+            prevWasText = true;
+          } else if (prevWasText) {
+            prevWasText = true;
+          }
         }
       }
     }
