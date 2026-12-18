@@ -428,20 +428,6 @@
         </div>
 
         <footer id="composer-wrap" class="composer-wrap">
-          <div id="editing-banner" class="editing-banner" hidden>
-            <div class="editing-banner-info">
-              <span class="editing-label">Editing message</span>
-              <span id="editing-preview" class="editing-preview"></span>
-            </div>
-            <button id="cancel-edit-btn" class="icon-btn small" type="button" aria-label="Cancel editing">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-                stroke-linecap="round" stroke-linejoin="round">
-                <line x1="18" y1="6" x2="6" y2="18"></line>
-                <line x1="6" y1="6" x2="18" y2="18"></line>
-              </svg>
-            </button>
-          </div>
-
           <div id="pending-attachments" class="pending-attachments" hidden></div>
 
           <!-- Verifiable Entry Type Selector (Note / Ledger / Decision) -->
@@ -541,13 +527,23 @@
                   </svg>
                 </button>
               </div>
-              <button id="send-btn" class="send-btn" type="submit" aria-label="Send message" disabled>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-                  stroke-linecap="round" stroke-linejoin="round">
-                  <line x1="22" y1="2" x2="11" y2="13"></line>
-                  <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
-                </svg>
-              </button>
+              <div class="composer-actions-right" style="display:flex;align-items:center;gap:6px">
+                <button id="cancel-edit-btn" class="composer-tool-btn" type="button" hidden
+                  aria-label="Cancel editing" title="Cancel editing (Esc)">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                  </svg>
+                </button>
+                <button id="send-btn" class="send-btn" type="submit" aria-label="Send message" disabled>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="22" y1="2" x2="11" y2="13"></line>
+                    <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                  </svg>
+                </button>
+              </div>
             </div>
           </form>
         </footer>
@@ -1051,7 +1047,7 @@
   <script src="chain.js?v=196"></script>
   <script src="sync.js?v=196"></script>
   <script src="publish.js?v=221"></script>
-  <script src="app.js?v=222"></script>
+  <script src="app.js?v=223"></script>
 </body>
 
 </html>

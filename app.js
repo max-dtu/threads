@@ -277,8 +277,6 @@
     ledgerRef: document.getElementById('ledger-ref'),
     ledgerRefGen: document.getElementById('ledger-ref-gen'),
 
-    editingBanner: document.getElementById('editing-banner'),
-    editingPreview: document.getElementById('editing-preview'),
     cancelEditBtn: document.getElementById('cancel-edit-btn'),
     pendingAttachments: document.getElementById('pending-attachments'),
 
@@ -2658,8 +2656,7 @@
 
   function startEditMessage(msg) {
     editingMessageId = msg.id;
-    el.editingBanner.hidden = false;
-    el.editingPreview.textContent = msg.text.replace(/\s+/g, ' ');
+    if (el.cancelEditBtn) el.cancelEditBtn.hidden = false;
     el.messageInput.value = msg.text;
     resizeComposer();
     updateSendButton();
@@ -2670,8 +2667,7 @@
   function cancelEdit() {
     if (!editingMessageId) return;
     editingMessageId = null;
-    el.editingBanner.hidden = true;
-    el.editingPreview.textContent = '';
+    if (el.cancelEditBtn) el.cancelEditBtn.hidden = true;
     el.messageInput.value = '';
     resizeComposer();
     updateSendButton();
@@ -5771,11 +5767,9 @@
     });
 
     el.messageInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.shiftKey) {
+      if (e.key === 'Escape' && editingMessageId) {
         e.preventDefault();
-        if (!el.sendBtn.disabled) {
-          el.composerForm.requestSubmit();
-        }
+        cancelEdit();
       }
     });
 
