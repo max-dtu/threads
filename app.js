@@ -293,6 +293,7 @@
     recordBtn: document.getElementById('record-btn'),
     composerTemplatesBtn: document.getElementById('composer-templates-btn'),
     composerTemplatesMenu: document.getElementById('composer-templates-menu'),
+    composerExpandBtn: document.getElementById('composer-expand-btn'),
     sendBtn: document.getElementById('send-btn'),
 
     modalBackdrop: document.getElementById('thread-modal'),
@@ -1918,7 +1919,19 @@
     return state.threads.length !== before;
   }
 
+  function setComposerExpanded(expanded) {
+    if (!el.threadView) return;
+    el.threadView.classList.toggle('composer-expanded', Boolean(expanded));
+    if (el.composerExpandBtn) {
+      el.composerExpandBtn.setAttribute('aria-pressed', expanded ? 'true' : 'false');
+      el.composerExpandBtn.title = expanded ? 'Collapse editor' : 'Expand editor';
+      el.composerExpandBtn.setAttribute('aria-label', expanded ? 'Collapse editor' : 'Expand editor');
+    }
+    if (expanded && el.messageInput) el.messageInput.focus();
+  }
+
   function selectThread(threadId) {
+    setComposerExpanded(false);
     pruneEmptyDraftThreads(threadId);
     cancelEdit();
     clearPendingAttachments();
@@ -5740,7 +5753,16 @@
     el.sendRecordBtn.addEventListener('click', () => stopRecording(true));
 
     // Composer
-    el.composerForm.addEventListener('submit', handleComposerSubmit);
+    el.composerForm.addEventListener('submit', (e) => {
+      setComposerExpanded(false);
+      handleComposerSubmit(e);
+    });
+    if (el.composerExpandBtn) {
+      el.composerExpandBtn.addEventListener('click', () => {
+        const next = !(el.threadView && el.threadView.classList.contains('composer-expanded'));
+        setComposerExpanded(next);
+      });
+    }
     el.cancelEditBtn.addEventListener('click', cancelEdit);
 
     el.messageInput.addEventListener('input', () => {
