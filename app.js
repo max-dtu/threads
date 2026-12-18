@@ -5299,7 +5299,10 @@
     });
 
     el.pinThreadBtn.addEventListener('click', togglePinActiveThread);
-    el.putOnChainBtn.addEventListener('click', handlePutOnChainClick);
+    el.putOnChainBtn.addEventListener('click', () => {
+      closeDropdowns();
+      handlePutOnChainClick();
+    });
     el.publishThreadBtn.addEventListener('click', () => openPublishModal());
 
     for (const tabBtn of el.threadTabs) {

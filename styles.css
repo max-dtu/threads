@@ -3155,27 +3155,24 @@ a.btn {
   float: left;
 }
 
-/* Mobile Chat Header: stack actions cleanly below thread title */
+/* Mobile Chat Header: single compact row */
 @media (max-width: 768px) {
   .chat-header {
-    height: auto;
-    min-height: var(--header-height);
-    padding: 10px 12px;
-    flex-wrap: wrap;
-    row-gap: 8px;
+    height: var(--header-height);
+    padding: 0 10px;
+    flex-wrap: nowrap;
+    gap: 8px;
   }
 
   .chat-header-left {
-    width: 100%;
+    flex: 1;
+    min-width: 0;
+    gap: 8px;
   }
 
   .chat-header .header-actions {
-    width: 100%;
-    flex-wrap: wrap;
-    justify-content: flex-start;
-    gap: 6px;
-    padding-top: 8px;
-    border-top: 1px solid var(--border-subtle);
+    flex-shrink: 0;
+    gap: 4px;
   }
 
   .chat-header .publish-btn {

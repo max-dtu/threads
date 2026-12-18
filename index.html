@@ -271,15 +271,6 @@
           </div>
 
           <div class="header-actions">
-            <button id="put-on-chain-btn" class="publish-btn" type="button"
-              title="Anchor only a private SHA-256 proof hash on Bitcoin — your messages stay private on this device">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-              </svg>
-              <span id="put-on-chain-label">Chain</span>
-            </button>
-
             <button id="publish-thread-btn" class="publish-btn" type="button" title="Publish or share this thread">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -321,6 +312,14 @@
                     title="Copy a one-click link for a voucher or co-signer">Invite to Sign</button>
                   <div class="dropdown-divider"></div>
                 </div>
+                <button id="put-on-chain-btn" class="dropdown-item" type="button" role="menuitem"
+                  title="Anchor only a private SHA-256 proof hash on Bitcoin — your messages stay private on this device">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                  </svg>
+                  <span id="put-on-chain-label">Chain</span>
+                </button>
                 <button type="button" class="dropdown-item" data-action="rename-thread" role="menuitem">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                     stroke-linecap="round" stroke-linejoin="round">
@@ -1030,7 +1029,7 @@
   <script src="chain.js?v=196"></script>
   <script src="sync.js?v=196"></script>
   <script src="publish.js?v=196"></script>
-  <script src="app.js?v=212"></script>
+  <script src="app.js?v=213"></script>
 </body>
 
 </html>
