@@ -266,6 +266,59 @@
     return decryptJSON(key, payload);
   }
 
+  async function generateEncryptionKeyPair() {
+    const kp = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey']);
+    const encPublicJwk = await crypto.subtle.exportKey('jwk', kp.publicKey);
+    const encPrivateJwk = await crypto.subtle.exportKey('jwk', kp.privateKey);
+    return { encPublicJwk, encPrivateJwk };
+  }
+
+  async function encryptForPublicKey(recipientPublicJwk, obj) {
+    const eph = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey']);
+    const recipientPub = await crypto.subtle.importKey(
+      'jwk',
+      recipientPublicJwk,
+      { name: 'ECDH', namedCurve: 'P-256' },
+      false,
+      []
+    );
+    const aesKey = await crypto.subtle.deriveKey(
+      { name: 'ECDH', public: recipientPub },
+      eph.privateKey,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt']
+    );
+    const enc = await encryptJSON(aesKey, obj);
+    const epk = await crypto.subtle.exportKey('jwk', eph.publicKey);
+    return { encrypted: true, epk, iv: enc.iv, data: enc.data };
+  }
+
+  async function decryptWithPrivateKey(privateJwk, envelope) {
+    const priv = await crypto.subtle.importKey(
+      'jwk',
+      privateJwk,
+      { name: 'ECDH', namedCurve: 'P-256' },
+      false,
+      ['deriveKey']
+    );
+    const ephPub = await crypto.subtle.importKey(
+      'jwk',
+      envelope.epk,
+      { name: 'ECDH', namedCurve: 'P-256' },
+      false,
+      []
+    );
+    const aesKey = await crypto.subtle.deriveKey(
+      { name: 'ECDH', public: ephPub },
+      priv,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['decrypt']
+    );
+    return decryptJSON(aesKey, { iv: envelope.iv, data: envelope.data });
+  }
+
   window.ThreadsCrypto = {
     isSupported,
     bytesToBase64,
@@ -281,6 +334,9 @@
     generateSyncKeyB64Url,
     encryptJSONWithRawKey,
     decryptJSONWithRawKey,
+    generateEncryptionKeyPair,
+    encryptForPublicKey,
+    decryptWithPrivateKey,
     encryptJSON,
     decryptJSON,
     encryptBlob,

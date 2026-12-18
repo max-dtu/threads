@@ -109,6 +109,82 @@ export default {
       return json({ ok: true, service: 'threads-zk-relay' });
     }
 
+    // Zero-knowledge public encryption key directory (/pubkey/:fingerprint)
+    const pubkeyMatch = url.pathname.match(/^\/pubkey\/([a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4})$/i);
+    if (pubkeyMatch) {
+      const fp = pubkeyMatch[1].toLowerCase();
+      const key = `pubkey:${fp}`;
+      if (request.method === 'GET') {
+        const raw = await env.THREADS_RELAY.get(key);
+        if (!raw) return json({ exists: false }, 404);
+        const rec = JSON.parse(raw);
+        return json({ ok: true, exists: true, ...rec });
+      }
+      if (request.method === 'POST') {
+        const text = await request.text();
+        if (text.length > 4096) return json({ error: 'Payload too large' }, 413);
+        let body;
+        try {
+          body = JSON.parse(text);
+        } catch {
+          return json({ error: 'Invalid JSON' }, 400);
+        }
+        if (!body || !body.encPublicJwk || body.encPublicJwk.kty !== 'EC' || body.encPublicJwk.crv !== 'P-256') {
+          return json({ error: 'Valid ECDH P-256 public JWK required' }, 400);
+        }
+        const rec = { encPublicJwk: body.encPublicJwk, updatedAt: Date.now() };
+        await env.THREADS_RELAY.put(key, JSON.stringify(rec), { expirationTtl: TTL_SECONDS });
+        return json({ ok: true });
+      }
+      return json({ error: 'Method not allowed' }, 405);
+    }
+
+    // Zero-knowledge E2EE DM handshake mailbox (/dm/:fingerprint)
+    const dmMatch = url.pathname.match(/^\/dm\/([a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4})$/i);
+    if (dmMatch) {
+      const fp = dmMatch[1].toLowerCase();
+      const dmKey = `dm:${fp}`;
+      if (request.method === 'GET') {
+        const raw = await env.THREADS_RELAY.get(dmKey);
+        const items = raw ? JSON.parse(raw) : [];
+        return json({ ok: true, items: Array.isArray(items) ? items : [] });
+      }
+      if (request.method === 'POST') {
+        const ipHash = await hashIpShort(request);
+        if (!(await checkRateLimit(env, ipHash, 'inbox', RATE_LIMIT_INBOX_PER_HOUR))) {
+          return json({ error: 'Rate limit reached. Please try again later.' }, 429);
+        }
+        const text = await request.text();
+        if (text.length > MAX_INBOX_ITEM_BYTES) return json({ error: 'Envelope too large' }, 413);
+        let body;
+        try {
+          body = JSON.parse(text);
+        } catch {
+          return json({ error: 'Invalid JSON' }, 400);
+        }
+        const envObj = body && body.envelope;
+        if (!envObj || !envObj.encrypted || !envObj.epk || !envObj.iv || !envObj.data) {
+          return json({ error: 'Encrypted ECDH envelope required' }, 400);
+        }
+        const existingRaw = await env.THREADS_RELAY.get(dmKey);
+        const existing = existingRaw ? JSON.parse(existingRaw) : [];
+        const entry = {
+          id: `${Date.now().toString(36)}-${ipHash.slice(0, 6)}`,
+          receivedAt: Date.now(),
+          envelope: {
+            encrypted: true,
+            epk: envObj.epk,
+            iv: String(envObj.iv),
+            data: String(envObj.data),
+          },
+        };
+        const next = [entry, ...(Array.isArray(existing) ? existing : [])].slice(0, MAX_INBOX_ITEMS);
+        await env.THREADS_RELAY.put(dmKey, JSON.stringify(next), { expirationTtl: 60 * 60 * 24 * 30 });
+        return json({ ok: true, id: entry.id, count: next.length });
+      }
+      return json({ error: 'Method not allowed' }, 405);
+    }
+
     // Cryptographic voucher sign-off upgrade for a public Browse listing
     if (url.pathname === '/board/requests/vouch' && request.method === 'POST') {
       const ipHash = await hashIpShort(request);
