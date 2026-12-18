@@ -2647,14 +2647,27 @@
   }
 
   async function ensureIdentity() {
+    let changed = false;
     if (!signingIdentity) {
       const saved = await window.ThreadsStorage.getIdentity();
-      signingIdentity = saved || (await window.ThreadsCrypto.generateSigningIdentity('Me'));
-      if (!saved) await window.ThreadsStorage.saveIdentity(signingIdentity);
+      if (saved) {
+        signingIdentity = saved;
+      } else {
+        signingIdentity = await window.ThreadsCrypto.generateSigningIdentity('');
+        signingIdentity.displayName = signingIdentity.fingerprint;
+        changed = true;
+      }
+    }
+    if (!signingIdentity.nameConfirmed && (!signingIdentity.displayName || signingIdentity.displayName === 'Me')) {
+      signingIdentity = { ...signingIdentity, displayName: signingIdentity.fingerprint };
+      changed = true;
     }
     if (!signingIdentity.encPublicJwk || !signingIdentity.encPrivateJwk) {
       const kp = await window.ThreadsCrypto.generateEncryptionKeyPair();
       signingIdentity = { ...signingIdentity, ...kp };
+      changed = true;
+    }
+    if (changed) {
       await window.ThreadsStorage.saveIdentity(signingIdentity);
     }
     registerMyPubKey(signingIdentity);
@@ -2663,7 +2676,10 @@
 
   async function requireNamedIdentity(onReady) {
     const ident = await ensureIdentity();
-    if (!ident.nameConfirmed && (!ident.displayName || ident.displayName === 'Me')) {
+    if (
+      !ident.nameConfirmed &&
+      (!ident.displayName || ident.displayName === 'Me' || ident.displayName === ident.fingerprint)
+    ) {
       pendingAfterIdentity = onReady;
       await openIdentityModal();
       return false;
