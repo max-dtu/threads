@@ -4985,6 +4985,7 @@
           }
         }
         renderThreadList();
+        renderActiveThread();
       });
     }
 
