@@ -292,7 +292,7 @@
     }
 
     const inlineRe =
-      /(\$\$[^$]+\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?!\s)[^$\n]+?(?<!\s)\$|\*\*[^*\n]+\*\*|\*[^*\n]+\*|`[^`\n]+`|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<]+)/g;
+      /(\$\$[^$]+\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?!\s)[^$\n]+?(?<!\s)\$|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*[^*\n]+\*|`[^`\n]+`|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<]+)/g;
     function appendInline(parent, str) {
       let last = 0;
       let m;
@@ -308,6 +308,10 @@
           parent.appendChild(renderTex(tok.slice(1, -1), false));
         } else if (tok.startsWith('**')) {
           const el = document.createElement('strong');
+          el.textContent = tok.slice(2, -2);
+          parent.appendChild(el);
+        } else if (tok.startsWith('~~')) {
+          const el = document.createElement('del');
           el.textContent = tok.slice(2, -2);
           parent.appendChild(el);
         } else if (tok.startsWith('*')) {
@@ -339,13 +343,26 @@
       if (last < str.length) parent.appendChild(document.createTextNode(str.slice(last)));
     }
 
+    const parseTableRow = (row) =>
+      row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+
     const normalized = String(text || '')
       .replace(/\r\n?/g, '\n')
       .replace(/\\\\([\[\]()])/g, '\\$1');
-    const blockParts = normalized.split(/(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\])/g);
+    const blockParts = normalized.split(/(```[^\n]*\n[\s\S]*?```|\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\])/g);
     let prevWasText = false;
     for (const part of blockParts) {
       if (!part) continue;
+      if (part.startsWith('```') && part.endsWith('```')) {
+        const nl = part.indexOf('\n');
+        const code = document.createElement('code');
+        code.textContent = part.slice(nl + 1, -3).replace(/\n$/, '');
+        const pre = document.createElement('pre');
+        pre.appendChild(code);
+        container.appendChild(pre);
+        prevWasText = false;
+        continue;
+      }
       if ((part.startsWith('$$') && part.endsWith('$$')) || (part.startsWith('\\[') && part.endsWith('\\]'))) {
         container.appendChild(renderTex(part.slice(2, -2), true));
         prevWasText = false;
@@ -354,31 +371,95 @@
       const lines = part.split('\n');
       let listEl = null;
       let listTag = '';
-      for (const line of lines) {
-        const hMatch = line.match(/^(#{1,3})\s+(.+)$/);
-        const ulMatch = !hMatch && line.match(/^[-*]\s+(.+)$/);
-        const olMatch = !hMatch && !ulMatch && line.match(/^\d+\.\s+(.+)$/);
+      let bqEl = null;
+      for (let idx = 0; idx < lines.length; idx++) {
+        const line = lines[idx];
+        const trimmed = line.trim();
+        if (
+          trimmed.includes('|') &&
+          idx + 1 < lines.length &&
+          /^\|?[\s:-]+\|[\s|:-]*$/.test(lines[idx + 1].trim())
+        ) {
+          listEl = null; listTag = ''; bqEl = null;
+          const tbl = document.createElement('table');
+          const thead = document.createElement('thead');
+          const htr = document.createElement('tr');
+          for (const cell of parseTableRow(line)) {
+            const th = document.createElement('th');
+            appendInline(th, cell);
+            htr.appendChild(th);
+          }
+          thead.appendChild(htr);
+          tbl.appendChild(thead);
+          const tbody = document.createElement('tbody');
+          idx += 2;
+          while (idx < lines.length && lines[idx].trim().includes('|')) {
+            const tr = document.createElement('tr');
+            for (const cell of parseTableRow(lines[idx])) {
+              const td = document.createElement('td');
+              appendInline(td, cell);
+              tr.appendChild(td);
+            }
+            tbody.appendChild(tr);
+            idx++;
+          }
+          idx--;
+          tbl.appendChild(tbody);
+          container.appendChild(tbl);
+          prevWasText = false;
+          continue;
+        }
+        const hMatch = line.match(/^(#{1,6})\s+(.+)$/);
+        const hrMatch = !hMatch && /^(?:---+|\*\*\*+|___+)\s*$/.test(trimmed);
+        const bqMatch = !hMatch && !hrMatch && line.match(/^>\s?(.*)$/);
+        const taskMatch = !hMatch && !hrMatch && !bqMatch && line.match(/^[-*]\s+\[([ xX])\]\s+(.+)$/);
+        const ulMatch = !hMatch && !hrMatch && !bqMatch && !taskMatch && line.match(/^[-*]\s+(.+)$/);
+        const olMatch = !hMatch && !hrMatch && !bqMatch && !taskMatch && !ulMatch && line.match(/^\d+\.\s+(.+)$/);
         if (hMatch) {
-          listEl = null;
-          listTag = '';
+          listEl = null; listTag = ''; bqEl = null;
           const hEl = document.createElement('h' + hMatch[1].length);
           appendInline(hEl, hMatch[2]);
           container.appendChild(hEl);
           prevWasText = false;
-        } else if (ulMatch || olMatch) {
-          const tag = ulMatch ? 'ul' : 'ol';
+        } else if (hrMatch) {
+          listEl = null; listTag = ''; bqEl = null;
+          container.appendChild(document.createElement('hr'));
+          prevWasText = false;
+        } else if (bqMatch) {
+          listEl = null; listTag = '';
+          if (!bqEl) {
+            bqEl = document.createElement('blockquote');
+            container.appendChild(bqEl);
+          } else {
+            bqEl.appendChild(document.createElement('br'));
+          }
+          appendInline(bqEl, bqMatch[1]);
+          prevWasText = false;
+        } else if (taskMatch || ulMatch || olMatch) {
+          bqEl = null;
+          const tag = olMatch ? 'ol' : 'ul';
           if (!listEl || listTag !== tag) {
             listEl = document.createElement(tag);
             listTag = tag;
             container.appendChild(listEl);
           }
           const li = document.createElement('li');
-          appendInline(li, (ulMatch || olMatch)[1]);
+          if (taskMatch) {
+            li.className = 'md-task';
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.disabled = true;
+            cb.checked = taskMatch[1].toLowerCase() === 'x';
+            li.appendChild(cb);
+            li.appendChild(document.createTextNode(' '));
+            appendInline(li, taskMatch[2]);
+          } else {
+            appendInline(li, (ulMatch || olMatch)[1]);
+          }
           listEl.appendChild(li);
           prevWasText = false;
         } else {
-          listEl = null;
-          listTag = '';
+          listEl = null; listTag = ''; bqEl = null;
           if (prevWasText) container.appendChild(document.createElement('br'));
           if (line) {
             appendInline(container, line);
