@@ -3401,7 +3401,11 @@
 
     if (!thread.verifiable) {
       const confirmed = window.confirm(
-        `Make "${thread.title}" a Tamper-Proof Record and permanently timestamp it?\n\nYou can still add new messages later, but existing and future messages can never be edited or deleted.`
+        'Anchor proof on Bitcoin (OpenTimestamps)?\n\n' +
+          '• Locks this thread so messages cannot be edited or deleted\n' +
+          '• Anchors only a 32-byte SHA-256 hash on Bitcoin (never your text or files)\n' +
+          '• Proves these messages existed at this exact time\n' +
+          '• Free & permanent — cannot be undone'
       );
       if (!confirmed) return;
 
@@ -3430,6 +3434,14 @@
       });
       return;
     }
+
+    const confirmed = window.confirm(
+      'Anchor proof on Bitcoin (OpenTimestamps)?\n\n' +
+        '• Anchors only a 32-byte SHA-256 hash on Bitcoin (never your text or files)\n' +
+        '• Proves all messages up to now existed at this exact time\n' +
+        '• Free & permanent — cannot be undone'
+    );
+    if (!confirmed) return;
 
     await handleAnchorBitcoin();
     updatePutOnChainButton(thread);
