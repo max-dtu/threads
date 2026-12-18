@@ -3705,6 +3705,11 @@
   }
 
   function updatePublishButton(thread) {
+    if (thread && thread.isContact) {
+      el.publishThreadBtn.hidden = true;
+      return;
+    }
+    el.publishThreadBtn.hidden = false;
     const rec = thread ? getPublishedRecord(thread.id) : null;
     const isPublicOrSynced = Boolean(
       thread && (thread.listedOnBoard || thread.listingCategory || thread.sync)
