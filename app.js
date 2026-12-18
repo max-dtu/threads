@@ -5320,7 +5320,7 @@
     el.cosignBtn.addEventListener('click', handleCosignThread);
     if (el.inviteVoucherBtn) el.inviteVoucherBtn.addEventListener('click', handleInviteVoucher);
     if (el.vouchBannerBtn) el.vouchBannerBtn.addEventListener('click', handleCosignThread);
-    el.challengeBtn.addEventListener('click', handleChallengeThread);
+    if (el.challengeBtn) el.challengeBtn.addEventListener('click', handleChallengeThread);
     el.anchorBtcBtn.addEventListener('click', handleAnchorBitcoin);
     if (el.passThreadBtn) el.passThreadBtn.addEventListener('click', handlePassSignedThread);
     if (el.certificateBtn) el.certificateBtn.addEventListener('click', handleOpenCertificate);
