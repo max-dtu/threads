@@ -5002,7 +5002,7 @@
         e.preventDefault();
         const name = (el.contactNameInput && el.contactNameInput.value.trim()) || '';
         const publicId = (el.contactIdInput && el.contactIdInput.value.trim()) || '';
-        if (!name) return;
+        if (!name || !publicId) return;
         const now = Date.now();
         const thread = {
           id: createId(),
