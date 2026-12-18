@@ -879,9 +879,17 @@
       <label class="field-label field-gap" for="contact-id-input">Public ID</label>
       <input id="contact-id-input" class="text-input" type="text" placeholder="e.g. 9717-f195-2ae4" maxlength="32" required autocomplete="off" />
 
+      <button id="contact-add-more-btn" class="text-link" type="button" style="margin-top:8px;display:inline-block">+ Add more members</button>
+
+      <div id="contact-more-members-box" hidden style="margin-top:10px">
+        <label class="field-label" for="contact-extra-ids-input">More Member Public IDs (comma-separated)</label>
+        <textarea id="contact-extra-ids-input" class="text-input" rows="2" placeholder="a1b2-c3d4-e5f6, 9876-5432-10fe" autocomplete="off" style="height:auto;padding:8px 12px;resize:vertical"></textarea>
+        <button id="contact-copy-link-btn" class="btn btn-ghost small-btn" type="button" style="border:1px solid var(--border);margin-top:8px">Copy Join Link</button>
+      </div>
+
       <div class="modal-actions">
         <button id="contact-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
-        <button class="btn btn-primary" type="submit">Add Contact</button>
+        <button id="contact-submit-btn" class="btn btn-primary" type="submit">Add Contact</button>
       </div>
     </form>
   </dialog>
@@ -1029,7 +1037,7 @@
   <script src="chain.js?v=196"></script>
   <script src="sync.js?v=196"></script>
   <script src="publish.js?v=196"></script>
-  <script src="app.js?v=213"></script>
+  <script src="app.js?v=214"></script>
 </body>
 
 </html>

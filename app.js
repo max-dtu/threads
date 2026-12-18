@@ -203,6 +203,11 @@
     addContactForm: document.getElementById('add-contact-form'),
     contactNameInput: document.getElementById('contact-name-input'),
     contactIdInput: document.getElementById('contact-id-input'),
+    contactAddMoreBtn: document.getElementById('contact-add-more-btn'),
+    contactMoreMembersBox: document.getElementById('contact-more-members-box'),
+    contactExtraIdsInput: document.getElementById('contact-extra-ids-input'),
+    contactCopyLinkBtn: document.getElementById('contact-copy-link-btn'),
+    contactSubmitBtn: document.getElementById('contact-submit-btn'),
     contactCancelBtn: document.getElementById('contact-cancel-btn'),
     emptyNewThreadBtn: document.getElementById('empty-new-thread-btn'),
     threadSearch: document.getElementById('thread-search'),
@@ -651,7 +656,7 @@
         title: 'Publicly listed on Browse',
       };
     }
-    if (thread.sync || thread.joinedAsViewer) {
+    if (thread.sync || thread.joinedAsViewer || thread.isGroup) {
       const hasPw = Boolean(thread.sync && thread.sync.passwordProtected);
       return {
         cls: 'is-invite',
@@ -686,9 +691,69 @@
   function openAddContactDialog() {
     if (!el.addContactDialog) return;
     if (el.contactNameInput) el.contactNameInput.value = '';
-    if (el.contactIdInput) el.contactIdInput.value = '';
+    if (el.contactIdInput) {
+      el.contactIdInput.value = '';
+      el.contactIdInput.required = true;
+    }
+    if (el.contactExtraIdsInput) el.contactExtraIdsInput.value = '';
+    if (el.contactMoreMembersBox) el.contactMoreMembersBox.hidden = true;
+    if (el.contactAddMoreBtn) el.contactAddMoreBtn.hidden = false;
+    if (el.contactSubmitBtn) el.contactSubmitBtn.textContent = 'Add Contact';
     el.addContactDialog.showModal();
     if (el.contactNameInput) requestAnimationFrame(() => el.contactNameInput.focus());
+  }
+
+  function parseContactMemberIds() {
+    const rawParts = [
+      (el.contactIdInput && el.contactIdInput.value) || '',
+      (el.contactExtraIdsInput && el.contactExtraIdsInput.value) || '',
+    ].join(',');
+    return Array.from(
+      new Set(
+        rawParts
+          .split(/[,\s]+/)
+          .map((s) => s.trim().toLowerCase())
+          .filter(Boolean)
+      )
+    );
+  }
+
+  async function createInviteGroupThread(name, memberFps) {
+    const now = Date.now();
+    await ensureIdentity();
+    const thread = {
+      id: createId(),
+      title: name,
+      color: COLORS[state.threads.length % COLORS.length],
+      pinned: false,
+      verifiable: true,
+      isContact: false,
+      isGroup: true,
+      groupMemberFps: memberFps,
+      deliveredMemberFps: [],
+      contactInvitePending: memberFps.length > 0,
+      createdAt: now,
+      updatedAt: now,
+      messages: [],
+      anchors: [],
+    };
+    thread.genesisHash = await window.ThreadsChain.computeGenesisHash(thread);
+    const relayUrl = getEffectiveRelayUrl();
+    if (relayUrl && window.ThreadsSync) {
+      await window.ThreadsSync.ensureThreadSyncMeta(thread, relayUrl);
+      try {
+        await window.ThreadsSync.pushThread(thread);
+      } catch {
+        // will retry on next sync
+      }
+    }
+    state.threads.unshift(thread);
+    await persistState();
+    restartSyncPolling();
+    if (memberFps.length > 0) {
+      deliverContactInvite(thread).catch(() => {});
+    }
+    return thread;
   }
 
   function renderThreadList() {
@@ -1824,7 +1889,7 @@
   function pruneEmptyDraftThreads(keepThreadId = null) {
     const before = state.threads.length;
     state.threads = state.threads.filter((t) => {
-      if (!t || t.id === keepThreadId || t.isContact) return true;
+      if (!t || t.id === keepThreadId || t.isContact || t.isGroup) return true;
       const isEmpty = !Array.isArray(t.messages) || t.messages.length === 0;
       const isDraft = !t.listedOnBoard && !t.published && !t.sync && !t.joinedAsViewer;
       return !(isEmpty && isDraft);
@@ -2201,7 +2266,7 @@
     await persistState();
     if (thread.verifiable && thread.listingCategory && !thread.listedOnBoard && !thread.pendingIntroItem) {
       await autoListThreadOnBrowseBoard(thread, text);
-    } else if (thread.isContact && thread.contactInvitePending) {
+    } else if ((thread.isContact || thread.isGroup) && thread.contactInvitePending) {
       await deliverContactInvite(thread);
     } else if (thread.verifiable && thread.sync) {
       syncPushThread(thread);
@@ -4016,11 +4081,20 @@
   }
 
   async function deliverContactInvite(thread) {
-    if (!thread || !thread.isContact || !thread.contactMeta || !thread.contactMeta.publicId) return false;
+    if (!thread) return false;
+    const rawTargets = thread.isGroup
+      ? (Array.isArray(thread.groupMemberFps) ? thread.groupMemberFps : [])
+      : (thread.isContact && thread.contactMeta && thread.contactMeta.publicId ? [thread.contactMeta.publicId] : []);
+    const delivered = new Set(Array.isArray(thread.deliveredMemberFps) ? thread.deliveredMemberFps : []);
+    const targets = rawTargets
+      .map((fp) => String(fp || '').trim().toLowerCase())
+      .filter((fp) => /^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(fp) && !delivered.has(fp));
+    if (targets.length === 0) {
+      thread.contactInvitePending = false;
+      return false;
+    }
     const relayUrl = getEffectiveRelayUrl();
     if (!relayUrl || !window.ThreadsSync || !window.ThreadsCrypto.encryptForPublicKey) return false;
-    const targetFp = String(thread.contactMeta.publicId).trim().toLowerCase();
-    if (!/^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(targetFp)) return false;
 
     try {
       const ident = await ensureIdentity();
@@ -4034,31 +4108,46 @@
       await persistState();
       restartSyncPolling();
 
-      const pkRes = await fetch(`${relayUrl.replace(/\/+$/, '')}/pubkey/${encodeURIComponent(targetFp)}`, {
-        cache: 'no-store',
-      });
-      if (!pkRes.ok) return false;
-      const pkData = await pkRes.json();
-      if (!pkData || !pkData.encPublicJwk) return false;
+      let sentCount = 0;
+      for (const targetFp of targets) {
+        try {
+          const pkRes = await fetch(`${relayUrl.replace(/\/+$/, '')}/pubkey/${encodeURIComponent(targetFp)}`, {
+            cache: 'no-store',
+          });
+          if (!pkRes.ok) continue;
+          const pkData = await pkRes.json();
+          if (!pkData || !pkData.encPublicJwk) continue;
 
-      const envelope = await window.ThreadsCrypto.encryptForPublicKey(pkData.encPublicJwk, {
-        relayUrl: thread.sync.relayUrl,
-        channelId: thread.sync.channelId,
-        syncKey: thread.sync.syncKey,
-        writeToken: thread.sync.writeToken,
-        senderName: ident.displayName || 'Contact',
-        senderFp: ident.fingerprint,
-        threadId: thread.id,
-      });
-      const dmRes = await fetch(`${relayUrl.replace(/\/+$/, '')}/dm/${encodeURIComponent(targetFp)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ envelope }),
-      });
-      if (!dmRes.ok) return false;
-      thread.contactInvitePending = false;
+          const envelope = await window.ThreadsCrypto.encryptForPublicKey(pkData.encPublicJwk, {
+            relayUrl: thread.sync.relayUrl,
+            channelId: thread.sync.channelId,
+            syncKey: thread.sync.syncKey,
+            writeToken: thread.sync.writeToken,
+            senderName: ident.displayName || ident.fingerprint || 'Contact',
+            senderFp: ident.fingerprint,
+            threadId: thread.id,
+            isGroup: Boolean(thread.isGroup),
+          });
+          const dmRes = await fetch(`${relayUrl.replace(/\/+$/, '')}/dm/${encodeURIComponent(targetFp)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ envelope }),
+          });
+          if (dmRes.ok) {
+            delivered.add(targetFp);
+            sentCount += 1;
+          }
+        } catch {
+          // retry remaining targets on next poll
+        }
+      }
+      thread.deliveredMemberFps = Array.from(delivered);
+      const validAll = rawTargets
+        .map((fp) => String(fp || '').trim().toLowerCase())
+        .filter((fp) => /^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(fp));
+      thread.contactInvitePending = validAll.some((fp) => !delivered.has(fp));
       await persistState();
-      return true;
+      return sentCount > 0;
     } catch {
       return false;
     }
@@ -4125,11 +4214,16 @@
         await saveIncomingBundleMedia(pullRes.bundle.media || []);
         const incoming = validated.thread;
         const senderFp = String(payload.senderFp || '').toLowerCase();
-        incoming.isContact = true;
-        incoming.contactMeta = {
-          name: senderFp || 'Unknown Contact',
-          publicId: senderFp,
-        };
+        if (payload.isGroup) {
+          incoming.isGroup = true;
+          incoming.isContact = false;
+        } else {
+          incoming.isContact = true;
+          incoming.contactMeta = {
+            name: senderFp || 'Unknown Contact',
+            publicId: senderFp,
+          };
+        }
         incoming.sync = {
           relayUrl: payload.relayUrl || relayUrl,
           channelId: payload.channelId,
@@ -4141,7 +4235,12 @@
         incoming.unreadCount = (incoming.messages || []).length || 1;
         state.threads.unshift(incoming);
         addedAny = true;
-        showToast(`💬 New message from ${incoming.contactMeta.name}`, 4500);
+        showToast(
+          payload.isGroup
+            ? `👥 Added to group "${incoming.title}"`
+            : `💬 New message from ${incoming.contactMeta.name}`,
+          4500
+        );
       } catch {
         // ignore undecryptable envelopes
       }
@@ -4195,7 +4294,7 @@
       .filter((th) => th.verifiable && th.sync)
       .sort((a, b) => (a.id === state.activeThreadId ? -1 : b.id === state.activeThreadId ? 1 : 0));
     const pendingContacts = (state.threads || []).filter(
-      (th) => th.isContact && th.contactInvitePending && (th.messages || []).length > 0
+      (th) => (th.isContact || th.isGroup) && th.contactInvitePending && (th.isGroup || (th.messages || []).length > 0)
     );
 
     syncInFlight = true;
@@ -5212,13 +5311,63 @@
         if (e.target === el.addContactDialog) el.addContactDialog.close();
       });
     }
+    if (el.contactAddMoreBtn && el.contactMoreMembersBox) {
+      el.contactAddMoreBtn.addEventListener('click', () => {
+        el.contactMoreMembersBox.hidden = false;
+        el.contactAddMoreBtn.hidden = true;
+        if (el.contactIdInput) el.contactIdInput.required = false;
+        if (el.contactSubmitBtn) el.contactSubmitBtn.textContent = 'Create Group';
+        if (el.contactExtraIdsInput) el.contactExtraIdsInput.focus();
+      });
+    }
+    if (el.contactCopyLinkBtn) {
+      el.contactCopyLinkBtn.addEventListener('click', async () => {
+        const name = (el.contactNameInput && el.contactNameInput.value.trim()) || '';
+        if (!name) {
+          showToast('Enter a group name first');
+          if (el.contactNameInput) el.contactNameInput.focus();
+          return;
+        }
+        const memberFps = parseContactMemberIds();
+        const thread = await createInviteGroupThread(name, memberFps);
+        const baseAppUrl = `${window.location.origin}${window.location.pathname}`;
+        const joinLink = window.ThreadsSync
+          ? window.ThreadsSync.createLiveActionLink(baseAppUrl, thread, { includeWrite: true })
+          : '';
+        if (el.addContactDialog) el.addContactDialog.close();
+        selectThread(thread.id);
+        if (joinLink && navigator.clipboard && navigator.clipboard.writeText) {
+          try {
+            await navigator.clipboard.writeText(joinLink);
+            showToast('✓ Join link copied!');
+            return;
+          } catch {
+            // fallback below
+          }
+        }
+        if (joinLink) {
+          prompt('Copy this join link:', joinLink);
+        }
+      });
+    }
     if (el.addContactForm) {
       el.addContactForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         const name = (el.contactNameInput && el.contactNameInput.value.trim()) || '';
-        const publicId = (el.contactIdInput && el.contactIdInput.value.trim()) || '';
-        if (!name || !publicId) return;
-        const normFp = publicId.toLowerCase();
+        if (!name) return;
+        const groupMode = Boolean(el.contactMoreMembersBox && !el.contactMoreMembersBox.hidden);
+        const memberFps = parseContactMemberIds();
+
+        if (groupMode || memberFps.length > 1) {
+          const thread = await createInviteGroupThread(name, memberFps);
+          if (el.addContactDialog) el.addContactDialog.close();
+          selectThread(thread.id);
+          showToast(`✓ Group "${name}" created`);
+          return;
+        }
+
+        const normFp = memberFps[0] || '';
+        if (!normFp) return;
         const existingContact = state.threads.find(
           (t) => t && t.isContact && t.contactMeta && String(t.contactMeta.publicId || '').toLowerCase() === normFp
         );
