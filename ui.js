@@ -118,8 +118,92 @@
     }
   }
 
+  function renderMarkdown(container, text) {
+    const inlineRe =
+      /(\*\*[^*\n]+\*\*|\*[^*\n]+\*|`[^`\n]+`|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<]+)/g;
+    function appendInline(parent, str) {
+      let last = 0;
+      let m;
+      inlineRe.lastIndex = 0;
+      while ((m = inlineRe.exec(str)) !== null) {
+        if (m.index > last) parent.appendChild(document.createTextNode(str.slice(last, m.index)));
+        const tok = m[0];
+        if (tok.startsWith('**')) {
+          const el = document.createElement('strong');
+          el.textContent = tok.slice(2, -2);
+          parent.appendChild(el);
+        } else if (tok.startsWith('*')) {
+          const el = document.createElement('em');
+          el.textContent = tok.slice(1, -1);
+          parent.appendChild(el);
+        } else if (tok.startsWith('`')) {
+          const el = document.createElement('code');
+          el.textContent = tok.slice(1, -1);
+          parent.appendChild(el);
+        } else if (tok.startsWith('[')) {
+          const sep = tok.indexOf('](');
+          const a = document.createElement('a');
+          a.textContent = tok.slice(1, sep);
+          a.href = tok.slice(sep + 2, -1);
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          parent.appendChild(a);
+        } else {
+          const a = document.createElement('a');
+          a.href = tok;
+          a.textContent = tok;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          parent.appendChild(a);
+        }
+        last = inlineRe.lastIndex;
+      }
+      if (last < str.length) parent.appendChild(document.createTextNode(str.slice(last)));
+    }
+
+    const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
+    let listEl = null;
+    let listTag = '';
+    let prevWasText = false;
+    for (const line of lines) {
+      const hMatch = line.match(/^(#{1,3})\s+(.+)$/);
+      const ulMatch = !hMatch && line.match(/^[-*]\s+(.+)$/);
+      const olMatch = !hMatch && !ulMatch && line.match(/^\d+\.\s+(.+)$/);
+      if (hMatch) {
+        listEl = null;
+        listTag = '';
+        const hEl = document.createElement('h' + hMatch[1].length);
+        appendInline(hEl, hMatch[2]);
+        container.appendChild(hEl);
+        prevWasText = false;
+      } else if (ulMatch || olMatch) {
+        const tag = ulMatch ? 'ul' : 'ol';
+        if (!listEl || listTag !== tag) {
+          listEl = document.createElement(tag);
+          listTag = tag;
+          container.appendChild(listEl);
+        }
+        const li = document.createElement('li');
+        appendInline(li, (ulMatch || olMatch)[1]);
+        listEl.appendChild(li);
+        prevWasText = false;
+      } else {
+        listEl = null;
+        listTag = '';
+        if (prevWasText) container.appendChild(document.createElement('br'));
+        if (line) {
+          appendInline(container, line);
+          prevWasText = true;
+        } else if (prevWasText) {
+          prevWasText = true;
+        }
+      }
+    }
+  }
+
   window.ThreadsUI = {
     h,
+    renderMarkdown,
     initTheme,
     toggleTheme,
     createToaster,

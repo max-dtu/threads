@@ -580,23 +580,6 @@
     return `${atts.length} attachments`;
   }
 
-  function renderTextWithLinks(container, text) {
-    const parts = text.split(URL_REGEX);
-    for (const part of parts) {
-      if (!part) continue;
-      if (/^https?:\/\//.test(part)) {
-        const a = document.createElement('a');
-        a.href = part;
-        a.textContent = part;
-        a.target = '_blank';
-        a.rel = 'noopener noreferrer';
-        container.appendChild(a);
-      } else {
-        container.appendChild(document.createTextNode(part));
-      }
-    }
-  }
-
   const showToast = window.ThreadsUI.createToaster(el.toast);
 
   function updatePrivacyIndicators() {
@@ -1611,7 +1594,7 @@
       if (msg.text) {
         const textEl = document.createElement('div');
         textEl.className = 'message-text';
-        renderTextWithLinks(textEl, msg.text);
+        window.ThreadsUI.renderMarkdown(textEl, msg.text);
         bubble.appendChild(textEl);
       }
 

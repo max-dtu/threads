@@ -681,6 +681,36 @@ textarea:focus-visible {
   text-underline-offset: 2px;
 }
 
+.message-text h1,
+.message-text h2,
+.message-text h3 {
+  margin: 6px 0 4px;
+  line-height: 1.25;
+  font-weight: 700;
+}
+
+.message-text h1 { font-size: 1.22rem; }
+.message-text h2 { font-size: 1.08rem; }
+.message-text h3 { font-size: 0.98rem; }
+
+.message-text ul,
+.message-text ol {
+  margin: 4px 0 6px;
+  padding-left: 20px;
+}
+
+.message-text li {
+  margin: 2px 0;
+}
+
+.message-text code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.86em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(128, 128, 128, 0.16);
+}
+
 .message-meta {
   display: flex;
   align-items: center;

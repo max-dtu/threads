@@ -301,7 +301,7 @@ a{color:var(--accent)}button{font:inherit;cursor:pointer;border:none;background:
 .date-pill{text-align:center;margin:18px 0 10px}.date-pill span{padding:4px 12px;border-radius:999px;background:var(--surface);border:1px solid var(--border);font-size:.74rem;font-weight:600;color:var(--muted)}
 .msg-row{display:flex;justify-content:flex-end;margin-top:8px}
 .bubble{max-width:min(82%,560px);padding:10px 14px 8px;border-radius:16px 16px 4px 16px;background:var(--bubble);box-shadow:var(--shadow);overflow-wrap:anywhere}
-.msg-text{white-space:pre-wrap;font-size:.95rem}.msg-meta{text-align:right;font-size:.72rem;color:var(--meta);margin-top:4px}
+.msg-text{white-space:pre-wrap;font-size:.95rem}.msg-text h1,.msg-text h2,.msg-text h3{margin:8px 0 4px;line-height:1.25}.msg-text h1{font-size:1.25rem}.msg-text h2{font-size:1.1rem}.msg-text h3{font-size:1rem}.msg-text ul,.msg-text ol{margin:4px 0 6px;padding-left:20px}.msg-text li{margin:2px 0}.msg-text code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.86em;padding:1px 4px;border-radius:4px;background:rgba(128,128,128,.15)}.msg-meta{text-align:right;font-size:.72rem;color:var(--meta);margin-top:4px}
 .att-list{display:flex;flex-direction:column;gap:8px;margin-bottom:6px}
 .att-img{display:block;max-width:100%;max-height:300px;border-radius:10px;object-fit:cover;cursor:zoom-in}
 .att-file{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:rgba(15,23,42,.07);text-decoration:none;color:inherit;font-size:.86rem;font-weight:600}
@@ -519,6 +519,7 @@ ${
 <script>
 const DATA = ${safeEmbedJson(embeddedData)};
 const SHOW_BACK = ${showBackLink ? 'true' : 'false'};
+${window.ThreadsUI && window.ThreadsUI.renderMarkdown ? window.ThreadsUI.renderMarkdown.toString() : 'function renderMarkdown(c,t){c.textContent=t;}'}
 function b64ToBytes(b){const s=atob(b),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u;}
 async function decryptPayload(pass){
   const km=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),{name:'PBKDF2'},false,['deriveKey']);
@@ -717,8 +718,7 @@ function renderBundle(b){
         }
         if(m.text){
           const tx=document.createElement('div');tx.className='msg-text';
-          const parts=m.text.split(/(https?:\\/\\/[^\\s<]+)/g);
-          for(const p of parts){if(/^https?:\\/\\//.test(p)){const a=document.createElement('a');a.href=p;a.textContent=p;a.target='_blank';a.rel='noopener noreferrer';tx.appendChild(a);}else tx.appendChild(document.createTextNode(p));}
+          renderMarkdown(tx,m.text);
           bub.appendChild(tx);
         }
         const mt=document.createElement('div');mt.className='msg-meta';mt.textContent=(m.index?'#'+m.index+' · ':'')+fmtTime(m.createdAt);
