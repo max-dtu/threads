@@ -29,7 +29,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=threads" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=215" />
 </head>
 
 <body>
@@ -882,6 +882,10 @@
       <button id="contact-add-more-btn" class="text-link" type="button" style="margin-top:8px;display:inline-block">+ Add more members</button>
 
       <div id="contact-more-members-box" hidden style="margin-top:10px">
+        <div id="contact-picker-wrap" hidden style="margin-bottom:10px">
+          <label class="field-label">Existing Contacts</label>
+          <div id="contact-picker-list" class="contact-picker-list"></div>
+        </div>
         <label class="field-label" for="contact-extra-ids-input">More Member Public IDs (comma-separated)</label>
         <textarea id="contact-extra-ids-input" class="text-input" rows="2" placeholder="a1b2-c3d4-e5f6, 9876-5432-10fe" autocomplete="off" style="height:auto;padding:8px 12px;resize:vertical"></textarea>
         <button id="contact-copy-link-btn" class="btn btn-ghost small-btn" type="button" style="border:1px solid var(--border);margin-top:8px">Copy Join Link</button>
@@ -1037,7 +1041,7 @@
   <script src="chain.js?v=196"></script>
   <script src="sync.js?v=196"></script>
   <script src="publish.js?v=196"></script>
-  <script src="app.js?v=214"></script>
+  <script src="app.js?v=215"></script>
 </body>
 
 </html>

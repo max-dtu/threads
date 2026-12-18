@@ -205,6 +205,8 @@
     contactIdInput: document.getElementById('contact-id-input'),
     contactAddMoreBtn: document.getElementById('contact-add-more-btn'),
     contactMoreMembersBox: document.getElementById('contact-more-members-box'),
+    contactPickerWrap: document.getElementById('contact-picker-wrap'),
+    contactPickerList: document.getElementById('contact-picker-list'),
     contactExtraIdsInput: document.getElementById('contact-extra-ids-input'),
     contactCopyLinkBtn: document.getElementById('contact-copy-link-btn'),
     contactSubmitBtn: document.getElementById('contact-submit-btn'),
@@ -688,6 +690,37 @@
     return false;
   }
 
+  function renderExistingContactsPicker() {
+    if (!el.contactPickerWrap || !el.contactPickerList) return;
+    const seen = new Set();
+    const contacts = [];
+    for (const th of state.threads || []) {
+      if (!th || !th.isContact || !th.contactMeta || !th.contactMeta.publicId) continue;
+      const fp = String(th.contactMeta.publicId).trim().toLowerCase();
+      if (!fp || seen.has(fp)) continue;
+      seen.add(fp);
+      contacts.push({ name: getThreadDisplayTitle(th), publicId: fp });
+    }
+    el.contactPickerList.innerHTML = '';
+    if (contacts.length === 0) {
+      el.contactPickerWrap.hidden = true;
+      return;
+    }
+    el.contactPickerWrap.hidden = false;
+    const { h } = window.ThreadsUI;
+    for (const c of contacts) {
+      el.contactPickerList.appendChild(
+        h(
+          'label',
+          { className: 'contact-picker-item' },
+          h('input', { type: 'checkbox', value: c.publicId }),
+          h('span', { className: 'contact-picker-name' }, c.name),
+          h('code', { className: 'contact-picker-id' }, c.publicId)
+        )
+      );
+    }
+  }
+
   function openAddContactDialog() {
     if (!el.addContactDialog) return;
     if (el.contactNameInput) el.contactNameInput.value = '';
@@ -699,14 +732,19 @@
     if (el.contactMoreMembersBox) el.contactMoreMembersBox.hidden = true;
     if (el.contactAddMoreBtn) el.contactAddMoreBtn.hidden = false;
     if (el.contactSubmitBtn) el.contactSubmitBtn.textContent = 'Add Contact';
+    renderExistingContactsPicker();
     el.addContactDialog.showModal();
     if (el.contactNameInput) requestAnimationFrame(() => el.contactNameInput.focus());
   }
 
   function parseContactMemberIds() {
+    const picked = el.contactPickerList
+      ? Array.from(el.contactPickerList.querySelectorAll('input[type="checkbox"]:checked')).map((cb) => cb.value)
+      : [];
     const rawParts = [
       (el.contactIdInput && el.contactIdInput.value) || '',
       (el.contactExtraIdsInput && el.contactExtraIdsInput.value) || '',
+      ...picked,
     ].join(',');
     return Array.from(
       new Set(
