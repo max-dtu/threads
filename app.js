@@ -4123,7 +4123,9 @@
 
   async function syncPullAllSyncedThreads({ silent = true } = {}) {
     if (syncInFlight || !window.ThreadsSync) return;
-    const syncedThreads = (state.threads || []).filter((th) => th.verifiable && th.sync);
+    const syncedThreads = (state.threads || [])
+      .filter((th) => th.verifiable && th.sync)
+      .sort((a, b) => (a.id === state.activeThreadId ? -1 : b.id === state.activeThreadId ? 1 : 0));
     const pendingContacts = (state.threads || []).filter(
       (th) => th.isContact && th.contactInvitePending && (th.messages || []).length > 0
     );
@@ -4143,6 +4145,7 @@
       }
 
       for (const thread of syncedThreads) {
+        try {
         // Check if an awaiting intro profile was approved & published by the Trusted Coordinator
         // (Coordinator only received a one-shot snapshot, never the private thread's syncKey)
         if (
@@ -4254,6 +4257,9 @@
               );
             }
           }
+        }
+        } catch {
+          // Isolate per-thread sync errors so one stale thread never blocks live chats
         }
       }
 
@@ -5145,6 +5151,18 @@
         const name = (el.contactNameInput && el.contactNameInput.value.trim()) || '';
         const publicId = (el.contactIdInput && el.contactIdInput.value.trim()) || '';
         if (!name || !publicId) return;
+        const normFp = publicId.toLowerCase();
+        const existingContact = state.threads.find(
+          (t) => t && t.isContact && t.contactMeta && String(t.contactMeta.publicId || '').toLowerCase() === normFp
+        );
+        if (existingContact) {
+          existingContact.contactMeta.name = name;
+          if (el.addContactDialog) el.addContactDialog.close();
+          await persistState();
+          selectThread(existingContact.id);
+          showToast(`Opened existing contact "${name}"`);
+          return;
+        }
         const now = Date.now();
         await ensureIdentity();
         const thread = {
@@ -5155,7 +5173,7 @@
           verifiable: true,
           isContact: true,
           contactInvitePending: true,
-          contactMeta: { name, publicId: publicId.toLowerCase() },
+          contactMeta: { name, publicId: normFp },
           createdAt: now,
           updatedAt: now,
           messages: [],
