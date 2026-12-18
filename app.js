@@ -3674,9 +3674,7 @@
     }
     const hasGithub = Boolean(publishConfig && publishConfig.token);
     if (el.openGhSetupBtn) {
-      el.openGhSetupBtn.textContent = hasGithub
-        ? 'Manage / Publish on GitHub Pages →'
-        : 'Publish to GitHub Pages →';
+      el.openGhSetupBtn.textContent = 'Publish';
     }
     if (el.publishBrowseCategory) {
       el.publishBrowseCategory.disabled = false;
