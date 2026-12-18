@@ -1793,7 +1793,19 @@
   }
 
   // ---------- Thread Actions ----------
+  function pruneEmptyDraftThreads(keepThreadId = null) {
+    const before = state.threads.length;
+    state.threads = state.threads.filter((t) => {
+      if (!t || t.id === keepThreadId) return true;
+      const isEmpty = !Array.isArray(t.messages) || t.messages.length === 0;
+      const isDraft = !t.listedOnBoard && !t.published && !t.sync && !t.joinedAsViewer;
+      return !(isEmpty && isDraft);
+    });
+    return state.threads.length !== before;
+  }
+
   function selectThread(threadId) {
+    pruneEmptyDraftThreads(threadId);
     cancelEdit();
     clearPendingAttachments();
     if (mediaRecorder) stopRecording(false);
@@ -1875,6 +1887,10 @@
     activeThreadTab = 'messages';
     await persistState();
     el.app.setAttribute('data-view', 'chat');
+    const targetHash = `#/thread/${encodeURIComponent(thread.id)}`;
+    if (window.location.hash !== targetHash) {
+      window.location.hash = targetHash;
+    }
     renderThreadList();
     renderActiveThread({ scrollToBottom: true });
 
@@ -1912,6 +1928,10 @@
     activeThreadTab = 'messages';
     await persistState();
     el.app.setAttribute('data-view', 'chat');
+    const targetHash = `#/thread/${encodeURIComponent(thread.id)}`;
+    if (window.location.hash !== targetHash) {
+      window.location.hash = targetHash;
+    }
     renderThreadList();
     renderActiveThread({ scrollToBottom: true });
     el.messageInput.focus();
@@ -4921,6 +4941,7 @@
 
     el.backBtn.addEventListener('click', () => {
       state.activeThreadId = null;
+      pruneEmptyDraftThreads(null);
       el.app.setAttribute('data-view', 'list');
       if (window.location.hash.startsWith('#/thread/')) {
         window.history.replaceState({}, '', window.location.pathname + window.location.search);
@@ -4939,6 +4960,7 @@
       } else if (!window.location.hash || window.location.hash === '#' || window.location.hash === '#/') {
         if (state.activeThreadId || el.app.getAttribute('data-view') === 'chat') {
           state.activeThreadId = null;
+          pruneEmptyDraftThreads(null);
           el.app.setAttribute('data-view', 'list');
           persistState();
           render();
@@ -5652,6 +5674,9 @@
       } else {
         // Stay on Home when refreshing "/" without a #/thread/<id> hash
         state.activeThreadId = null;
+      }
+      if (pruneEmptyDraftThreads(state.activeThreadId)) {
+        persistState();
       }
       render();
       updateDocumentTitleUnread();
