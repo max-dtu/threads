@@ -189,6 +189,7 @@
   const el = {
     app: document.getElementById('app'),
     privacyBadgeText: document.getElementById('privacy-badge-text'),
+    menuPublicIdLabel: document.getElementById('menu-public-id-label'),
     langMenuLabel: document.getElementById('lang-menu-label'),
     themeMenuLabel: document.getElementById('theme-menu-label'),
     quickLockBtn: document.getElementById('quick-lock-btn'),
@@ -4682,6 +4683,10 @@
       }
       state = res.state;
       signingIdentity = await window.ThreadsStorage.getIdentity();
+      if (el.menuPublicIdLabel) {
+        const ident = signingIdentity || (await ensureIdentity().catch(() => null));
+        if (ident && ident.fingerprint) el.menuPublicIdLabel.textContent = ident.fingerprint;
+      }
       publishConfig = await window.ThreadsStorage.getPublishConfig();
       syncConfig = await window.ThreadsStorage.getSyncConfig();
       el.lockScreen.hidden = true;
@@ -5079,6 +5084,15 @@
     el.dataMenuBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       toggleDropdown(el.dataMenu, el.dataMenuBtn);
+      if (el.menuPublicIdLabel && (!el.menuPublicIdLabel.textContent || el.menuPublicIdLabel.textContent === '…')) {
+        ensureIdentity()
+          .then((ident) => {
+            if (ident && ident.fingerprint && el.menuPublicIdLabel) {
+              el.menuPublicIdLabel.textContent = ident.fingerprint;
+            }
+          })
+          .catch(() => {});
+      }
     });
 
     el.threadMenuBtn.addEventListener('click', (e) => {
@@ -5777,6 +5791,10 @@
 
       state = result.state;
       signingIdentity = await window.ThreadsStorage.getIdentity();
+      if (el.menuPublicIdLabel) {
+        const ident = signingIdentity || (await ensureIdentity().catch(() => null));
+        if (ident && ident.fingerprint) el.menuPublicIdLabel.textContent = ident.fingerprint;
+      }
       publishConfig = await window.ThreadsStorage.getPublishConfig();
       syncConfig =
         typeof window.ThreadsStorage.getSyncConfig === 'function'
