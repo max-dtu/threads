@@ -66,7 +66,7 @@
       hideTechDetails: 'Hide technical details',
       reTimestamp: 'Re-timestamp now',
       checking: 'Checking…',
-      verifiedOk: '✓ Verified — Nothing altered',
+      verifiedOk: '✓ Nothing altered',
       waitingProof: 'Waiting for photo proof',
       tamperedWarn: '⚠ Warning — Record was altered',
       step1Hint: 'Step 1: Fill in and send your first entry below to start this record.',

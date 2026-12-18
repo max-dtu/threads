@@ -236,6 +236,7 @@
     tabCountAudio: document.getElementById('tab-count-audio'),
     tabCountLinks: document.getElementById('tab-count-links'),
     chainBar: document.getElementById('chain-bar'),
+    threadChainMenuGroup: document.getElementById('thread-chain-menu-group'),
     chainStatusPill: document.getElementById('chain-status-pill'),
     techDetailsToggle: document.getElementById('tech-details-toggle'),
     techDetailsBox: document.getElementById('tech-details-box'),
@@ -2745,12 +2746,24 @@
     }
   }
 
+  function syncChainBarVisibility() {
+    if (!el.chainBar) return;
+    const hasVisible =
+      (el.vouchBanner && !el.vouchBanner.hidden) ||
+      (el.readonlyBanner && !el.readonlyBanner.hidden) ||
+      (el.donorInboxBox && !el.donorInboxBox.hidden) ||
+      (el.ledgerSummaryBar && !el.ledgerSummaryBar.hidden) ||
+      (el.techDetailsBox && !el.techDetailsBox.hidden);
+    el.chainBar.hidden = !hasVisible;
+  }
+
   function updateChainBar(thread) {
     if (!thread || !thread.verifiable) {
       el.chainBar.hidden = true;
+      if (el.threadChainMenuGroup) el.threadChainMenuGroup.hidden = true;
       return;
     }
-    el.chainBar.hidden = false;
+    if (el.threadChainMenuGroup) el.threadChainMenuGroup.hidden = false;
     el.chainStatusPill.classList.remove('is-broken');
     el.chainStatusPill.textContent = 'Verifying…';
     el.chainMetaText.textContent = '';
@@ -2868,6 +2881,8 @@
       unlistBtn.addEventListener('click', () => unlistBrowseListing(thread));
       el.ledgerSummaryBar.appendChild(unlistBtn);
     }
+
+    syncChainBarVisibility();
 
     // Simple, non-tech 2-button bar for Family Introductions: Send to Wali to Sign + Send to Voucher to Sign
     if (thread.listingCategory === 'intro' && thread.introMeta && !thread.coordinatorSnapshotOnly) {
@@ -5346,17 +5361,28 @@
       e.target.value = '';
     });
 
-    // Verifiable Chain Bar & Signing Identity (clicking ✓ Verified toggles technical details)
+    // Verifiable Chain Menu Items inside Thread More (⋮)
     el.chainStatusPill.addEventListener('click', () => {
+      closeDropdowns();
       el.techDetailsBox.hidden = !el.techDetailsBox.hidden;
+      syncChainBarVisibility();
     });
     if (el.techDetailsToggle) {
       el.techDetailsToggle.addEventListener('click', () => {
         el.techDetailsBox.hidden = !el.techDetailsBox.hidden;
+        syncChainBarVisibility();
       });
     }
-    el.cosignBtn.addEventListener('click', handleCosignThread);
-    if (el.inviteVoucherBtn) el.inviteVoucherBtn.addEventListener('click', handleInviteVoucher);
+    el.cosignBtn.addEventListener('click', () => {
+      closeDropdowns();
+      handleCosignThread();
+    });
+    if (el.inviteVoucherBtn) {
+      el.inviteVoucherBtn.addEventListener('click', () => {
+        closeDropdowns();
+        handleInviteVoucher();
+      });
+    }
     if (el.vouchBannerBtn) el.vouchBannerBtn.addEventListener('click', handleCosignThread);
     if (el.challengeBtn) el.challengeBtn.addEventListener('click', handleChallengeThread);
     el.anchorBtcBtn.addEventListener('click', handleAnchorBitcoin);

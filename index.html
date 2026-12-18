@@ -312,6 +312,15 @@
                 </svg>
               </button>
               <div id="thread-menu" class="dropdown-menu" role="menu" hidden>
+                <div id="thread-chain-menu-group" hidden>
+                  <button id="chain-status-pill" class="dropdown-item" type="button" role="menuitem"
+                    title="Click for technical details &amp; participants" data-i18n="checking">Checking…</button>
+                  <button id="cosign-btn" class="dropdown-item" type="button" role="menuitem"
+                    title="Add your official sign-off to this record" data-i18n="signOff">Sign Off</button>
+                  <button id="invite-voucher-btn" class="dropdown-item" type="button" role="menuitem"
+                    title="Copy a one-click link for a voucher or co-signer">Invite to Sign</button>
+                  <div class="dropdown-divider"></div>
+                </div>
                 <button type="button" class="dropdown-item" data-action="rename-thread" role="menuitem">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                     stroke-linecap="round" stroke-linejoin="round">
@@ -386,18 +395,6 @@
         </div>
 
         <div id="chain-bar" class="chain-bar" hidden>
-          <div class="chain-bar-status">
-            <button id="chain-status-pill" class="chain-pill" type="button"
-              title="Click for technical details &amp; participants" style="cursor:pointer"
-              data-i18n="checking">Checking…</button>
-          </div>
-          <div class="chain-bar-actions">
-            <button id="cosign-btn" class="jump-pill-btn" type="button"
-              title="Add your official sign-off to this record" data-i18n="signOff">Sign Off</button>
-            <button id="invite-voucher-btn" class="jump-pill-btn" type="button"
-              title="Copy a one-click link for a school principal or NGO to vouch for this listing">Invite
-              Voucher</button>
-          </div>
           <div id="vouch-banner" class="vouch-banner" hidden>
             <span id="vouch-banner-text">You were invited to vouch for this listing. Review the thread and tap Sign Off
               to verify it on Browse.</span>
@@ -1027,13 +1024,13 @@
 
   <script src="config.js?v=196"></script>
   <script src="ui.js?v=196"></script>
-  <script src="i18n.js?v=196"></script>
+  <script src="i18n.js?v=208"></script>
   <script src="crypto.js?v=200"></script>
   <script src="storage.js?v=196"></script>
   <script src="chain.js?v=196"></script>
   <script src="sync.js?v=196"></script>
   <script src="publish.js?v=196"></script>
-  <script src="app.js?v=207"></script>
+  <script src="app.js?v=208"></script>
 </body>
 
 </html>
