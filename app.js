@@ -840,6 +840,9 @@
 
   function getThreadDisplayTitle(thread) {
     if (!thread) return '';
+    if (thread.isContact && thread.contactMeta && thread.contactMeta.name) {
+      return thread.contactMeta.name;
+    }
     if (thread.listingCategory || thread.listingId) {
       return formatThreadPublicIdLabel(thread) || thread.title;
     }
@@ -4059,7 +4062,6 @@
           name: payload.senderName || payload.senderFp || 'Contact',
           publicId: String(payload.senderFp || '').toLowerCase(),
         };
-        incoming.title = incoming.contactMeta.name;
         incoming.sync = {
           relayUrl: payload.relayUrl || relayUrl,
           channelId: payload.channelId,
@@ -4071,7 +4073,7 @@
         incoming.unreadCount = (incoming.messages || []).length || 1;
         state.threads.unshift(incoming);
         addedAny = true;
-        showToast(`💬 New message from ${incoming.title}`, 4500);
+        showToast(`💬 New message from ${incoming.contactMeta.name}`, 4500);
       } catch {
         // ignore undecryptable envelopes
       }
