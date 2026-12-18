@@ -3346,6 +3346,21 @@
       await persistState();
       if (thread.sync) syncPushThread(thread);
 
+      // Auto-anchor Bitcoin OpenTimestamps proof in background on Sign Off (non-blocking, works offline too)
+      if (window.ThreadsChain && window.ThreadsChain.anchorToBitcoin) {
+        window.ThreadsChain.anchorToBitcoin(thread)
+          .then(async (res) => {
+            if (res && res.anchor) {
+              thread.anchors = thread.anchors || [];
+              thread.anchors.push(res.anchor);
+              await persistState();
+              if (thread.sync) syncPushThread(thread);
+              if (state.activeThreadId === thread.id) updatePutOnChainButton(thread);
+            }
+          })
+          .catch(() => {});
+      }
+
       // If co-signing a listed Browse thread (not intro), upgrade Browse listing live
       const isIndependentVoucher =
         thread.listingCategory !== 'intro' &&
