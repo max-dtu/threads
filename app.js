@@ -4950,13 +4950,12 @@
 
   async function clearAllData() {
     const listedThreads = (state.threads || []).filter((t) => t && t.listedOnBoard && t.listingId && t.deleteToken);
-    const browseNote =
-      listedThreads.length > 0
-        ? '\n\nYour open Browse listings will also be unlisted (in-progress or delivered donations stay public for transparency).'
-        : '';
     const confirmed = window.confirm(
-      'Erase ALL threads, attachments, voice notes, and encryption settings stored in this browser? This cannot be undone.' +
-        browseNote
+      'Erase all local data? This cannot be undone.\n\n' +
+        '• Deletes all local threads, contacts, files & your Public ID\n' +
+        '• Unlists your open Browse listings\n' +
+        '• In-progress / delivered donations stay public for transparency\n' +
+        '• Copies synced to other devices remain on their devices'
     );
     if (!confirmed) return;
 
