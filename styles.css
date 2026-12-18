@@ -2475,6 +2475,12 @@ a.btn {
   font-size: 0.65rem;
 }
 
+.scope-badge.is-contact {
+  background: rgba(99, 102, 241, 0.16);
+  color: #4338ca;
+  border: 1px solid rgba(99, 102, 241, 0.48);
+}
+
 .scope-badge.is-public {
   background: rgba(245, 158, 11, 0.16);
   color: #b45309;
@@ -2491,6 +2497,12 @@ a.btn {
   background: rgba(16, 185, 129, 0.14);
   color: #047857;
   border: 1px solid rgba(16, 185, 129, 0.45);
+}
+
+[data-theme="dark"] .scope-badge.is-contact {
+  background: rgba(99, 102, 241, 0.24);
+  color: #a5b4fc;
+  border-color: rgba(129, 140, 248, 0.55);
 }
 
 [data-theme="dark"] .scope-badge.is-public {

@@ -634,6 +634,14 @@
   }
 
   function getThreadScopeInfo(thread) {
+    if (thread.isContact) {
+      return {
+        cls: 'is-contact',
+        color: '#6366f1',
+        label: '👤 Contact',
+        title: 'Direct encrypted contact thread',
+      };
+    }
     if (thread.listedOnBoard || thread.listingCategory || thread.published) {
       return {
         cls: 'is-public',
@@ -683,39 +691,8 @@
   }
 
   function renderThreadList() {
-    let threads = getSortedFilteredThreads();
-    if (contactsMode) {
-      threads = threads.filter((th) => Boolean(th.isContact));
-    }
+    const threads = getSortedFilteredThreads();
     el.threadList.innerHTML = '';
-
-    if (contactsMode) {
-      if (threads.length === 0) {
-        if (searchQuery.trim()) {
-          el.threadList.appendChild(h('div', { className: 'thread-list-empty' }, t('noMatches')));
-          return;
-        }
-        el.threadList.appendChild(
-          h(
-            'div',
-            { className: 'thread-list-empty', style: 'display:flex;flex-direction:column;align-items:center;gap:12px' },
-            h('strong', { style: 'font-size:1rem;color:var(--text-primary)' }, 'Contacts'),
-            h('span', null, 'No contacts yet.'),
-            h('button', { type: 'button', className: 'btn btn-primary small-btn', onclick: openAddContactDialog }, '+ Add Contact')
-          )
-        );
-        return;
-      }
-
-      el.threadList.appendChild(
-        h(
-          'div',
-          { className: 'contacts-header-row' },
-          h('span', { className: 'thread-section-header', style: 'padding:0' }, `Contacts (${threads.length})`),
-          h('button', { type: 'button', className: 'btn btn-primary small-btn', onclick: openAddContactDialog }, '+ Add Contact')
-        )
-      );
-    }
 
     if (threads.length === 0) {
       if (searchQuery.trim()) {
@@ -5149,21 +5126,7 @@
     el.newThreadBtn.addEventListener('click', createInstantPrivateThread);
 
     if (el.contactsTabBtn) {
-      el.contactsTabBtn.addEventListener('click', () => {
-        contactsMode = !contactsMode;
-        el.contactsTabBtn.classList.toggle('is-active', contactsMode);
-        el.contactsTabBtn.setAttribute('aria-pressed', String(contactsMode));
-        if (contactsMode) {
-          state.activeThreadId = null;
-          pruneEmptyDraftThreads(null);
-          el.app.setAttribute('data-view', 'list');
-          if (window.location.hash.startsWith('#/thread/')) {
-            window.history.replaceState({}, '', window.location.pathname + window.location.search);
-          }
-        }
-        renderThreadList();
-        renderActiveThread();
-      });
+      el.contactsTabBtn.addEventListener('click', openAddContactDialog);
     }
 
     if (el.contactCancelBtn && el.addContactDialog) {
