@@ -884,7 +884,7 @@
         : `${count} ${count === 1 ? 'message' : 'messages'}`;
 
     const renameMenuItem = el.threadMenu.querySelector('[data-action="rename-thread"]');
-    if (renameMenuItem) renameMenuItem.hidden = Boolean(thread.verifiable);
+    if (renameMenuItem) renameMenuItem.hidden = Boolean(thread.verifiable && !thread.isContact);
     const passMenuItem = el.threadMenu.querySelector('[data-action="pass-thread"]');
     if (passMenuItem) passMenuItem.hidden = !thread.verifiable;
     const pdfMenuItem = el.threadMenu.querySelector('[data-action="pdf-report"]');
@@ -1967,8 +1967,12 @@
   function renameActiveThread(newTitle, newColor) {
     const thread = getActiveThread();
     if (!thread) return;
-    thread.title = newTitle.trim();
-    thread.autoTitle = false;
+    if (thread.isContact) {
+      thread.contactMeta = { ...(thread.contactMeta || {}), name: newTitle.trim() };
+    } else {
+      thread.title = newTitle.trim();
+      thread.autoTitle = false;
+    }
     thread.color = newColor || thread.color;
     persistState();
     render();
@@ -4057,10 +4061,11 @@
         const validated = await window.ThreadsChain.validateIncomingSignedThread(pullRes.bundle, state.threads);
         await saveIncomingBundleMedia(pullRes.bundle.media || []);
         const incoming = validated.thread;
+        const senderFp = String(payload.senderFp || '').toLowerCase();
         incoming.isContact = true;
         incoming.contactMeta = {
-          name: payload.senderName || payload.senderFp || 'Contact',
-          publicId: String(payload.senderFp || '').toLowerCase(),
+          name: senderFp || 'Unknown Contact',
+          publicId: senderFp,
         };
         incoming.sync = {
           relayUrl: payload.relayUrl || relayUrl,
