@@ -300,6 +300,18 @@ a{color:var(--accent)}button{font:inherit;cursor:pointer;border:none;background:
 .count{margin-left:4px;padding:1px 6px;border-radius:999px;background:rgba(100,116,139,.14);font-size:.72rem}
 .date-pill{text-align:center;margin:18px 0 10px}.date-pill span{padding:4px 12px;border-radius:999px;background:var(--surface);border:1px solid var(--border);font-size:.74rem;font-weight:600;color:var(--muted)}
 .msg-row{display:flex;justify-content:flex-end;margin-top:8px}
+.toc{padding:14px 18px;border-radius:14px;background:var(--surface);border:1px solid var(--border);margin-bottom:16px}
+.toc-title{font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:0 0 8px}
+.toc ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px}
+.toc a{color:var(--text);text-decoration:none;font-size:.9rem;font-weight:550}
+.toc a:hover{color:var(--accent);text-decoration:underline}
+.book-chapter{padding:22px 24px;border-radius:14px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow);margin-bottom:16px;scroll-margin-top:16px}
+.book-chapter .msg-text{font-size:1rem;line-height:1.68}
+.book-chapter .msg-text h1{font-size:1.45rem;margin-top:0}
+.book-chapter .msg-text h2{font-size:1.22rem}
+.book-chapter-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.75rem;color:var(--muted);margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--border)}
+.book-chapter .att-img{max-height:460px}
+@media print{.toc{page-break-after:always}.book-chapter{box-shadow:none;break-inside:avoid}}
 .bubble{max-width:min(82%,560px);padding:10px 14px 8px;border-radius:16px 16px 4px 16px;background:var(--bubble);box-shadow:var(--shadow);overflow-wrap:anywhere}
 .msg-text{white-space:pre-wrap;font-size:.95rem}.msg-text h1,.msg-text h2,.msg-text h3{margin:8px 0 4px;line-height:1.25}.msg-text h1{font-size:1.25rem}.msg-text h2{font-size:1.1rem}.msg-text h3{font-size:1rem}.msg-text ul,.msg-text ol{margin:4px 0 6px;padding-left:20px}.msg-text li{margin:2px 0}.msg-text code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.86em;padding:1px 4px;border-radius:4px;background:rgba(128,128,128,.15)}.msg-text math[display="block"]{margin:8px 0;font-size:1.08em;overflow-x:auto}.msg-text pre{margin:6px 0;padding:8px 10px;border-radius:8px;background:rgba(128,128,128,.14);overflow-x:auto;font-size:.84rem}.msg-text pre code{padding:0;background:none}.msg-text blockquote{margin:6px 0;padding:4px 10px;border-left:3px solid #10b981;opacity:.9}.msg-text hr{border:0;border-top:1px solid var(--border);margin:8px 0}.msg-text table{border-collapse:collapse;margin:6px 0;font-size:.86rem;display:block;overflow-x:auto}.msg-text th,.msg-text td{border:1px solid var(--border);padding:4px 8px;text-align:left}.msg-text li.md-task{list-style:none;margin-left:-16px}.msg-meta{text-align:right;font-size:.72rem;color:var(--meta);margin-top:4px}
 .att-list{display:flex;flex-direction:column;gap:8px;margin-bottom:6px}
@@ -565,9 +577,12 @@ async function verifyChainClient(b){
 function renderBundle(b){
   document.title=b.title;
   const root=document.getElementById('reader');root.hidden=false;root.innerHTML='';
+  let viewMode='book';
   const bar=document.createElement('div');bar.className='topbar';
-  bar.innerHTML=(SHOW_BACK?'<a class="back" href="../">← All Threads</a>':'<span></span>')+'<div style="display:flex;gap:8px;align-items:center"><button type="button" class="f-pill" onclick="window.print()">Print / PDF</button><span class="badge">Published</span></div>';
+  bar.innerHTML=(SHOW_BACK?'<a class="back" href="../">← All Threads</a>':'<span></span>')+'<div style="display:flex;gap:8px;align-items:center"><button type="button" id="view-toggle-btn" class="f-pill">Chat View</button><button type="button" class="f-pill" onclick="window.print()">Print / PDF</button><span class="badge">Published</span></div>';
   root.appendChild(bar);
+  const viewToggleBtn=bar.querySelector('#view-toggle-btn');
+  viewToggleBtn.onclick=()=>{viewMode=viewMode==='book'?'chat':'book';viewToggleBtn.textContent=viewMode==='book'?'Chat View':'Book View';drawPanel();};
   const hero=document.createElement('div');hero.className='hero';
   const av=document.createElement('div');av.className='avatar';av.style.background=b.color||'#10b981';
   av.textContent=(b.title||'#').trim().split(/\\s+/).slice(0,2).map(w=>w[0]||'').join('').toUpperCase()||'#';
@@ -669,16 +684,39 @@ function renderBundle(b){
     panel.innerHTML='';
     searchWrap.hidden=(active!=='messages');
     if(active==='messages'){
-      let lastDay='',shown=0;
-      for(const m of (b.messages||[])){
-        if(filterKind!=='all'&&(m.kind||'message')!==filterKind)continue;
+      let lastDay='',shown=0,chapIdx=0;
+      const filtered=(b.messages||[]).filter(m=>{
+        if(filterKind!=='all'&&(m.kind||'message')!==filterKind)return false;
         if(query){
           const hay=((m.text||'')+' '+(m.author?m.author.name:'')+' '+(m.ledger?m.ledger.ref+' '+m.ledger.amount+' '+m.ledger.currency:'')).toLowerCase();
-          if(!hay.includes(query))continue;
+          if(!hay.includes(query))return false;
         }
+        return true;
+      });
+      const chapterTitle=(m,n)=>{
+        const lines=String(m.text||'').split(/\\r?\\n/).map(s=>s.trim()).filter(Boolean);
+        const h=lines.find(l=>/^#{1,6}\\s+/.test(l));
+        const raw=(h?h.replace(/^#{1,6}\\s+/,''):(lines[0]||'')).replace(/[*_\`~]/g,'').trim();
+        return raw?(raw.length>64?raw.slice(0,64)+'…':raw):('Chapter '+n);
+      };
+      if(viewMode==='book'){
+        const chapMsgs=filtered.filter(m=>m.kind!=='cosign'&&m.kind!=='challenge');
+        if(chapMsgs.length>1){
+          const toc=document.createElement('nav');toc.className='toc';
+          const tt=document.createElement('div');tt.className='toc-title';tt.textContent='Contents ('+chapMsgs.length+' chapters)';
+          const ol=document.createElement('ol');
+          chapMsgs.forEach((m,idx)=>{
+            const li=document.createElement('li');
+            const a=document.createElement('a');a.href='#ch-'+(idx+1);a.textContent=chapterTitle(m,idx+1);
+            li.appendChild(a);ol.appendChild(li);
+          });
+          toc.append(tt,ol);panel.appendChild(toc);
+        }
+      }
+      for(const m of filtered){
         shown++;
         const d=fmtDate(m.createdAt);
-        if(d!==lastDay){const dp=document.createElement('div');dp.className='date-pill';const sp=document.createElement('span');sp.textContent=d;dp.appendChild(sp);panel.appendChild(dp);lastDay=d;}
+        if(viewMode==='chat'&&d!==lastDay){const dp=document.createElement('div');dp.className='date-pill';const sp=document.createElement('span');sp.textContent=d;dp.appendChild(sp);panel.appendChild(dp);lastDay=d;}
         if(m.kind==='cosign'&&m.author){
           const cs=document.createElement('div');cs.className='cosign-box';
           cs.textContent='✓ Co-signed by '+m.author.name+(m.author.role?' ('+m.author.role+')':'')+' · '+m.author.fingerprint+' · Node #'+m.index+' · '+fmtTime(m.createdAt);
@@ -690,9 +728,20 @@ function renderBundle(b){
           const sp=document.createElement('span');sp.textContent=(m.text||'')+' — requested by '+m.author.name+(m.author.role?' ('+m.author.role+')':'')+' · '+fmtTime(m.createdAt);
           ch.append(st,sp);panel.appendChild(ch);continue;
         }
-        const row=document.createElement('div');row.className='msg-row';
-        if(b.verifiable&&m.author&&firstAuthorFp&&m.author.fingerprint!==firstAuthorFp)row.classList.add('other');
-        const bub=document.createElement('div');bub.className='bubble'+(m.kind==='decision'?' decision':'');
+        chapIdx++;
+        const isBook=viewMode==='book';
+        const row=document.createElement(isBook?'article':'div');
+        row.className=isBook?'book-chapter':'msg-row';
+        if(isBook)row.id='ch-'+chapIdx;
+        if(!isBook&&b.verifiable&&m.author&&firstAuthorFp&&m.author.fingerprint!==firstAuthorFp)row.classList.add('other');
+        const bub=isBook?row:document.createElement('div');
+        if(!isBook)bub.className='bubble'+(m.kind==='decision'?' decision':'');
+        if(isBook){
+          const cb=document.createElement('div');cb.className='book-chapter-bar';
+          const cl=document.createElement('span');cl.textContent='Chapter '+chapIdx+(m.index?' · #'+m.index:'');
+          const cr=document.createElement('span');cr.textContent=d+' · '+fmtTime(m.createdAt);
+          cb.append(cl,cr);bub.appendChild(cb);
+        }
         if(b.verifiable&&m.author){
           const aln=document.createElement('div');aln.className='author-line';
           aln.textContent=m.author.name+(m.author.role?' ('+m.author.role+')':'')+' · '+m.author.fingerprint;
@@ -721,8 +770,11 @@ function renderBundle(b){
           renderMarkdown(tx,m.text);
           bub.appendChild(tx);
         }
-        const mt=document.createElement('div');mt.className='msg-meta';mt.textContent=(m.index?'#'+m.index+' · ':'')+fmtTime(m.createdAt);
-        bub.appendChild(mt);row.appendChild(bub);panel.appendChild(row);
+        if(!isBook){
+          const mt=document.createElement('div');mt.className='msg-meta';mt.textContent=(m.index?'#'+m.index+' · ':'')+fmtTime(m.createdAt);
+          bub.appendChild(mt);row.appendChild(bub);
+        }
+        panel.appendChild(row);
       }
       if(!shown){panel.innerHTML='<div class="empty">No matching messages.</div>';}
     } else if(active==='gallery'){
