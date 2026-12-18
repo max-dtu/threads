@@ -3419,8 +3419,8 @@
         'Anchor proof on Bitcoin (OpenTimestamps)?\n\n' +
           '• Locks this thread so messages cannot be edited or deleted\n' +
           '• Anchors only a 32-byte SHA-256 hash on Bitcoin (never your text or files)\n' +
-          '• Proves these messages existed at this exact time\n' +
-          '• Free & permanent — cannot be undone'
+          '• It is mathematically impossible to reverse a SHA-256 hash back into a message — nobody looking at Bitcoin can tell what it is or even that it came from Threads.\n' +
+          '• Proves these messages existed at this exact time (free & permanent)'
       );
       if (!confirmed) return;
 
@@ -3453,8 +3453,8 @@
     const confirmed = window.confirm(
       'Anchor proof on Bitcoin (OpenTimestamps)?\n\n' +
         '• Anchors only a 32-byte SHA-256 hash on Bitcoin (never your text or files)\n' +
-        '• Proves all messages up to now existed at this exact time\n' +
-        '• Free & permanent — cannot be undone'
+        '• It is mathematically impossible to reverse a SHA-256 hash back into a message — nobody looking at Bitcoin can tell what it is or even that it came from Threads.\n' +
+        '• Proves all messages up to now existed at this exact time (free & permanent)'
     );
     if (!confirmed) return;
 
