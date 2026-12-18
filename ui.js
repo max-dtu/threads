@@ -122,18 +122,31 @@
     const MNS = 'http://www.w3.org/1998/Math/MathML';
     const SYM = {
       alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', varepsilon: 'ε',
-      zeta: 'ζ', eta: 'η', theta: 'θ', lambda: 'λ', mu: 'μ', nu: 'ν', xi: 'ξ',
-      pi: 'π', rho: 'ρ', sigma: 'σ', tau: 'τ', phi: 'φ', varphi: 'φ', chi: 'χ',
-      psi: 'ψ', omega: 'ω', Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ',
-      Pi: 'Π', Sigma: 'Σ', Phi: 'Φ', Psi: 'Ψ', Omega: 'Ω',
+      zeta: 'ζ', eta: 'η', theta: 'θ', vartheta: 'ϑ', iota: 'ι', kappa: 'κ',
+      lambda: 'λ', mu: 'μ', nu: 'ν', xi: 'ξ', pi: 'π', rho: 'ρ', sigma: 'σ',
+      tau: 'τ', upsilon: 'υ', phi: 'φ', varphi: 'φ', chi: 'χ', psi: 'ψ', omega: 'ω',
+      Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ', Xi: 'Ξ', Pi: 'Π',
+      Sigma: 'Σ', Phi: 'Φ', Psi: 'Ψ', Omega: 'Ω', ell: 'ℓ', hbar: 'ℏ',
       partial: '∂', nabla: '∇', infty: '∞', pm: '±', mp: '∓', times: '×',
-      cdot: '·', div: '÷', leq: '≤', le: '≤', geq: '≥', ge: '≥', neq: '≠', ne: '≠',
-      approx: '≈', equiv: '≡', propto: '∝', to: '→', rightarrow: '→', leftarrow: '←',
-      Rightarrow: '⇒', Leftarrow: '⇐', in: '∈', notin: '∉', subset: '⊂', cup: '∪',
-      cap: '∩', forall: '∀', exists: '∃', sum: '∑', prod: '∏', int: '∫',
-      ldots: '…', cdots: '⋯', quad: '\u2001', qquad: '\u2001\u2001',
+      cdot: '·', div: '÷', circ: '∘', star: '⋆', oplus: '⊕', otimes: '⊗',
+      leq: '≤', le: '≤', geq: '≥', ge: '≥', neq: '≠', ne: '≠',
+      approx: '≈', sim: '∼', simeq: '≃', cong: '≅', equiv: '≡', propto: '∝',
+      to: '→', rightarrow: '→', leftarrow: '←', mapsto: '↦',
+      Rightarrow: '⇒', Leftarrow: '⇐', implies: '⟹', iff: '⟺',
+      in: '∈', notin: '∉', subset: '⊂', subseteq: '⊆', supset: '⊃', supseteq: '⊇',
+      cup: '∪', cap: '∩', emptyset: '∅', varnothing: '∅',
+      forall: '∀', exists: '∃', neg: '¬', land: '∧', lor: '∨',
+      perp: '⊥', parallel: '∥', angle: '∠', triangle: '△',
+      therefore: '∴', because: '∵', sum: '∑', prod: '∏', int: '∫', iint: '∬', oint: '∮',
+      ldots: '…', cdots: '⋯', vdots: '⋮', ddots: '⋱',
+      langle: '⟨', rangle: '⟩', lceil: '⌈', rceil: '⌉', lfloor: '⌊', rfloor: '⌋',
+      quad: '\u2001', qquad: '\u2001\u2001',
     };
-    const OPS = new Set(['+', '-', '=', '<', '>', ',', ';', ':', '(', ')', '[', ']', '|', '/', '!', '∂', '∇', '±', '∓', '×', '·', '÷', '≤', '≥', '≠', '≈', '≡', '∝', '→', '←', '⇒', '⇐', '∈', '∉', '⊂', '∪', '∩', '∀', '∃', '∑', '∏', '∫']);
+    const OPS = new Set(['+', '-', '=', '<', '>', ',', ';', ':', '(', ')', '[', ']', '|', '/', '!', '∂', '∇', '±', '∓', '×', '·', '÷', '∘', '⋆', '⊕', '⊗', '≤', '≥', '≠', '≈', '∼', '≃', '≅', '≡', '∝', '→', '←', '↦', '⇒', '⇐', '⟹', '⟺', '∈', '∉', '⊂', '⊆', '⊃', '⊇', '∪', '∩', '∀', '∃', '¬', '∧', '∨', '⊥', '∥', '∴', '∵', '∑', '∏', '∫', '∬', '∮', '⟨', '⟩', '⌈', '⌉', '⌊', '⌋']);
+    const ACCENTS = { hat: '^', widehat: '^', bar: '¯', overline: '¯', vec: '→', tilde: '~', widetilde: '~', dot: '˙', ddot: '¨' };
+    const FUNCS = new Set(['sin', 'cos', 'tan', 'cot', 'sec', 'csc', 'arcsin', 'arccos', 'arctan', 'sinh', 'cosh', 'tanh', 'log', 'ln', 'exp', 'lim', 'limsup', 'liminf', 'sup', 'inf', 'max', 'min', 'arg', 'argmax', 'argmin', 'det', 'dim', 'Pr', 'deg', 'gcd', 'mod', 'softmax']);
+    const BB = { C: 'ℂ', E: '𝔼', F: '𝔽', H: 'ℍ', N: 'ℕ', P: 'ℙ', Q: 'ℚ', R: 'ℝ', Z: 'ℤ' };
+    const ENV_FENCE = { pmatrix: ['(', ')'], bmatrix: ['[', ']'], Bmatrix: ['{', '}'], vmatrix: ['|', '|'], Vmatrix: ['‖', '‖'], cases: ['{', ''] };
 
     function mEl(tag, ...kids) {
       const n = document.createElementNS(MNS, tag);
@@ -145,6 +158,42 @@
       const s = String(tex || '').replace(/\\_/g, '_');
       let i = 0;
       const skip = () => { while (i < s.length && /\s/.test(s[i])) i++; };
+      function readBraceText() {
+        skip();
+        let txt = '';
+        if (s[i] === '{') {
+          i++;
+          let depth = 1;
+          while (i < s.length && depth > 0) {
+            if (s[i] === '{') depth++;
+            else if (s[i] === '}') { depth--; if (depth === 0) { i++; break; } }
+            txt += s[i++];
+          }
+        }
+        return txt;
+      }
+      function readEnv(envName) {
+        const endTok = '\\end{' + envName + '}';
+        const endIdx = s.indexOf(endTok, i);
+        const body = endIdx === -1 ? s.slice(i) : s.slice(i, endIdx);
+        i = endIdx === -1 ? s.length : endIdx + endTok.length;
+        const tbl = mEl('mtable');
+        for (const rawRow of body.split(/\\\\/)) {
+          if (!rawRow.trim()) continue;
+          const tr = mEl('mtr');
+          for (const cell of rawRow.split('&')) {
+            tr.appendChild(mEl('mtd', renderTex(cell, false).firstChild || mEl('mrow')));
+          }
+          tbl.appendChild(tr);
+        }
+        const f = ENV_FENCE[envName];
+        if (!f) return tbl;
+        const parts = [];
+        if (f[0]) parts.push(mEl('mo', f[0]));
+        parts.push(tbl);
+        if (f[1]) parts.push(mEl('mo', f[1]));
+        return mEl('mrow', ...parts);
+      }
       function readAtom() {
         skip();
         if (i >= s.length) return mEl('mrow');
@@ -159,27 +208,52 @@
           i++;
           if (i < s.length && !/[a-zA-Z]/.test(s[i])) {
             const c = s[i++];
-            return mEl('mo', c === ',' ? '\u2009' : c);
+            return mEl('mo', c === ',' ? '\u2009' : c === ';' ? '\u2005' : c === ' ' ? '\u00a0' : c);
           }
           let cmd = '';
           while (i < s.length && /[a-zA-Z]/.test(s[i])) cmd += s[i++];
-          if (cmd === 'frac') return mEl('mfrac', readAtom(), readAtom());
-          if (cmd === 'sqrt') return mEl('msqrt', readAtom());
-          if (cmd === 'text' || cmd === 'mathrm' || cmd === 'operatorname') {
-            skip();
-            let txt = '';
-            if (s[i] === '{') {
-              i++;
-              let depth = 1;
-              while (i < s.length && depth > 0) {
-                if (s[i] === '{') depth++;
-                else if (s[i] === '}') { depth--; if (depth === 0) { i++; break; } }
-                txt += s[i++];
-              }
-            }
-            return mEl('mtext', txt);
+          if (cmd === 'begin') return readEnv(readBraceText());
+          if (cmd === 'frac' || cmd === 'dfrac' || cmd === 'tfrac') return mEl('mfrac', readAtom(), readAtom());
+          if (cmd === 'binom') {
+            const f = mEl('mfrac', readAtom(), readAtom());
+            f.setAttribute('linethickness', '0');
+            return mEl('mrow', mEl('mo', '('), f, mEl('mo', ')'));
           }
-          if (cmd === 'left' || cmd === 'right') return readAtom();
+          if (cmd === 'sqrt') {
+            skip();
+            if (s[i] === '[') {
+              i++;
+              const idx = readSeq(']');
+              if (s[i] === ']') i++;
+              return mEl('mroot', readAtom(), idx);
+            }
+            return mEl('msqrt', readAtom());
+          }
+          if (ACCENTS[cmd]) {
+            const ov = mEl('mover', readAtom(), mEl('mo', ACCENTS[cmd]));
+            ov.setAttribute('accent', 'true');
+            return ov;
+          }
+          if (cmd === 'text' || cmd === 'mathrm' || cmd === 'operatorname') return mEl('mtext', readBraceText());
+          if (cmd === 'mathbb') {
+            const raw = readBraceText();
+            return mEl('mi', raw.split('').map((c) => BB[c] || c).join(''));
+          }
+          if (cmd === 'mathbf' || cmd === 'boldsymbol' || cmd === 'bm' || cmd === 'mathcal') {
+            const node = readAtom();
+            node.setAttribute('mathvariant', cmd === 'mathcal' ? 'script' : 'bold');
+            return node;
+          }
+          if (FUNCS.has(cmd)) {
+            const fn = mEl('mi', cmd);
+            fn.setAttribute('mathvariant', 'normal');
+            return fn;
+          }
+          if (cmd === 'left' || cmd === 'right' || cmd === 'big' || cmd === 'Big' || cmd === 'bigg') {
+            skip();
+            if (s[i] === '.') { i++; return mEl('mrow'); }
+            return readAtom();
+          }
           if (SYM[cmd]) return mEl(OPS.has(SYM[cmd]) ? 'mo' : 'mi', SYM[cmd]);
           return mEl('mi', cmd);
         }
