@@ -154,6 +154,7 @@
   let composerKind = 'message'; // 'message' | 'ledger' | 'decision'
   let ledgerDirection = 'in'; // 'in' | 'out'
   let searchQuery = '';
+  let contactsMode = false;
   let activeThreadTab = 'messages'; // 'messages' | 'gallery' | 'documents' | 'audio'
   let editingMessageId = null;
   let modalMode = 'create'; // 'create' | 'rename'
@@ -196,6 +197,12 @@
     dataMenuBtn: document.getElementById('data-menu-btn'),
     dataMenu: document.getElementById('data-menu'),
     newThreadBtn: document.getElementById('new-thread-btn'),
+    contactsTabBtn: document.getElementById('contacts-tab-btn'),
+    addContactDialog: document.getElementById('add-contact-dialog'),
+    addContactForm: document.getElementById('add-contact-form'),
+    contactNameInput: document.getElementById('contact-name-input'),
+    contactIdInput: document.getElementById('contact-id-input'),
+    contactCancelBtn: document.getElementById('contact-cancel-btn'),
     emptyNewThreadBtn: document.getElementById('empty-new-thread-btn'),
     threadSearch: document.getElementById('thread-search'),
     threadList: document.getElementById('thread-list'),
@@ -666,9 +673,48 @@
     return false;
   }
 
+  function openAddContactDialog() {
+    if (!el.addContactDialog) return;
+    if (el.contactNameInput) el.contactNameInput.value = '';
+    if (el.contactIdInput) el.contactIdInput.value = '';
+    el.addContactDialog.showModal();
+    if (el.contactNameInput) requestAnimationFrame(() => el.contactNameInput.focus());
+  }
+
   function renderThreadList() {
-    const threads = getSortedFilteredThreads();
+    let threads = getSortedFilteredThreads();
+    if (contactsMode) {
+      threads = threads.filter((th) => Boolean(th.isContact));
+    }
     el.threadList.innerHTML = '';
+
+    if (contactsMode) {
+      if (threads.length === 0) {
+        if (searchQuery.trim()) {
+          el.threadList.appendChild(h('div', { className: 'thread-list-empty' }, t('noMatches')));
+          return;
+        }
+        el.threadList.appendChild(
+          h(
+            'div',
+            { className: 'thread-list-empty', style: 'display:flex;flex-direction:column;align-items:center;gap:12px' },
+            h('strong', { style: 'font-size:1rem;color:var(--text-primary)' }, 'Contacts'),
+            h('span', null, 'No contacts yet.'),
+            h('button', { type: 'button', className: 'btn btn-primary small-btn', onclick: openAddContactDialog }, '+ Add Contact')
+          )
+        );
+        return;
+      }
+
+      el.threadList.appendChild(
+        h(
+          'div',
+          { className: 'contacts-header-row' },
+          h('span', { className: 'thread-section-header', style: 'padding:0' }, `Contacts (${threads.length})`),
+          h('button', { type: 'button', className: 'btn btn-primary small-btn', onclick: openAddContactDialog }, '+ Add Contact')
+        )
+      );
+    }
 
     if (threads.length === 0) {
       if (searchQuery.trim()) {
@@ -1796,7 +1842,7 @@
   function pruneEmptyDraftThreads(keepThreadId = null) {
     const before = state.threads.length;
     state.threads = state.threads.filter((t) => {
-      if (!t || t.id === keepThreadId) return true;
+      if (!t || t.id === keepThreadId || t.isContact) return true;
       const isEmpty = !Array.isArray(t.messages) || t.messages.length === 0;
       const isDraft = !t.listedOnBoard && !t.published && !t.sync && !t.joinedAsViewer;
       return !(isEmpty && isDraft);
@@ -4924,6 +4970,58 @@
   // ---------- Events ----------
   function bindEvents() {
     el.newThreadBtn.addEventListener('click', createInstantPrivateThread);
+
+    if (el.contactsTabBtn) {
+      el.contactsTabBtn.addEventListener('click', () => {
+        contactsMode = !contactsMode;
+        el.contactsTabBtn.classList.toggle('is-active', contactsMode);
+        el.contactsTabBtn.setAttribute('aria-pressed', String(contactsMode));
+        if (contactsMode) {
+          state.activeThreadId = null;
+          pruneEmptyDraftThreads(null);
+          el.app.setAttribute('data-view', 'list');
+          if (window.location.hash.startsWith('#/thread/')) {
+            window.history.replaceState({}, '', window.location.pathname + window.location.search);
+          }
+        }
+        renderThreadList();
+      });
+    }
+
+    if (el.contactCancelBtn && el.addContactDialog) {
+      el.contactCancelBtn.addEventListener('click', () => el.addContactDialog.close());
+    }
+    if (el.addContactDialog) {
+      el.addContactDialog.addEventListener('click', (e) => {
+        if (e.target === el.addContactDialog) el.addContactDialog.close();
+      });
+    }
+    if (el.addContactForm) {
+      el.addContactForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const name = (el.contactNameInput && el.contactNameInput.value.trim()) || '';
+        const publicId = (el.contactIdInput && el.contactIdInput.value.trim()) || '';
+        if (!name) return;
+        const now = Date.now();
+        const thread = {
+          id: createId(),
+          title: name,
+          color: COLORS[state.threads.length % COLORS.length],
+          pinned: false,
+          verifiable: false,
+          isContact: true,
+          ...(publicId ? { contactMeta: { name, publicId } } : { contactMeta: { name } }),
+          createdAt: now,
+          updatedAt: now,
+          messages: [],
+        };
+        state.threads.unshift(thread);
+        if (el.addContactDialog) el.addContactDialog.close();
+        await persistState();
+        selectThread(thread.id);
+        showToast(`✓ Contact "${name}" added`);
+      });
+    }
     if (el.emptyNewThreadBtn) {
       el.emptyNewThreadBtn.addEventListener('click', createInstantPrivateThread);
     }

@@ -1,10 +1,12 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Threads — Private Messaging &amp; Verified Community Trust</title>
-  <meta name="description" content="Private local-first threads, verified school donations, direct services &amp; goods, and 4–6 person local clubs. Zero fees, end-to-end encrypted, English &amp; Arabic." />
+  <meta name="description"
+    content="Private local-first threads, verified school donations, direct services &amp; goods, and 4–6 person local clubs. Zero fees, end-to-end encrypted, English &amp; Arabic." />
   <meta name="theme-color" content="#10b981" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -13,138 +15,171 @@
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Threads" />
   <meta property="og:title" content="Threads — Private Messaging &amp; Verified Community Trust" />
-  <meta property="og:description" content="Verified school donations, direct services &amp; goods, and 4–6 person local clubs. End-to-end encrypted, zero fees, English &amp; Arabic." />
+  <meta property="og:description"
+    content="Verified school donations, direct services &amp; goods, and 4–6 person local clubs. End-to-end encrypted, zero fees, English &amp; Arabic." />
   <meta property="og:url" content="https://max-dtu.github.io/threads/" />
   <meta property="og:image" content="https://max-dtu.github.io/threads/og-card.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Threads — Private Messaging &amp; Verified Community Trust" />
-  <meta name="twitter:description" content="Verified school donations, direct services &amp; goods, and 4–6 person local clubs. End-to-end encrypted, zero fees." />
+  <meta name="twitter:description"
+    content="Verified school donations, direct services &amp; goods, and 4–6 person local clubs. End-to-end encrypted, zero fees." />
   <meta name="twitter:image" content="https://max-dtu.github.io/threads/og-card.png" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=threads" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <link rel="stylesheet" href="styles.css" />
 </head>
+
 <body>
   <div id="app" class="app" data-view="list">
     <!-- Sidebar: Thread List -->
     <aside class="sidebar" aria-label="Threads">
       <header class="sidebar-header icon-top-bar">
         <a class="icon-btn" href="./directory.html" aria-label="Browse Marketplace" title="Browse Marketplace">
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="10"></circle>
             <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
           </svg>
         </a>
 
-        <button id="new-thread-btn" class="primary-icon-btn" type="button" aria-label="Create Private Thread" title="Create Private Thread">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <button id="contacts-tab-btn" class="icon-btn" type="button" aria-label="Contacts" title="Contacts" aria-pressed="false">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+            <circle cx="9" cy="7" r="4"></circle>
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+          </svg>
+        </button>
+
+        <button id="new-thread-btn" class="primary-icon-btn" type="button" aria-label="Create Private Thread"
+          title="Create Private Thread">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="12" y1="5" x2="12" y2="19"></line>
             <line x1="5" y1="12" x2="19" y2="12"></line>
           </svg>
         </button>
 
         <div class="dropdown">
-          <button id="data-menu-btn" class="icon-btn" type="button" aria-label="More options" aria-haspopup="true" aria-expanded="false" title="More">
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <button id="data-menu-btn" class="icon-btn" type="button" aria-label="More options" aria-haspopup="true"
+            aria-expanded="false" title="More">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="1"></circle>
               <circle cx="12" cy="5" r="1"></circle>
               <circle cx="12" cy="19" r="1"></circle>
             </svg>
           </button>
           <div id="data-menu" class="dropdown-menu" role="menu" hidden>
-            <button id="quick-lock-btn" type="button" class="dropdown-item" data-action="lock-now" role="menuitem" hidden>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <button id="quick-lock-btn" type="button" class="dropdown-item" data-action="lock-now" role="menuitem"
+              hidden>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
                 <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
                 <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
               </svg>
               <span>Lock App Now</span>
             </button>
             <button type="button" class="dropdown-item" data-action="security-settings" role="menuitem">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
                 <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
                 <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
               </svg>
               <span data-i18n="menuPasswordLock">Password Lock</span>
-              <span id="privacy-badge-text" class="privacy-badge" style="margin-inline-start:auto" data-i18n="local">Local</span>
+              <span id="privacy-badge-text" class="privacy-badge" style="margin-inline-start:auto"
+                data-i18n="local">Local</span>
             </button>
-              <button type="button" class="dropdown-item" data-action="publish-settings" role="menuitem">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="12" cy="12" r="10"></circle>
-                  <line x1="2" y1="12" x2="22" y2="12"></line>
-                  <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
-                </svg>
-                <span data-i18n="menuMyWebsite">My Website</span>
-              </button>
-              <button type="button" class="dropdown-item" data-action="identity-settings" role="menuitem">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-                </svg>
-                <span data-i18n="menuYourName">Your Name &amp; Role</span>
-              </button>
-              <a class="dropdown-item" href="./intros.html" role="menuitem" style="text-decoration:none">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                  <circle cx="9" cy="7" r="4"></circle>
-                  <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-                  <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-                </svg>
-                <span data-i18n="menuIntrosBoard">Family Introductions (Private)</span>
-              </a>
-              <button type="button" class="dropdown-item" data-action="toggle-theme" role="menuitem">
-                <svg class="icon-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="12" cy="12" r="5"></circle>
-                  <line x1="12" y1="1" x2="12" y2="3"></line>
-                  <line x1="12" y1="21" x2="12" y2="23"></line>
-                  <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-                  <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-                  <line x1="1" y1="12" x2="3" y2="12"></line>
-                  <line x1="21" y1="12" x2="23" y2="12"></line>
-                  <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-                  <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
-                </svg>
-                <svg class="icon-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-                </svg>
-                <span id="theme-menu-label">Dark Mode</span>
-              </button>
-              <div class="dropdown-divider"></div>
-              <button type="button" class="dropdown-item" data-action="export-all" role="menuitem">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                  <polyline points="7 10 12 15 17 10"></polyline>
-                  <line x1="12" y1="15" x2="12" y2="3"></line>
-                </svg>
-                <span data-i18n="menuExportBackup">Export JSON backup</span>
-              </button>
-              <button type="button" class="dropdown-item" data-action="import-all" role="menuitem">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                  <polyline points="17 8 12 3 7 8"></polyline>
-                  <line x1="12" y1="3" x2="12" y2="15"></line>
-                </svg>
-                <span data-i18n="menuImportBackup">Import JSON backup</span>
-              </button>
-              <div class="dropdown-divider"></div>
-              <button type="button" class="dropdown-item danger" data-action="clear-all" role="menuitem">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="3 6 5 6 21 6"></polyline>
-                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                </svg>
-                <span data-i18n="menuEraseAll">Erase all local data</span>
-              </button>
+            <button type="button" class="dropdown-item" data-action="publish-settings" role="menuitem">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="2" y1="12" x2="22" y2="12"></line>
+                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z">
+                </path>
+              </svg>
+              <span data-i18n="menuMyWebsite">My Website</span>
+            </button>
+            <button type="button" class="dropdown-item" data-action="identity-settings" role="menuitem">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+              </svg>
+              <span data-i18n="menuYourName">Your Name &amp; Role</span>
+            </button>
+            <a class="dropdown-item" href="./intros.html" role="menuitem" style="text-decoration:none">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                <circle cx="9" cy="7" r="4"></circle>
+                <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+              </svg>
+              <span data-i18n="menuIntrosBoard">Family Introductions (Private)</span>
+            </a>
+            <button type="button" class="dropdown-item" data-action="toggle-theme" role="menuitem">
+              <svg class="icon-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="5"></circle>
+                <line x1="12" y1="1" x2="12" y2="3"></line>
+                <line x1="12" y1="21" x2="12" y2="23"></line>
+                <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+                <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+                <line x1="1" y1="12" x2="3" y2="12"></line>
+                <line x1="21" y1="12" x2="23" y2="12"></line>
+                <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+                <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+              </svg>
+              <svg class="icon-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+              </svg>
+              <span id="theme-menu-label">Dark Mode</span>
+            </button>
+            <div class="dropdown-divider"></div>
+            <button type="button" class="dropdown-item" data-action="export-all" role="menuitem">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span data-i18n="menuExportBackup">Export JSON backup</span>
+            </button>
+            <button type="button" class="dropdown-item" data-action="import-all" role="menuitem">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="3" x2="12" y2="15"></line>
+              </svg>
+              <span data-i18n="menuImportBackup">Import JSON backup</span>
+            </button>
+            <div class="dropdown-divider"></div>
+            <button type="button" class="dropdown-item danger" data-action="clear-all" role="menuitem">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="3 6 5 6 21 6"></polyline>
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+              </svg>
+              <span data-i18n="menuEraseAll">Erase all local data</span>
+            </button>
           </div>
         </div>
       </header>
 
       <div class="search-wrap">
-        <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="11" cy="11" r="8"></circle>
           <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
         </svg>
-        <input id="thread-search" class="search-input" type="search" data-i18n-placeholder="searchPlaceholder" placeholder="Search threads or messages..." autocomplete="off" aria-label="Search threads or messages" />
+        <input id="thread-search" class="search-input" type="search" data-i18n-placeholder="searchPlaceholder"
+          placeholder="Search threads or messages..." autocomplete="off" aria-label="Search threads or messages" />
       </div>
 
       <div id="thread-list" class="thread-list" role="listbox" aria-label="Thread list"></div>
@@ -155,7 +190,8 @@
       <!-- Drag & Drop Overlay -->
       <div id="drop-overlay" class="drop-overlay" hidden>
         <div class="drop-overlay-card">
-          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
             <polyline points="17 8 12 3 7 8"></polyline>
             <line x1="12" y1="3" x2="12" y2="15"></line>
@@ -169,21 +205,38 @@
         <div class="welcome-hub">
           <div class="welcome-header">
             <div class="empty-icon" aria-hidden="true">
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path>
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                stroke-linecap="round" stroke-linejoin="round">
+                <path
+                  d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z">
+                </path>
               </svg>
             </div>
             <h2 data-i18n="emptyHeading">Welcome to Threads</h2>
             <p class="empty-desc">
-              <span data-i18n="emptyDescLead">Privacy-first, local-only messaging and verifiable community trust.</span><br />
+              <span data-i18n="emptyDescLead">Privacy-first, local-only messaging and verifiable community
+                trust.</span><br />
               <span data-i18n="emptyDescClick">Click</span>
               <strong data-i18n="emptyBrowseLabel">Browse</strong>
-              <svg class="inline-hint-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon></svg>,
+              <svg class="inline-hint-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"></circle>
+                <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+              </svg>,
               <strong data-i18n="emptyNewLabel">New Private Thread</strong>
-              <svg class="inline-hint-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+              <svg class="inline-hint-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
               <span data-i18n="emptyOrLabel">or</span>
               <strong data-i18n="emptyMoreLabel">More</strong>
-              <svg class="inline-hint-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1"></circle><circle cx="12" cy="5" r="1"></circle><circle cx="12" cy="19" r="1"></circle></svg>.
+              <svg class="inline-hint-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="1"></circle>
+                <circle cx="12" cy="5" r="1"></circle>
+                <circle cx="12" cy="19" r="1"></circle>
+              </svg>.
             </p>
           </div>
         </div>
@@ -194,7 +247,8 @@
         <header class="chat-header">
           <div class="chat-header-left">
             <button id="back-btn" class="icon-btn back-btn" type="button" aria-label="Back to threads">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="15 18 9 12 15 6"></polyline>
               </svg>
             </button>
@@ -209,32 +263,41 @@
           </div>
 
           <div class="header-actions">
-            <button id="put-on-chain-btn" class="publish-btn" type="button" title="Anchor only a private SHA-256 proof hash on Bitcoin — your messages stay private on this device">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <button id="put-on-chain-btn" class="publish-btn" type="button"
+              title="Anchor only a private SHA-256 proof hash on Bitcoin — your messages stay private on this device">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
               </svg>
               <span id="put-on-chain-label">Chain</span>
             </button>
 
             <button id="publish-thread-btn" class="publish-btn" type="button" title="Publish or share this thread">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="10"></circle>
                 <line x1="2" y1="12" x2="22" y2="12"></line>
-                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z">
+                </path>
               </svg>
               <span id="publish-btn-label">Publish</span>
             </button>
 
             <button id="pin-thread-btn" class="icon-btn" type="button" aria-label="Pin thread" title="Pin thread">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
                 <line x1="12" y1="17" x2="12" y2="22"></line>
-                <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"></path>
+                <path
+                  d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z">
+                </path>
               </svg>
             </button>
 
             <div class="dropdown">
-              <button id="thread-menu-btn" class="icon-btn" type="button" aria-label="Thread options" aria-haspopup="true" aria-expanded="false" title="Thread options">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <button id="thread-menu-btn" class="icon-btn" type="button" aria-label="Thread options"
+                aria-haspopup="true" aria-expanded="false" title="Thread options">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round">
                   <circle cx="12" cy="12" r="1"></circle>
                   <circle cx="12" cy="5" r="1"></circle>
                   <circle cx="12" cy="19" r="1"></circle>
@@ -242,14 +305,16 @@
               </button>
               <div id="thread-menu" class="dropdown-menu" role="menu" hidden>
                 <button type="button" class="dropdown-item" data-action="rename-thread" role="menuitem">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
                     <path d="M12 20h9"></path>
                     <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
                   </svg>
                   Rename thread
                 </button>
                 <button type="button" class="dropdown-item" data-action="export-thread" role="menuitem">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
                     <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
                     <polyline points="14 2 14 8 20 8"></polyline>
                     <line x1="16" y1="13" x2="8" y2="13"></line>
@@ -258,15 +323,19 @@
                   Export as Markdown
                 </button>
                 <button type="button" class="dropdown-item" data-action="export-html" role="menuitem">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
                     <circle cx="12" cy="12" r="10"></circle>
                     <line x1="2" y1="12" x2="22" y2="12"></line>
-                    <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+                    <path
+                      d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z">
+                    </path>
                   </svg>
                   <span id="menu-export-html-label">Save Webpage (.html)</span>
                 </button>
                 <button type="button" class="dropdown-item" data-action="pdf-report" role="menuitem" hidden>
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
                     <polyline points="6 9 6 2 18 2 18 9"></polyline>
                     <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
                     <rect x="6" y="14" width="12" height="8"></rect>
@@ -275,7 +344,8 @@
                 </button>
                 <div class="dropdown-divider"></div>
                 <button type="button" class="dropdown-item danger" data-action="delete-thread" role="menuitem">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
                     <polyline points="3 6 5 6 21 6"></polyline>
                     <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
                   </svg>
@@ -287,14 +357,17 @@
         </header>
 
         <div class="thread-tabs" role="tablist" aria-label="Thread sections">
-          <button id="tab-messages" class="thread-tab is-active" type="button" role="tab" aria-selected="true" data-tab="messages">
+          <button id="tab-messages" class="thread-tab is-active" type="button" role="tab" aria-selected="true"
+            data-tab="messages">
             <span data-i18n="tabMessages">Messages</span>
           </button>
           <button id="tab-gallery" class="thread-tab" type="button" role="tab" aria-selected="false" data-tab="gallery">
             <span data-i18n="tabGallery">Gallery</span> <span id="tab-count-gallery" class="tab-count" hidden>0</span>
           </button>
-          <button id="tab-documents" class="thread-tab" type="button" role="tab" aria-selected="false" data-tab="documents">
-            <span data-i18n="tabDocuments">Documents</span> <span id="tab-count-documents" class="tab-count" hidden>0</span>
+          <button id="tab-documents" class="thread-tab" type="button" role="tab" aria-selected="false"
+            data-tab="documents">
+            <span data-i18n="tabDocuments">Documents</span> <span id="tab-count-documents" class="tab-count"
+              hidden>0</span>
           </button>
           <button id="tab-audio" class="thread-tab" type="button" role="tab" aria-selected="false" data-tab="audio">
             <span data-i18n="tabAudio">Audio</span> <span id="tab-count-audio" class="tab-count" hidden>0</span>
@@ -306,19 +379,29 @@
 
         <div id="chain-bar" class="chain-bar" hidden>
           <div class="chain-bar-status">
-            <button id="chain-status-pill" class="chain-pill" type="button" title="Click for technical details &amp; participants" style="cursor:pointer" data-i18n="checking">Checking…</button>
+            <button id="chain-status-pill" class="chain-pill" type="button"
+              title="Click for technical details &amp; participants" style="cursor:pointer"
+              data-i18n="checking">Checking…</button>
           </div>
           <div class="chain-bar-actions">
-            <button id="cosign-btn" class="jump-pill-btn" type="button" title="Add your official sign-off to this record" data-i18n="signOff">Sign Off</button>
-            <button id="invite-voucher-btn" class="jump-pill-btn" type="button" title="Copy a one-click link for a school principal or NGO to vouch for this listing">Invite Voucher</button>
-            <button id="challenge-btn" class="jump-pill-btn" type="button" title="Ask the other person for a fresh photo/video proof with a unique code" data-i18n="askForProof">Ask for Proof</button>
+            <button id="cosign-btn" class="jump-pill-btn" type="button"
+              title="Add your official sign-off to this record" data-i18n="signOff">Sign Off</button>
+            <button id="invite-voucher-btn" class="jump-pill-btn" type="button"
+              title="Copy a one-click link for a school principal or NGO to vouch for this listing">Invite
+              Voucher</button>
+            <button id="challenge-btn" class="jump-pill-btn" type="button"
+              title="Ask the other person for a fresh photo/video proof with a unique code" data-i18n="askForProof">Ask
+              for Proof</button>
           </div>
           <div id="vouch-banner" class="vouch-banner" hidden>
-            <span id="vouch-banner-text">You were invited to vouch for this listing. Review the thread and tap Sign Off to verify it on Browse.</span>
-            <button id="vouch-banner-btn" class="btn btn-primary small-btn" type="button">✓ Vouch &amp; Sign Off</button>
+            <span id="vouch-banner-text">You were invited to vouch for this listing. Review the thread and tap Sign Off
+              to verify it on Browse.</span>
+            <button id="vouch-banner-btn" class="btn btn-primary small-btn" type="button">✓ Vouch &amp; Sign
+              Off</button>
           </div>
           <div id="readonly-banner" class="readonly-banner" hidden>
-            <span id="readonly-banner-text">🔒 Read-only public record — messages you send here go privately to the creator's Donor Inbox (keeping the public chain clean &amp; spam-free).</span>
+            <span id="readonly-banner-text">🔒 Read-only public record — messages you send here go privately to the
+              creator's Donor Inbox (keeping the public chain clean &amp; spam-free).</span>
           </div>
           <details id="donor-inbox-box" class="donor-inbox-box" hidden>
             <summary id="donor-inbox-summary">Incoming Donor Inquiries (0)</summary>
@@ -330,7 +413,8 @@
           <div id="tech-details-box" class="tech-details-box" hidden>
             <span id="chain-meta-text" class="chain-meta-text"></span>
             <div id="participants-strip" class="participants-strip" hidden></div>
-            <button id="anchor-btc-btn" class="jump-pill-btn" type="button" title="Submit SHA-256 hash to Bitcoin OpenTimestamps" data-i18n="reTimestamp">Re-timestamp now</button>
+            <button id="anchor-btc-btn" class="jump-pill-btn" type="button"
+              title="Submit SHA-256 hash to Bitcoin OpenTimestamps" data-i18n="reTimestamp">Re-timestamp now</button>
           </div>
         </div>
 
@@ -349,7 +433,8 @@
               <span id="editing-preview" class="editing-preview"></span>
             </div>
             <button id="cancel-edit-btn" class="icon-btn small" type="button" aria-label="Cancel editing">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                stroke-linecap="round" stroke-linejoin="round">
                 <line x1="18" y1="6" x2="6" y2="18"></line>
                 <line x1="6" y1="6" x2="18" y2="18"></line>
               </svg>
@@ -361,26 +446,35 @@
           <!-- Verifiable Entry Type Selector (Note / Ledger / Decision) -->
           <div id="entry-type-bar" class="entry-type-bar" hidden>
             <div class="entry-type-pills" role="radiogroup" aria-label="Entry type">
-              <button type="button" class="entry-pill is-active" data-kind="message" role="radio" aria-checked="true" data-i18n="kindNote">Note</button>
-              <button type="button" class="entry-pill" data-kind="ledger" role="radio" aria-checked="false" data-i18n="kindLedger">Ledger +/-</button>
-              <button type="button" class="entry-pill" data-kind="decision" role="radio" aria-checked="false" data-i18n="kindDecision">Decision</button>
+              <button type="button" class="entry-pill is-active" data-kind="message" role="radio" aria-checked="true"
+                data-i18n="kindNote">Note</button>
+              <button type="button" class="entry-pill" data-kind="ledger" role="radio" aria-checked="false"
+                data-i18n="kindLedger">Ledger +/-</button>
+              <button type="button" class="entry-pill" data-kind="decision" role="radio" aria-checked="false"
+                data-i18n="kindDecision">Decision</button>
             </div>
             <div id="ledger-fields" class="ledger-fields" hidden>
               <div class="dir-toggle">
                 <button id="ledger-dir-in" type="button" class="dir-btn is-in is-active" data-i18n="dirIn">+ In</button>
                 <button id="ledger-dir-out" type="button" class="dir-btn is-out" data-i18n="dirOut">- Out</button>
               </div>
-              <input id="ledger-amount" class="ledger-input amount" type="number" step="0.01" min="0" data-i18n-placeholder="amountPlaceholder" placeholder="Amount" aria-label="Amount" />
-              <input id="ledger-currency" class="ledger-input currency" type="text" value="USD" maxlength="6" placeholder="USD" aria-label="Currency" />
-              <input id="ledger-ref" class="ledger-input ref" type="text" maxlength="24" data-i18n-placeholder="refPlaceholder" placeholder="Ref (e.g. REF-4821)" aria-label="Reference code" />
-              <button id="ledger-ref-gen" class="jump-pill-btn" type="button" title="Generate anonymous receipt code" data-i18n="autoBtn">Auto</button>
+              <input id="ledger-amount" class="ledger-input amount" type="number" step="0.01" min="0"
+                data-i18n-placeholder="amountPlaceholder" placeholder="Amount" aria-label="Amount" />
+              <input id="ledger-currency" class="ledger-input currency" type="text" value="USD" maxlength="6"
+                placeholder="USD" aria-label="Currency" />
+              <input id="ledger-ref" class="ledger-input ref" type="text" maxlength="24"
+                data-i18n-placeholder="refPlaceholder" placeholder="Ref (e.g. REF-4821)" aria-label="Reference code" />
+              <button id="ledger-ref-gen" class="jump-pill-btn" type="button" title="Generate anonymous receipt code"
+                data-i18n="autoBtn">Auto</button>
             </div>
           </div>
 
           <!-- Voice Recording Bar -->
           <div id="recording-bar" class="recording-bar" hidden>
-            <button id="cancel-record-btn" class="icon-btn" type="button" aria-label="Cancel recording" title="Cancel recording">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <button id="cancel-record-btn" class="icon-btn" type="button" aria-label="Cancel recording"
+              title="Cancel recording">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="3 6 5 6 21 6"></polyline>
                 <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
               </svg>
@@ -390,8 +484,10 @@
               <span id="recording-timer" class="recording-timer">0:00</span>
               <span class="recording-hint">Recording voice note…</span>
             </div>
-            <button id="send-record-btn" class="send-btn" type="button" aria-label="Send voice note" title="Send voice note">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <button id="send-record-btn" class="send-btn" type="button" aria-label="Send voice note"
+              title="Send voice note">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                stroke-linecap="round" stroke-linejoin="round">
                 <line x1="22" y1="2" x2="11" y2="13"></line>
                 <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
               </svg>
@@ -399,30 +495,33 @@
           </div>
 
           <form id="composer-form" class="composer-form">
-            <textarea
-              id="message-input"
-              class="composer-input"
-              rows="1"
-              placeholder="Write a message, or paste/drop files..."
-              aria-label="Write a message"
-            ></textarea>
+            <textarea id="message-input" class="composer-input" rows="1"
+              placeholder="Write a message, or paste/drop files..." aria-label="Write a message"></textarea>
             <div class="composer-actions-row">
               <div class="composer-actions-left">
-                <button id="attach-btn" class="composer-tool-btn" type="button" aria-label="Attach files or images" title="Attach files or images">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path>
+                <button id="attach-btn" class="composer-tool-btn" type="button" aria-label="Attach files or images"
+                  title="Attach files or images">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <path
+                      d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48">
+                    </path>
                   </svg>
                 </button>
-                <button id="record-btn" class="composer-tool-btn" type="button" aria-label="Record voice note" title="Record voice note">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <button id="record-btn" class="composer-tool-btn" type="button" aria-label="Record voice note"
+                  title="Record voice note">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
                     <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
                     <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
                     <line x1="12" y1="19" x2="12" y2="23"></line>
                     <line x1="8" y1="23" x2="16" y2="23"></line>
                   </svg>
                 </button>
-                <button id="composer-templates-btn" class="composer-tool-btn" type="button" popovertarget="composer-templates-menu" aria-label="Insert template" title="Insert template">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <button id="composer-templates-btn" class="composer-tool-btn" type="button"
+                  popovertarget="composer-templates-menu" aria-label="Insert template" title="Insert template">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
                     <rect x="3" y="3" width="7" height="7" rx="1"></rect>
                     <rect x="14" y="3" width="7" height="7" rx="1"></rect>
                     <rect x="14" y="14" width="7" height="7" rx="1"></rect>
@@ -432,7 +531,8 @@
                 <div id="composer-templates-menu" class="composer-templates-menu" popover role="menu"></div>
               </div>
               <button id="send-btn" class="send-btn" type="submit" aria-label="Send message" disabled>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                  stroke-linecap="round" stroke-linejoin="round">
                   <line x1="22" y1="2" x2="11" y2="13"></line>
                   <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
                 </svg>
@@ -450,7 +550,8 @@
       <div class="modal-header">
         <h3 id="modal-title">New thread</h3>
         <button id="modal-close-btn" class="icon-btn small" type="button" aria-label="Close">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+            stroke-linecap="round" stroke-linejoin="round">
             <line x1="18" y1="6" x2="6" y2="18"></line>
             <line x1="6" y1="6" x2="18" y2="18"></line>
           </svg>
@@ -462,7 +563,8 @@
         </div>
 
         <label class="field-label" for="thread-name-input" data-i18n="threadNameLabel">Thread name</label>
-        <input id="thread-name-input" class="text-input" type="text" data-i18n-placeholder="threadNamePlaceholder" placeholder="e.g. Ideas, Groceries, Reading List" maxlength="60" required autocomplete="off" />
+        <input id="thread-name-input" class="text-input" type="text" data-i18n-placeholder="threadNamePlaceholder"
+          placeholder="e.g. Ideas, Groceries, Reading List" maxlength="60" required autocomplete="off" />
 
         <div class="color-picker-group" hidden>
           <span class="field-label" data-i18n="accentLabel">Accent</span>
@@ -473,7 +575,8 @@
           <input id="verifiable-checkbox" type="checkbox" />
           <div>
             <strong data-i18n="tamperProofTitle">Tamper-Proof Record</strong>
-            <span data-i18n="tamperProofDesc">Messages are signed with your name and cannot be edited or deleted once sent.</span>
+            <span data-i18n="tamperProofDesc">Messages are signed with your name and cannot be edited or deleted once
+              sent.</span>
           </div>
         </label>
 
@@ -491,7 +594,8 @@
       <div class="modal-header">
         <h3 id="security-modal-title">Local Encryption &amp; Lock</h3>
         <button id="security-close-btn" class="icon-btn small" type="button" aria-label="Close">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+            stroke-linecap="round" stroke-linejoin="round">
             <line x1="18" y1="6" x2="6" y2="18"></line>
             <line x1="6" y1="6" x2="18" y2="18"></line>
           </svg>
@@ -500,11 +604,14 @@
 
       <!-- Enable encryption form -->
       <form id="security-enable-form" class="modal-body" hidden>
-        <p class="modal-desc">Encrypt all threads, files, and voice notes at rest in IndexedDB using AES-256-GCM. Your passphrase never leaves this device and cannot be recovered if forgotten.</p>
+        <p class="modal-desc">Encrypt all threads, files, and voice notes at rest in IndexedDB using AES-256-GCM. Your
+          passphrase never leaves this device and cannot be recovered if forgotten.</p>
         <label class="field-label" for="passphrase-input">Passphrase</label>
-        <input id="passphrase-input" class="text-input" type="password" minlength="4" placeholder="Enter a passphrase (min 4 chars)" required autocomplete="new-password" />
+        <input id="passphrase-input" class="text-input" type="password" minlength="4"
+          placeholder="Enter a passphrase (min 4 chars)" required autocomplete="new-password" />
         <label class="field-label field-gap" for="passphrase-confirm-input">Confirm passphrase</label>
-        <input id="passphrase-confirm-input" class="text-input" type="password" minlength="4" placeholder="Repeat passphrase" required autocomplete="new-password" />
+        <input id="passphrase-confirm-input" class="text-input" type="password" minlength="4"
+          placeholder="Repeat passphrase" required autocomplete="new-password" />
         <p id="security-error" class="form-error" hidden></p>
         <div class="modal-actions">
           <button id="security-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
@@ -515,7 +622,8 @@
       <!-- Active encryption controls -->
       <div id="security-active-panel" class="modal-body" hidden>
         <div class="security-status-box">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
           </svg>
           <div>
@@ -535,7 +643,8 @@
   <div id="lock-screen" class="lock-screen" hidden>
     <div class="lock-card">
       <div class="empty-icon" aria-hidden="true">
-        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+          stroke-linecap="round" stroke-linejoin="round">
           <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
           <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
         </svg>
@@ -543,7 +652,8 @@
       <h2>Threads is locked</h2>
       <p>Enter your passphrase to decrypt your local threads.</p>
       <form id="unlock-form" class="unlock-form">
-        <input id="unlock-input" class="text-input" type="password" placeholder="Passphrase" required autocomplete="current-password" />
+        <input id="unlock-input" class="text-input" type="password" placeholder="Passphrase" required
+          autocomplete="current-password" />
         <p id="unlock-error" class="form-error" hidden></p>
         <button id="unlock-submit-btn" class="btn btn-primary" type="submit">Unlock</button>
       </form>
@@ -557,14 +667,17 @@
       <span id="lightbox-caption" class="lightbox-caption"></span>
       <div class="header-actions">
         <a id="lightbox-download" class="icon-btn lightbox-btn" download aria-label="Download image" title="Download">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
             <polyline points="7 10 12 15 17 10"></polyline>
             <line x1="12" y1="15" x2="12" y2="3"></line>
           </svg>
         </a>
-        <button id="lightbox-close" class="icon-btn lightbox-btn" type="button" aria-label="Close preview" title="Close">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <button id="lightbox-close" class="icon-btn lightbox-btn" type="button" aria-label="Close preview"
+          title="Close">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+            stroke-linecap="round" stroke-linejoin="round">
             <line x1="18" y1="6" x2="6" y2="18"></line>
             <line x1="6" y1="6" x2="18" y2="18"></line>
           </svg>
@@ -580,7 +693,8 @@
       <div class="modal-header">
         <h3 id="publish-modal-title">Publish &amp; Share</h3>
         <button id="publish-close-btn" class="icon-btn small" type="button" aria-label="Close">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+            stroke-linecap="round" stroke-linejoin="round">
             <line x1="18" y1="6" x2="6" y2="18"></line>
             <line x1="6" y1="6" x2="18" y2="18"></line>
           </svg>
@@ -591,21 +705,26 @@
       <div id="publish-easy-panel" class="modal-body" hidden>
         <div id="publish-browse-card" class="share-option-card">
           <div id="publish-browse-form" class="easy-html-controls" style="gap:6px">
-            <label class="field-label" for="publish-browse-category" style="margin-bottom:0">Publish to the Browse Marketplace</label>
+            <label class="field-label" for="publish-browse-category" style="margin-bottom:0">Publish to the Browse
+              Marketplace</label>
             <select id="publish-browse-category" class="text-input" aria-label="Publish to the Browse Marketplace">
               <option value="">Select Category...</option>
               <option value="equipment">Publish as Donations</option>
               <option value="skills">Publish as Services &amp; Goods</option>
-              <option value="club">Publish as Find a Club or Member</option>
+              <option value="club">Publish as Find a Club or Members</option>
               <option value="other">Publish as Other</option>
             </select>
           </div>
 
-          <div id="publish-browse-listed" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap" hidden>
-            <span id="publish-browse-status" style="font-size:0.84rem;font-weight:650;color:var(--accent)">✓ Listed on Browse</span>
+          <div id="publish-browse-listed"
+            style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap" hidden>
+            <span id="publish-browse-status" style="font-size:0.84rem;font-weight:650;color:var(--accent)">✓ Listed on
+              Browse</span>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <a id="publish-browse-open-link" class="btn btn-ghost small-btn" style="border:1px solid var(--border)" href="./directory.html">Open Browse ↗</a>
-              <button id="publish-browse-unlist-btn" class="btn btn-danger-outline small-btn" type="button">Unlist</button>
+              <a id="publish-browse-open-link" class="btn btn-ghost small-btn" style="border:1px solid var(--border)"
+                href="./directory.html">Open Browse ↗</a>
+              <button id="publish-browse-unlist-btn" class="btn btn-danger-outline small-btn"
+                type="button">Unlist</button>
             </div>
           </div>
         </div>
@@ -613,7 +732,8 @@
         <div id="publish-github-card" class="share-option-card">
           <div class="easy-html-controls" style="gap:6px">
             <label class="field-label" for="open-gh-setup-btn" style="margin-bottom:0">Publish to GitHub Pages</label>
-            <button id="open-gh-setup-btn" class="btn btn-ghost small-btn" style="border:1px solid var(--border);align-self:flex-start" type="button">Publish</button>
+            <button id="open-gh-setup-btn" class="btn btn-ghost small-btn"
+              style="border:1px solid var(--border);align-self:flex-start" type="button">Publish</button>
           </div>
         </div>
 
@@ -623,26 +743,36 @@
       <!-- Setup Website Form (Optional GitHub Pages setup for orgs/curators) -->
       <form id="publish-setup-form" class="modal-body" hidden>
         <p class="modal-desc">
-          Create your own free personal website on <strong>GitHub Pages</strong> directly from your browser—no middleman servers. Your token is stored only on this device.
+          Create your own free personal website on <strong>GitHub Pages</strong> directly from your browser—no middleman
+          servers. Your token is stored only on this device.
         </p>
 
         <label class="field-label" for="gh-site-title">Website title</label>
-        <input id="gh-site-title" class="text-input" type="text" placeholder="My Threads" value="My Threads" maxlength="60" required />
+        <input id="gh-site-title" class="text-input" type="text" placeholder="My Threads" value="My Threads"
+          maxlength="60" required />
 
         <label class="field-label field-gap" for="gh-repo-name">Repository name</label>
-        <input id="gh-repo-name" class="text-input" type="text" placeholder="threads-site" value="threads-site" maxlength="60" required />
+        <input id="gh-repo-name" class="text-input" type="text" placeholder="threads-site" value="threads-site"
+          maxlength="60" required />
 
-        <label class="field-label field-gap" for="gh-contact-input">Contact info (optional — for reader feedback)</label>
-        <input id="gh-contact-input" class="text-input" type="text" placeholder="e.g. you@email.com or https://x.com/yourhandle" maxlength="140" autocomplete="off" />
+        <label class="field-label field-gap" for="gh-contact-input">Contact info (optional — for reader
+          feedback)</label>
+        <input id="gh-contact-input" class="text-input" type="text"
+          placeholder="e.g. you@email.com or https://x.com/yourhandle" maxlength="140" autocomplete="off" />
 
-        <label class="field-label field-gap" for="gh-support-input">Support / Tip link (optional — Patreon, PayPal, Ko-fi)</label>
-        <input id="gh-support-input" class="text-input" type="text" placeholder="e.g. https://patreon.com/you or https://paypal.me/you" maxlength="200" autocomplete="off" />
+        <label class="field-label field-gap" for="gh-support-input">Support / Tip link (optional — Patreon, PayPal,
+          Ko-fi)</label>
+        <input id="gh-support-input" class="text-input" type="text"
+          placeholder="e.g. https://patreon.com/you or https://paypal.me/you" maxlength="200" autocomplete="off" />
 
         <label class="field-label field-gap" for="gh-token-input">
           GitHub Personal Access Token
-          <a class="inline-help-link" href="https://github.com/settings/tokens/new?scopes=public_repo&description=Threads+Publishing" target="_blank" rel="noopener noreferrer">Create token (public_repo) ↗</a>
+          <a class="inline-help-link"
+            href="https://github.com/settings/tokens/new?scopes=public_repo&description=Threads+Publishing"
+            target="_blank" rel="noopener noreferrer">Create token (public_repo) ↗</a>
         </label>
-        <input id="gh-token-input" class="text-input" type="password" placeholder="ghp_..." required autocomplete="off" />
+        <input id="gh-token-input" class="text-input" type="password" placeholder="ghp_..." required
+          autocomplete="off" />
 
         <p id="publish-setup-error" class="form-error" hidden></p>
 
@@ -663,35 +793,44 @@
         </div>
 
         <div style="margin-bottom:12px">
-          <label class="field-label" for="publish-contact-input">Update your contact info (optional — for reader feedback)</label>
-          <input id="publish-contact-input" class="text-input" type="text" placeholder="e.g. you@email.com or https://x.com/yourhandle" maxlength="140" autocomplete="off" />
+          <label class="field-label" for="publish-contact-input">Update your contact info (optional — for reader
+            feedback)</label>
+          <input id="publish-contact-input" class="text-input" type="text"
+            placeholder="e.g. you@email.com or https://x.com/yourhandle" maxlength="140" autocomplete="off" />
         </div>
 
         <div style="margin-bottom:14px">
-          <label class="field-label" for="publish-support-input">Support / Tip link (optional — Patreon, PayPal, Ko-fi)</label>
-          <input id="publish-support-input" class="text-input" type="text" placeholder="e.g. https://patreon.com/you or https://paypal.me/you" maxlength="200" autocomplete="off" />
+          <label class="field-label" for="publish-support-input">Support / Tip link (optional — Patreon, PayPal,
+            Ko-fi)</label>
+          <input id="publish-support-input" class="text-input" type="text"
+            placeholder="e.g. https://patreon.com/you or https://paypal.me/you" maxlength="200" autocomplete="off" />
         </div>
 
         <div id="publish-thread-section">
           <div class="mode-switch" role="radiogroup" aria-label="Visibility">
-            <button id="mode-public-btn" class="mode-option is-active" type="button" data-mode="public" role="radio" aria-checked="true">
+            <button id="mode-public-btn" class="mode-option is-active" type="button" data-mode="public" role="radio"
+              aria-checked="true">
               <strong>Public</strong>
               <span>Free on homepage</span>
             </button>
-            <button id="mode-subscribers-btn" class="mode-option" type="button" data-mode="subscribers" role="radio" aria-checked="false">
+            <button id="mode-subscribers-btn" class="mode-option" type="button" data-mode="subscribers" role="radio"
+              aria-checked="false">
               <strong>🔒 Subscribers</strong>
               <span>Listed · Passcode to unlock</span>
             </button>
-            <button id="mode-private-btn" class="mode-option" type="button" data-mode="private" role="radio" aria-checked="false">
+            <button id="mode-private-btn" class="mode-option" type="button" data-mode="private" role="radio"
+              aria-checked="false">
               <strong>Private (Family)</strong>
               <span>Unlisted · Encrypted</span>
             </button>
           </div>
 
           <div id="private-pass-group" class="private-pass-group" hidden>
-            <label id="share-passphrase-label" class="field-label" for="share-passphrase-input">Sharing passphrase (tell your family member)</label>
+            <label id="share-passphrase-label" class="field-label" for="share-passphrase-input">Sharing passphrase (tell
+              your family member)</label>
             <div class="input-with-btn">
-              <input id="share-passphrase-input" class="text-input" type="text" placeholder="e.g. cedar-river-amber-482" autocomplete="off" />
+              <input id="share-passphrase-input" class="text-input" type="text" placeholder="e.g. cedar-river-amber-482"
+                autocomplete="off" />
               <button id="gen-passphrase-btn" class="btn btn-ghost small-btn" type="button">Generate</button>
             </div>
           </div>
@@ -704,14 +843,16 @@
             <div class="published-url-row">
               <input id="published-url-input" class="text-input url-readonly" type="text" readonly />
               <button id="copy-published-url-btn" class="btn btn-ghost small-btn" type="button">Copy</button>
-              <a id="open-published-url-btn" class="btn btn-ghost small-btn" href="#" target="_blank" rel="noopener noreferrer">Open</a>
+              <a id="open-published-url-btn" class="btn btn-ghost small-btn" href="#" target="_blank"
+                rel="noopener noreferrer">Open</a>
             </div>
           </div>
 
           <p id="publish-action-error" class="form-error" hidden></p>
 
           <div class="publish-footer-actions">
-            <button id="download-html-btn" class="btn btn-ghost" type="button" title="Download standalone HTML file for offline sharing">Download .html</button>
+            <button id="download-html-btn" class="btn btn-ghost" type="button"
+              title="Download standalone HTML file for offline sharing">Download .html</button>
             <div class="publish-right-btns">
               <button id="unpublish-btn" class="btn btn-danger-outline" type="button" hidden>Unpublish</button>
               <button id="publish-now-btn" class="btn btn-primary" type="button">Publish Thread</button>
@@ -722,25 +863,52 @@
     </div>
   </div>
 
+  <!-- Add Contact Native Dialog -->
+  <dialog id="add-contact-dialog" class="modal native-dialog">
+    <div class="modal-header">
+      <h3>Add Contact</h3>
+      <form method="dialog">
+        <button class="icon-btn small" type="submit" aria-label="Close">✕</button>
+      </form>
+    </div>
+    <form id="add-contact-form" class="modal-body">
+      <label class="field-label" for="contact-name-input">Name</label>
+      <input id="contact-name-input" class="text-input" type="text" placeholder="e.g. Ahmad, Mom, Principal Omar" maxlength="60" required autocomplete="off" />
+
+      <label class="field-label field-gap" for="contact-id-input">Public ID (optional)</label>
+      <input id="contact-id-input" class="text-input" type="text" placeholder="e.g. 9717-f195-2ae4" maxlength="32" autocomplete="off" />
+
+      <div class="modal-actions">
+        <button id="contact-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
+        <button class="btn btn-primary" type="submit">Add Contact</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Signing Identity Modal -->
   <div id="identity-modal" class="modal-backdrop" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="identity-modal-title">
       <div class="modal-header">
         <h3 id="identity-modal-title" data-i18n="whoSigningTitle">Who is signing this?</h3>
         <button id="identity-close-btn" class="icon-btn small" type="button" aria-label="Close">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+            stroke-linecap="round" stroke-linejoin="round">
             <line x1="18" y1="6" x2="6" y2="18"></line>
             <line x1="6" y1="6" x2="18" y2="18"></line>
           </svg>
         </button>
       </div>
       <form id="identity-form" class="modal-body">
-        <p class="modal-desc" data-i18n="whoSigningDesc">Your name and role appear on every message you send in a Tamper-Proof Record so others know it truly came from you.</p>
+        <p class="modal-desc" data-i18n="whoSigningDesc">Your name and role appear on every message you send in a
+          Tamper-Proof Record so others know it truly came from you.</p>
         <label class="field-label" for="identity-name-input" data-i18n="yourNameLabel">Your name</label>
-        <input id="identity-name-input" class="text-input" type="text" data-i18n-placeholder="yourNamePlaceholder" placeholder="e.g. Principal Ahmad" maxlength="40" required autocomplete="off" />
+        <input id="identity-name-input" class="text-input" type="text" data-i18n-placeholder="yourNamePlaceholder"
+          placeholder="e.g. Principal Ahmad" maxlength="40" required autocomplete="off" />
 
-        <label class="field-label field-gap" for="identity-role-input" data-i18n="yourRoleLabel">Your role or organization (optional)</label>
-        <input id="identity-role-input" class="text-input" type="text" data-i18n-placeholder="yourRolePlaceholder" placeholder="e.g. Al-Noor School, Treasurer, Witness" maxlength="40" autocomplete="off" />
+        <label class="field-label field-gap" for="identity-role-input" data-i18n="yourRoleLabel">Your role or
+          organization (optional)</label>
+        <input id="identity-role-input" class="text-input" type="text" data-i18n-placeholder="yourRolePlaceholder"
+          placeholder="e.g. Al-Noor School, Treasurer, Witness" maxlength="40" autocomplete="off" />
 
         <div class="modal-actions">
           <button id="identity-cancel-btn" class="btn btn-ghost" type="button" data-i18n="cancel">Cancel</button>
@@ -756,7 +924,8 @@
           </div>
           <button id="copy-fingerprint-btn" class="jump-pill-btn" type="button" data-i18n="copy">Copy</button>
         </div>
-        <p id="identity-saved-hint" class="field-hint">Share this public ID with donors or the board curator to be listed as a Trusted Voucher. Your private key never leaves this device.</p>
+        <p id="identity-saved-hint" class="field-hint">Share this public ID with donors or the board curator to be
+          listed as a Trusted Voucher. Your private key never leaves this device.</p>
         <div class="modal-actions">
           <button id="identity-edit-btn" class="btn btn-ghost" type="button">Edit</button>
           <button id="identity-done-btn" class="btn btn-primary" type="button">Done</button>
@@ -771,14 +940,16 @@
       <div class="modal-header">
         <h3 id="redact-modal-title" data-i18n="redactTitle">Blur Faces or Sensitive Info</h3>
         <button id="redact-close-btn" class="icon-btn small" type="button" aria-label="Close">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+            stroke-linecap="round" stroke-linejoin="round">
             <line x1="18" y1="6" x2="6" y2="18"></line>
             <line x1="6" y1="6" x2="18" y2="18"></line>
           </svg>
         </button>
       </div>
       <div class="modal-body">
-        <p class="modal-desc" data-i18n="redactDesc">Drag over faces, names, or ID numbers to permanently pixelate them before sending.</p>
+        <p class="modal-desc" data-i18n="redactDesc">Drag over faces, names, or ID numbers to permanently pixelate them
+          before sending.</p>
         <div class="redact-canvas-wrap">
           <canvas id="redact-canvas" class="redact-canvas"></canvas>
         </div>
@@ -790,7 +961,8 @@
           <div class="redact-tools-right">
             <button id="redact-undo-btn" class="btn btn-ghost small-btn" type="button" data-i18n="undo">Undo</button>
             <button id="redact-reset-btn" class="btn btn-ghost small-btn" type="button" data-i18n="reset">Reset</button>
-            <button id="redact-save-btn" class="btn btn-primary small-btn" type="button" data-i18n="saveRedacted">Apply Blur</button>
+            <button id="redact-save-btn" class="btn btn-primary small-btn" type="button" data-i18n="saveRedacted">Apply
+              Blur</button>
           </div>
         </div>
       </div>
@@ -803,17 +975,22 @@
       <div class="modal-header">
         <h3 id="sync-modal-title">Zero-Knowledge Live Sync</h3>
         <button id="sync-close-btn" class="icon-btn small" type="button" aria-label="Close">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+            stroke-linecap="round" stroke-linejoin="round">
             <line x1="18" y1="6" x2="6" y2="18"></line>
             <line x1="6" y1="6" x2="18" y2="18"></line>
           </svg>
         </button>
       </div>
       <form id="sync-form" class="modal-body">
-        <p class="modal-desc">Enable automatic live replies between two browsers. Messages are encrypted with <strong>AES-256-GCM</strong> in your browser before touching the relay—the relay never sees plaintext or keys.</p>
+        <p class="modal-desc">Enable automatic live replies between two browsers. Messages are encrypted with
+          <strong>AES-256-GCM</strong> in your browser before touching the relay—the relay never sees plaintext or keys.
+        </p>
         <label class="field-label" for="sync-relay-url">Relay Server URL</label>
-        <input id="sync-relay-url" class="text-input" type="url" placeholder="https://threads-zk-relay.xthreads.workers.dev" autocomplete="off" />
-        <p id="sync-status-msg" class="modal-desc field-gap" style="margin-bottom:0">Run locally with <code>node relay/dev-relay.mjs</code> or deploy <code>relay/worker.js</code> to Cloudflare Workers (free).</p>
+        <input id="sync-relay-url" class="text-input" type="url"
+          placeholder="https://threads-zk-relay.xthreads.workers.dev" autocomplete="off" />
+        <p id="sync-status-msg" class="modal-desc field-gap" style="margin-bottom:0">Run locally with
+          <code>node relay/dev-relay.mjs</code> or deploy <code>relay/worker.js</code> to Cloudflare Workers (free).</p>
         <div class="modal-actions">
           <button id="sync-clear-btn" class="btn btn-ghost" type="button">Disable</button>
           <button id="sync-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
@@ -853,4 +1030,5 @@
   <script src="publish.js"></script>
   <script src="app.js"></script>
 </body>
+
 </html>
