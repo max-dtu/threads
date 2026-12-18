@@ -3678,16 +3678,9 @@
         ? 'Manage / Publish on GitHub Pages →'
         : 'Publish to GitHub Pages →';
     }
-    if (el.publishBrowseBtn) {
-      el.publishBrowseBtn.textContent = 'Publish to Browse';
-      el.publishBrowseBtn.disabled = false;
-    }
     if (el.publishBrowseCategory) {
-      const opts = el.publishBrowseCategory.options;
-      if (opts[0]) opts[0].textContent = 'Donations';
-      if (opts[1]) opts[1].textContent = 'Services & Goods';
-      if (opts[2]) opts[2].textContent = 'Find a Club';
-      if (opts[3]) opts[3].textContent = 'Other';
+      el.publishBrowseCategory.disabled = false;
+      el.publishBrowseCategory.value = '';
     }
     if (el.publishBrowseStatus) {
       el.publishBrowseStatus.textContent = '✓ Listed on Browse';
@@ -3710,14 +3703,13 @@
     const isListed = Boolean(thread && thread.listedOnBoard);
     if (el.publishBrowseForm) el.publishBrowseForm.hidden = isListed;
     if (el.publishBrowseListed) el.publishBrowseListed.hidden = !isListed;
-    if (!isListed && thread && el.publishBrowseCategory && thread.listingCategory) {
-      el.publishBrowseCategory.value = thread.listingCategory;
-    }
   }
 
   async function handlePublishToBrowse() {
     const thread = getActiveThread();
     if (!thread) return;
+    const cat = el.publishBrowseCategory && el.publishBrowseCategory.value;
+    if (!cat) return;
     el.publishEasyError.hidden = true;
 
     const firstMsg = (thread.messages || []).find((m) => m && m.kind !== 'system' && String(m.text || '').trim());
@@ -3726,14 +3718,12 @@
       el.publishEasyError.textContent =
         'Write at least one message in this thread first so people know what your listing is about.';
       el.publishEasyError.hidden = false;
+      if (el.publishBrowseCategory) el.publishBrowseCategory.value = '';
       return;
     }
 
-    const cat = (el.publishBrowseCategory && el.publishBrowseCategory.value) || 'equipment';
-
-    if (el.publishBrowseBtn) {
-      el.publishBrowseBtn.disabled = true;
-      el.publishBrowseBtn.textContent = 'Publishing...';
+    if (el.publishBrowseCategory) {
+      el.publishBrowseCategory.disabled = true;
     }
 
     try {
@@ -5279,8 +5269,8 @@
     if (el.easyShareHtmlBtn) {
       el.easyShareHtmlBtn.addEventListener('click', handleEasyShareHtml);
     }
-    if (el.publishBrowseBtn) {
-      el.publishBrowseBtn.addEventListener('click', handlePublishToBrowse);
+    if (el.publishBrowseCategory) {
+      el.publishBrowseCategory.addEventListener('change', handlePublishToBrowse);
     }
     if (el.publishBrowseUnlistBtn) {
       el.publishBrowseUnlistBtn.addEventListener('click', async () => {
