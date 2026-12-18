@@ -973,8 +973,13 @@ textarea:focus-visible {
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--bg-input);
+  color: var(--text-primary);
   font-size: 0.95rem;
   transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+[data-theme="dark"] select.text-input {
+  color-scheme: dark;
 }
 
 .text-input:focus {
