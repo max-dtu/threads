@@ -765,6 +765,17 @@ textarea:focus-visible {
   margin-left: -16px;
 }
 
+.message-text .md-mermaid {
+  margin: 8px 0;
+  overflow-x: auto;
+  text-align: center;
+}
+
+.message-text .md-mermaid svg {
+  max-width: 100%;
+  height: auto;
+}
+
 .message-meta {
   display: flex;
   align-items: center;

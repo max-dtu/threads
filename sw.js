@@ -1,4 +1,4 @@
-const CACHE_NAME = 'threads-pwa-v232';
+const CACHE_NAME = 'threads-pwa-v233';
 const ASSETS = [
   './',
   './index.html',
@@ -57,6 +57,22 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
+  if (url.href.startsWith('https://cdn.jsdelivr.net/npm/mermaid')) {
+    event.respondWith(
+      caches.match(event.request).then(
+        (cached) =>
+          cached ||
+          fetch(event.request).then((response) => {
+            if (response && response.status === 200) {
+              const clone = response.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+            }
+            return response;
+          })
+      )
+    );
+    return;
+  }
   if (url.origin !== self.location.origin) return;
 
   // Network-first so updates apply immediately, falling back to cache offline

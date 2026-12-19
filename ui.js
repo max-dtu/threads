@@ -355,11 +355,56 @@
       if (!part) continue;
       if (part.startsWith('```') && part.endsWith('```')) {
         const nl = part.indexOf('\n');
+        const lang = part.slice(3, nl).trim().toLowerCase();
+        const codeText = part.slice(nl + 1, -3).replace(/\n$/, '');
         const code = document.createElement('code');
-        code.textContent = part.slice(nl + 1, -3).replace(/\n$/, '');
+        code.textContent = codeText;
         const pre = document.createElement('pre');
         pre.appendChild(code);
-        container.appendChild(pre);
+        if (lang === 'mermaid') {
+          const wrap = document.createElement('div');
+          wrap.className = 'md-mermaid';
+          wrap.appendChild(pre);
+          container.appendChild(wrap);
+          if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+            if (!window.__threadsMermaidLoad) {
+              window.__threadsMermaidLoad = new Promise((resolve, reject) => {
+                if (window.mermaid) return resolve(window.mermaid);
+                const s = document.createElement('script');
+                s.src = 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js';
+                s.async = true;
+                s.onload = () => (window.mermaid ? resolve(window.mermaid) : reject(new Error('mermaid missing')));
+                s.onerror = () => {
+                  window.__threadsMermaidLoad = null;
+                  reject(new Error('mermaid load failed'));
+                };
+                document.head.appendChild(s);
+              });
+            }
+            window.__threadsMermaidLoad
+              .then((mmd) => {
+                const isDark =
+                  document.documentElement.getAttribute('data-theme') === 'dark' ||
+                  (!document.documentElement.getAttribute('data-theme') &&
+                    window.matchMedia &&
+                    window.matchMedia('(prefers-color-scheme: dark)').matches);
+                mmd.initialize({ startOnLoad: false, securityLevel: 'strict', theme: isDark ? 'dark' : 'default' });
+                const id = 'mmd-' + Math.random().toString(36).slice(2, 10);
+                return mmd.render(id, codeText);
+              })
+              .then((res) => {
+                if (!res || !res.svg || typeof DOMParser === 'undefined') return;
+                const doc = new DOMParser().parseFromString(res.svg, 'image/svg+xml');
+                if (doc.querySelector('parsererror')) return;
+                wrap.replaceChildren(document.importNode(doc.documentElement, true));
+              })
+              .catch(() => {
+                // Keep readable Mermaid source fallback when offline or syntax invalid
+              });
+          }
+        } else {
+          container.appendChild(pre);
+        }
         prevWasText = false;
         continue;
       }
