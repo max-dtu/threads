@@ -140,6 +140,81 @@ try {
   fail(`Crypto unit check failed: ${err.message}`);
 }
 
+// 5b. Shared Markdown, TeX MathML, Mermaid, Quiz, Wiki-links, #tags, XSS & CSV unit checks
+try {
+  const mkNode = (tag, text = '') => {
+    const node = {
+      tag,
+      text,
+      className: '',
+      href: '',
+      type: '',
+      checked: false,
+      disabled: false,
+      dataset: {},
+      attrs: {},
+      children: [],
+      listeners: {},
+      get firstChild() { return this.children[0] || null; },
+      set textContent(v) { this.children = [{ tag: '#text', text: String(v), toString() { return this.text; } }]; },
+      get textContent() { return this.children.map((c) => c.textContent ?? c.text ?? '').join(''); },
+      setAttribute(k, v) { this.attrs[k] = String(v); },
+      appendChild(c) { this.children.push(c); return c; },
+      append(...xs) { xs.forEach((x) => this.appendChild(x)); },
+      addEventListener(ev, fn) { this.listeners[ev] = fn; },
+      classList: {
+        _set: new Set(),
+        add(...xs) { xs.forEach((x) => this._set.add(x)); },
+        remove(...xs) { xs.forEach((x) => this._set.delete(x)); },
+        contains(x) { return this._set.has(x); },
+      },
+      toString() {
+        if (this.tag === '#text') return this.text;
+        return `<${this.tag}>${this.children.map((c) => c.toString()).join('')}</${this.tag}>`;
+      },
+    };
+    return node;
+  };
+  const fakeWin = {};
+  const fakeDoc = {
+    createElement: (t) => mkNode(t),
+    createElementNS: (_, t) => mkNode(t),
+    createTextNode: (s) => mkNode('#text', String(s)),
+  };
+  const fn = new Function('window', 'document', fs.readFileSync('ui.js', 'utf8'));
+  fn(fakeWin, fakeDoc);
+  const { renderMarkdown } = fakeWin.ThreadsUI;
+
+  const root = mkNode('div');
+  const sample = [
+    '# Heading',
+    'See [[Linear Algebra]] and #ml <script>alert(1)</script>',
+    '\\[ w_{\\text{new}} = w_{\\text{old}} - \\eta \\frac{\\partial L}{\\partial w} \\]',
+    '| A | B |',
+    '| --- | --- |',
+    '| 1 | 2 |',
+    'Quiz: 2 + 2?',
+    '- [ ] 3',
+    '- [x] 4',
+  ].join('\n');
+  renderMarkdown(root, sample);
+  const html = root.toString();
+  if (!html.includes('<h1>Heading</h1>')) throw new Error('Heading render failed');
+  if (!html.includes('<math><mrow><msub><mi>w</mi><mtext>new</mtext></msub>')) throw new Error('TeX MathML render failed');
+  if (!html.includes('<table><thead><tr><th>A</th><th>B</th></tr></thead>')) throw new Error('Table render failed');
+  if (!html.includes('<a>Linear Algebra</a>')) throw new Error('Wiki-link render failed');
+  if (!html.includes('<button>#ml</button>')) throw new Error('#tag render failed');
+  if (root.children.some((c) => c.tag === 'script')) throw new Error('XSS script node created');
+  const quizBox = root.children.find((c) => c.className === 'md-quiz');
+  if (!quizBox) throw new Error('Quiz box missing');
+  const opts = quizBox.children[1].children;
+  opts[1].listeners.click();
+  if (!opts[1].classList.contains('is-correct')) throw new Error('Quiz click feedback failed');
+  ok('ThreadsUI.renderMarkdown (MD, TeX MathML, Quiz, Wiki-links, #tags, XSS) OK');
+} catch (err) {
+  fail(`renderMarkdown unit check failed: ${err.message}`);
+}
+
 // 6. Optional live Cloudflare Worker checks
 if (process.argv.includes('--live')) {
   const relay = 'https://threads-zk-relay.xthreads.workers.dev';

@@ -206,9 +206,10 @@
       published: existingPublished || {},
     };
 
-    // 3. Push .nojekyll and initial index.html
+    // 3. Push .nojekyll, initial index.html, and feed.xml
     await putFile(config, '.nojekyll', '', 'Configure GitHub Pages (.nojekyll)');
     await putFile(config, 'index.html', generateIndexHtml(config), 'Update Threads homepage');
+    await putFile(config, 'feed.xml', generateRssXml(config), 'Update RSS feed');
 
     // 4. Enable GitHub Pages if not already enabled
     const pagesCheck = await ghRequest(
@@ -412,6 +413,23 @@ audio{width:100%;min-width:220px;height:36px}
     return `<a class="support-btn" href="${escapeHtml(normalized)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
   }
 
+  function generateRssXml(config) {
+    const baseUrl = (config.siteUrl || '').replace(/\/+$/, '');
+    const title = escapeHtml(config.siteTitle || 'My Threads');
+    const items = Object.values(config.published || {})
+      .filter((r) => r && r.mode === 'public' && r.slug)
+      .sort((a, b) => (b.publishedAt || 0) - (a.publishedAt || 0));
+    const itemsXml = items
+      .map((r) => {
+        const link = `${baseUrl}/${encodeURIComponent(r.slug)}/`;
+        const pubDate = new Date(r.publishedAt || Date.now()).toUTCString();
+        const desc = escapeHtml(`${r.messageCount || 0} entries published from Threads`);
+        return `    <item>\n      <title>${escapeHtml(r.title || r.slug)}</title>\n      <link>${escapeHtml(link)}</link>\n      <guid>${escapeHtml(link)}</guid>\n      <pubDate>${pubDate}</pubDate>\n      <description>${desc}</description>\n    </item>`;
+      })
+      .join('\n');
+    return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0">\n  <channel>\n    <title>${title}</title>\n    <link>${escapeHtml(baseUrl + '/')}</link>\n    <description>Published from Threads</description>\n    <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>\n${itemsXml}\n  </channel>\n</rss>\n`;
+  }
+
   function generateIndexHtml(config) {
     const publicThreads = Object.values(config.published || {})
       .filter((item) => item && (item.mode === 'public' || item.mode === 'subscribers'))
@@ -462,6 +480,7 @@ audio{width:100%;min-width:220px;height:36px}
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>${escapeHtml(config.siteTitle || 'My Threads')}</title>
+<link rel="alternate" type="application/rss+xml" title="${escapeHtml(config.siteTitle || 'My Threads')} RSS" href="./feed.xml" />
 <style>${SHARED_VIEWER_CSS}</style>
 </head>
 <body>
@@ -474,7 +493,7 @@ audio{width:100%;min-width:220px;height:36px}
   </header>
   ${cardsHtml}
   <footer class="site-contact-footer">
-    <span>© ${year} ${escapeHtml(config.siteTitle || 'My Threads')} · Free threads: <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> · Subscriber threads: All rights reserved${
+    <span>© ${year} ${escapeHtml(config.siteTitle || 'My Threads')} · Free threads: <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> · Subscriber threads: All rights reserved · <a href="./feed.xml" target="_blank" rel="noopener noreferrer">RSS</a>${
       config.owner && config.repo
         ? ` · <a href="https://github.com/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}" target="_blank" rel="noopener noreferrer">Source code</a>`
         : ''
@@ -1319,6 +1338,7 @@ if(DATA.encrypted){
 
     // Always keep public homepage in sync
     await putFile(nextConfig, 'index.html', generateIndexHtml(nextConfig), 'Update Threads homepage');
+    await putFile(nextConfig, 'feed.xml', generateRssXml(nextConfig), 'Update RSS feed');
     return { config: nextConfig, record };
   }
 
@@ -1335,6 +1355,7 @@ if(DATA.encrypted){
       published: nextPublished,
     };
     await putFile(nextConfig, 'index.html', generateIndexHtml(nextConfig), 'Update Threads homepage');
+    await putFile(nextConfig, 'feed.xml', generateRssXml(nextConfig), 'Update RSS feed');
     return nextConfig;
   }
 

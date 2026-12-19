@@ -1635,6 +1635,44 @@
 
     el.messagesList.appendChild(fragment);
 
+    // Automatic backlinks ("Mentioned in: ...") for [[Wiki-links]]
+    const curTitleLower = getThreadDisplayTitle(thread).trim().toLowerCase();
+    const rawTitleLower = String(thread.title || '').trim().toLowerCase();
+    if (curTitleLower || rawTitleLower) {
+      const backlinks = (state.threads || []).filter((other) => {
+        if (!other || other.id === thread.id) return false;
+        return (other.messages || []).some((m) => {
+          if (!m || !m.text || !m.text.includes('[[')) return false;
+          const matches = m.text.match(/\[\[[^\]\n]+\]\]/g) || [];
+          return matches.some((tok) => {
+            const inner = tok.slice(2, -2).trim().toLowerCase();
+            return inner && (inner === curTitleLower || inner === rawTitleLower);
+          });
+        });
+      });
+      if (backlinks.length > 0) {
+        const { h } = window.ThreadsUI;
+        el.messagesList.appendChild(
+          h(
+            'div',
+            { className: 'backlinks-bar' },
+            h('span', { className: 'backlinks-label' }, 'Mentioned in:'),
+            ...backlinks.map((b) =>
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'backlink-chip',
+                  onclick: () => selectThread(b.id),
+                },
+                getThreadDisplayTitle(b)
+              )
+            )
+          )
+        );
+      }
+    }
+
     if (scrollToBottom) {
       requestAnimationFrame(() => {
         el.messagesContainer.scrollTop = el.messagesContainer.scrollHeight;
