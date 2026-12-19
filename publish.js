@@ -634,7 +634,50 @@ function renderBundle(b){
     return out.join('\\n').replace(/\\n{3,}/g,'\\n\\n').trim();
   }
   function extractAuthorSummary(text){return extractLabeledBlock(text,'summary');}
-  function extractAuthorSlide(text){return extractLabeledBlock(text,'slide');}
+  function extractAuthorSlides(text){
+    const lines=String(text||'').replace(/\\r\\n?/g,'\\n').split('\\n');
+    const blocks=[];let cur=null;
+    for(const l of lines){
+      const m=l.match(/^>?\\s*slide\\s*:\\s*(.*)$/i);
+      if(m){
+        if(cur&&cur.length)blocks.push(cur.join('\\n').trim());
+        cur=[];
+        if(m[1].trim())cur.push(m[1].trim());
+        continue;
+      }
+      if(cur!==null){
+        if(!l.trim()){
+          if(cur.length)blocks.push(cur.join('\\n').trim());
+          cur=null;continue;
+        }
+        cur.push(l.replace(/^>\\s?/,''));
+      }
+    }
+    if(cur&&cur.length)blocks.push(cur.join('\\n').trim());
+    return blocks
+      .flatMap(bl=>bl.split(/^\\s*---+\\s*$/m))
+      .map(s=>s.trim())
+      .filter(Boolean);
+  }
+  function splitChapterSections(text){
+    const lines=stripSlideBlock(text).split('\\n');
+    const secs=[];let cur=[];let inCode=false;
+    for(const l of lines){
+      const t=l.trim();
+      if(t.startsWith('\`\`\`')){inCode=!inCode;cur.push(l);continue;}
+      if(!inCode&&/^(?:---+|\*\*\*+|___+)$/.test(t)){
+        if(cur.join('\\n').trim())secs.push(cur.join('\\n').trim());
+        cur=[];continue;
+      }
+      if(!inCode&&/^#{1,3}\\s+/.test(t)&&cur.join('\\n').trim()){
+        secs.push(cur.join('\\n').trim());
+        cur=[l];continue;
+      }
+      cur.push(l);
+    }
+    if(cur.join('\\n').trim())secs.push(cur.join('\\n').trim());
+    return secs.length?secs:[stripSlideBlock(text)].filter(Boolean);
+  }
   function extractLocalSummary(text){
     const norm=stripSlideBlock(text);
     const lines=norm.split('\\n');
@@ -895,12 +938,10 @@ function renderBundle(b){
         return;
       }
       if(viewMode==='slides'){
-        const slides=filtered.filter(m=>m.kind!=='cosign'&&m.kind!=='challenge');
-        if(!slides.length){panel.innerHTML='<div class="empty">No matching slides.</div>';return;}
-        if(slideIdx>=slides.length)slideIdx=slides.length-1;
-        if(slideIdx<0)slideIdx=0;
+        const chapters=filtered.filter(m=>m.kind!=='cosign'&&m.kind!=='challenge');
+        if(!chapters.length){panel.innerHTML='<div class="empty">No matching slides.</div>';return;}
         const LONG_LEN=350;
-        const hasLong=slides.some(m=>stripSlideBlock(m.text||'').length>LONG_LEN||Boolean(extractAuthorSlide(m.text||'')));
+        const hasLong=chapters.some(m=>stripSlideBlock(m.text||'').length>LONG_LEN||extractAuthorSlides(m.text||'').length>0);
         if(hasLong){
           const sb=document.createElement('div');sb.className='sum-bar';
           const lbl=document.createElement('span');lbl.textContent='Slide mode (for teachers):';
@@ -908,27 +949,62 @@ function renderBundle(b){
           [['author','Author'],['local','Key Points'],['ai','AI (On-device)']].forEach(([k,t])=>{
             const bt=document.createElement('button');bt.type='button';bt.textContent=t;
             if(slideMode===k)bt.classList.add('active');
-            bt.onclick=()=>{slideMode=k;drawPanel();};
+            bt.onclick=()=>{slideMode=k;slideIdx=0;drawPanel();};
             seg.appendChild(bt);
           });
           sb.append(lbl,seg);panel.appendChild(sb);
         }
-        const m=slides[slideIdx];
+        const deck=[];
+        chapters.forEach((m,cIdx)=>{
+          const chapNum=cIdx+1;
+          const raw=String(m.text||'');
+          const cleanBody=stripSlideBlock(raw);
+          const authorSlides=extractAuthorSlides(raw);
+          const isLong=cleanBody.length>LONG_LEN||authorSlides.length>0;
+          if(!isLong){
+            deck.push({m,chapNum,chapSlide:1,chapTotal:1,mode:'plain',content:cleanBody,tag:'',speakerNotes:''});
+            return;
+          }
+          if(slideMode==='author'&&authorSlides.length){
+            authorSlides.forEach((sl,si)=>{
+              deck.push({m,chapNum,chapSlide:si+1,chapTotal:authorSlides.length,mode:'md',content:sl,tag:'Author slide',speakerNotes:cleanBody});
+            });
+            return;
+          }
+          const secs=splitChapterSections(cleanBody);
+          const fallbackTag=slideMode==='author'?'Key points (no author slide)':'Key points';
+          secs.forEach((sec,si)=>{
+            if(slideMode==='ai'){
+              deck.push({m,chapNum,chapSlide:si+1,chapTotal:secs.length,mode:'ai',rawSection:sec,cacheKey:'slide:'+(m.id||cIdx)+':'+si+':'+sec.length,tag:'On-device AI slide',speakerNotes:sec});
+            } else {
+              deck.push({m,chapNum,chapSlide:si+1,chapTotal:secs.length,mode:'md',content:extractSlideKeyPoints(sec),tag:fallbackTag,speakerNotes:sec});
+            }
+          });
+        });
+        if(!deck.length){panel.innerHTML='<div class="empty">No matching slides.</div>';return;}
+        if(slideIdx>=deck.length)slideIdx=deck.length-1;
+        if(slideIdx<0)slideIdx=0;
+        const sl=deck[slideIdx];
+        const m=sl.m;
         const stage=document.createElement('article');stage.className='slide-stage';
+        const hdr=document.createElement('div');hdr.className='book-chapter-bar';
+        const hl=document.createElement('span');hl.textContent='Chapter '+sl.chapNum+(sl.chapTotal>1?(' · Slide '+sl.chapSlide+' of '+sl.chapTotal):'');
+        const hr=document.createElement('span');hr.textContent=fmtDate(m.createdAt);
+        hdr.append(hl,hr);stage.appendChild(hdr);
         if(b.verifiable&&m.author){
           const aln=document.createElement('div');aln.className='author-line';
           aln.textContent=m.author.name+(m.author.role?' ('+m.author.role+')':'')+' · '+m.author.fingerprint;
           stage.appendChild(aln);
         }
-        if(m.kind==='ledger'&&m.ledger){
+        if(sl.chapSlide===1&&m.kind==='ledger'&&m.ledger){
           const eb=document.createElement('div');eb.className='entry-badge '+(m.ledger.direction==='out'?'out':'in');
           eb.textContent=(m.ledger.direction==='out'?'-':'+')+Number(m.ledger.amount).toFixed(2)+' '+m.ledger.currency+(m.ledger.ref?' · '+m.ledger.ref:'');
           stage.appendChild(eb);
-        } else if(m.kind==='decision'){
+        } else if(sl.chapSlide===1&&m.kind==='decision'){
           const eb=document.createElement('div');eb.className='entry-badge dec';eb.textContent='Agreement / Decision';
           stage.appendChild(eb);
         }
-        if((m.attachments||[]).length){
+        if(sl.chapSlide===1&&(m.attachments||[]).length){
           const al=document.createElement('div');al.className='att-list';
           for(const a of m.attachments){
             const src=dataUri(b.media,a.id);if(!src)continue;
@@ -938,46 +1014,31 @@ function renderBundle(b){
           }
           stage.appendChild(al);
         }
-        const raw=String(m.text||'');
-        const cleanBody=stripSlideBlock(raw);
-        const authorSlide=extractAuthorSlide(raw);
-        const isLongSlide=cleanBody.length>LONG_LEN||Boolean(authorSlide);
-        if(!isLongSlide){
-          if(cleanBody){const tx=document.createElement('div');tx.className='msg-text';renderMarkdown(tx,cleanBody);stage.appendChild(tx);}
-        } else {
-          const tag=document.createElement('span');tag.className='sum-tag';
-          const box=document.createElement('div');box.className='msg-text';
-          if(slideMode==='ai'){
-            tag.textContent='On-device AI slide';
-            stage.append(tag,box);
-            runOnDeviceAiSummary('slide:'+(m.id||slideIdx)+':'+raw.length,raw,box,{forSlide:true});
-          } else if(slideMode==='author'){
-            if(authorSlide){
-              tag.textContent='Author slide';
-              renderMarkdown(box,authorSlide);
-            } else {
-              tag.textContent='Key points (no author slide)';
-              renderMarkdown(box,extractSlideKeyPoints(raw));
-            }
-            stage.append(tag,box);
-          } else {
-            tag.textContent='Key points';
-            renderMarkdown(box,extractSlideKeyPoints(raw));
-            stage.append(tag,box);
-          }
+        if(sl.tag){
+          const tag=document.createElement('span');tag.className='sum-tag';tag.textContent=sl.tag;
+          stage.appendChild(tag);
+        }
+        const box=document.createElement('div');box.className='msg-text';
+        stage.appendChild(box);
+        if(sl.mode==='ai'){
+          runOnDeviceAiSummary(sl.cacheKey,sl.rawSection,box,{forSlide:true});
+        } else if(sl.content){
+          renderMarkdown(box,sl.content);
+        }
+        if(sl.speakerNotes){
           const det=document.createElement('details');det.className='sum-full';
           const sm=document.createElement('summary');sm.textContent='Speaker notes (full text)';
           const fullTx=document.createElement('div');fullTx.className='msg-text';
-          renderMarkdown(fullTx,cleanBody);
+          renderMarkdown(fullTx,sl.speakerNotes);
           det.append(sm,fullTx);
           stage.appendChild(det);
         }
         const nav=document.createElement('div');nav.className='slide-nav';
         const prevBtn=document.createElement('button');prevBtn.type='button';prevBtn.className='f-pill';prevBtn.textContent='← Previous';prevBtn.disabled=slideIdx===0;
         prevBtn.onclick=()=>{slideIdx=Math.max(0,slideIdx-1);drawPanel();};
-        const cnt=document.createElement('span');cnt.className='slide-counter';cnt.textContent='Slide '+(slideIdx+1)+' of '+slides.length;
-        const nextBtn=document.createElement('button');nextBtn.type='button';nextBtn.className='f-pill';nextBtn.textContent='Next →';nextBtn.disabled=slideIdx===slides.length-1;
-        nextBtn.onclick=()=>{slideIdx=Math.min(slides.length-1,slideIdx+1);drawPanel();};
+        const cnt=document.createElement('span');cnt.className='slide-counter';cnt.textContent='Slide '+(slideIdx+1)+' of '+deck.length;
+        const nextBtn=document.createElement('button');nextBtn.type='button';nextBtn.className='f-pill';nextBtn.textContent='Next →';nextBtn.disabled=slideIdx===deck.length-1;
+        nextBtn.onclick=()=>{slideIdx=Math.min(deck.length-1,slideIdx+1);drawPanel();};
         nav.append(prevBtn,cnt,nextBtn);
         panel.append(stage,nav);
         return;
