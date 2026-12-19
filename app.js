@@ -2984,6 +2984,15 @@
         item.append(inEl, outEl, balEl);
         el.ledgerSummaryBar.appendChild(item);
       }
+      const csvBtn = document.createElement('button');
+      csvBtn.type = 'button';
+      csvBtn.className = 'btn btn-ghost small-btn';
+      csvBtn.textContent = 'Export CSV';
+      csvBtn.title = 'Download verified ledger entries as CSV';
+      csvBtn.addEventListener('click', () => {
+        window.ThreadsUI.exportLedgerCsv(getThreadDisplayTitle(thread), thread.messages || []);
+      });
+      el.ledgerSummaryBar.appendChild(csvBtn);
     } else {
       el.ledgerSummaryBar.hidden = true;
     }
@@ -5471,6 +5480,31 @@
     el.threadSearch.addEventListener('input', (e) => {
       searchQuery = e.target.value;
       renderThreadList();
+    });
+
+    el.messagesList.addEventListener('click', (e) => {
+      const wiki = e.target.closest('.md-wikilink');
+      if (wiki) {
+        e.preventDefault();
+        const target = String(wiki.dataset.wiki || '').trim().toLowerCase();
+        const found = (state.threads || []).find(
+          (th) => th && (getThreadDisplayTitle(th).toLowerCase() === target || String(th.title || '').toLowerCase() === target)
+        );
+        if (found) {
+          selectThread(found.id);
+        } else {
+          showToast(`No thread named "${wiki.dataset.wiki}" yet`);
+        }
+        return;
+      }
+      const tagBtn = e.target.closest('.md-tag');
+      if (tagBtn) {
+        const tag = tagBtn.dataset.tag || '';
+        el.threadSearch.value = tag;
+        searchQuery = tag;
+        renderThreadList();
+        showToast(`Filtered threads by ${tag}`);
+      }
     });
 
     el.backBtn.addEventListener('click', () => {

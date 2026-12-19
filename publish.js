@@ -334,7 +334,7 @@ a{color:var(--accent)}button{font:inherit;cursor:pointer;border:none;background:
 .sum-note{font-size:.84rem;color:var(--muted);font-style:italic}
 @media print{.toc{page-break-after:always}.book-chapter{box-shadow:none;break-inside:avoid}.slide-nav,.view-seg,.sum-bar{display:none!important}}
 .bubble{max-width:min(82%,560px);padding:10px 14px 8px;border-radius:16px 16px 4px 16px;background:var(--bubble);box-shadow:var(--shadow);overflow-wrap:anywhere}
-.msg-text{white-space:pre-wrap;font-size:.95rem}.msg-text h1,.msg-text h2,.msg-text h3{margin:8px 0 4px;line-height:1.25}.msg-text h1{font-size:1.25rem}.msg-text h2{font-size:1.1rem}.msg-text h3{font-size:1rem}.msg-text ul,.msg-text ol{margin:4px 0 6px;padding-left:20px}.msg-text li{margin:2px 0}.msg-text code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.86em;padding:1px 4px;border-radius:4px;background:rgba(128,128,128,.15)}.msg-text math[display="block"]{margin:8px 0;font-size:1.08em;overflow-x:auto}.msg-text pre{margin:6px 0;padding:8px 10px;border-radius:8px;background:rgba(128,128,128,.14);overflow-x:auto;font-size:.84rem}.msg-text pre code{padding:0;background:none}.msg-text blockquote{margin:6px 0;padding:4px 10px;border-left:3px solid #10b981;opacity:.9}.msg-text hr{border:0;border-top:1px solid var(--border);margin:8px 0}.msg-text table{border-collapse:collapse;margin:6px 0;font-size:.86rem;display:block;overflow-x:auto}.msg-text th,.msg-text td{border:1px solid var(--border);padding:4px 8px;text-align:left}.msg-text li.md-task{list-style:none;margin-left:-16px}.msg-text .md-mermaid{margin:8px 0;overflow-x:auto;text-align:center}.msg-text .md-mermaid svg{max-width:100%;height:auto}.msg-text .md-quiz{margin:10px 0;padding:12px 14px;border-radius:12px;border:1px solid var(--border);background:rgba(128,128,128,.07)}.msg-text .md-quiz-q{font-weight:650;margin-bottom:8px}.msg-text .md-quiz-badge{display:inline-block;font-size:.7rem;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--accent);color:#fff;vertical-align:middle}.msg-text .md-quiz-opts{display:flex;flex-direction:column;gap:6px}.msg-text .md-quiz-opt{text-align:left;padding:8px 11px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);font:inherit;font-size:.9rem;cursor:pointer}.msg-text .md-quiz-opt:hover{border-color:var(--accent)}.msg-text .md-quiz-opt.is-correct{border-color:#10b981;background:rgba(16,185,129,.16)}.msg-text .md-quiz-opt.is-wrong{border-color:#ef4444;background:rgba(239,68,68,.14)}.msg-text .md-quiz-fb{font-size:.82rem;font-weight:600;margin-top:6px}.msg-text .md-quiz-fb.is-correct{color:#10b981}.msg-text .md-quiz-fb.is-wrong{color:#ef4444}.msg-meta{text-align:right;font-size:.72rem;color:var(--meta);margin-top:4px}
+.msg-text{white-space:pre-wrap;font-size:.95rem}.msg-text h1,.msg-text h2,.msg-text h3{margin:8px 0 4px;line-height:1.25}.msg-text h1{font-size:1.25rem}.msg-text h2{font-size:1.1rem}.msg-text h3{font-size:1rem}.msg-text ul,.msg-text ol{margin:4px 0 6px;padding-left:20px}.msg-text li{margin:2px 0}.msg-text code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.86em;padding:1px 4px;border-radius:4px;background:rgba(128,128,128,.15)}.msg-text math[display="block"]{margin:8px 0;font-size:1.08em;overflow-x:auto}.msg-text pre{margin:6px 0;padding:8px 10px;border-radius:8px;background:rgba(128,128,128,.14);overflow-x:auto;font-size:.84rem}.msg-text pre code{padding:0;background:none}.msg-text blockquote{margin:6px 0;padding:4px 10px;border-left:3px solid #10b981;opacity:.9}.msg-text hr{border:0;border-top:1px solid var(--border);margin:8px 0}.msg-text table{border-collapse:collapse;margin:6px 0;font-size:.86rem;display:block;overflow-x:auto}.msg-text th,.msg-text td{border:1px solid var(--border);padding:4px 8px;text-align:left}.msg-text li.md-task{list-style:none;margin-left:-16px}.msg-text .md-mermaid{margin:8px 0;overflow-x:auto;text-align:center}.msg-text .md-mermaid svg{max-width:100%;height:auto}.msg-text .md-quiz{margin:10px 0;padding:12px 14px;border-radius:12px;border:1px solid var(--border);background:rgba(128,128,128,.07)}.msg-text .md-quiz-q{font-weight:650;margin-bottom:8px}.msg-text .md-quiz-badge{display:inline-block;font-size:.7rem;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--accent);color:#fff;vertical-align:middle}.msg-text .md-quiz-opts{display:flex;flex-direction:column;gap:6px}.msg-text .md-quiz-opt{text-align:left;padding:8px 11px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);font:inherit;font-size:.9rem;cursor:pointer}.msg-text .md-quiz-opt:hover{border-color:var(--accent)}.msg-text .md-quiz-opt.is-correct{border-color:#10b981;background:rgba(16,185,129,.16)}.msg-text .md-quiz-opt.is-wrong{border-color:#ef4444;background:rgba(239,68,68,.14)}.msg-text .md-quiz-fb{font-size:.82rem;font-weight:600;margin-top:6px}.msg-text .md-quiz-fb.is-correct{color:#10b981}.msg-text .md-quiz-fb.is-wrong{color:#ef4444}.msg-text .md-wikilink{color:var(--accent);font-weight:600;text-decoration:underline dotted}.msg-text .md-tag{display:inline-block;padding:0 6px;border-radius:999px;border:1px solid var(--border);background:rgba(16,185,129,.12);color:var(--accent);font:inherit;font-size:.84em;font-weight:600;cursor:pointer}.msg-meta{text-align:right;font-size:.72rem;color:var(--meta);margin-top:4px}
 .att-list{display:flex;flex-direction:column;gap:8px;margin-bottom:6px}
 .att-img{display:block;max-width:100%;max-height:300px;border-radius:10px;object-fit:cover;cursor:zoom-in}
 .att-file{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:rgba(15,23,42,.07);text-decoration:none;color:inherit;font-size:.86rem;font-weight:600}
@@ -491,6 +491,7 @@ audio{width:100%;min-width:220px;height:36px}
     const showBackLink = Boolean(options.showBackLink);
     const siteTitle = options.siteTitle || 'My Threads';
     const repoUrl = options.repoUrl || '';
+    const wikiMap = options.wikiMap || {};
     const year = new Date().getFullYear();
     const contactHtml = (!isEncrypted || isSubscribers) && options.contactInfo ? formatContactHtml(options.contactInfo) : '';
     const supportBtnHtml = (!isEncrypted || isSubscribers) && options.supportUrl ? formatSupportButtonHtml(options.supportUrl) : '';
@@ -561,7 +562,9 @@ ${
 <script>
 const DATA = ${safeEmbedJson(embeddedData)};
 const SHOW_BACK = ${showBackLink ? 'true' : 'false'};
+const WIKI_MAP = ${safeEmbedJson(wikiMap)};
 ${window.ThreadsUI && window.ThreadsUI.renderMarkdown ? window.ThreadsUI.renderMarkdown.toString() : 'function renderMarkdown(c,t){c.textContent=t;}'}
+${window.ThreadsUI && window.ThreadsUI.exportLedgerCsv ? window.ThreadsUI.exportLedgerCsv.toString() : 'function exportLedgerCsv(){}'}
 function b64ToBytes(b){const s=atob(b),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u;}
 async function decryptPayload(pass){
   const km=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),{name:'PBKDF2'},false,['deriveKey']);
@@ -833,6 +836,9 @@ function renderBundle(b){
       st.append(sIn,sOut,sBal);
       lb.appendChild(st);
     }
+    const csvBtn=document.createElement('button');csvBtn.type='button';csvBtn.className='f-pill';csvBtn.style.marginLeft='auto';csvBtn.textContent='Export CSV';
+    csvBtn.onclick=()=>exportLedgerCsv(b.title,b.messages||[]);
+    lb.appendChild(csvBtn);
     root.appendChild(lb);
   }
 
@@ -847,6 +853,20 @@ function renderBundle(b){
   const defs=[['messages','Messages',0],['gallery','Gallery',imgs.length],['documents','Documents',docs.length],['audio','Audio',auds.length],['links','Links',lnks.length]];
   let active='messages',query='',filterKind='all';
   const panel=document.createElement('div');
+  panel.addEventListener('click',e=>{
+    const wk=e.target.closest('.md-wikilink');
+    if(wk){
+      e.preventDefault();
+      const slug=WIKI_MAP[String(wk.dataset.wiki||'').trim().toLowerCase()];
+      if(slug&&SHOW_BACK)window.location.href='../'+encodeURIComponent(slug)+'/';
+      return;
+    }
+    const tg=e.target.closest('.md-tag');
+    if(tg){
+      const val=tg.dataset.tag||'';
+      sInput.value=val;query=val.toLowerCase();drawPanel();
+    }
+  });
   const searchWrap=document.createElement('div');searchWrap.className='search-bar';
   const sInput=document.createElement('input');sInput.type='search';sInput.placeholder='Search messages, decisions, or ref codes (e.g. REF-4821)…';
   sInput.oninput=()=>{query=sInput.value.trim().toLowerCase();drawPanel();};
@@ -1216,6 +1236,12 @@ if(DATA.encrypted){
       isSubscribers,
       showBackLink: !isPrivate,
       siteTitle: config.siteTitle || 'My Threads',
+      wikiMap: Object.values(config.published || {}).reduce((acc, rec) => {
+        if (rec && rec.mode === 'public' && rec.title && rec.slug) {
+          acc[String(rec.title).trim().toLowerCase()] = rec.slug;
+        }
+        return acc;
+      }, {}),
       repoUrl:
         config.owner && config.repo
           ? `https://github.com/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}`

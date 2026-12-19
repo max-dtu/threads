@@ -292,7 +292,7 @@
     }
 
     const inlineRe =
-      /(\$\$[^$]+\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?!\s)[^$\n]+?(?<!\s)\$|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*[^*\n]+\*|`[^`\n]+`|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<]+)/g;
+      /(\$\$[^$]+\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?!\s)[^$\n]+?(?<!\s)\$|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*[^*\n]+\*|`[^`\n]+`|\[\[[^\]\n]+\]\]|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<]+|(?<!\w)#[a-zA-Z][a-zA-Z0-9_-]{1,30}\b)/g;
     function appendInline(parent, str) {
       let last = 0;
       let m;
@@ -322,6 +322,21 @@
           const el = document.createElement('code');
           el.textContent = tok.slice(1, -1);
           parent.appendChild(el);
+        } else if (tok.startsWith('[[')) {
+          const target = tok.slice(2, -2).trim();
+          const a = document.createElement('a');
+          a.className = 'md-wikilink';
+          a.href = '#';
+          a.dataset.wiki = target;
+          a.textContent = target;
+          parent.appendChild(a);
+        } else if (tok.startsWith('#')) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'md-tag';
+          btn.dataset.tag = tok;
+          btn.textContent = tok;
+          parent.appendChild(btn);
         } else if (tok.startsWith('[')) {
           const sep = tok.indexOf('](');
           const a = document.createElement('a');
@@ -559,9 +574,39 @@
     }
   }
 
+  function exportLedgerCsv(title, messages) {
+    const esc = (v) => '"' + String(v === null || v === undefined ? '' : v).replace(/"/g, '""') + '"';
+    const rows = [['Index', 'Date', 'Direction', 'Amount', 'Currency', 'Ref', 'Author', 'Fingerprint', 'Note']];
+    for (const m of messages || []) {
+      if (!m || m.kind !== 'ledger' || !m.ledger) continue;
+      rows.push([
+        m.index || '',
+        m.createdAt ? new Date(m.createdAt).toISOString() : '',
+        m.ledger.direction === 'out' ? 'OUT' : 'IN',
+        Number(m.ledger.amount || 0).toFixed(2),
+        String(m.ledger.currency || 'USD').toUpperCase(),
+        m.ledger.ref || '',
+        (m.author && m.author.name) || '',
+        (m.author && m.author.fingerprint) || '',
+        String(m.text || '').replace(/\r?\n/g, ' '),
+      ]);
+    }
+    const csv = rows.map((r) => r.map(esc).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = (String(title || 'ledger').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'ledger') + '-ledger.csv';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   window.ThreadsUI = {
     h,
     renderMarkdown,
+    exportLedgerCsv,
     initTheme,
     toggleTheme,
     createToaster,
