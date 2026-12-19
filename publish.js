@@ -493,7 +493,15 @@ audio{width:100%;min-width:220px;height:36px}
   </header>
   ${cardsHtml}
   <footer class="site-contact-footer">
-    <span>© ${year} ${escapeHtml(config.siteTitle || 'My Threads')} · Free threads: <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> · Subscriber threads: All rights reserved · <a href="./feed.xml" target="_blank" rel="noopener noreferrer">RSS</a>${
+    <details style="max-width:520px;text-align:left;font-size:.8rem;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:8px 12px">
+      <summary style="cursor:pointer;font-weight:650;color:var(--accent)">Subscribe to updates (RSS)</summary>
+      <p style="margin:8px 0 6px">Follow new posts without an account or algorithm using this feed link: <a href="./feed.xml" target="_blank" rel="noopener noreferrer">feed.xml</a></p>
+      <ul style="margin:0;padding-left:18px;line-height:1.5">
+        <li><strong>In an RSS app:</strong> Copy the <code>feed.xml</code> link and paste it into Feedly, NetNewsWire, Feeder, or Thunderbird.</li>
+        <li><strong>By email:</strong> Paste the <code>feed.xml</code> link into a free RSS-to-email service like Follow.it or Blogtrottr.</li>
+      </ul>
+    </details>
+    <span>© ${year} ${escapeHtml(config.siteTitle || 'My Threads')} · Free threads: <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> · Subscriber threads: All rights reserved${
       config.owner && config.repo
         ? ` · <a href="https://github.com/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}" target="_blank" rel="noopener noreferrer">Source code</a>`
         : ''
