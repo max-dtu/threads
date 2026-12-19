@@ -1978,6 +1978,7 @@
       el.composerExpandBtn.setAttribute('aria-label', expanded ? 'Collapse editor' : 'Expand editor');
     }
     if (expanded && el.messageInput) el.messageInput.focus();
+    updateSendButton();
   }
 
   function selectThread(threadId) {
@@ -2775,10 +2776,11 @@
       !hasLedgerAmt;
     if (el.composerLongHints) {
       const val = el.messageInput.value || '';
-      const isLong = val.trim().length > 400;
-      const needSum = isLong && !/^(?:>\s*)?summary\s*:/im.test(val);
-      const needSlide = isLong && !/^(?:>\s*)?slide\s*:/im.test(val);
-      const needQuiz = isLong && !/^quiz\s*:/im.test(val);
+      const isExpanded = Boolean(el.threadView && el.threadView.classList.contains('composer-expanded'));
+      const showHints = isExpanded || val.trim().length > 400;
+      const needSum = showHints && !/^(?:>\s*)?summary\s*:/im.test(val);
+      const needSlide = showHints && !/^(?:>\s*)?slide\s*:/im.test(val);
+      const needQuiz = showHints && !/^quiz\s*:/im.test(val);
       if (el.composerSummaryHint) el.composerSummaryHint.hidden = !needSum;
       if (el.composerSlideHint) el.composerSlideHint.hidden = !needSlide;
       if (el.composerQuizHint) el.composerQuizHint.hidden = !needQuiz;
