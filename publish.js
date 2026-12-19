@@ -474,7 +474,11 @@ audio{width:100%;min-width:220px;height:36px}
   </header>
   ${cardsHtml}
   <footer class="site-contact-footer">
-    <span>© ${year} ${escapeHtml(config.siteTitle || 'My Threads')} · Free threads: <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> · Subscriber threads: All rights reserved</span>
+    <span>© ${year} ${escapeHtml(config.siteTitle || 'My Threads')} · Free threads: <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> · Subscriber threads: All rights reserved${
+      config.owner && config.repo
+        ? ` · <a href="https://github.com/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}" target="_blank" rel="noopener noreferrer">Source code</a>`
+        : ''
+    }</span>
   </footer>
 </div>
 </body>
@@ -486,6 +490,7 @@ audio{width:100%;min-width:220px;height:36px}
     const isSubscribers = Boolean(options.isSubscribers);
     const showBackLink = Boolean(options.showBackLink);
     const siteTitle = options.siteTitle || 'My Threads';
+    const repoUrl = options.repoUrl || '';
     const year = new Date().getFullYear();
     const contactHtml = (!isEncrypted || isSubscribers) && options.contactInfo ? formatContactHtml(options.contactInfo) : '';
     const supportBtnHtml = (!isEncrypted || isSubscribers) && options.supportUrl ? formatSupportButtonHtml(options.supportUrl) : '';
@@ -545,6 +550,10 @@ ${
         isSubscribers
           ? `© ${year} ${escapeHtml(siteTitle)} · All rights reserved · Members-only — do not redistribute`
           : `© ${year} ${escapeHtml(siteTitle)} · Licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> (free to share with attribution)`
+      }${
+        repoUrl
+          ? ` · <a href="${escapeHtml(repoUrl)}" target="_blank" rel="noopener noreferrer">Source code</a>`
+          : ''
       }</span></footer></div>`
     : ''
 }
@@ -1197,6 +1206,10 @@ if(DATA.encrypted){
       isSubscribers,
       showBackLink: !isPrivate,
       siteTitle: config.siteTitle || 'My Threads',
+      repoUrl:
+        config.owner && config.repo
+          ? `https://github.com/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}`
+          : '',
       contactInfo: config.contactInfo || '',
       supportUrl: config.supportUrl || '',
     });
