@@ -296,6 +296,7 @@
     composerLongHints: document.getElementById('composer-long-hints'),
     composerSummaryHint: document.getElementById('composer-summary-hint'),
     composerSlideHint: document.getElementById('composer-slide-hint'),
+    composerQuizHint: document.getElementById('composer-quiz-hint'),
     sendBtn: document.getElementById('send-btn'),
 
     modalBackdrop: document.getElementById('thread-modal'),
@@ -2739,9 +2740,11 @@
       const isLong = val.trim().length > 400;
       const needSum = isLong && !/^(?:>\s*)?summary\s*:/im.test(val);
       const needSlide = isLong && !/^(?:>\s*)?slide\s*:/im.test(val);
+      const needQuiz = isLong && !/^quiz\s*:/im.test(val);
       if (el.composerSummaryHint) el.composerSummaryHint.hidden = !needSum;
       if (el.composerSlideHint) el.composerSlideHint.hidden = !needSlide;
-      el.composerLongHints.hidden = !(needSum || needSlide);
+      if (el.composerQuizHint) el.composerQuizHint.hidden = !needQuiz;
+      el.composerLongHints.hidden = !(needSum || needSlide || needQuiz);
     }
   }
 
@@ -5797,6 +5800,16 @@
         el.messageInput.focus();
         const pos = el.messageInput.value.length;
         el.messageInput.setSelectionRange(pos, pos);
+        updateSendButton();
+      });
+    }
+    if (el.composerQuizHint) {
+      el.composerQuizHint.addEventListener('click', () => {
+        const cur = el.messageInput.value || '';
+        const prefix = `${cur}\n\nQuiz: `;
+        el.messageInput.value = `${prefix}\n- [ ] Option A\n- [x] Correct option\n- [ ] Option C`;
+        el.messageInput.focus();
+        el.messageInput.setSelectionRange(prefix.length, prefix.length);
         updateSendButton();
       });
     }
