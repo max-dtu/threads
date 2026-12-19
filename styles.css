@@ -950,17 +950,27 @@ textarea:focus-visible {
   background: var(--accent-soft, rgba(16, 185, 129, 0.14));
 }
 
-.composer-summary-hint {
-  align-self: flex-start;
+.composer-long-hints {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
   margin: 2px 0 4px;
-  padding: 3px 10px;
+}
+
+.composer-hints-label {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.composer-summary-hint {
+  padding: 2px 9px;
   border-radius: 999px;
   border: 1px dashed var(--border);
   background: transparent;
   color: var(--text-muted);
-  font-size: 0.76rem;
+  font-size: 0.75rem;
   cursor: pointer;
-  text-align: left;
 }
 
 .composer-summary-hint:hover {

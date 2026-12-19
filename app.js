@@ -292,7 +292,9 @@
     composerTemplatesBtn: document.getElementById('composer-templates-btn'),
     composerTemplatesMenu: document.getElementById('composer-templates-menu'),
     composerExpandBtn: document.getElementById('composer-expand-btn'),
+    composerLongHints: document.getElementById('composer-long-hints'),
     composerSummaryHint: document.getElementById('composer-summary-hint'),
+    composerSlideHint: document.getElementById('composer-slide-hint'),
     sendBtn: document.getElementById('send-btn'),
 
     modalBackdrop: document.getElementById('thread-modal'),
@@ -2722,10 +2724,14 @@
       !hasText &&
       pendingAttachments.length === 0 &&
       !hasLedgerAmt;
-    if (el.composerSummaryHint) {
+    if (el.composerLongHints) {
       const val = el.messageInput.value || '';
-      const needsSummary = val.trim().length > 400 && !/^(?:>\s*)?summary\s*:/im.test(val);
-      el.composerSummaryHint.hidden = !needsSummary;
+      const isLong = val.trim().length > 400;
+      const needSum = isLong && !/^(?:>\s*)?summary\s*:/im.test(val);
+      const needSlide = isLong && !/^(?:>\s*)?slide\s*:/im.test(val);
+      if (el.composerSummaryHint) el.composerSummaryHint.hidden = !needSum;
+      if (el.composerSlideHint) el.composerSlideHint.hidden = !needSlide;
+      el.composerLongHints.hidden = !(needSum || needSlide);
     }
   }
 
@@ -5771,6 +5777,16 @@
         el.messageInput.value = `Summary: \n\n${cur}`;
         el.messageInput.focus();
         el.messageInput.setSelectionRange(9, 9);
+        updateSendButton();
+      });
+    }
+    if (el.composerSlideHint) {
+      el.composerSlideHint.addEventListener('click', () => {
+        const cur = el.messageInput.value || '';
+        el.messageInput.value = `${cur}\n\nSlide:\n- `;
+        el.messageInput.focus();
+        const pos = el.messageInput.value.length;
+        el.messageInput.setSelectionRange(pos, pos);
         updateSendButton();
       });
     }
