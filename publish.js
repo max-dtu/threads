@@ -316,7 +316,17 @@ a{color:var(--accent)}button{font:inherit;cursor:pointer;border:none;background:
 .book-chapter .msg-text h2{font-size:1.22rem}
 .book-chapter-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.75rem;color:var(--muted);margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--border)}
 .book-chapter .att-img{max-height:460px}
-@media print{.toc{page-break-after:always}.book-chapter{box-shadow:none;break-inside:avoid}}
+.slide-stage{padding:28px 30px;min-height:360px;border-radius:16px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow);display:flex;flex-direction:column;justify-content:center}
+.slide-stage .msg-text{font-size:1.12rem;line-height:1.65}
+.slide-stage .msg-text h1{font-size:1.85rem;margin-top:0}
+.slide-stage .msg-text h2{font-size:1.45rem}
+.slide-stage .att-img{max-height:420px;margin:0 auto}
+.slide-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px}
+.slide-counter{font-size:.82rem;font-weight:650;color:var(--muted)}
+.view-seg{display:inline-flex;border:1px solid var(--border);border-radius:999px;background:var(--surface);padding:2px;gap:2px}
+.view-seg button{height:26px;padding:0 10px;border-radius:999px;font-size:.76rem;font-weight:600;color:var(--muted)}
+.view-seg button.active{background:var(--accent);color:#fff}
+@media print{.toc{page-break-after:always}.book-chapter{box-shadow:none;break-inside:avoid}.slide-nav,.view-seg{display:none!important}}
 .bubble{max-width:min(82%,560px);padding:10px 14px 8px;border-radius:16px 16px 4px 16px;background:var(--bubble);box-shadow:var(--shadow);overflow-wrap:anywhere}
 .msg-text{white-space:pre-wrap;font-size:.95rem}.msg-text h1,.msg-text h2,.msg-text h3{margin:8px 0 4px;line-height:1.25}.msg-text h1{font-size:1.25rem}.msg-text h2{font-size:1.1rem}.msg-text h3{font-size:1rem}.msg-text ul,.msg-text ol{margin:4px 0 6px;padding-left:20px}.msg-text li{margin:2px 0}.msg-text code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.86em;padding:1px 4px;border-radius:4px;background:rgba(128,128,128,.15)}.msg-text math[display="block"]{margin:8px 0;font-size:1.08em;overflow-x:auto}.msg-text pre{margin:6px 0;padding:8px 10px;border-radius:8px;background:rgba(128,128,128,.14);overflow-x:auto;font-size:.84rem}.msg-text pre code{padding:0;background:none}.msg-text blockquote{margin:6px 0;padding:4px 10px;border-left:3px solid #10b981;opacity:.9}.msg-text hr{border:0;border-top:1px solid var(--border);margin:8px 0}.msg-text table{border-collapse:collapse;margin:6px 0;font-size:.86rem;display:block;overflow-x:auto}.msg-text th,.msg-text td{border:1px solid var(--border);padding:4px 8px;text-align:left}.msg-text li.md-task{list-style:none;margin-left:-16px}.msg-meta{text-align:right;font-size:.72rem;color:var(--meta);margin-top:4px}
 .att-list{display:flex;flex-direction:column;gap:8px;margin-bottom:6px}
@@ -582,12 +592,17 @@ async function verifyChainClient(b){
 function renderBundle(b){
   document.title=b.title;
   const root=document.getElementById('reader');root.hidden=false;root.innerHTML='';
-  let viewMode='book';
+  let viewMode='book',slideIdx=0;
   const bar=document.createElement('div');bar.className='topbar';
-  bar.innerHTML=(SHOW_BACK?'<a class="back" href="../">← All Threads</a>':'<span></span>')+'<div style="display:flex;gap:8px;align-items:center"><button type="button" id="view-toggle-btn" class="f-pill">Timeline</button><button type="button" class="f-pill" onclick="window.print()">Print / PDF</button><span class="badge">Published</span></div>';
+  bar.innerHTML=(SHOW_BACK?'<a class="back" href="../">← All Threads</a>':'<span></span>')+'<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><div class="view-seg" role="group" aria-label="View mode"><button type="button" data-view="book" class="active">Book</button><button type="button" data-view="timeline">Timeline</button><button type="button" data-view="slides">Slides</button></div><button type="button" class="f-pill" onclick="window.print()">Print / PDF</button><span class="badge">Published</span></div>';
   root.appendChild(bar);
-  const viewToggleBtn=bar.querySelector('#view-toggle-btn');
-  viewToggleBtn.onclick=()=>{viewMode=viewMode==='book'?'timeline':'book';viewToggleBtn.textContent=viewMode==='book'?'Timeline':'Book';drawPanel();};
+  const viewBtns=Array.from(bar.querySelectorAll('.view-seg button'));
+  viewBtns.forEach(btn=>{btn.onclick=()=>{viewMode=btn.dataset.view;slideIdx=0;viewBtns.forEach(x=>x.classList.toggle('active',x===btn));drawPanel();};});
+  document.addEventListener('keydown',e=>{
+    if(active!=='messages'||viewMode!=='slides'||(e.target&&/INPUT|TEXTAREA/.test(e.target.tagName)))return;
+    if(e.key==='ArrowRight'||e.key===' '){e.preventDefault();slideIdx++;drawPanel();}
+    else if(e.key==='ArrowLeft'){e.preventDefault();slideIdx=Math.max(0,slideIdx-1);drawPanel();}
+  });
   const hero=document.createElement('div');hero.className='hero';
   const av=document.createElement('div');av.className='avatar';av.style.background=b.color||'#10b981';
   av.textContent=(b.title||'#').trim().split(/\\s+/).slice(0,2).map(w=>w[0]||'').join('').toUpperCase()||'#';
@@ -704,6 +719,47 @@ function renderBundle(b){
         const raw=(h?h.replace(/^#{1,6}\\s+/,''):(lines[0]||'')).replace(/[*_\`~]/g,'').trim();
         return raw?(raw.length>64?raw.slice(0,64)+'…':raw):('Chapter '+n);
       };
+      if(viewMode==='slides'){
+        const slides=filtered.filter(m=>m.kind!=='cosign'&&m.kind!=='challenge');
+        if(!slides.length){panel.innerHTML='<div class="empty">No matching slides.</div>';return;}
+        if(slideIdx>=slides.length)slideIdx=slides.length-1;
+        if(slideIdx<0)slideIdx=0;
+        const m=slides[slideIdx];
+        const stage=document.createElement('article');stage.className='slide-stage';
+        if(b.verifiable&&m.author){
+          const aln=document.createElement('div');aln.className='author-line';
+          aln.textContent=m.author.name+(m.author.role?' ('+m.author.role+')':'')+' · '+m.author.fingerprint;
+          stage.appendChild(aln);
+        }
+        if(m.kind==='ledger'&&m.ledger){
+          const eb=document.createElement('div');eb.className='entry-badge '+(m.ledger.direction==='out'?'out':'in');
+          eb.textContent=(m.ledger.direction==='out'?'-':'+')+Number(m.ledger.amount).toFixed(2)+' '+m.ledger.currency+(m.ledger.ref?' · '+m.ledger.ref:'');
+          stage.appendChild(eb);
+        } else if(m.kind==='decision'){
+          const eb=document.createElement('div');eb.className='entry-badge dec';eb.textContent='Agreement / Decision';
+          stage.appendChild(eb);
+        }
+        if((m.attachments||[]).length){
+          const al=document.createElement('div');al.className='att-list';
+          for(const a of m.attachments){
+            const src=dataUri(b.media,a.id);if(!src)continue;
+            if(a.kind==='image'){const im=document.createElement('img');im.className='att-img';im.src=src;im.alt=a.name||'';im.onclick=()=>openLb(src);al.appendChild(im);}
+            else if(a.kind==='audio'){const au=document.createElement('audio');au.controls=true;au.src=src;al.appendChild(au);}
+            else{const lk=document.createElement('a');lk.className='att-file';lk.href=src;lk.download=a.name||'file';lk.textContent=a.name+' ('+fmtBytes(a.size)+')';al.appendChild(lk);}
+          }
+          stage.appendChild(al);
+        }
+        if(m.text){const tx=document.createElement('div');tx.className='msg-text';renderMarkdown(tx,m.text);stage.appendChild(tx);}
+        const nav=document.createElement('div');nav.className='slide-nav';
+        const prevBtn=document.createElement('button');prevBtn.type='button';prevBtn.className='f-pill';prevBtn.textContent='← Previous';prevBtn.disabled=slideIdx===0;
+        prevBtn.onclick=()=>{slideIdx=Math.max(0,slideIdx-1);drawPanel();};
+        const cnt=document.createElement('span');cnt.className='slide-counter';cnt.textContent='Slide '+(slideIdx+1)+' of '+slides.length;
+        const nextBtn=document.createElement('button');nextBtn.type='button';nextBtn.className='f-pill';nextBtn.textContent='Next →';nextBtn.disabled=slideIdx===slides.length-1;
+        nextBtn.onclick=()=>{slideIdx=Math.min(slides.length-1,slideIdx+1);drawPanel();};
+        nav.append(prevBtn,cnt,nextBtn);
+        panel.append(stage,nav);
+        return;
+      }
       if(viewMode==='book'){
         const chapMsgs=filtered.filter(m=>m.kind!=='cosign'&&m.kind!=='challenge');
         if(chapMsgs.length>1){
