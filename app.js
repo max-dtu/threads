@@ -198,6 +198,7 @@
     dataMenuBtn: document.getElementById('data-menu-btn'),
     dataMenu: document.getElementById('data-menu'),
     newThreadBtn: document.getElementById('new-thread-btn'),
+    myRepoBtn: document.getElementById('my-repo-btn'),
     contactsTabBtn: document.getElementById('contacts-tab-btn'),
     addContactDialog: document.getElementById('add-contact-dialog'),
     addContactForm: document.getElementById('add-contact-form'),
@@ -588,6 +589,15 @@
     const encrypted = window.ThreadsStorage.isEncryptionEnabled();
     el.privacyBadgeText.textContent = encrypted ? t('encrypted') : t('local');
     el.quickLockBtn.hidden = !encrypted;
+    if (el.myRepoBtn) {
+      if (publishConfig && publishConfig.owner && publishConfig.repo) {
+        el.myRepoBtn.href = `https://github.com/${encodeURIComponent(publishConfig.owner)}/${encodeURIComponent(publishConfig.repo)}`;
+        el.myRepoBtn.title = `Open my Threads site repo (${publishConfig.owner}/${publishConfig.repo})`;
+        el.myRepoBtn.hidden = false;
+      } else {
+        el.myRepoBtn.hidden = true;
+      }
+    }
   }
 
   function updateLangButton() {
