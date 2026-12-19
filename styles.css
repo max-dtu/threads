@@ -675,6 +675,12 @@ textarea:focus-visible {
   line-height: 1.48;
 }
 
+/* Long messages scroll inside their own box; short ones are unaffected */
+.messages-list .message-text {
+  max-height: min(60vh, 520px);
+  overflow-y: auto;
+}
+
 .message-text a {
   color: var(--text-badge);
   text-decoration: underline;

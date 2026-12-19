@@ -1572,7 +1572,7 @@
       }
 
       // Bubble
-      const bubble = document.createElement('div');
+      const bubble = document.createElement('article');
       bubble.className = 'message-bubble';
       if (msg.kind === 'decision') bubble.classList.add('is-decision');
 
