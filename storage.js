@@ -177,6 +177,7 @@
       version: 2,
       activeThreadId: null,
       threads: [],
+      drafts: {},
     };
   }
 
@@ -186,6 +187,7 @@
       version: 2,
       activeThreadId: raw.activeThreadId || null,
       threads: raw.threads,
+      drafts: raw.drafts && typeof raw.drafts === 'object' ? raw.drafts : {},
     };
   }
 

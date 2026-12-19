@@ -29,7 +29,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=threads" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="styles.css?v=237" />
+  <link rel="stylesheet" href="styles.css?v=240" />
 </head>
 
 <body>
@@ -491,8 +491,11 @@
           </div>
 
           <form id="composer-form" class="composer-form">
-            <textarea id="message-input" class="composer-input" rows="1"
-              placeholder="Write a message, or paste/drop files..." aria-label="Write a message"></textarea>
+            <div class="composer-edit-area">
+              <textarea id="message-input" class="composer-input" rows="1"
+                placeholder="Write a message, or paste/drop files..." aria-label="Write a message"></textarea>
+              <div id="composer-preview" class="composer-preview message-text" aria-label="Preview" hidden></div>
+            </div>
             <div id="composer-long-hints" class="composer-long-hints" hidden>
               <span class="composer-hints-label">For long chapters:</span>
               <button id="composer-summary-hint" class="composer-summary-hint" type="button" hidden>+ <code>Summary:</code></button>
@@ -541,8 +544,49 @@
                     <line x1="3" y1="21" x2="10" y2="14"></line>
                   </svg>
                 </button>
+                <button id="composer-preview-btn" class="composer-tool-btn composer-expanded-only" type="button"
+                  aria-pressed="false" aria-label="Preview" title="Preview">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                    <circle cx="12" cy="12" r="3"></circle>
+                  </svg>
+                </button>
+                <button id="composer-help-btn" class="composer-tool-btn composer-expanded-only" type="button"
+                  popovertarget="composer-help-pop" aria-label="Formatting help" title="Formatting help">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+                    <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                  </svg>
+                </button>
+                <div id="composer-help-pop" class="composer-templates-menu composer-help-pop" popover>
+                  <strong class="help-title">Formatting</strong>
+                  <div class="help-row"><code># Heading</code><span>Heading (## smaller)</span></div>
+                  <div class="help-row"><code>**bold** *italic*</code><span>Bold, italic</span></div>
+                  <div class="help-row"><code>~~text~~</code><span>Strikethrough</span></div>
+                  <div class="help-row"><code>- item</code><span>Bullet list (1. numbered)</span></div>
+                  <div class="help-row"><code>- [ ] task</code><span>Checklist</span></div>
+                  <div class="help-row"><code>&gt; quote</code><span>Quote</span></div>
+                  <div class="help-row"><code>---</code><span>Divider / next slide</span></div>
+                  <div class="help-row"><code>`code`</code><span>Code (``` for blocks)</span></div>
+                  <div class="help-row"><code>| A | B |</code><span>Table</span></div>
+                  <div class="help-row"><code>$x^2$</code><span>Math ($$ ... $$ on its own line)</span></div>
+                  <div class="help-row"><code>```mermaid</code><span>Diagram</span></div>
+                  <div class="help-row"><code>[[Thread name]]</code><span>Link to another thread</span></div>
+                  <div class="help-row"><code>#tag</code><span>Tag (click to filter)</span></div>
+                  <strong class="help-title">For published pages</strong>
+                  <div class="help-row"><code>Summary:</code><span>Shown in Summary view</span></div>
+                  <div class="help-row"><code>Slide:</code><span>Teacher slide (hidden in Book)</span></div>
+                  <div class="help-row"><code>Quiz:</code><span>Question, then - [ ] / - [x] answers</span></div>
+                  <strong class="help-title">Shortcuts</strong>
+                  <div class="help-row"><code>Ctrl/⌘ + Enter</code><span>Send</span></div>
+                  <div class="help-row"><code>Esc</code><span>Cancel edit / collapse editor</span></div>
+                </div>
               </div>
               <div class="composer-actions-right" style="display:flex;align-items:center;gap:6px">
+                <span id="composer-word-count" class="composer-word-count composer-expanded-only" aria-live="polite"></span>
                 <button id="cancel-edit-btn" class="composer-tool-btn" type="button" hidden
                   aria-label="Cancel editing" title="Cancel editing (Esc)">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
@@ -1058,11 +1102,11 @@
   <script src="ui.js?v=236"></script>
   <script src="i18n.js?v=208"></script>
   <script src="crypto.js?v=200"></script>
-  <script src="storage.js?v=196"></script>
+  <script src="storage.js?v=240"></script>
   <script src="chain.js?v=196"></script>
   <script src="sync.js?v=196"></script>
   <script src="publish.js?v=238"></script>
-  <script src="app.js?v=239"></script>
+  <script src="app.js?v=240"></script>
 </body>
 
 </html>

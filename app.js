@@ -157,6 +157,10 @@
   let contactsMode = false;
   let activeThreadTab = 'messages'; // 'messages' | 'gallery' | 'documents' | 'audio'
   let editingMessageId = null;
+  let draftThreadId = null;
+  let draftSaveTimer = null;
+  let composerPreviewOn = false;
+  let previewRenderTimer = null;
   let modalMode = 'create'; // 'create' | 'rename'
   let modalSelectedColor = COLORS[0];
   let modalSelectedTemplate = 'blank';
@@ -294,6 +298,9 @@
     composerTemplatesMenu: document.getElementById('composer-templates-menu'),
     composerExpandBtn: document.getElementById('composer-expand-btn'),
     composerLongHints: document.getElementById('composer-long-hints'),
+    composerPreview: document.getElementById('composer-preview'),
+    composerPreviewBtn: document.getElementById('composer-preview-btn'),
+    composerWordCount: document.getElementById('composer-word-count'),
     composerSummaryHint: document.getElementById('composer-summary-hint'),
     composerSlideHint: document.getElementById('composer-slide-hint'),
     composerQuizHint: document.getElementById('composer-quiz-hint'),
@@ -951,6 +958,7 @@
 
   function renderActiveThread({ scrollToBottom = false } = {}) {
     const thread = getActiveThread();
+    syncComposerDraft();
 
     if (!thread) {
       revokeRenderedUrls();
@@ -1962,6 +1970,7 @@
     const before = state.threads.length;
     state.threads = state.threads.filter((t) => {
       if (!t || t.id === keepThreadId || t.isContact || t.isGroup) return true;
+      if (state.drafts && state.drafts[t.id]) return true;
       const isEmpty = !Array.isArray(t.messages) || t.messages.length === 0;
       const isDraft = !t.listedOnBoard && !t.published && !t.sync && !t.joinedAsViewer;
       return !(isEmpty && isDraft);
@@ -1977,8 +1986,62 @@
       el.composerExpandBtn.title = expanded ? 'Collapse editor' : 'Expand editor';
       el.composerExpandBtn.setAttribute('aria-label', expanded ? 'Collapse editor' : 'Expand editor');
     }
+    if (!expanded) setComposerPreview(false);
     if (expanded && el.messageInput) el.messageInput.focus();
     updateSendButton();
+  }
+
+  function setComposerPreview(on) {
+    composerPreviewOn = Boolean(on);
+    if (el.threadView) el.threadView.classList.toggle('composer-preview-on', composerPreviewOn);
+    if (el.composerPreviewBtn) {
+      el.composerPreviewBtn.setAttribute('aria-pressed', composerPreviewOn ? 'true' : 'false');
+      el.composerPreviewBtn.title = composerPreviewOn ? 'Back to writing' : 'Preview';
+    }
+    if (el.composerPreview) el.composerPreview.hidden = !composerPreviewOn;
+    renderComposerPreview();
+  }
+
+  function renderComposerPreview() {
+    if (!composerPreviewOn || !el.composerPreview) return;
+    const text = el.messageInput.value || '';
+    el.composerPreview.replaceChildren();
+    if (!text.trim()) {
+      const empty = document.createElement('span');
+      empty.className = 'composer-preview-empty';
+      empty.textContent = 'Nothing to preview yet.';
+      el.composerPreview.appendChild(empty);
+      return;
+    }
+    window.ThreadsUI.renderMarkdown(el.composerPreview, text);
+  }
+
+  // Per-thread draft autosave (stored inside the local state, so Password Lock encrypts it too)
+  function syncComposerDraft() {
+    if (editingMessageId) return;
+    const id = state.activeThreadId || null;
+    if (id === draftThreadId) return;
+    draftThreadId = id;
+    el.messageInput.value = (id && state.drafts && state.drafts[id]) || '';
+    resizeComposer();
+    updateSendButton();
+    renderComposerPreview();
+  }
+
+  function saveComposerDraft() {
+    if (editingMessageId || !draftThreadId || draftThreadId !== state.activeThreadId) return;
+    const val = el.messageInput.value || '';
+    if (!state.drafts) state.drafts = {};
+    const prev = state.drafts[draftThreadId] || '';
+    if (val.trim()) {
+      if (prev === val) return;
+      state.drafts[draftThreadId] = val;
+    } else {
+      if (!prev) return;
+      delete state.drafts[draftThreadId];
+    }
+    clearTimeout(draftSaveTimer);
+    draftSaveTimer = setTimeout(() => persistState(), 700);
   }
 
   function selectThread(threadId) {
@@ -2693,6 +2756,7 @@
       : {};
 
     el.messageInput.value = '';
+    if (state.drafts) delete state.drafts[thread.id];
     if (isLedger) {
       el.ledgerAmount.value = '';
       el.ledgerRef.value = '';
@@ -2721,9 +2785,10 @@
     if (!editingMessageId) return;
     editingMessageId = null;
     if (el.cancelEditBtn) el.cancelEditBtn.hidden = true;
-    el.messageInput.value = '';
+    el.messageInput.value = (draftThreadId && state.drafts && state.drafts[draftThreadId]) || '';
     resizeComposer();
     updateSendButton();
+    renderComposerPreview();
   }
 
   async function deleteMessage(messageId) {
@@ -2786,6 +2851,13 @@
       if (el.composerQuizHint) el.composerQuizHint.hidden = !needQuiz;
       el.composerLongHints.hidden = !(needSum || needSlide || needQuiz);
     }
+    if (el.composerWordCount) {
+      const words = (el.messageInput.value || '').trim().split(/\s+/).filter(Boolean).length;
+      el.composerWordCount.textContent = words
+        ? `${words} ${words === 1 ? 'word' : 'words'} · ${Math.max(1, Math.round(words / 200))} min read`
+        : '';
+    }
+    saveComposerDraft();
   }
 
   // ---------- Signing Identity & Verifiable Chain ----------
@@ -5079,6 +5151,8 @@
     if (mediaRecorder) stopRecording(false);
 
     stopSyncPolling();
+    clearTimeout(draftSaveTimer);
+    draftThreadId = null;
     revokeRenderedUrls();
     state = window.ThreadsStorage.defaultState();
     signingIdentity = null;
@@ -5892,14 +5966,37 @@
     el.messageInput.addEventListener('input', () => {
       resizeComposer();
       updateSendButton();
+      if (composerPreviewOn) {
+        clearTimeout(previewRenderTimer);
+        previewRenderTimer = setTimeout(renderComposerPreview, 250);
+      }
     });
 
     el.messageInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && editingMessageId) {
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
-        cancelEdit();
+        if (!el.sendBtn.disabled) el.composerForm.requestSubmit();
+        return;
+      }
+      if (e.key === 'Escape') {
+        if (editingMessageId) {
+          e.preventDefault();
+          cancelEdit();
+        } else if (el.threadView && el.threadView.classList.contains('composer-expanded')) {
+          e.preventDefault();
+          setComposerExpanded(false);
+        }
       }
     });
+
+    if (el.composerPreviewBtn) {
+      el.composerPreviewBtn.addEventListener('click', () => setComposerPreview(!composerPreviewOn));
+    }
+    if (el.composerPreview) {
+      el.composerPreview.addEventListener('click', (e) => {
+        if (e.target.closest('.md-wikilink')) e.preventDefault();
+      });
+    }
 
     // Thread Modal
     el.modalForm.addEventListener('submit', handleModalSubmit);
