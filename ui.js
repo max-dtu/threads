@@ -454,6 +454,48 @@
           prevWasText = false;
           continue;
         }
+        const quizMatch = trimmed.match(/^quiz\s*:\s*(.+)$/i);
+        if (quizMatch && idx + 1 < lines.length && /^[-*]\s+\[([ xX])\]\s+(.+)$/.test(lines[idx + 1].trim())) {
+          listEl = null; listTag = ''; bqEl = null;
+          const qBox = document.createElement('div');
+          qBox.className = 'md-quiz';
+          const qHead = document.createElement('div');
+          qHead.className = 'md-quiz-q';
+          const qBadge = document.createElement('span');
+          qBadge.className = 'md-quiz-badge';
+          qBadge.textContent = 'Quiz';
+          qHead.appendChild(qBadge);
+          qHead.appendChild(document.createTextNode(' '));
+          appendInline(qHead, quizMatch[1]);
+          qBox.appendChild(qHead);
+          const optsWrap = document.createElement('div');
+          optsWrap.className = 'md-quiz-opts';
+          const fb = document.createElement('div');
+          fb.className = 'md-quiz-fb';
+          idx++;
+          while (idx < lines.length) {
+            const om = lines[idx].trim().match(/^[-*]\s+\[([ xX])\]\s+(.+)$/);
+            if (!om) break;
+            const isCorrect = om[1].toLowerCase() === 'x';
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'md-quiz-opt';
+            appendInline(btn, om[2]);
+            btn.addEventListener('click', () => {
+              btn.classList.remove('is-correct', 'is-wrong');
+              btn.classList.add(isCorrect ? 'is-correct' : 'is-wrong');
+              fb.textContent = isCorrect ? '✓ Correct!' : '✕ Not quite — try again.';
+              fb.className = 'md-quiz-fb ' + (isCorrect ? 'is-correct' : 'is-wrong');
+            });
+            optsWrap.appendChild(btn);
+            idx++;
+          }
+          idx--;
+          qBox.append(optsWrap, fb);
+          container.appendChild(qBox);
+          prevWasText = false;
+          continue;
+        }
         const hMatch = line.match(/^(#{1,6})\s+(.+)$/);
         const hrMatch = !hMatch && /^(?:---+|\*\*\*+|___+)\s*$/.test(trimmed);
         const bqMatch = !hMatch && !hrMatch && line.match(/^>\s?(.*)$/);
