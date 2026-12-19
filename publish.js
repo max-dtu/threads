@@ -326,7 +326,13 @@ a{color:var(--accent)}button{font:inherit;cursor:pointer;border:none;background:
 .view-seg{display:inline-flex;border:1px solid var(--border);border-radius:999px;background:var(--surface);padding:2px;gap:2px}
 .view-seg button{height:26px;padding:0 10px;border-radius:999px;font-size:.76rem;font-weight:600;color:var(--muted)}
 .view-seg button.active{background:var(--accent);color:#fff}
-@media print{.toc{page-break-after:always}.book-chapter{box-shadow:none;break-inside:avoid}.slide-nav,.view-seg{display:none!important}}
+.sum-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px;padding:10px 14px;border-radius:12px;background:var(--surface);border:1px solid var(--border);font-size:.82rem;color:var(--muted)}
+.sum-tag{display:inline-block;font-size:.7rem;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(16,185,129,.12);color:var(--accent);margin-bottom:6px}
+.sum-full{margin-top:10px;padding-top:8px;border-top:1px dashed var(--border)}
+.sum-full summary{cursor:pointer;font-size:.8rem;font-weight:600;color:var(--accent);user-select:none}
+.sum-full[open] summary{margin-bottom:8px}
+.sum-note{font-size:.84rem;color:var(--muted);font-style:italic}
+@media print{.toc{page-break-after:always}.book-chapter{box-shadow:none;break-inside:avoid}.slide-nav,.view-seg,.sum-bar{display:none!important}}
 .bubble{max-width:min(82%,560px);padding:10px 14px 8px;border-radius:16px 16px 4px 16px;background:var(--bubble);box-shadow:var(--shadow);overflow-wrap:anywhere}
 .msg-text{white-space:pre-wrap;font-size:.95rem}.msg-text h1,.msg-text h2,.msg-text h3{margin:8px 0 4px;line-height:1.25}.msg-text h1{font-size:1.25rem}.msg-text h2{font-size:1.1rem}.msg-text h3{font-size:1rem}.msg-text ul,.msg-text ol{margin:4px 0 6px;padding-left:20px}.msg-text li{margin:2px 0}.msg-text code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.86em;padding:1px 4px;border-radius:4px;background:rgba(128,128,128,.15)}.msg-text math[display="block"]{margin:8px 0;font-size:1.08em;overflow-x:auto}.msg-text pre{margin:6px 0;padding:8px 10px;border-radius:8px;background:rgba(128,128,128,.14);overflow-x:auto;font-size:.84rem}.msg-text pre code{padding:0;background:none}.msg-text blockquote{margin:6px 0;padding:4px 10px;border-left:3px solid #10b981;opacity:.9}.msg-text hr{border:0;border-top:1px solid var(--border);margin:8px 0}.msg-text table{border-collapse:collapse;margin:6px 0;font-size:.86rem;display:block;overflow-x:auto}.msg-text th,.msg-text td{border:1px solid var(--border);padding:4px 8px;text-align:left}.msg-text li.md-task{list-style:none;margin-left:-16px}.msg-meta{text-align:right;font-size:.72rem;color:var(--meta);margin-top:4px}
 .att-list{display:flex;flex-direction:column;gap:8px;margin-bottom:6px}
@@ -592,12 +598,74 @@ async function verifyChainClient(b){
 function renderBundle(b){
   document.title=b.title;
   const root=document.getElementById('reader');root.hidden=false;root.innerHTML='';
-  let viewMode='book',slideIdx=0;
+  let viewMode='book',slideIdx=0,sumMode='author';
+  const aiSumCache=new Map();
   const bar=document.createElement('div');bar.className='topbar';
-  bar.innerHTML=(SHOW_BACK?'<a class="back" href="../">← All Threads</a>':'<span></span>')+'<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><div class="view-seg" role="group" aria-label="View mode"><button type="button" data-view="book" class="active">Book</button><button type="button" data-view="timeline">Timeline</button><button type="button" data-view="slides">Slides</button></div><button type="button" class="f-pill" onclick="window.print()">Print / PDF</button><span class="badge">Published</span></div>';
+  bar.innerHTML=(SHOW_BACK?'<a class="back" href="../">← All Threads</a>':'<span></span>')+'<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><div class="view-seg" role="group" aria-label="View mode"><button type="button" data-view="book" class="active">Book</button><button type="button" data-view="timeline">Timeline</button><button type="button" data-view="slides">Slides</button><button type="button" data-view="summary">Summary</button></div><button type="button" class="f-pill" onclick="window.print()">Print / PDF</button><span class="badge">Published</span></div>';
   root.appendChild(bar);
   const viewBtns=Array.from(bar.querySelectorAll('.view-seg button'));
   viewBtns.forEach(btn=>{btn.onclick=()=>{viewMode=btn.dataset.view;slideIdx=0;viewBtns.forEach(x=>x.classList.toggle('active',x===btn));drawPanel();};});
+  function extractAuthorSummary(text){
+    const lines=String(text||'').replace(/\\r\\n?/g,'\\n').split('\\n');
+    const out=[];let inSum=false;
+    for(const l of lines){
+      const m=!inSum&&l.match(/^>?\\s*summary\\s*:\\s*(.*)$/i);
+      if(m){inSum=true;if(m[1].trim())out.push(m[1].trim());continue;}
+      if(inSum){
+        if(!l.trim()||/^#{1,6}\\s+/.test(l))break;
+        out.push(l.replace(/^>\\s?/,'').trim());
+      }
+    }
+    return out.join('\\n').trim();
+  }
+  function extractLocalSummary(text){
+    const norm=String(text||'').replace(/\\r\\n?/g,'\\n');
+    const lines=norm.split('\\n');
+    const kept=[];let inEq=false,inCode=false;
+    for(const l of lines){
+      const t=l.trim();
+      if(t.startsWith('\`\`\`')){inCode=!inCode;continue;}
+      if(inCode)continue;
+      if(/^\\s*(?:\\$\\$|\\\\?\\[)/.test(t)){kept.push(l);if(!/(?:\\$\\$|\\\\?\\])\\s*$/.test(t))inEq=true;continue;}
+      if(inEq){kept.push(l);if(/(?:\\$\\$|\\\\?\\])\\s*$/.test(t))inEq=false;continue;}
+      if(/^#{1,6}\\s+/.test(t)||/\\*\\*[^*]+\\*\\*/.test(t)||/\\\\\\(.+?\\\\\\)|\\$(?!\\s)[^$\\n]+?(?<!\\s)\\$/.test(t)){
+        kept.push(l);
+      }
+    }
+    if(kept.length>=2)return kept.slice(0,12).join('\\n');
+    const plain=lines.filter(l=>l.trim()&&!/^>?\\s*summary\\s*:/i.test(l.trim())).slice(0,3).join('\\n');
+    return plain.length>260?plain.slice(0,260).trim()+'…':plain;
+  }
+  async function runOnDeviceAiSummary(key,text,target){
+    if(aiSumCache.has(key)){target.innerHTML='';renderMarkdown(target,aiSumCache.get(key));return;}
+    const api=window.Summarizer||(window.ai&&window.ai.summarizer);
+    if(!api||typeof api.create!=='function'){
+      target.innerHTML='';
+      const n=document.createElement('div');n.className='sum-note';
+      n.textContent='On-device AI is not available in this browser yet (requires Chrome/Edge with Built-in AI). Switch to Author or Key Points above.';
+      target.appendChild(n);
+      return;
+    }
+    target.innerHTML='';
+    const ld=document.createElement('div');ld.className='sum-note';ld.textContent='Summarizing locally on your device…';
+    target.appendChild(ld);
+    try{
+      const avail=typeof api.availability==='function'?await api.availability():'available';
+      if(avail==='unavailable')throw new Error('unavailable');
+      const s=await api.create({type:'key-points',format:'markdown',length:'short'});
+      const res=await s.summarize(String(text||''));
+      if(s.destroy)s.destroy();
+      const out=String(res||'').trim()||extractLocalSummary(text);
+      aiSumCache.set(key,out);
+      target.innerHTML='';renderMarkdown(target,out);
+    }catch{
+      target.innerHTML='';
+      const n=document.createElement('div');n.className='sum-note';
+      n.textContent='On-device AI model is unavailable in this browser. Showing local Key Points instead:';
+      target.appendChild(n);
+      renderMarkdown(target,extractLocalSummary(text));
+    }
+  }
   document.addEventListener('keydown',e=>{
     if(active!=='messages'||viewMode!=='slides'||(e.target&&/INPUT|TEXTAREA/.test(e.target.tagName)))return;
     if(e.key==='ArrowRight'||e.key===' '){e.preventDefault();slideIdx++;drawPanel();}
@@ -719,6 +787,75 @@ function renderBundle(b){
         const raw=(h?h.replace(/^#{1,6}\\s+/,''):(lines[0]||'')).replace(/[*_\`~]/g,'').trim();
         return raw?(raw.length>64?raw.slice(0,64)+'…':raw):('Chapter '+n);
       };
+      if(viewMode==='summary'){
+        const nodes=filtered.filter(m=>m.kind!=='cosign'&&m.kind!=='challenge');
+        if(!nodes.length){panel.innerHTML='<div class="empty">No matching entries.</div>';return;}
+        const LONG_LEN=350;
+        const hasLong=nodes.some(m=>String(m.text||'').trim().length>LONG_LEN);
+        if(hasLong){
+          const sb=document.createElement('div');sb.className='sum-bar';
+          const lbl=document.createElement('span');lbl.textContent='Summary mode (long entries only):';
+          const seg=document.createElement('div');seg.className='view-seg';
+          [['author','Author'],['local','Key Points'],['ai','AI (On-device)']].forEach(([k,t])=>{
+            const bt=document.createElement('button');bt.type='button';bt.textContent=t;
+            if(sumMode===k)bt.classList.add('active');
+            bt.onclick=()=>{sumMode=k;drawPanel();};
+            seg.appendChild(bt);
+          });
+          sb.append(lbl,seg);panel.appendChild(sb);
+        }
+        nodes.forEach((m,idx)=>{
+          const card=document.createElement('article');card.className='book-chapter';
+          const cb=document.createElement('div');cb.className='book-chapter-bar';
+          const cl=document.createElement('span');cl.textContent='Chapter '+(idx+1)+(m.index?' · #'+m.index:'');
+          const cr=document.createElement('span');cr.textContent=fmtDate(m.createdAt)+' · '+fmtTime(m.createdAt);
+          cb.append(cl,cr);card.appendChild(cb);
+          if((m.attachments||[]).length){
+            const al=document.createElement('div');al.className='att-list';
+            for(const a of m.attachments){
+              const src=dataUri(b.media,a.id);if(!src)continue;
+              if(a.kind==='image'){const im=document.createElement('img');im.className='att-img';im.src=src;im.alt=a.name||'';im.onclick=()=>openLb(src);al.appendChild(im);}
+              else if(a.kind==='audio'){const au=document.createElement('audio');au.controls=true;au.src=src;al.appendChild(au);}
+              else{const lk=document.createElement('a');lk.className='att-file';lk.href=src;lk.download=a.name||'file';lk.textContent=a.name+' ('+fmtBytes(a.size)+')';al.appendChild(lk);}
+            }
+            card.appendChild(al);
+          }
+          const raw=String(m.text||'');
+          if(raw.trim().length<=LONG_LEN){
+            if(raw){const tx=document.createElement('div');tx.className='msg-text';renderMarkdown(tx,raw);card.appendChild(tx);}
+          } else {
+            const tag=document.createElement('span');tag.className='sum-tag';
+            const sumBox=document.createElement('div');sumBox.className='msg-text';
+            if(sumMode==='ai'){
+              tag.textContent='On-device AI summary';
+              card.append(tag,sumBox);
+              runOnDeviceAiSummary((m.id||idx)+':'+raw.length,raw,sumBox);
+            } else if(sumMode==='author'){
+              const aSum=extractAuthorSummary(raw);
+              if(aSum){
+                tag.textContent='Author summary';
+                renderMarkdown(sumBox,aSum);
+              } else {
+                tag.textContent='Key points (no author summary)';
+                renderMarkdown(sumBox,extractLocalSummary(raw));
+              }
+              card.append(tag,sumBox);
+            } else {
+              tag.textContent='Key points';
+              renderMarkdown(sumBox,extractLocalSummary(raw));
+              card.append(tag,sumBox);
+            }
+            const det=document.createElement('details');det.className='sum-full';
+            const sm=document.createElement('summary');sm.textContent='Read full';
+            const fullTx=document.createElement('div');fullTx.className='msg-text';
+            renderMarkdown(fullTx,raw);
+            det.append(sm,fullTx);
+            card.appendChild(det);
+          }
+          panel.appendChild(card);
+        });
+        return;
+      }
       if(viewMode==='slides'){
         const slides=filtered.filter(m=>m.kind!=='cosign'&&m.kind!=='challenge');
         if(!slides.length){panel.innerHTML='<div class="empty">No matching slides.</div>';return;}

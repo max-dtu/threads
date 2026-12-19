@@ -950,6 +950,29 @@ textarea:focus-visible {
   background: var(--accent-soft, rgba(16, 185, 129, 0.14));
 }
 
+.composer-summary-hint {
+  align-self: flex-start;
+  margin: 2px 0 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px dashed var(--border);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  cursor: pointer;
+  text-align: left;
+}
+
+.composer-summary-hint:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.composer-summary-hint code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-weight: 600;
+}
+
 .send-btn {
   width: 36px;
   height: 36px;

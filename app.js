@@ -292,6 +292,7 @@
     composerTemplatesBtn: document.getElementById('composer-templates-btn'),
     composerTemplatesMenu: document.getElementById('composer-templates-menu'),
     composerExpandBtn: document.getElementById('composer-expand-btn'),
+    composerSummaryHint: document.getElementById('composer-summary-hint'),
     sendBtn: document.getElementById('send-btn'),
 
     modalBackdrop: document.getElementById('thread-modal'),
@@ -2721,6 +2722,11 @@
       !hasText &&
       pendingAttachments.length === 0 &&
       !hasLedgerAmt;
+    if (el.composerSummaryHint) {
+      const val = el.messageInput.value || '';
+      const needsSummary = val.trim().length > 400 && !/^(?:>\s*)?summary\s*:/im.test(val);
+      el.composerSummaryHint.hidden = !needsSummary;
+    }
   }
 
   // ---------- Signing Identity & Verifiable Chain ----------
@@ -5757,6 +5763,15 @@
       el.composerExpandBtn.addEventListener('click', () => {
         const next = !(el.threadView && el.threadView.classList.contains('composer-expanded'));
         setComposerExpanded(next);
+      });
+    }
+    if (el.composerSummaryHint) {
+      el.composerSummaryHint.addEventListener('click', () => {
+        const cur = el.messageInput.value || '';
+        el.messageInput.value = `Summary: \n\n${cur}`;
+        el.messageInput.focus();
+        el.messageInput.setSelectionRange(9, 9);
+        updateSendButton();
       });
     }
     el.cancelEditBtn.addEventListener('click', cancelEdit);
