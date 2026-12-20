@@ -3304,9 +3304,7 @@
       return true;
     }
     if (action === 'write') {
-      const sorted = (state.threads || []).slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-      if (sorted[0]) selectThread(sorted[0].id);
-      else await openOrCreateSandboxThread();
+      await openOrCreateSandboxThread();
       setComposerExpanded(true);
       return true;
     }
@@ -6934,7 +6932,16 @@
       window.matchMedia('(display-mode: standalone)').matches ||
       Boolean(window.navigator.standalone);
     const isIos = /iphone|ipad|ipod/i.test(window.navigator.userAgent || '');
-    const isMobile = isIos || /android/i.test(window.navigator.userAgent || '');
+    const isAndroid = /android/i.test(window.navigator.userAgent || '');
+    const isMobile = isIos || isAndroid;
+    const qlGuide = document.getElementById('quick-links-guide-line');
+    if (qlGuide) {
+      qlGuide.textContent = isIos
+        ? 'Tap a link → Share → Add to Home Screen.'
+        : isAndroid
+          ? 'Install app → long-press its icon → drag shortcut to Home Screen.'
+          : 'Drag any link to your Bookmarks Bar.';
+    }
     let deferredPrompt = null;
 
     function updateHomeWidgetRow() {

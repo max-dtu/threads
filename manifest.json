@@ -16,21 +16,9 @@
   ],
   "shortcuts": [
     {
-      "name": "Quick Write (Full Editor)",
-      "short_name": "Write",
+      "name": "Quick Write (Sandbox)",
+      "short_name": "Quick Write",
       "url": "./index.html?action=write",
-      "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml" }]
-    },
-    {
-      "name": "Sandbox Playground",
-      "short_name": "Sandbox",
-      "url": "./index.html?action=sandbox",
-      "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml" }]
-    },
-    {
-      "name": "Last Opened Thread",
-      "short_name": "Last Opened",
-      "url": "./index.html?action=last",
       "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml" }]
     },
     {
