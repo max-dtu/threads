@@ -159,7 +159,6 @@
   let editingMessageId = null;
   let activeDocsNodeId = null;
   let docsInlinePreview = false;
-  let pendingDocsCursorOffset = null;
   let docsAutoSaveTimer = null;
   let draftThreadId = null;
   let draftSaveTimer = null;
@@ -1661,54 +1660,7 @@
         if (docsInlinePreview) {
           const textEl = document.createElement('div');
           textEl.className = 'message-text';
-          textEl.title = 'Double-click anywhere to edit here';
           window.ThreadsUI.renderMarkdown(textEl, activeMsg.text || '');
-          textEl.addEventListener('dblclick', (ev) => {
-            const raw = activeMsg.text || '';
-            const rect = textEl.getBoundingClientRect();
-            const approxPos =
-              rect.height > 0
-                ? Math.max(0, Math.min(raw.length, Math.round(((ev.clientY - rect.top) / rect.height) * raw.length)))
-                : 0;
-            const sel = window.getSelection ? window.getSelection() : null;
-            const selWord = (sel ? String(sel).trim() : '').replace(/^[^\w]+|[^\w]+$/g, '');
-            let phrase = '';
-            if (sel && sel.anchorNode && sel.anchorNode.nodeType === 3) {
-              const nodeText = sel.anchorNode.textContent || '';
-              const aOff = sel.anchorOffset || 0;
-              phrase = nodeText.slice(Math.max(0, aOff - 16), Math.min(nodeText.length, aOff + 16)).trim();
-            }
-            const findNearest = (needle) => {
-              if (!needle) return -1;
-              const hay = raw.toLowerCase();
-              const q = needle.toLowerCase();
-              let best = -1;
-              let bestDist = Infinity;
-              let pos = 0;
-              while ((pos = hay.indexOf(q, pos)) !== -1) {
-                const dist = Math.abs(pos - approxPos);
-                if (dist < bestDist) {
-                  bestDist = dist;
-                  best = pos;
-                }
-                pos += 1;
-              }
-              return best;
-            };
-            let offset = findNearest(phrase);
-            if (offset !== -1 && selWord) {
-              const wInPhrase = raw.toLowerCase().indexOf(selWord.toLowerCase(), offset);
-              if (wInPhrase !== -1 && wInPhrase < offset + phrase.length + 12) offset = wInPhrase;
-            }
-            if (offset === -1) offset = findNearest(selWord);
-            if (offset === -1) {
-              const nl = raw.lastIndexOf('\n', approxPos);
-              offset = nl === -1 ? 0 : nl + 1;
-            }
-            pendingDocsCursorOffset = offset;
-            docsInlinePreview = false;
-            renderMessages(thread, { scrollToBottom: false });
-          });
           card.appendChild(textEl);
         } else {
           const ta = document.createElement('textarea');
@@ -1757,21 +1709,7 @@
             });
           }
           card.appendChild(ta);
-          const targetOffset = pendingDocsCursorOffset;
-          pendingDocsCursorOffset = null;
-          requestAnimationFrame(() => {
-            ta.focus();
-            if (typeof targetOffset === 'number') {
-              const clamped = Math.max(0, Math.min(ta.value.length, targetOffset));
-              ta.setSelectionRange(clamped, clamped);
-              // Scroll textarea to approximate line of the caret
-              const beforeLines = ta.value.slice(0, clamped).split('\n').length - 1;
-              const totalLines = Math.max(1, ta.value.split('\n').length);
-              if (ta.scrollHeight > ta.clientHeight) {
-                ta.scrollTop = Math.max(0, (beforeLines / totalLines) * ta.scrollHeight - ta.clientHeight / 3);
-              }
-            }
-          });
+          requestAnimationFrame(() => ta.focus());
         }
       } else if (activeMsg.text) {
         const textEl = document.createElement('div');
