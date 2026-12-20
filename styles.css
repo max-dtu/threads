@@ -1167,27 +1167,6 @@ textarea:focus-visible {
   display: none;
 }
 
-.home-widget-row {
-  padding: 6px 12px 0;
-}
-
-.home-widget-btn {
-  width: 100%;
-  padding: 7px 12px;
-  border-radius: var(--radius-md);
-  border: 1px dashed var(--border);
-  background: var(--bg-input);
-  color: var(--accent);
-  font-size: 0.8rem;
-  font-weight: 600;
-  cursor: pointer;
-  text-align: center;
-}
-
-.home-widget-btn:hover {
-  border-color: var(--accent);
-}
-
 .composer-help-pop {
   width: 320px;
   max-height: 60vh;

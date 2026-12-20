@@ -312,8 +312,6 @@
     composerPreview: document.getElementById('composer-preview'),
     composerPreviewBtn: document.getElementById('composer-preview-btn'),
     sidebarToggleBtn: document.getElementById('sidebar-toggle-btn'),
-    homeWidgetRow: document.getElementById('home-widget-row'),
-    addHomeWidgetBtn: document.getElementById('add-home-widget-btn'),
     composerSummaryHint: document.getElementById('composer-summary-hint'),
     composerSlideHint: document.getElementById('composer-slide-hint'),
     composerQuizHint: document.getElementById('composer-quiz-hint'),
@@ -6184,9 +6182,6 @@
       el.sidebarToggleBtn.addEventListener('click', () => {
         el.app.classList.toggle('sidebar-collapsed');
       });
-    }
-    if (el.addHomeWidgetBtn) {
-      el.addHomeWidgetBtn.addEventListener('click', () => triggerAddToHomeScreen());
     }
     el.backBtn.addEventListener('click', () => {
       state.activeThreadId = null;
