@@ -6939,7 +6939,7 @@
       qlGuide.textContent = isIos
         ? 'Tap Home or Quick Write above → Share → Add to Home Screen.'
         : isAndroid
-          ? 'Install app → long-press its icon → drag Home or Quick Write to Home Screen.'
+          ? 'Install app → long-press its icon → drag Quick Write to Home Screen.'
           : 'Drag Home or Quick Write above to your Bookmarks Bar.';
     }
     let deferredPrompt = null;
