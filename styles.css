@@ -1360,12 +1360,24 @@ textarea:focus-visible {
   color: var(--accent);
 }
 
-.quick-links-details summary {
+.quick-links-summary {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 0.88rem;
+  color: var(--text-primary);
   list-style: none;
   cursor: pointer;
 }
 
-.quick-links-details summary::-webkit-details-marker {
+.quick-links-summary:hover {
+  background: var(--bg-hover);
+}
+
+.quick-links-summary::-webkit-details-marker {
   display: none;
 }
 

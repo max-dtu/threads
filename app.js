@@ -6262,6 +6262,10 @@
     });
 
     el.dataMenu.addEventListener('click', (e) => {
+      if (e.target.closest('.quick-links-details')) {
+        e.stopPropagation();
+        return;
+      }
       const item = e.target.closest('[data-action]');
       if (!item) return;
       closeDropdowns();
