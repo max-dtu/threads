@@ -546,7 +546,7 @@ textarea:focus-visible {
 
 .messages-list {
   width: 100%;
-  max-width: 780px;
+  max-width: 960px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -650,7 +650,7 @@ textarea:focus-visible {
 }
 
 .message-bubble {
-  max-width: min(76%, 560px);
+  max-width: 90%;
   padding: 9px 13px 7px;
   border-radius: 16px 16px 4px 16px;
   background: var(--bg-bubble);
@@ -1586,7 +1586,7 @@ dialog.native-dialog::backdrop {
   }
 
   .message-bubble {
-    max-width: 86%;
+    max-width: 90%;
   }
 
   .message-actions {
