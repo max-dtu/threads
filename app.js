@@ -3238,21 +3238,45 @@
     showToast('✓ Voucher JSON copied & application opened');
   }
 
+  function createSandboxThreadRecord() {
+    const now = Date.now();
+    const guideText = [
+      '# Welcome to your Sandbox',
+      '',
+      'This is your **private, local-only playground**. Nothing here leaves your device unless you explicitly publish or share it.',
+      '',
+      '**What this thread is for:**',
+      '- Jot down quick thoughts, drafts, voice notes, photos, or files.',
+      '- Test **Markdown**, math equations (e.g. $w_{\\text{new}} = w_{\\text{old}} - \\eta \\frac{\\partial L}{\\partial w}$), ```mermaid diagrams, tables, and interactive `Quiz:` blocks.',
+      '- Try **Docs** mode (top-right pill) for Google Docs-style vertical node tabs, or **Expand (`⤢`)** for distraction-free writing.',
+      '- Pin **Sandbox** or **Quick Write** from `More (⋮) → Quick Shortcuts` for 1-tap access.',
+      '',
+      'Feel free to edit or delete this message anytime — this thread is all yours.',
+    ].join('\n');
+    return {
+      id: createId(),
+      title: 'Sandbox',
+      color: '#10b981',
+      pinned: true,
+      verifiable: false,
+      isSandbox: true,
+      createdAt: now,
+      updatedAt: now,
+      messages: [
+        {
+          id: createId(),
+          text: guideText,
+          createdAt: now,
+          attachments: [],
+        },
+      ],
+    };
+  }
+
   async function openOrCreateSandboxThread() {
     let sb = (state.threads || []).find((th) => th && (th.isSandbox || String(th.title || '').toLowerCase() === 'sandbox'));
     if (!sb) {
-      const now = Date.now();
-      sb = {
-        id: createId(),
-        title: 'Sandbox',
-        color: '#10b981',
-        pinned: true,
-        verifiable: false,
-        isSandbox: true,
-        createdAt: now,
-        updatedAt: now,
-        messages: [],
-      };
+      sb = createSandboxThreadRecord();
       state.threads.unshift(sb);
       await persistState();
     }
@@ -7040,6 +7064,17 @@
       }
 
       state = result.state;
+      // Seed a single private Sandbox playground on first visit
+      try {
+        const SEEDED_KEY = 'threads_sandbox_seeded_v1';
+        if (state.threads.length === 0 && !localStorage.getItem(SEEDED_KEY)) {
+          state.threads.unshift(createSandboxThreadRecord());
+          localStorage.setItem(SEEDED_KEY, '1');
+          await persistState();
+        }
+      } catch {
+        // ignore if localStorage is restricted
+      }
       const ident = await ensureIdentity().catch(() => null);
       if (el.menuPublicIdLabel && ident && ident.fingerprint) {
         el.menuPublicIdLabel.textContent = ident.fingerprint;
