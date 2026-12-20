@@ -1500,9 +1500,13 @@
       tabsCol.setAttribute('aria-label', 'Document nodes');
 
       displayMessages.forEach((m, idx) => {
+        const isTabActive = m.id === activeDocsNodeId;
+        const tabRow = document.createElement('div');
+        tabRow.className = `docs-node-tab-row${isTabActive ? ' is-active' : ''}`;
+
         const tabBtn = document.createElement('button');
         tabBtn.type = 'button';
-        tabBtn.className = `docs-node-tab${m.id === activeDocsNodeId ? ' is-active' : ''}`;
+        tabBtn.className = 'docs-node-tab';
         const numSpan = document.createElement('span');
         numSpan.className = 'docs-node-tab-num';
         numSpan.textContent = `${idx + 1}.`;
@@ -1514,7 +1518,66 @@
           activeDocsNodeId = m.id;
           renderMessages(thread, { scrollToBottom: false });
         });
-        tabsCol.appendChild(tabBtn);
+
+        const popId = `docs-node-menu-${idx}`;
+        const moreBtn = document.createElement('button');
+        moreBtn.type = 'button';
+        moreBtn.className = 'docs-node-more-btn';
+        moreBtn.setAttribute('popovertarget', popId);
+        moreBtn.setAttribute('aria-label', 'Node options');
+        moreBtn.title = 'Node options';
+        moreBtn.textContent = '⋮';
+
+        const pop = document.createElement('div');
+        pop.id = popId;
+        pop.className = 'docs-node-menu';
+        pop.setAttribute('popover', '');
+        pop.setAttribute('role', 'menu');
+
+        const metaDiv = document.createElement('div');
+        metaDiv.className = 'docs-node-menu-meta';
+        let metaText = `Node #${m.index || idx + 1} · ${formatDateLabel(m.createdAt)} ${formatTime(m.createdAt)}`;
+        if (m.editedAt) metaText += m.editedBy ? ` · edited by ${m.editedBy}` : ' · edited';
+        metaDiv.textContent = metaText;
+        if (showCollabRoles && m.author) {
+          const isOwn = String(m.author.fingerprint || '').toLowerCase() === ownerFpLower;
+          const rp = document.createElement('span');
+          rp.className = isOwn ? 'role-pill-owner' : 'role-pill-collab';
+          rp.style.marginLeft = '6px';
+          rp.textContent = isOwn ? 'Owner' : 'Collaborator';
+          metaDiv.appendChild(rp);
+        }
+        pop.appendChild(metaDiv);
+
+        const addMenuItem = (label, fn, isDanger = false) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = `dropdown-item${isDanger ? ' danger' : ''}`;
+          b.setAttribute('role', 'menuitem');
+          b.textContent = label;
+          b.addEventListener('click', () => {
+            if (pop.hidePopover) pop.hidePopover();
+            fn();
+          });
+          pop.appendChild(b);
+        };
+
+        if (m.text) {
+          if (!thread.verifiable || canEditVerifiable) {
+            addMenuItem('Edit', () => {
+              activeDocsNodeId = m.id;
+              startEditMessage(m);
+            });
+          }
+          addMenuItem('Copy', () => copyMessage(m.text));
+          addMenuItem('Share (.html)', () => shareSingleNode(thread, m));
+        }
+        if (!thread.verifiable) {
+          addMenuItem('Delete', () => deleteMessage(m.id), true);
+        }
+
+        tabRow.append(tabBtn, moreBtn, pop);
+        tabsCol.appendChild(tabRow);
       });
 
       if (!isReadOnlyThread) {
@@ -1538,64 +1601,6 @@
         const fp = String(activeMsg.author.fingerprint || '').toLowerCase();
         if (fp) card.classList.add(fp === ownerFpLower ? 'is-owner' : 'is-collab');
       }
-
-      const toolbar = document.createElement('div');
-      toolbar.className = 'docs-page-toolbar';
-      const metaLeft = document.createElement('div');
-      metaLeft.className = 'docs-page-meta';
-      const activeIdx = displayMessages.indexOf(activeMsg) + 1;
-      metaLeft.appendChild(document.createTextNode(`Node #${activeMsg.index || activeIdx} · ${formatDateLabel(activeMsg.createdAt)} ${formatTime(activeMsg.createdAt)}`));
-      if (activeMsg.author) {
-        metaLeft.appendChild(document.createTextNode(` · ${activeMsg.author.name}`));
-        if (showCollabRoles) {
-          const isOwn = String(activeMsg.author.fingerprint || '').toLowerCase() === ownerFpLower;
-          const rp = document.createElement('span');
-          rp.className = isOwn ? 'role-pill-owner' : 'role-pill-collab';
-          rp.textContent = isOwn ? 'Owner' : 'Collaborator';
-          metaLeft.appendChild(rp);
-        }
-      }
-      if (activeMsg.editedAt) {
-        metaLeft.appendChild(document.createTextNode(activeMsg.editedBy ? ` · edited by ${activeMsg.editedBy}` : ' · edited'));
-      }
-
-      const actBtns = document.createElement('div');
-      actBtns.className = 'docs-page-actions';
-      if (activeMsg.text) {
-        if (!thread.verifiable || canEditVerifiable) {
-          const edBtn = document.createElement('button');
-          edBtn.type = 'button';
-          edBtn.className = 'btn btn-ghost small-btn';
-          edBtn.textContent = 'Edit';
-          edBtn.addEventListener('click', () => startEditMessage(activeMsg));
-          actBtns.appendChild(edBtn);
-        }
-        const cpBtn = document.createElement('button');
-        cpBtn.type = 'button';
-        cpBtn.className = 'btn btn-ghost small-btn';
-        cpBtn.textContent = 'Copy';
-        cpBtn.addEventListener('click', () => copyMessage(activeMsg.text));
-        actBtns.appendChild(cpBtn);
-
-        const shBtn = document.createElement('button');
-        shBtn.type = 'button';
-        shBtn.className = 'btn btn-ghost small-btn';
-        shBtn.textContent = 'Share (.html)';
-        shBtn.addEventListener('click', () => shareSingleNode(thread, activeMsg));
-        actBtns.appendChild(shBtn);
-      }
-      if (!thread.verifiable) {
-        const dlBtn = document.createElement('button');
-        dlBtn.type = 'button';
-        dlBtn.className = 'btn btn-ghost small-btn';
-        dlBtn.style.color = 'var(--danger)';
-        dlBtn.textContent = 'Delete';
-        dlBtn.addEventListener('click', () => deleteMessage(activeMsg.id));
-        actBtns.appendChild(dlBtn);
-      }
-
-      toolbar.append(metaLeft, actBtns);
-      card.appendChild(toolbar);
 
       if (Array.isArray(activeMsg.attachments) && activeMsg.attachments.length > 0) {
         const attWrap = document.createElement('div');
