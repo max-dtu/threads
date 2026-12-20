@@ -17,7 +17,7 @@
     return window.ThreadsCrypto.sha256Hex(canonical);
   }
 
-  async function computeNodeHash({ index, prevHash, createdAt, authorFingerprint, kind, text, attachments, ledger }) {
+  async function computeNodeHash({ index, prevHash, createdAt, authorFingerprint, kind, text, attachments, ledger, revises }) {
     const normalizedAtts = (attachments || []).map((a) => ({
       id: a.id,
       name: a.name || '',
@@ -47,10 +47,14 @@
       };
     }
 
+    if (revises) {
+      payload.revises = String(revises);
+    }
+
     return window.ThreadsCrypto.sha256Hex(JSON.stringify(payload));
   }
 
-  async function createSignedNode({ thread, identity, text, attachments = [], kind = 'message', ledger = null, id }) {
+  async function createSignedNode({ thread, identity, text, attachments = [], kind = 'message', ledger = null, revises = null, id }) {
     if (!thread.verifiable || !thread.genesisHash) {
       throw new Error('Thread is not a verifiable chain.');
     }
@@ -83,6 +87,7 @@
       text: text || '',
       attachments,
       ledger: normalizedLedger,
+      revises: revises || null,
     });
 
     const signature = await window.ThreadsCrypto.signHash(identity.privateJwk, nodeHash);
@@ -93,6 +98,7 @@
       kind,
       text: text || '',
       createdAt,
+      ...(revises ? { revises: String(revises) } : {}),
       ...(normalizedLedger ? { ledger: normalizedLedger } : {}),
       ...(attachments.length > 0 ? { attachments } : {}),
       prevHash,
@@ -221,6 +227,7 @@
         text: msg.text || '',
         attachments: msg.attachments || [],
         ledger: msg.ledger || null,
+        revises: msg.revises || null,
       });
 
       if (msg.nodeHash !== expectedNodeHash) {
@@ -546,11 +553,33 @@
     return JSON.parse(new TextDecoder().decode(jsonBytes));
   }
 
+  function resolveRevisions(messages) {
+    const out = [];
+    const byId = new Map();
+    for (const m of messages || []) {
+      if (!m) continue;
+      if (m.revises && byId.has(m.revises)) {
+        const target = byId.get(m.revises);
+        target.text = m.text;
+        target.editedAt = m.createdAt;
+        target.editedBy = m.author ? m.author.name : '';
+        target.editedByFp = m.author ? m.author.fingerprint : '';
+        target.revisionCount = (target.revisionCount || 0) + 1;
+        continue;
+      }
+      const clone = { ...m };
+      byId.set(clone.id, clone);
+      out.push(clone);
+    }
+    return out;
+  }
+
   window.ThreadsChain = {
     computeGenesisHash,
     computeNodeHash,
     createSignedNode,
     sealThreadToChain,
+    resolveRevisions,
     computeLedgerSummary,
     generateRefCode,
     generateChallengeCode,

@@ -205,6 +205,13 @@
     myRepoBtn: document.getElementById('my-repo-btn'),
     contactsTabBtn: document.getElementById('contacts-tab-btn'),
     addContactDialog: document.getElementById('add-contact-dialog'),
+    collabDialog: document.getElementById('collab-dialog'),
+    collabForm: document.getElementById('collab-form'),
+    collabModeSelect: document.getElementById('collab-mode-select'),
+    collabIdsInput: document.getElementById('collab-ids-input'),
+    collabCopyLinkBtn: document.getElementById('collab-copy-link-btn'),
+    collabCancelBtn: document.getElementById('collab-cancel-btn'),
+    menuAddCollabBtn: document.getElementById('menu-add-collab-btn'),
     addContactForm: document.getElementById('add-contact-form'),
     contactNameInput: document.getElementById('contact-name-input'),
     contactIdInput: document.getElementById('contact-id-input'),
@@ -726,6 +733,36 @@
     }
   }
 
+  function openCollabDialog() {
+    const thread = getActiveThread();
+    if (!thread || !el.collabDialog) return;
+    if (el.collabModeSelect) el.collabModeSelect.value = thread.collabMode === 'append' ? 'append' : 'edit';
+    if (el.collabIdsInput) el.collabIdsInput.value = '';
+    el.collabDialog.showModal();
+  }
+
+  async function prepareThreadForCollab(thread, mode) {
+    const ident = await ensureIdentity();
+    if (!thread.verifiable) {
+      await window.ThreadsChain.sealThreadToChain(thread, ident);
+    }
+    if (!thread.ownerFp) {
+      const firstFp = thread.messages[0] && thread.messages[0].author && thread.messages[0].author.fingerprint;
+      thread.ownerFp = String(firstFp || ident.fingerprint || '').toLowerCase();
+    }
+    thread.collabMode = mode === 'append' ? 'append' : 'edit';
+    thread.isGroup = true;
+    const relayUrl = getEffectiveRelayUrl();
+    if (relayUrl && window.ThreadsSync) {
+      await window.ThreadsSync.ensureThreadSyncMeta(thread, relayUrl);
+      await window.ThreadsSync.pushThread(thread);
+    }
+    await persistState();
+    restartSyncPolling();
+    render();
+    return thread;
+  }
+
   function openAddContactDialog() {
     if (!el.addContactDialog) return;
     if (el.contactNameInput) el.contactNameInput.value = '';
@@ -995,6 +1032,9 @@
 
     const renameMenuItem = el.threadMenu.querySelector('[data-action="rename-thread"]');
     if (renameMenuItem) renameMenuItem.hidden = Boolean(thread.verifiable && !thread.isContact);
+    if (el.menuAddCollabBtn) {
+      el.menuAddCollabBtn.hidden = Boolean(thread.isContact || (thread.sync && thread.sync.readOnly));
+    }
     const passMenuItem = el.threadMenu.querySelector('[data-action="pass-thread"]');
     if (passMenuItem) passMenuItem.hidden = !thread.verifiable;
     const pdfMenuItem = el.threadMenu.querySelector('[data-action="pdf-report"]');
@@ -1417,9 +1457,25 @@
     const fragment = document.createDocumentFragment();
     let lastDateKey = null;
     let prevTs = 0;
+    const displayMessages =
+      thread.verifiable && window.ThreadsChain && window.ThreadsChain.resolveRevisions
+        ? window.ThreadsChain.resolveRevisions(thread.messages)
+        : thread.messages;
+    const myFpLower = (signingIdentity && signingIdentity.fingerprint ? signingIdentity.fingerprint : '').toLowerCase();
+    const ownerFpLower = (
+      thread.ownerFp ||
+      (displayMessages[0] && displayMessages[0].author && displayMessages[0].author.fingerprint) ||
+      ''
+    ).toLowerCase();
+    const isReadOnlyThread = Boolean(thread.sync && thread.sync.readOnly);
+    const canEditVerifiable =
+      thread.verifiable &&
+      !isReadOnlyThread &&
+      (thread.collabMode === 'edit' || (myFpLower && ownerFpLower && myFpLower === ownerFpLower));
+    const showCollabRoles = Boolean(thread.verifiable && ownerFpLower && (thread.sync || thread.collabMode || thread.ownerFp));
 
-    for (let msgIdx = 0; msgIdx < thread.messages.length; msgIdx += 1) {
-      const msg = thread.messages[msgIdx];
+    for (let msgIdx = 0; msgIdx < displayMessages.length; msgIdx += 1) {
+      const msg = displayMessages[msgIdx];
       const dateObj = new Date(msg.createdAt);
       const dateKey = `${dateObj.getFullYear()}-${dateObj.getMonth()}-${dateObj.getDate()}`;
 
@@ -1560,9 +1616,9 @@
         );
         actions.appendChild(shareNodeBtn);
 
-        if (!thread.verifiable) {
+        if (!thread.verifiable || canEditVerifiable) {
           const editBtn = createActionBtn(
-            'Edit message',
+            thread.verifiable ? 'Edit node (signed revision)' : 'Edit message',
             '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>',
             () => startEditMessage(msg)
           );
@@ -1586,6 +1642,11 @@
       if (msg.kind === 'decision') bubble.classList.add('is-decision');
 
       if (thread.verifiable && msg.author) {
+        const msgAuthorFp = String(msg.author.fingerprint || '').toLowerCase();
+        const isMsgOwner = Boolean(showCollabRoles && msgAuthorFp && msgAuthorFp === ownerFpLower);
+        if (showCollabRoles && msgAuthorFp) {
+          bubble.classList.add(isMsgOwner ? 'is-owner' : 'is-collab');
+        }
         const authorLine = document.createElement('div');
         authorLine.className = 'message-author';
         authorLine.title = `Verification ID: ${msg.author.fingerprint}`;
@@ -1594,6 +1655,12 @@
           ? `${msg.author.name} · ${msg.author.role}`
           : msg.author.name;
         authorLine.appendChild(authorName);
+        if (showCollabRoles && msgAuthorFp) {
+          const rolePill = document.createElement('span');
+          rolePill.className = isMsgOwner ? 'role-pill-owner' : 'role-pill-collab';
+          rolePill.textContent = isMsgOwner ? 'Owner' : 'Collaborator';
+          authorLine.appendChild(rolePill);
+        }
         bubble.appendChild(authorLine);
       }
 
@@ -1638,7 +1705,10 @@
       }
       if (msg.editedAt) {
         const edited = document.createElement('span');
-        edited.textContent = 'edited';
+        edited.textContent = msg.editedBy ? `edited by ${msg.editedBy}` : 'edited';
+        if (msg.revisionCount) {
+          edited.title = `${msg.revisionCount} signed ${msg.revisionCount === 1 ? 'revision' : 'revisions'} · ${formatTime(msg.editedAt)}`;
+        }
         meta.appendChild(edited);
       }
       const timeEl = document.createElement('span');
@@ -2726,6 +2796,26 @@
     if (!text && pendingAttachments.length === 0 && !isLedger) return;
 
     if (editingMessageId) {
+      if (thread.verifiable) {
+        const ident = await ensureIdentity();
+        const revNode = await window.ThreadsChain.createSignedNode({
+          thread,
+          identity: ident,
+          text,
+          kind: 'revision',
+          revises: editingMessageId,
+          id: createId(),
+        });
+        thread.messages.push(revNode);
+        thread.updatedAt = revNode.createdAt;
+        await persistState();
+        cancelEdit();
+        renderThreadList();
+        renderActiveThread({ scrollToBottom: false });
+        if (thread.sync) syncPushThread(thread);
+        showToast('✓ Signed revision saved');
+        return;
+      }
       const msg = thread.messages.find((m) => m.id === editingMessageId);
       if (msg) {
         msg.text = text;
@@ -4435,6 +4525,8 @@
             senderFp: ident.fingerprint,
             threadId: thread.id,
             isGroup: Boolean(thread.isGroup),
+            ...(thread.collabMode ? { collabMode: thread.collabMode } : {}),
+            ...(thread.ownerFp ? { ownerFp: thread.ownerFp } : {}),
           });
           const dmRes = await fetch(`${relayUrl.replace(/\/+$/, '')}/dm/${encodeURIComponent(targetFp)}`, {
             method: 'POST',
@@ -4531,6 +4623,12 @@
             name: senderFp || 'Unknown Contact',
             publicId: senderFp,
           };
+        }
+        if (payload.collabMode === 'append' || payload.collabMode === 'edit') {
+          incoming.collabMode = payload.collabMode;
+        }
+        if (payload.ownerFp) {
+          incoming.ownerFp = String(payload.ownerFp).toLowerCase();
         }
         incoming.sync = {
           relayUrl: payload.relayUrl || relayUrl,
@@ -5616,6 +5714,73 @@
     if (el.contactCancelBtn && el.addContactDialog) {
       el.contactCancelBtn.addEventListener('click', () => el.addContactDialog.close());
     }
+    if (el.collabCancelBtn && el.collabDialog) {
+      el.collabCancelBtn.addEventListener('click', () => el.collabDialog.close());
+    }
+    if (el.collabDialog) {
+      el.collabDialog.addEventListener('click', (e) => {
+        if (e.target === el.collabDialog) el.collabDialog.close();
+      });
+    }
+    if (el.collabCopyLinkBtn) {
+      el.collabCopyLinkBtn.addEventListener('click', async () => {
+        const thread = getActiveThread();
+        if (!thread) return;
+        const mode = (el.collabModeSelect && el.collabModeSelect.value) || 'edit';
+        try {
+          await prepareThreadForCollab(thread, mode);
+          const baseAppUrl = `${window.location.origin}${window.location.pathname}`;
+          const link = window.ThreadsSync.createLiveActionLink(baseAppUrl, thread, {
+            includeWrite: true,
+            collabMode: mode,
+            ownerFp: thread.ownerFp,
+          });
+          if (el.collabDialog) el.collabDialog.close();
+          if (link && navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(link);
+            showToast(`✓ Invite link copied (${mode === 'edit' ? 'Append & Edit' : 'Append only'})`);
+          } else if (link) {
+            window.prompt('Copy collaborator invite link:', link);
+          }
+        } catch (err) {
+          showToast((err && err.message) || 'Could not create collaborator link');
+        }
+      });
+    }
+    if (el.collabForm) {
+      el.collabForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const thread = getActiveThread();
+        if (!thread) return;
+        const mode = (el.collabModeSelect && el.collabModeSelect.value) || 'edit';
+        const raw = (el.collabIdsInput && el.collabIdsInput.value) || '';
+        const fps = Array.from(
+          new Set(
+            raw
+              .split(/[,\s]+/)
+              .map((s) => s.trim().toLowerCase())
+              .filter((fp) => /^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(fp))
+          )
+        );
+        if (fps.length === 0) {
+          showToast('Enter at least one valid Public ID, or click Copy Invite Link');
+          return;
+        }
+        try {
+          await prepareThreadForCollab(thread, mode);
+          const existing = new Set(Array.isArray(thread.groupMemberFps) ? thread.groupMemberFps : []);
+          fps.forEach((fp) => existing.add(fp));
+          thread.groupMemberFps = Array.from(existing);
+          thread.contactInvitePending = true;
+          await persistState();
+          deliverContactInvite(thread).catch(() => {});
+          if (el.collabDialog) el.collabDialog.close();
+          showToast(`✓ Invited ${fps.length} collaborator${fps.length === 1 ? '' : 's'} (${mode === 'edit' ? 'Append & Edit' : 'Append only'})`);
+        } catch (err) {
+          showToast((err && err.message) || 'Could not invite collaborator');
+        }
+      });
+    }
     if (el.addContactDialog) {
       el.addContactDialog.addEventListener('click', (e) => {
         if (e.target === el.addContactDialog) el.addContactDialog.close();
@@ -5870,6 +6035,7 @@
       if (!item) return;
       closeDropdowns();
       const action = item.dataset.action;
+      if (action === 'add-collab') openCollabDialog();
       if (action === 'rename-thread') openModal('rename');
       if (action === 'export-thread') exportActiveThreadMarkdown();
       if (action === 'export-html') handleEasyShareHtml();

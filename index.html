@@ -29,7 +29,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=threads" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="styles.css?v=242" />
+  <link rel="stylesheet" href="styles.css?v=243" />
 </head>
 
 <body>
@@ -356,6 +356,16 @@
                     <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
                   </svg>
                   <span id="put-on-chain-label">Chain</span>
+                </button>
+                <button id="menu-add-collab-btn" type="button" class="dropdown-item" data-action="add-collab" role="menuitem">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                    <circle cx="8.5" cy="7" r="4"></circle>
+                    <line x1="20" y1="8" x2="20" y2="14"></line>
+                    <line x1="23" y1="11" x2="17" y2="11"></line>
+                  </svg>
+                  <span>Add Collaborator</span>
                 </button>
                 <button type="button" class="dropdown-item" data-action="rename-thread" role="menuitem">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -956,6 +966,34 @@
     </div>
   </div>
 
+  <!-- Add Collaborator Native Dialog -->
+  <dialog id="collab-dialog" class="modal native-dialog">
+    <div class="modal-header">
+      <h3>Add Collaborator</h3>
+      <form method="dialog">
+        <button class="icon-btn small" type="submit" aria-label="Close">✕</button>
+      </form>
+    </div>
+    <form id="collab-form" class="modal-body">
+      <label class="field-label" for="collab-mode-select">Permission Mode</label>
+      <select id="collab-mode-select" class="text-input">
+        <option value="edit">Append &amp; Edit nodes (signed revisions)</option>
+        <option value="append">Append nodes only</option>
+      </select>
+
+      <label class="field-label field-gap" for="collab-ids-input">Collaborator Public IDs (optional, comma-separated)</label>
+      <textarea id="collab-ids-input" class="text-input" rows="2" placeholder="a1b2-c3d4-e5f6, 9876-5432-10fe" autocomplete="off" style="height:auto;padding:8px 12px;resize:vertical"></textarea>
+
+      <div class="modal-actions" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+        <button id="collab-copy-link-btn" class="btn btn-ghost small-btn" type="button" style="border:1px solid var(--border)">Copy Invite Link</button>
+        <div style="display:flex;gap:8px">
+          <button id="collab-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
+          <button class="btn btn-primary" type="submit">Send Invite</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Add Contact Native Dialog -->
   <dialog id="add-contact-dialog" class="modal native-dialog">
     <div class="modal-header">
@@ -1130,10 +1168,10 @@
   <script src="i18n.js?v=208"></script>
   <script src="crypto.js?v=200"></script>
   <script src="storage.js?v=240"></script>
-  <script src="chain.js?v=196"></script>
-  <script src="sync.js?v=196"></script>
-  <script src="publish.js?v=242"></script>
-  <script src="app.js?v=242"></script>
+  <script src="chain.js?v=243"></script>
+  <script src="sync.js?v=243"></script>
+  <script src="publish.js?v=243"></script>
+  <script src="app.js?v=243"></script>
 </body>
 
 </html>

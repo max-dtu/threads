@@ -621,6 +621,7 @@ async function verifyChainClient(b){
     const atts=(m.attachments||[]).map(a=>({id:a.id,name:a.name||'',mime:a.mime||'',size:Number(a.size)||0,kind:a.kind||'file',sha256:a.sha256||''}));
     const payload={type:'threads-node-v1',index:m.index,prevHash:m.prevHash,createdAt:m.createdAt,authorFingerprint:m.author.fingerprint,kind:m.kind||'message',text:m.text||'',attachments:atts};
     if(m.ledger){payload.ledger={direction:m.ledger.direction==='out'?'out':'in',amount:Number(m.ledger.amount)||0,currency:String(m.ledger.currency||'USD').toUpperCase(),ref:String(m.ledger.ref||'').trim()};}
+    if(m.revises){payload.revises=String(m.revises);}
     const nh=await sha256Hex(JSON.stringify(payload));
     if(nh!==m.nodeHash)return{ok:false,reason:'Content tampered at node #'+(i+1)};
     const key=await crypto.subtle.importKey('jwk',m.author.publicJwk,{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
@@ -920,7 +921,8 @@ function renderBundle(b){
     searchWrap.hidden=(active!=='messages');
     if(active==='messages'){
       let lastDay='',shown=0,chapIdx=0;
-      const filtered=(b.messages||[]).filter(m=>{
+      const resolvedMsgs=(()=>{const out=[],byId=new Map();for(const x of (b.messages||[])){if(!x)continue;if(x.revises&&byId.has(x.revises)){const t=byId.get(x.revises);t.text=x.text;t.editedAt=x.createdAt;t.editedBy=x.author?x.author.name:'';continue;}const c={...x};byId.set(c.id,c);out.push(c);}return out;})();
+      const filtered=resolvedMsgs.filter(m=>{
         if(filterKind!=='all'&&(m.kind||'message')!==filterKind)return false;
         if(query){
           const hay=((m.text||'')+' '+(m.author?m.author.name:'')+' '+(m.ledger?m.ledger.ref+' '+m.ledger.amount+' '+m.ledger.currency:'')).toLowerCase();

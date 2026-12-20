@@ -208,6 +208,12 @@
     };
     if (includeWrite && thread.sync.writeToken && !thread.sync.readOnly) {
       payloadObj.w = thread.sync.writeToken;
+      if (options.collabMode === 'append' || options.collabMode === 'edit') {
+        payloadObj.cm = options.collabMode;
+      }
+      if (options.ownerFp) {
+        payloadObj.ow = String(options.ownerFp).toLowerCase();
+      }
     } else if (!includeWrite) {
       payloadObj.ro = 1;
     }
@@ -282,6 +288,12 @@
       lastVersion: Number(data.version) || 1,
       ...(isPasswordProtected ? { passwordProtected: true } : {}),
     };
+    if (parsed.cm === 'append' || parsed.cm === 'edit') {
+      bundle.thread.collabMode = parsed.cm;
+    }
+    if (parsed.ow) {
+      bundle.thread.ownerFp = String(parsed.ow).toLowerCase();
+    }
     return bundle;
   }
 
