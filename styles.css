@@ -1037,7 +1037,7 @@ textarea:focus-visible {
 }
 
 .composer-form:focus-within {
-  border-color: var(--accent);
+  border-color: var(--border);
   background: var(--bg-surface);
 }
 
@@ -1054,7 +1054,8 @@ textarea:focus-visible {
   line-height: 1.4;
 }
 
-.composer-input:focus {
+.composer-input:focus,
+.composer-input:focus-visible {
   outline: none;
 }
 
@@ -3640,6 +3641,11 @@ a.btn {
 .docs-inline-pill[aria-pressed="true"] {
   border-color: var(--accent);
   color: var(--accent);
+}
+
+.docs-inline-editor:focus,
+.docs-inline-editor:focus-visible {
+  outline: none;
 }
 
 .docs-inline-editor {
