@@ -1855,6 +1855,46 @@ dialog.native-dialog::backdrop {
   background: #000;
 }
 
+.video-rec-dialog {
+  padding: 0;
+  max-width: 480px;
+  width: calc(100% - 24px);
+  overflow: hidden;
+}
+
+.video-rec-stage {
+  display: flex;
+  flex-direction: column;
+  background: #000;
+}
+
+.video-rec-preview {
+  width: 100%;
+  max-height: 62vh;
+  object-fit: cover;
+  background: #000;
+  display: block;
+}
+
+.video-rec-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border);
+}
+
+.video-rec-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .attachment-file {
   display: flex;
   align-items: center;

@@ -305,6 +305,11 @@
     attachBtn: document.getElementById('attach-btn'),
     cameraBtn: document.getElementById('camera-btn'),
     videoBtn: document.getElementById('video-btn'),
+    videoRecDialog: document.getElementById('video-rec-dialog'),
+    videoRecPreview: document.getElementById('video-rec-preview'),
+    videoRecTimer: document.getElementById('video-rec-timer'),
+    videoRecCancelBtn: document.getElementById('video-rec-cancel-btn'),
+    videoRecSendBtn: document.getElementById('video-rec-send-btn'),
     messageInput: document.getElementById('message-input'),
     recordBtn: document.getElementById('record-btn'),
     composerTemplatesBtn: document.getElementById('composer-templates-btn'),
@@ -2280,6 +2285,96 @@
     }, 250);
 
     mediaRecorder.start();
+  }
+
+  let videoMediaRecorder = null;
+  let videoMediaStream = null;
+  let videoChunks = [];
+  let videoRecAction = 'cancel';
+  let videoRecStartTime = 0;
+  let videoRecTimerInterval = null;
+
+  function cleanupVideoRecorderUI() {
+    clearInterval(videoRecTimerInterval);
+    videoRecTimerInterval = null;
+    if (videoMediaStream) {
+      videoMediaStream.getTracks().forEach((t) => t.stop());
+      videoMediaStream = null;
+    }
+    if (el.videoRecPreview) el.videoRecPreview.srcObject = null;
+    videoMediaRecorder = null;
+    videoChunks = [];
+    if (el.videoRecDialog && el.videoRecDialog.open) el.videoRecDialog.close();
+  }
+
+  function stopVideoRecording(shouldSend) {
+    videoRecAction = shouldSend ? 'send' : 'cancel';
+    if (videoMediaRecorder && videoMediaRecorder.state !== 'inactive') {
+      videoMediaRecorder.stop();
+    } else {
+      cleanupVideoRecorderUI();
+    }
+  }
+
+  async function startVideoRecording() {
+    if (videoMediaRecorder) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+      if (el.videoFileInput) el.videoFileInput.click();
+      return;
+    }
+    try {
+      try {
+        videoMediaStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { exact: 'environment' } },
+          audio: true,
+        });
+      } catch {
+        videoMediaStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
+          audio: true,
+        });
+      }
+      if (el.videoRecPreview) el.videoRecPreview.srcObject = videoMediaStream;
+      const mimeTypes = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/mp4', 'video/webm'];
+      const chosenMime = mimeTypes.find((m) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || '';
+      videoChunks = [];
+      videoRecAction = 'cancel';
+      videoMediaRecorder = chosenMime ? new MediaRecorder(videoMediaStream, { mimeType: chosenMime }) : new MediaRecorder(videoMediaStream);
+      videoMediaRecorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) videoChunks.push(ev.data);
+      };
+      videoMediaRecorder.onstop = async () => {
+        const action = videoRecAction;
+        const mime = (videoMediaRecorder && videoMediaRecorder.mimeType) || chosenMime || 'video/webm';
+        const chunks = videoChunks.slice();
+        cleanupVideoRecorderUI();
+        if (action !== 'send' || chunks.length === 0) return;
+        const blob = new Blob(chunks, { type: mime });
+        const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+        const file = new File([blob], `video-${Date.now()}.${ext}`, { type: mime });
+        await sendMessageWithAttachments('', [{
+          meta: {
+            id: createId(),
+            name: file.name,
+            mime: file.type,
+            size: file.size,
+            kind: 'video',
+          },
+          blob: file,
+        }]);
+      };
+      videoMediaRecorder.start();
+      videoRecStartTime = Date.now();
+      if (el.videoRecTimer) el.videoRecTimer.textContent = '00:00';
+      videoRecTimerInterval = setInterval(() => {
+        const secs = Math.floor((Date.now() - videoRecStartTime) / 1000);
+        if (el.videoRecTimer) el.videoRecTimer.textContent = formatDuration(secs);
+      }, 250);
+      if (el.videoRecDialog) el.videoRecDialog.showModal();
+    } catch {
+      cleanupVideoRecorderUI();
+      if (el.videoFileInput) el.videoFileInput.click();
+    }
   }
 
   function stopRecording(shouldSend) {
@@ -6413,11 +6508,25 @@
         e.target.value = '';
       });
     }
-    if (el.videoBtn && el.videoFileInput) {
-      el.videoBtn.addEventListener('click', () => el.videoFileInput.click());
+    if (el.videoBtn) {
+      el.videoBtn.addEventListener('click', () => startVideoRecording());
+    }
+    if (el.videoFileInput) {
       el.videoFileInput.addEventListener('change', (e) => {
         addPendingFiles(e.target.files);
         e.target.value = '';
+      });
+    }
+    if (el.videoRecCancelBtn) {
+      el.videoRecCancelBtn.addEventListener('click', () => stopVideoRecording(false));
+    }
+    if (el.videoRecSendBtn) {
+      el.videoRecSendBtn.addEventListener('click', () => stopVideoRecording(true));
+    }
+    if (el.videoRecDialog) {
+      el.videoRecDialog.addEventListener('cancel', (e) => {
+        e.preventDefault();
+        stopVideoRecording(false);
       });
     }
 

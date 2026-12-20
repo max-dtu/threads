@@ -29,7 +29,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=threads" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="styles.css?v=262" />
+  <link rel="stylesheet" href="styles.css?v=263" />
 </head>
 
 <body>
@@ -984,6 +984,20 @@
     </div>
   </div>
 
+  <!-- Quick Video Recorder Native Dialog -->
+  <dialog id="video-rec-dialog" class="modal native-dialog video-rec-dialog">
+    <div class="video-rec-stage">
+      <video id="video-rec-preview" class="video-rec-preview" autoplay muted playsinline></video>
+      <div class="video-rec-bar">
+        <span class="video-rec-status"><span class="rec-dot"></span><span id="video-rec-timer">00:00</span></span>
+        <div style="display:flex;gap:8px">
+          <button id="video-rec-cancel-btn" class="btn btn-ghost small-btn" type="button">Cancel</button>
+          <button id="video-rec-send-btn" class="btn btn-primary small-btn" type="button">Send</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
   <!-- Add Collaborator Native Dialog -->
   <dialog id="collab-dialog" class="modal native-dialog">
     <div class="modal-header">
@@ -1191,7 +1205,7 @@
   <script src="chain.js?v=243"></script>
   <script src="sync.js?v=243"></script>
   <script src="publish.js?v=243"></script>
-  <script src="app.js?v=262"></script>
+  <script src="app.js?v=263"></script>
 </body>
 
 </html>
