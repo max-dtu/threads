@@ -159,6 +159,7 @@
   let editingMessageId = null;
   let activeDocsNodeId = null;
   let docsInlinePreview = false;
+  let pendingDocsCursorOffset = null;
   let docsAutoSaveTimer = null;
   let draftThreadId = null;
   let draftSaveTimer = null;
@@ -1660,7 +1661,34 @@
         if (docsInlinePreview) {
           const textEl = document.createElement('div');
           textEl.className = 'message-text';
+          textEl.title = 'Double-click anywhere to edit here';
           window.ThreadsUI.renderMarkdown(textEl, activeMsg.text || '');
+          textEl.addEventListener('dblclick', (ev) => {
+            const raw = activeMsg.text || '';
+            const selWord = (window.getSelection && String(window.getSelection()).trim()) || '';
+            const blockEl = ev.target && ev.target.closest
+              ? ev.target.closest('h1,h2,h3,h4,h5,h6,li,td,th,blockquote,pre,p,div')
+              : null;
+            const blockText = blockEl && blockEl !== textEl ? String(blockEl.textContent || '').trim() : '';
+            let offset = raw.length;
+            if (blockText) {
+              const snippet = blockText.slice(0, 40).trim();
+              const bIdx = raw.indexOf(snippet);
+              if (bIdx !== -1) {
+                const wIdx = selWord ? raw.indexOf(selWord, bIdx) : -1;
+                offset = wIdx !== -1 && wIdx < bIdx + blockText.length + 24 ? wIdx : bIdx;
+              } else if (selWord) {
+                const wIdx = raw.indexOf(selWord);
+                if (wIdx !== -1) offset = wIdx;
+              }
+            } else if (selWord) {
+              const wIdx = raw.indexOf(selWord);
+              if (wIdx !== -1) offset = wIdx;
+            }
+            pendingDocsCursorOffset = offset;
+            docsInlinePreview = false;
+            renderMessages(thread, { scrollToBottom: false });
+          });
           card.appendChild(textEl);
         } else {
           const ta = document.createElement('textarea');
@@ -1709,7 +1737,21 @@
             });
           }
           card.appendChild(ta);
-          requestAnimationFrame(() => ta.focus());
+          const targetOffset = pendingDocsCursorOffset;
+          pendingDocsCursorOffset = null;
+          requestAnimationFrame(() => {
+            ta.focus();
+            if (typeof targetOffset === 'number') {
+              const clamped = Math.max(0, Math.min(ta.value.length, targetOffset));
+              ta.setSelectionRange(clamped, clamped);
+              // Scroll textarea to approximate line of the caret
+              const beforeLines = ta.value.slice(0, clamped).split('\n').length - 1;
+              const totalLines = Math.max(1, ta.value.split('\n').length);
+              if (ta.scrollHeight > ta.clientHeight) {
+                ta.scrollTop = Math.max(0, (beforeLines / totalLines) * ta.scrollHeight - ta.clientHeight / 3);
+              }
+            }
+          });
         }
       } else if (activeMsg.text) {
         const textEl = document.createElement('div');
