@@ -157,6 +157,7 @@
   let contactsMode = false;
   let activeThreadTab = 'messages'; // 'messages' | 'gallery' | 'documents' | 'audio'
   let editingMessageId = null;
+  let activeDocsNodeId = null;
   let draftThreadId = null;
   let draftSaveTimer = null;
   let composerPreviewOn = false;
@@ -250,6 +251,7 @@
     mediaTabContent: document.getElementById('media-tab-content'),
     composerWrap: document.getElementById('composer-wrap'),
     threadTabs: Array.from(document.querySelectorAll('.thread-tab')),
+    docsModeBtn: document.getElementById('docs-mode-btn'),
     tabCountGallery: document.getElementById('tab-count-gallery'),
     tabCountDocuments: document.getElementById('tab-count-documents'),
     tabCountAudio: document.getElementById('tab-count-audio'),
@@ -1030,6 +1032,11 @@
         ? 'Empty thread'
         : `${count} ${count === 1 ? 'message' : 'messages'}`;
 
+    if (el.docsModeBtn) {
+      const isDocs = Boolean(thread.docsMode);
+      el.docsModeBtn.setAttribute('aria-pressed', isDocs ? 'true' : 'false');
+      if (el.threadView) el.threadView.classList.toggle('docs-mode', isDocs && activeThreadTab === 'messages');
+    }
     const renameMenuItem = el.threadMenu.querySelector('[data-action="rename-thread"]');
     if (renameMenuItem) renameMenuItem.hidden = Boolean(thread.verifiable && !thread.isContact);
     if (el.menuAddCollabBtn) {
@@ -1473,6 +1480,143 @@
       !isReadOnlyThread &&
       (thread.collabMode === 'edit' || (myFpLower && ownerFpLower && myFpLower === ownerFpLower));
     const showCollabRoles = Boolean(thread.verifiable && ownerFpLower && (thread.sync || thread.collabMode || thread.ownerFp));
+
+    // Google Docs vertical node tabs layout
+    if (thread.docsMode && displayMessages.length > 0) {
+      const nodeTabTitle = (m, idx) => {
+        const lines = String(m.text || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+        const h = lines.find((l) => /^#{1,6}\s+/.test(l));
+        const raw = (h ? h.replace(/^#{1,6}\s+/, '') : lines[0] || '').replace(/[*_`~]/g, '').trim();
+        return raw ? (raw.length > 28 ? `${raw.slice(0, 28)}…` : raw) : `Node ${idx + 1}`;
+      };
+      if (!activeDocsNodeId || !displayMessages.some((m) => m.id === activeDocsNodeId)) {
+        activeDocsNodeId = displayMessages[displayMessages.length - 1].id;
+      }
+      const layout = document.createElement('div');
+      layout.className = 'docs-layout';
+
+      const tabsCol = document.createElement('nav');
+      tabsCol.className = 'docs-tabs-col';
+      tabsCol.setAttribute('aria-label', 'Document nodes');
+
+      displayMessages.forEach((m, idx) => {
+        const tabBtn = document.createElement('button');
+        tabBtn.type = 'button';
+        tabBtn.className = `docs-node-tab${m.id === activeDocsNodeId ? ' is-active' : ''}`;
+        const numSpan = document.createElement('span');
+        numSpan.className = 'docs-node-tab-num';
+        numSpan.textContent = `${idx + 1}.`;
+        const titleSpan = document.createElement('span');
+        titleSpan.className = 'docs-node-tab-title';
+        titleSpan.textContent = nodeTabTitle(m, idx);
+        tabBtn.append(numSpan, titleSpan);
+        tabBtn.addEventListener('click', () => {
+          activeDocsNodeId = m.id;
+          renderMessages(thread, { scrollToBottom: false });
+        });
+        tabsCol.appendChild(tabBtn);
+      });
+
+      if (!isReadOnlyThread) {
+        const newBtn = document.createElement('button');
+        newBtn.type = 'button';
+        newBtn.className = 'docs-new-node-btn';
+        newBtn.textContent = '+ New Node';
+        newBtn.addEventListener('click', () => {
+          cancelEdit();
+          el.messageInput.focus();
+        });
+        tabsCol.appendChild(newBtn);
+      }
+
+      const activeMsg = displayMessages.find((m) => m.id === activeDocsNodeId) || displayMessages[0];
+      const pageCol = document.createElement('div');
+      pageCol.className = 'docs-page-col';
+      const card = document.createElement('article');
+      card.className = 'docs-page-card';
+      if (showCollabRoles && activeMsg.author) {
+        const fp = String(activeMsg.author.fingerprint || '').toLowerCase();
+        if (fp) card.classList.add(fp === ownerFpLower ? 'is-owner' : 'is-collab');
+      }
+
+      const toolbar = document.createElement('div');
+      toolbar.className = 'docs-page-toolbar';
+      const metaLeft = document.createElement('div');
+      metaLeft.className = 'docs-page-meta';
+      const activeIdx = displayMessages.indexOf(activeMsg) + 1;
+      metaLeft.appendChild(document.createTextNode(`Node #${activeMsg.index || activeIdx} · ${formatDateLabel(activeMsg.createdAt)} ${formatTime(activeMsg.createdAt)}`));
+      if (activeMsg.author) {
+        metaLeft.appendChild(document.createTextNode(` · ${activeMsg.author.name}`));
+        if (showCollabRoles) {
+          const isOwn = String(activeMsg.author.fingerprint || '').toLowerCase() === ownerFpLower;
+          const rp = document.createElement('span');
+          rp.className = isOwn ? 'role-pill-owner' : 'role-pill-collab';
+          rp.textContent = isOwn ? 'Owner' : 'Collaborator';
+          metaLeft.appendChild(rp);
+        }
+      }
+      if (activeMsg.editedAt) {
+        metaLeft.appendChild(document.createTextNode(activeMsg.editedBy ? ` · edited by ${activeMsg.editedBy}` : ' · edited'));
+      }
+
+      const actBtns = document.createElement('div');
+      actBtns.className = 'docs-page-actions';
+      if (activeMsg.text) {
+        if (!thread.verifiable || canEditVerifiable) {
+          const edBtn = document.createElement('button');
+          edBtn.type = 'button';
+          edBtn.className = 'btn btn-ghost small-btn';
+          edBtn.textContent = 'Edit';
+          edBtn.addEventListener('click', () => startEditMessage(activeMsg));
+          actBtns.appendChild(edBtn);
+        }
+        const cpBtn = document.createElement('button');
+        cpBtn.type = 'button';
+        cpBtn.className = 'btn btn-ghost small-btn';
+        cpBtn.textContent = 'Copy';
+        cpBtn.addEventListener('click', () => copyMessage(activeMsg.text));
+        actBtns.appendChild(cpBtn);
+
+        const shBtn = document.createElement('button');
+        shBtn.type = 'button';
+        shBtn.className = 'btn btn-ghost small-btn';
+        shBtn.textContent = 'Share (.html)';
+        shBtn.addEventListener('click', () => shareSingleNode(thread, activeMsg));
+        actBtns.appendChild(shBtn);
+      }
+      if (!thread.verifiable) {
+        const dlBtn = document.createElement('button');
+        dlBtn.type = 'button';
+        dlBtn.className = 'btn btn-ghost small-btn';
+        dlBtn.style.color = 'var(--danger)';
+        dlBtn.textContent = 'Delete';
+        dlBtn.addEventListener('click', () => deleteMessage(activeMsg.id));
+        actBtns.appendChild(dlBtn);
+      }
+
+      toolbar.append(metaLeft, actBtns);
+      card.appendChild(toolbar);
+
+      if (Array.isArray(activeMsg.attachments) && activeMsg.attachments.length > 0) {
+        const attWrap = document.createElement('div');
+        attWrap.className = 'message-attachments';
+        for (const att of activeMsg.attachments) {
+          attWrap.appendChild(createAttachmentElement(att));
+        }
+        card.appendChild(attWrap);
+      }
+      if (activeMsg.text) {
+        const textEl = document.createElement('div');
+        textEl.className = 'message-text';
+        window.ThreadsUI.renderMarkdown(textEl, activeMsg.text);
+        card.appendChild(textEl);
+      }
+
+      pageCol.appendChild(card);
+      layout.append(tabsCol, pageCol);
+      el.messagesList.appendChild(layout);
+      return;
+    }
 
     for (let msgIdx = 0; msgIdx < displayMessages.length; msgIdx += 1) {
       const msg = displayMessages[msgIdx];
@@ -5917,6 +6061,18 @@
         showToast(`Filtered threads by ${tag}`);
       }
     });
+
+    if (el.docsModeBtn) {
+      el.docsModeBtn.addEventListener('click', async () => {
+        const thread = getActiveThread();
+        if (!thread) return;
+        thread.docsMode = !thread.docsMode;
+        activeDocsNodeId = null;
+        if (activeThreadTab !== 'messages') activeThreadTab = 'messages';
+        await persistState();
+        renderActiveThread({ scrollToBottom: false });
+      });
+    }
 
     if (el.sidebarToggleBtn) {
       el.sidebarToggleBtn.addEventListener('click', () => {
