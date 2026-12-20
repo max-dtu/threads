@@ -1665,25 +1665,45 @@
           window.ThreadsUI.renderMarkdown(textEl, activeMsg.text || '');
           textEl.addEventListener('dblclick', (ev) => {
             const raw = activeMsg.text || '';
-            const selWord = (window.getSelection && String(window.getSelection()).trim()) || '';
-            const blockEl = ev.target && ev.target.closest
-              ? ev.target.closest('h1,h2,h3,h4,h5,h6,li,td,th,blockquote,pre,p,div')
-              : null;
-            const blockText = blockEl && blockEl !== textEl ? String(blockEl.textContent || '').trim() : '';
-            let offset = raw.length;
-            if (blockText) {
-              const snippet = blockText.slice(0, 40).trim();
-              const bIdx = raw.indexOf(snippet);
-              if (bIdx !== -1) {
-                const wIdx = selWord ? raw.indexOf(selWord, bIdx) : -1;
-                offset = wIdx !== -1 && wIdx < bIdx + blockText.length + 24 ? wIdx : bIdx;
-              } else if (selWord) {
-                const wIdx = raw.indexOf(selWord);
-                if (wIdx !== -1) offset = wIdx;
+            const rect = textEl.getBoundingClientRect();
+            const approxPos =
+              rect.height > 0
+                ? Math.max(0, Math.min(raw.length, Math.round(((ev.clientY - rect.top) / rect.height) * raw.length)))
+                : 0;
+            const sel = window.getSelection ? window.getSelection() : null;
+            const selWord = (sel ? String(sel).trim() : '').replace(/^[^\w]+|[^\w]+$/g, '');
+            let phrase = '';
+            if (sel && sel.anchorNode && sel.anchorNode.nodeType === 3) {
+              const nodeText = sel.anchorNode.textContent || '';
+              const aOff = sel.anchorOffset || 0;
+              phrase = nodeText.slice(Math.max(0, aOff - 16), Math.min(nodeText.length, aOff + 16)).trim();
+            }
+            const findNearest = (needle) => {
+              if (!needle) return -1;
+              const hay = raw.toLowerCase();
+              const q = needle.toLowerCase();
+              let best = -1;
+              let bestDist = Infinity;
+              let pos = 0;
+              while ((pos = hay.indexOf(q, pos)) !== -1) {
+                const dist = Math.abs(pos - approxPos);
+                if (dist < bestDist) {
+                  bestDist = dist;
+                  best = pos;
+                }
+                pos += 1;
               }
-            } else if (selWord) {
-              const wIdx = raw.indexOf(selWord);
-              if (wIdx !== -1) offset = wIdx;
+              return best;
+            };
+            let offset = findNearest(phrase);
+            if (offset !== -1 && selWord) {
+              const wInPhrase = raw.toLowerCase().indexOf(selWord.toLowerCase(), offset);
+              if (wInPhrase !== -1 && wInPhrase < offset + phrase.length + 12) offset = wInPhrase;
+            }
+            if (offset === -1) offset = findNearest(selWord);
+            if (offset === -1) {
+              const nl = raw.lastIndexOf('\n', approxPos);
+              offset = nl === -1 ? 0 : nl + 1;
             }
             pendingDocsCursorOffset = offset;
             docsInlinePreview = false;
