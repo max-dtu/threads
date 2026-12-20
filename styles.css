@@ -3610,6 +3610,50 @@ a.btn {
   background: transparent;
   border: none;
   padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.thread-view.docs-mode.docs-inline-active .composer-wrap {
+  display: none;
+}
+
+.docs-inline-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.docs-inline-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.docs-inline-pill[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.docs-inline-editor {
+  flex: 1;
+  width: 100%;
+  min-height: 60vh;
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.98rem;
+  line-height: 1.68;
 }
 
 .docs-page-card .message-text {

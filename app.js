@@ -158,6 +158,8 @@
   let activeThreadTab = 'messages'; // 'messages' | 'gallery' | 'documents' | 'audio'
   let editingMessageId = null;
   let activeDocsNodeId = null;
+  let docsInlinePreview = false;
+  let docsAutoSaveTimer = null;
   let draftThreadId = null;
   let draftSaveTimer = null;
   let composerPreviewOn = false;
@@ -1035,7 +1037,10 @@
     if (el.docsModeBtn) {
       const isDocs = Boolean(thread.docsMode);
       el.docsModeBtn.setAttribute('aria-pressed', isDocs ? 'true' : 'false');
-      if (el.threadView) el.threadView.classList.toggle('docs-mode', isDocs && activeThreadTab === 'messages');
+      if (el.threadView) {
+        el.threadView.classList.toggle('docs-mode', isDocs && activeThreadTab === 'messages');
+        el.threadView.classList.toggle('docs-inline-active', isDocs && activeThreadTab === 'messages' && !thread.verifiable);
+      }
     }
     const renameMenuItem = el.threadMenu.querySelector('[data-action="rename-thread"]');
     if (renameMenuItem) renameMenuItem.hidden = Boolean(thread.verifiable && !thread.isContact);
@@ -1516,6 +1521,7 @@
         tabBtn.append(numSpan, titleSpan);
         tabBtn.addEventListener('click', () => {
           activeDocsNodeId = m.id;
+          docsInlinePreview = false;
           renderMessages(thread, { scrollToBottom: false });
         });
 
@@ -1585,9 +1591,21 @@
         newBtn.type = 'button';
         newBtn.className = 'docs-new-node-btn';
         newBtn.textContent = '+ New Node';
-        newBtn.addEventListener('click', () => {
-          cancelEdit();
-          el.messageInput.focus();
+        newBtn.addEventListener('click', async () => {
+          if (!thread.verifiable) {
+            const now = Date.now();
+            const fresh = { id: createId(), text: '', createdAt: now, attachments: [] };
+            thread.messages.push(fresh);
+            thread.updatedAt = now;
+            activeDocsNodeId = fresh.id;
+            docsInlinePreview = false;
+            await persistState();
+            renderThreadList();
+            renderMessages(thread, { scrollToBottom: false });
+          } else {
+            cancelEdit();
+            el.messageInput.focus();
+          }
         });
         tabsCol.appendChild(newBtn);
       }
@@ -1610,7 +1628,90 @@
         }
         card.appendChild(attWrap);
       }
-      if (activeMsg.text) {
+
+      const canInlineEdit = !thread.verifiable || canEditVerifiable;
+      if (canInlineEdit) {
+        const modeBar = document.createElement('div');
+        modeBar.className = 'docs-inline-bar';
+
+        const prevBtn = document.createElement('button');
+        prevBtn.type = 'button';
+        prevBtn.className = 'docs-inline-pill';
+        prevBtn.setAttribute('aria-pressed', docsInlinePreview ? 'true' : 'false');
+        prevBtn.textContent = docsInlinePreview ? 'Write' : 'Preview';
+        prevBtn.addEventListener('click', () => {
+          docsInlinePreview = !docsInlinePreview;
+          renderMessages(thread, { scrollToBottom: false });
+        });
+        modeBar.appendChild(prevBtn);
+
+        let saveRevBtn = null;
+        if (thread.verifiable) {
+          saveRevBtn = document.createElement('button');
+          saveRevBtn.type = 'button';
+          saveRevBtn.className = 'btn btn-primary small-btn';
+          saveRevBtn.textContent = 'Save Revision';
+          saveRevBtn.hidden = true;
+          modeBar.appendChild(saveRevBtn);
+        }
+
+        card.appendChild(modeBar);
+
+        if (docsInlinePreview) {
+          const textEl = document.createElement('div');
+          textEl.className = 'message-text';
+          window.ThreadsUI.renderMarkdown(textEl, activeMsg.text || '');
+          card.appendChild(textEl);
+        } else {
+          const ta = document.createElement('textarea');
+          ta.className = 'docs-inline-editor';
+          ta.value = activeMsg.text || '';
+          ta.placeholder = 'Start writing... (Markdown, $math$, ```mermaid, Quiz:)';
+          ta.addEventListener('input', () => {
+            if (!thread.verifiable) {
+              const realMsg = thread.messages.find((x) => x.id === activeMsg.id);
+              if (!realMsg) return;
+              realMsg.text = ta.value;
+              realMsg.editedAt = Date.now();
+              thread.updatedAt = realMsg.editedAt;
+              const activeTabTitle = tabsCol.querySelector('.docs-node-tab-row.is-active .docs-node-tab-title');
+              if (activeTabTitle) {
+                const idx = displayMessages.indexOf(activeMsg);
+                activeTabTitle.textContent = nodeTabTitle(realMsg, idx >= 0 ? idx : 0);
+              }
+              clearTimeout(docsAutoSaveTimer);
+              docsAutoSaveTimer = setTimeout(() => {
+                persistState();
+                renderThreadList();
+              }, 400);
+            } else if (saveRevBtn) {
+              saveRevBtn.hidden = ta.value === (activeMsg.text || '');
+            }
+          });
+          if (saveRevBtn) {
+            saveRevBtn.addEventListener('click', async () => {
+              const ident = await ensureIdentity();
+              const revNode = await window.ThreadsChain.createSignedNode({
+                thread,
+                identity: ident,
+                text: ta.value,
+                kind: 'revision',
+                revises: activeMsg.id,
+                id: createId(),
+              });
+              thread.messages.push(revNode);
+              thread.updatedAt = revNode.createdAt;
+              await persistState();
+              if (thread.sync) syncPushThread(thread);
+              renderThreadList();
+              renderMessages(thread, { scrollToBottom: false });
+              showToast('✓ Signed revision saved');
+            });
+          }
+          card.appendChild(ta);
+          requestAnimationFrame(() => ta.focus());
+        }
+      } else if (activeMsg.text) {
         const textEl = document.createElement('div');
         textEl.className = 'message-text';
         window.ThreadsUI.renderMarkdown(textEl, activeMsg.text);
