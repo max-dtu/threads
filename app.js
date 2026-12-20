@@ -6937,10 +6937,10 @@
     const qlGuide = document.getElementById('quick-links-guide-line');
     if (qlGuide) {
       qlGuide.textContent = isIos
-        ? 'Tap a link → Share → Add to Home Screen.'
+        ? 'Tap Home or Quick Write above → Share → Add to Home Screen.'
         : isAndroid
-          ? 'Install app → long-press its icon → drag shortcut to Home Screen.'
-          : 'Drag any link to your Bookmarks Bar.';
+          ? 'Install app → long-press its icon → drag Home or Quick Write to Home Screen.'
+          : 'Drag Home or Quick Write above to your Bookmarks Bar.';
     }
     let deferredPrompt = null;
 
