@@ -6942,6 +6942,43 @@
           ? 'Install app → long-press its icon → drag Quick Write to Home Screen.'
           : 'Drag Home or Quick Write above to your Bookmarks Bar.';
     }
+
+    const tipRow = document.getElementById('home-shortcut-tip');
+    const tipText = document.getElementById('home-shortcut-tip-text');
+    const tipClose = document.getElementById('home-shortcut-tip-close');
+    const TIP_DISMISS_KEY = 'threads_shortcut_tip_dismissed_v1';
+    let tipDismissed = false;
+    try { tipDismissed = localStorage.getItem(TIP_DISMISS_KEY) === '1'; } catch {}
+    if (tipRow && tipText && !tipDismissed) {
+      const { h } = window.ThreadsUI;
+      tipText.replaceChildren();
+      if (isAndroid) {
+        tipText.append('Install app → long-press its icon → drag Quick Write to Home Screen.');
+      } else if (isIos) {
+        tipText.append(
+          'Tap ',
+          h('a', { className: 'quick-link-pill', href: './index.html?action=home' }, 'Home'),
+          ' or ',
+          h('a', { className: 'quick-link-pill', href: './index.html?action=write' }, 'Quick Write'),
+          ' → Share → Add to Home Screen.'
+        );
+      } else {
+        tipText.append(
+          'Drag ',
+          h('a', { className: 'quick-link-pill', href: './index.html?action=home' }, 'Home'),
+          ' or ',
+          h('a', { className: 'quick-link-pill', href: './index.html?action=write' }, 'Quick Write'),
+          ' to your Bookmarks Bar.'
+        );
+      }
+      tipRow.hidden = false;
+      if (tipClose) {
+        tipClose.addEventListener('click', () => {
+          tipRow.hidden = true;
+          try { localStorage.setItem(TIP_DISMISS_KEY, '1'); } catch {}
+        });
+      }
+    }
     let deferredPrompt = null;
 
     function updateHomeWidgetRow() {
