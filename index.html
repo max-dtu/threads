@@ -29,7 +29,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=threads" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="styles.css?v=252" />
+  <link rel="stylesheet" href="styles.css?v=253" />
 </head>
 
 <body>
@@ -165,14 +165,28 @@
               </svg>
               <span>Apply to become a Voucher</span>
             </button>
-            <button id="menu-add-home-btn" type="button" class="dropdown-item" data-action="add-home-widget" role="menuitem">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                stroke-linecap="round" stroke-linejoin="round">
-                <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
-                <line x1="12" y1="18" x2="12.01" y2="18"></line>
-              </svg>
-              <span>Add to Home Screen</span>
-            </button>
+            <details class="quick-links-details">
+              <summary class="dropdown-item" role="menuitem">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+                </svg>
+                <span>Quick Shortcuts</span>
+              </summary>
+              <div class="quick-links-body">
+                <div class="quick-links-pills">
+                  <a class="quick-link-pill" href="./index.html?action=write">Quick Write</a>
+                  <a class="quick-link-pill" href="./index.html?action=sandbox">Sandbox</a>
+                  <a class="quick-link-pill" href="./index.html?action=last">Last Opened</a>
+                  <a class="quick-link-pill" href="./index.html?action=home">Home</a>
+                </div>
+                <ul class="quick-links-guide">
+                  <li><strong>PC:</strong> Drag any link to your Bookmarks Bar.</li>
+                  <li><strong>Android:</strong> Install app → long-press its icon → drag shortcut to Home Screen.</li>
+                  <li><strong>iPhone:</strong> Tap a link → Share → <em>Add to Home Screen</em>.</li>
+                </ul>
+              </div>
+            </details>
             <div class="dropdown-divider"></div>
             <button type="button" class="dropdown-item" data-action="export-all" role="menuitem">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -1176,7 +1190,7 @@
   <script src="chain.js?v=243"></script>
   <script src="sync.js?v=243"></script>
   <script src="publish.js?v=243"></script>
-  <script src="app.js?v=252"></script>
+  <script src="app.js?v=253"></script>
 </body>
 
 </html>

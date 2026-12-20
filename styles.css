@@ -1360,6 +1360,50 @@ textarea:focus-visible {
   color: var(--accent);
 }
 
+.quick-links-details summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.quick-links-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.quick-links-body {
+  padding: 6px 10px 8px;
+}
+
+.quick-links-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.quick-link-pill {
+  display: inline-block;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--accent);
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.quick-link-pill:hover {
+  border-color: var(--accent);
+}
+
+.quick-links-guide {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 0.72rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
 /* Modal */
 .modal-backdrop {
   position: fixed;

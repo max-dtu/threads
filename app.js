@@ -3264,12 +3264,6 @@
     const params = new URLSearchParams(window.location.search || '');
     const action = (params.get('action') || '').toLowerCase();
     if (!action) return false;
-    try {
-      const cleanUrl = `${window.location.pathname}${window.location.hash}`;
-      window.history.replaceState(null, '', cleanUrl);
-    } catch {
-      // ignore
-    }
     if (action === 'home') {
       state.activeThreadId = null;
       el.app.setAttribute('data-view', 'list');
