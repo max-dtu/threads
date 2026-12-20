@@ -303,6 +303,7 @@
 
     composerForm: document.getElementById('composer-form'),
     attachBtn: document.getElementById('attach-btn'),
+    cameraBtn: document.getElementById('camera-btn'),
     messageInput: document.getElementById('message-input'),
     recordBtn: document.getElementById('record-btn'),
     composerTemplatesBtn: document.getElementById('composer-templates-btn'),
@@ -457,6 +458,7 @@
     syncSaveBtn: document.getElementById('sync-save-btn'),
 
     attachFileInput: document.getElementById('attach-file-input'),
+    cameraFileInput: document.getElementById('camera-file-input'),
     importFileInput: document.getElementById('import-file-input'),
     importVthreadInput: document.getElementById('import-vthread-input'),
     toast: document.getElementById('toast'),
@@ -833,7 +835,7 @@
     await persistState();
     restartSyncPolling();
     if (memberFps.length > 0) {
-      deliverContactInvite(thread).catch(() => {});
+      deliverContactInvite(thread).catch(() => { });
     }
     return thread;
   }
@@ -1215,7 +1217,7 @@
               openLightbox(url, item.att.name || 'Photo')
             );
           })
-          .catch(() => {});
+          .catch(() => { });
       }
 
       el.mediaTabContent.appendChild(grid);
@@ -1281,7 +1283,7 @@
             renderedObjectUrls.add(url);
             downloadLink.href = url;
           })
-          .catch(() => {});
+          .catch(() => { });
       }
 
       el.mediaTabContent.appendChild(list);
@@ -1361,7 +1363,7 @@
             audio.src = url;
             downloadLink.href = url;
           })
-          .catch(() => {});
+          .catch(() => { });
       }
 
       el.mediaTabContent.appendChild(list);
@@ -2402,11 +2404,11 @@
     const threadId = createId();
     const isListingTpl = Boolean(
       template &&
-        (template.id === 'skills' ||
-          template.id === 'aid' ||
-          template.id === 'donation' ||
-          template.id === 'family_essentials' ||
-          template.id === 'intro')
+      (template.id === 'skills' ||
+        template.id === 'aid' ||
+        template.id === 'donation' ||
+        template.id === 'family_essentials' ||
+        template.id === 'intro')
     );
     const listingCat = isListingTpl
       ? template.id === 'skills'
@@ -2436,10 +2438,10 @@
       verifiable: Boolean(verifiable),
       ...(isListingTpl
         ? {
-            listingCategory: listingCat,
-            listingId: preListingId,
-            listedOnBoard: false,
-          }
+          listingCategory: listingCat,
+          listingId: preListingId,
+          listedOnBoard: false,
+        }
         : {}),
       createdAt: now,
       updatedAt: now,
@@ -2756,7 +2758,7 @@
             publishConfig = config;
             await window.ThreadsStorage.savePublishConfig(publishConfig);
           })
-          .catch(() => {});
+          .catch(() => { });
       }
     }
 
@@ -2900,65 +2902,65 @@
     const isClub = cat === 'club';
     const listing = isClub
       ? {
-          id: thread.listingId || `${thread.id.slice(0, 8)}-${Date.now().toString(36).slice(-4)}`,
-          status: 'open',
-          category: 'club',
-          seatsTaken: 1,
-          seatsMax: 6,
-          hostName: identity.displayName || nameVal,
-          hostFingerprint: identity.fingerprint || '',
-          deleteTokenHash,
-          ...(devGithub ? { isDevTest: true, devGithub } : {}),
-          ...(liveLink ? { liveLink } : {}),
-          createdAt: today,
-          en: {
-            title: nameVal,
-            location: locVal,
-            summary: firstText.slice(0, 380),
-          },
-          ar: {
-            title: nameVal,
-            location: locVal,
-            summary: firstText.slice(0, 380),
-          },
-        }
+        id: thread.listingId || `${thread.id.slice(0, 8)}-${Date.now().toString(36).slice(-4)}`,
+        status: 'open',
+        category: 'club',
+        seatsTaken: 1,
+        seatsMax: 6,
+        hostName: identity.displayName || nameVal,
+        hostFingerprint: identity.fingerprint || '',
+        deleteTokenHash,
+        ...(devGithub ? { isDevTest: true, devGithub } : {}),
+        ...(liveLink ? { liveLink } : {}),
+        createdAt: today,
+        en: {
+          title: nameVal,
+          location: locVal,
+          summary: firstText.slice(0, 380),
+        },
+        ar: {
+          title: nameVal,
+          location: locVal,
+          summary: firstText.slice(0, 380),
+        },
+      }
       : {
-          id: thread.listingId || `${thread.id.slice(0, 8)}-${Date.now().toString(36).slice(-4)}`,
-          status: 'open',
-          category: cat,
-          studentsImpacted: 1,
-          timestamped: (thread.anchors || []).length > 0,
-          vouchedBy: voucherVal,
-          voucherFingerprint: '',
-          requesterName: identity.displayName || nameVal,
-          requesterFingerprint: identity.fingerprint || '',
-          deleteTokenHash,
-          ...(socialVideoUrl ? { socialVideoUrl } : {}),
-          ...(villageGroupUrl ? { villageGroupUrl } : {}),
-          ...(cat === 'family_essentials' ? { anonymousFamily: true } : {}),
-          ...(devGithub ? { isDevTest: true, devGithub } : {}),
-          tipHash: (thread.messages[thread.messages.length - 1] && thread.messages[thread.messages.length - 1].nodeHash) || '',
-          ...(liveLink ? { liveLink } : {}),
-          createdAt: today,
-          en: {
-            title: nameVal,
-            location: locVal,
-            need: needLine,
-            summary: firstText.slice(0, 380),
+        id: thread.listingId || `${thread.id.slice(0, 8)}-${Date.now().toString(36).slice(-4)}`,
+        status: 'open',
+        category: cat,
+        studentsImpacted: 1,
+        timestamped: (thread.anchors || []).length > 0,
+        vouchedBy: voucherVal,
+        voucherFingerprint: '',
+        requesterName: identity.displayName || nameVal,
+        requesterFingerprint: identity.fingerprint || '',
+        deleteTokenHash,
+        ...(socialVideoUrl ? { socialVideoUrl } : {}),
+        ...(villageGroupUrl ? { villageGroupUrl } : {}),
+        ...(cat === 'family_essentials' ? { anonymousFamily: true } : {}),
+        ...(devGithub ? { isDevTest: true, devGithub } : {}),
+        tipHash: (thread.messages[thread.messages.length - 1] && thread.messages[thread.messages.length - 1].nodeHash) || '',
+        ...(liveLink ? { liveLink } : {}),
+        createdAt: today,
+        en: {
+          title: nameVal,
+          location: locVal,
+          need: needLine,
+          summary: firstText.slice(0, 380),
+        },
+        ar: {
+          title: nameVal,
+          location: locVal,
+          need: needLine,
+          summary: firstText.slice(0, 380),
+        },
+        milestones: [
+          {
+            date: today,
+            labelEn: `Signed by ${identity.displayName || nameVal} & added to Browse`,
           },
-          ar: {
-            title: nameVal,
-            location: locVal,
-            need: needLine,
-            summary: firstText.slice(0, 380),
-          },
-          milestones: [
-            {
-              date: today,
-              labelEn: `Signed by ${identity.displayName || nameVal} & added to Browse`,
-            },
-          ],
-        };
+        ],
+      };
 
     // Publish to shared Cloudflare board so other browsers/devices see it immediately
     if (relayUrl) {
@@ -3022,7 +3024,7 @@
             if (thread.sync) syncPushThread(thread);
           }
         })
-        .catch(() => {});
+        .catch(() => { });
     }
 
     restartSyncPolling();
@@ -3090,16 +3092,16 @@
 
     const sendOptions = thread.verifiable
       ? {
-          kind: composerKind,
-          ledger: isLedger
-            ? {
-                direction: ledgerDirection,
-                amount: amountNum,
-                currency: (el.ledgerCurrency.value || 'USD').trim().toUpperCase() || 'USD',
-                ref: el.ledgerRef.value.trim(),
-              }
-            : null,
-        }
+        kind: composerKind,
+        ledger: isLedger
+          ? {
+            direction: ledgerDirection,
+            amount: amountNum,
+            currency: (el.ledgerCurrency.value || 'USD').trim().toUpperCase() || 'USD',
+            ref: el.ledgerRef.value.trim(),
+          }
+          : null,
+      }
       : {};
 
     el.messageInput.value = '';
@@ -3247,9 +3249,6 @@
       '',
       '**What this thread is for:**',
       '- Jot down quick thoughts, drafts, voice notes, photos, or files.',
-      '- Test **Markdown**, math equations (e.g. $w_{\\text{new}} = w_{\\text{old}} - \\eta \\frac{\\partial L}{\\partial w}$), ```mermaid diagrams, tables, and interactive `Quiz:` blocks.',
-      '- Try **Docs** mode (top-right pill) for Google Docs-style vertical node tabs, or **Expand (`⤢`)** for distraction-free writing.',
-      '- Pin **Sandbox** or **Quick Write** from `More (⋮) → Quick Shortcuts` for 1-tap access.',
       '',
       'Feel free to edit or delete this message anytime — this thread is all yours.',
     ].join('\n');
@@ -3304,8 +3303,13 @@
       return true;
     }
     if (action === 'write') {
-      await openOrCreateSandboxThread();
-      setComposerExpanded(true);
+      const sb = await openOrCreateSandboxThread();
+      if (sb && sb.docsMode) {
+        sb.docsMode = false;
+        await persistState();
+        renderActiveThread({ scrollToBottom: true });
+      }
+      if (el.messageInput) requestAnimationFrame(() => el.messageInput.focus());
       return true;
     }
     return false;
@@ -3649,7 +3653,7 @@
       .then((res) => {
         const current = getActiveThread();
         if (!current || current.id !== threadIdAtCall) return;
-      if (res.valid) {
+        if (res.valid) {
           const lastMsg = thread.messages[thread.messages.length - 1];
           const waitingForProof = lastMsg && lastMsg.kind === 'challenge';
           el.chainStatusPill.classList.remove('is-broken', 'is-waiting');
@@ -4085,7 +4089,7 @@
               if (state.activeThreadId === thread.id) updatePutOnChainButton(thread);
             }
           })
-          .catch(() => {});
+          .catch(() => { });
       }
 
       // If co-signing a listed Browse thread (not intro), upgrade Browse listing live
@@ -4144,10 +4148,10 @@
     if (!thread.verifiable) {
       const confirmed = window.confirm(
         'Anchor proof on Bitcoin (OpenTimestamps)?\n\n' +
-          '• Locks this thread so messages cannot be edited or deleted\n' +
-          '• Anchors only a 32-byte SHA-256 hash on Bitcoin (never your text or files)\n' +
-          '• It is mathematically impossible to reverse a SHA-256 hash back into a message — nobody looking at Bitcoin can tell what it is or even that it came from Threads.\n' +
-          '• Proves these messages existed at this exact time (free & permanent)'
+        '• Locks this thread so messages cannot be edited or deleted\n' +
+        '• Anchors only a 32-byte SHA-256 hash on Bitcoin (never your text or files)\n' +
+        '• It is mathematically impossible to reverse a SHA-256 hash back into a message — nobody looking at Bitcoin can tell what it is or even that it came from Threads.\n' +
+        '• Proves these messages existed at this exact time (free & permanent)'
       );
       if (!confirmed) return;
 
@@ -4179,9 +4183,9 @@
 
     const confirmed = window.confirm(
       'Anchor proof on Bitcoin (OpenTimestamps)?\n\n' +
-        '• Anchors only a 32-byte SHA-256 hash on Bitcoin (never your text or files)\n' +
-        '• It is mathematically impossible to reverse a SHA-256 hash back into a message — nobody looking at Bitcoin can tell what it is or even that it came from Threads.\n' +
-        '• Proves all messages up to now existed at this exact time (free & permanent)'
+      '• Anchors only a 32-byte SHA-256 hash on Bitcoin (never your text or files)\n' +
+      '• It is mathematically impossible to reverse a SHA-256 hash back into a message — nobody looking at Bitcoin can tell what it is or even that it came from Threads.\n' +
+      '• Proves all messages up to now existed at this exact time (free & permanent)'
     );
     if (!confirmed) return;
 
@@ -4708,7 +4712,7 @@
 
   function requestNotificationPermissionIfNeeded() {
     if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
-      Notification.requestPermission().catch(() => {});
+      Notification.requestPermission().catch(() => { });
     }
   }
 
@@ -4983,118 +4987,118 @@
 
       for (const thread of syncedThreads) {
         try {
-        // Check if an awaiting intro profile was approved & published by the Trusted Coordinator
-        // (Coordinator only received a one-shot snapshot, never the private thread's syncKey)
-        if (
-          thread.listingCategory === 'intro' &&
-          thread.pendingIntroItem &&
-          !thread.listedOnBoard &&
-          thread.listingId &&
-          thread.sync &&
-          thread.sync.relayUrl
-        ) {
-          try {
-            const bRes = await fetch(
-              `${thread.sync.relayUrl.replace(/\/+$/, '')}/board/intros?_=${Date.now()}`,
-              { cache: 'no-store' }
-            );
-            if (bRes.ok) {
-              const bData = await bRes.json();
-              const match = Array.isArray(bData.items)
-                ? bData.items.find((it) => it && it.id === thread.listingId && it.coordinatorConfirmed)
-                : null;
-              if (match) {
-                thread.introMeta = {
-                  ...(thread.introMeta || {}),
-                  coordinatorConfirmed: true,
-                  coordinatorName: match.coordinatorName || 'Trusted Coordinator',
-                  coordinatorFingerprint: match.coordinatorFingerprint || '',
-                };
-                thread.listedOnBoard = true;
-                thread.listedAt = match.postedAt || Date.now();
-                delete thread.pendingIntroItem;
+          // Check if an awaiting intro profile was approved & published by the Trusted Coordinator
+          // (Coordinator only received a one-shot snapshot, never the private thread's syncKey)
+          if (
+            thread.listingCategory === 'intro' &&
+            thread.pendingIntroItem &&
+            !thread.listedOnBoard &&
+            thread.listingId &&
+            thread.sync &&
+            thread.sync.relayUrl
+          ) {
+            try {
+              const bRes = await fetch(
+                `${thread.sync.relayUrl.replace(/\/+$/, '')}/board/intros?_=${Date.now()}`,
+                { cache: 'no-store' }
+              );
+              if (bRes.ok) {
+                const bData = await bRes.json();
+                const match = Array.isArray(bData.items)
+                  ? bData.items.find((it) => it && it.id === thread.listingId && it.coordinatorConfirmed)
+                  : null;
+                if (match) {
+                  thread.introMeta = {
+                    ...(thread.introMeta || {}),
+                    coordinatorConfirmed: true,
+                    coordinatorName: match.coordinatorName || 'Trusted Coordinator',
+                    coordinatorFingerprint: match.coordinatorFingerprint || '',
+                  };
+                  thread.listedOnBoard = true;
+                  thread.listedAt = match.postedAt || Date.now();
+                  delete thread.pendingIntroItem;
+                  anyChanged = true;
+                  if (thread.id === state.activeThreadId) activeUpdated = true;
+                  showToast(`✓ Profile verified & listed by ${thread.introMeta.coordinatorName}!`, 5000);
+                }
+              }
+            } catch {
+              // ignore offline
+            }
+          }
+
+          // Creator pulls private encrypted donor inquiries (separate from public chain)
+          if (!thread.sync.readOnly && thread.sync.writeToken && window.ThreadsSync.pullInboxInquiries) {
+            try {
+              const inboxItems = await window.ThreadsSync.pullInboxInquiries(thread);
+              const prevLen = Array.isArray(thread.donorInbox) ? thread.donorInbox.length : 0;
+              if (inboxItems.length !== prevLen) {
+                thread.donorInbox = inboxItems;
                 anyChanged = true;
                 if (thread.id === state.activeThreadId) activeUpdated = true;
-                showToast(`✓ Profile verified & listed by ${thread.introMeta.coordinatorName}!`, 5000);
+                if (inboxItems.length > prevLen && thread.id !== state.activeThreadId) {
+                  thread.unreadCount = (Number(thread.unreadCount) || 0) + (inboxItems.length - prevLen);
+                }
               }
-            }
-          } catch {
-            // ignore offline
-          }
-        }
-
-        // Creator pulls private encrypted donor inquiries (separate from public chain)
-        if (!thread.sync.readOnly && thread.sync.writeToken && window.ThreadsSync.pullInboxInquiries) {
-          try {
-            const inboxItems = await window.ThreadsSync.pullInboxInquiries(thread);
-            const prevLen = Array.isArray(thread.donorInbox) ? thread.donorInbox.length : 0;
-            if (inboxItems.length !== prevLen) {
-              thread.donorInbox = inboxItems;
-              anyChanged = true;
-              if (thread.id === state.activeThreadId) activeUpdated = true;
-              if (inboxItems.length > prevLen && thread.id !== state.activeThreadId) {
-                thread.unreadCount = (Number(thread.unreadCount) || 0) + (inboxItems.length - prevLen);
-              }
-            }
-          } catch {
-            // ignore inbox poll error
-          }
-        }
-
-        const res = await window.ThreadsSync.pullThread(thread);
-        if (!res || !res.changed || !res.bundle) continue;
-
-        const mergedCheck = await window.ThreadsChain.validateIncomingSignedThread(
-          res.bundle,
-          state.threads
-        );
-        await saveIncomingBundleMedia(res.bundle.media || []);
-
-        if (mergedCheck.action === 'merge') {
-          const isOpenAndVisible =
-            thread.id === state.activeThreadId &&
-            document.visibilityState === 'visible' &&
-            el.app.getAttribute('data-view') === 'chat';
-
-          const prevUnread = Number(thread.unreadCount) || 0;
-          const nextUnread =
-            isOpenAndVisible || mergedCheck.addedCount <= 0
-              ? prevUnread
-              : prevUnread + mergedCheck.addedCount;
-
-          mergedCheck.thread.unreadCount = nextUnread;
-          if (res.bundle.thread && res.bundle.thread.introMeta) {
-            mergedCheck.thread.introMeta = {
-              ...(mergedCheck.thread.introMeta || {}),
-              ...res.bundle.thread.introMeta,
-            };
-            if (res.bundle.thread.listedOnBoard) {
-              mergedCheck.thread.listedOnBoard = true;
-              delete mergedCheck.thread.pendingIntroItem;
+            } catch {
+              // ignore inbox poll error
             }
           }
-          mergedCheck.thread.sync = {
-            ...thread.sync,
-            lastVersion: res.version || thread.sync.lastVersion,
-          };
 
-          state.threads = state.threads.map((t) =>
-            t.id === mergedCheck.thread.id ? mergedCheck.thread : t
+          const res = await window.ThreadsSync.pullThread(thread);
+          if (!res || !res.changed || !res.bundle) continue;
+
+          const mergedCheck = await window.ThreadsChain.validateIncomingSignedThread(
+            res.bundle,
+            state.threads
           );
-          anyChanged = true;
-          if (thread.id === state.activeThreadId) activeUpdated = true;
+          await saveIncomingBundleMedia(res.bundle.media || []);
 
-          if (mergedCheck.addedCount > 0) {
-            const addedMsgs = mergedCheck.thread.messages.slice(-mergedCheck.addedCount);
-            if (!isOpenAndVisible) {
-              notifyIncomingReply(mergedCheck.thread, addedMsgs);
-            } else {
-              showToast(
-                `New verified ${mergedCheck.addedCount === 1 ? 'reply' : 'replies'} synced!`
-              );
+          if (mergedCheck.action === 'merge') {
+            const isOpenAndVisible =
+              thread.id === state.activeThreadId &&
+              document.visibilityState === 'visible' &&
+              el.app.getAttribute('data-view') === 'chat';
+
+            const prevUnread = Number(thread.unreadCount) || 0;
+            const nextUnread =
+              isOpenAndVisible || mergedCheck.addedCount <= 0
+                ? prevUnread
+                : prevUnread + mergedCheck.addedCount;
+
+            mergedCheck.thread.unreadCount = nextUnread;
+            if (res.bundle.thread && res.bundle.thread.introMeta) {
+              mergedCheck.thread.introMeta = {
+                ...(mergedCheck.thread.introMeta || {}),
+                ...res.bundle.thread.introMeta,
+              };
+              if (res.bundle.thread.listedOnBoard) {
+                mergedCheck.thread.listedOnBoard = true;
+                delete mergedCheck.thread.pendingIntroItem;
+              }
+            }
+            mergedCheck.thread.sync = {
+              ...thread.sync,
+              lastVersion: res.version || thread.sync.lastVersion,
+            };
+
+            state.threads = state.threads.map((t) =>
+              t.id === mergedCheck.thread.id ? mergedCheck.thread : t
+            );
+            anyChanged = true;
+            if (thread.id === state.activeThreadId) activeUpdated = true;
+
+            if (mergedCheck.addedCount > 0) {
+              const addedMsgs = mergedCheck.thread.messages.slice(-mergedCheck.addedCount);
+              if (!isOpenAndVisible) {
+                notifyIncomingReply(mergedCheck.thread, addedMsgs);
+              } else {
+                showToast(
+                  `New verified ${mergedCheck.addedCount === 1 ? 'reply' : 'replies'} synced!`
+                );
+              }
             }
           }
-        }
         } catch {
           // Isolate per-thread sync errors so one stale thread never blocks live chats
         }
@@ -5791,10 +5795,10 @@
     const listedThreads = (state.threads || []).filter((t) => t && t.listedOnBoard && t.listingId && t.deleteToken);
     const confirmed = window.confirm(
       'Erase all local data? This cannot be undone.\n\n' +
-        '• Deletes all local threads, contacts, files & your Public ID\n' +
-        '• Unlists your open Browse listings\n' +
-        '• In-progress / delivered donations stay public for transparency\n' +
-        '• Copies synced to other devices remain on their devices'
+      '• Deletes all local threads, contacts, files & your Public ID\n' +
+      '• Unlists your open Browse listings\n' +
+      '• In-progress / delivered donations stay public for transparency\n' +
+      '• Copies synced to other devices remain on their devices'
     );
     if (!confirmed) return;
 
@@ -6037,7 +6041,7 @@
           thread.groupMemberFps = Array.from(existing);
           thread.contactInvitePending = true;
           await persistState();
-          deliverContactInvite(thread).catch(() => {});
+          deliverContactInvite(thread).catch(() => { });
           if (el.collabDialog) el.collabDialog.close();
           showToast(`✓ Invited ${fps.length} collaborator${fps.length === 1 ? '' : 's'} (${mode === 'edit' ? 'Append & Edit' : 'Append only'})`);
         } catch (err) {
@@ -6250,7 +6254,7 @@
               el.menuPublicIdLabel.textContent = ident.fingerprint;
             }
           })
-          .catch(() => {});
+          .catch(() => { });
       }
     });
 
@@ -6392,6 +6396,13 @@
       addPendingFiles(e.target.files);
       e.target.value = '';
     });
+    if (el.cameraBtn && el.cameraFileInput) {
+      el.cameraBtn.addEventListener('click', () => el.cameraFileInput.click());
+      el.cameraFileInput.addEventListener('change', (e) => {
+        addPendingFiles(e.target.files);
+        e.target.value = '';
+      });
+    }
 
     el.messageInput.addEventListener('paste', (e) => {
       const items = e.clipboardData && e.clipboardData.files;
@@ -6889,14 +6900,14 @@
       const draft =
         req.category === 'skills'
           ? `Connecting with Verified Circle: ${loc.title} (${loc.location})\n` +
-            `Service / Lessons: ${loc.need}\n` +
-            `Vouched by: ${req.vouchedBy} (${req.voucherFingerprint})\n` +
-            `Preferred Schedule & Details:\n`
+          `Service / Lessons: ${loc.need}\n` +
+          `Vouched by: ${req.vouchedBy} (${req.voucherFingerprint})\n` +
+          `Preferred Schedule & Details:\n`
           : `Fulfilling Verified Request: ${loc.title} (${loc.location})\n` +
-            `Need: ${loc.need}\n` +
-            `Vouched by: ${req.vouchedBy} (${req.voucherFingerprint})\n` +
-            `Equipment Serial Numbers / Manifest:\n` +
-            `1. \n2. `;
+          `Need: ${loc.need}\n` +
+          `Vouched by: ${req.vouchedBy} (${req.voucherFingerprint})\n` +
+          `Equipment Serial Numbers / Manifest:\n` +
+          `1. \n2. `;
 
       await requireNamedIdentity(async () => {
         await createThread(loc.title, '#0ea5e9', true, {
@@ -6936,7 +6947,7 @@
     const tipClose = document.getElementById('home-shortcut-tip-close');
     const TIP_DISMISS_KEY = 'threads_shortcut_tip_dismissed_v1';
     let tipDismissed = false;
-    try { tipDismissed = localStorage.getItem(TIP_DISMISS_KEY) === '1'; } catch {}
+    try { tipDismissed = localStorage.getItem(TIP_DISMISS_KEY) === '1'; } catch { }
     if (tipRow && tipText && !tipDismissed) {
       const { h } = window.ThreadsUI;
       tipText.replaceChildren();
@@ -6963,7 +6974,7 @@
       if (tipClose) {
         tipClose.addEventListener('click', () => {
           tipRow.hidden = true;
-          try { localStorage.setItem(TIP_DISMISS_KEY, '1'); } catch {}
+          try { localStorage.setItem(TIP_DISMISS_KEY, '1'); } catch { }
         });
       }
     }
