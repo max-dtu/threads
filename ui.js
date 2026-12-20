@@ -292,7 +292,7 @@
     }
 
     const inlineRe =
-      /(\$\$[^$]+\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?!\s)[^$\n]+?(?<!\s)\$|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*[^*\n]+\*|`[^`\n]+`|\[\[[^\]\n]+\]\]|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<]+|(?<!\w)#[a-zA-Z][a-zA-Z0-9_-]{1,30}\b)/g;
+      /(\$\$[^$]+\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?!\s)[^$\n]+?(?<!\s)\$|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*[^*\n]+\*|`[^`\n]+`|\[\[[^\]\n]+\]\]|!\[[^\]\n]*\]\(https?:\/\/[^\s)]+\)|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<]+|(?<!\w)#[a-zA-Z][a-zA-Z0-9_-]{1,30}\b)/g;
     function appendInline(parent, str) {
       let last = 0;
       let m;
@@ -337,6 +337,17 @@
           btn.dataset.tag = tok;
           btn.textContent = tok;
           parent.appendChild(btn);
+        } else if (tok.startsWith('![')) {
+          const sep = tok.indexOf('](');
+          const rawAlt = tok.slice(2, sep);
+          const url = tok.slice(sep + 2, -1);
+          const img = document.createElement('img');
+          img.className = 'md-img';
+          img.src = url;
+          img.alt = rawAlt.replace(/\|\d+(?:x\d+)?$/i, '').trim();
+          img.loading = 'lazy';
+          img.referrerPolicy = 'no-referrer';
+          parent.appendChild(img);
         } else if (tok.startsWith('[')) {
           const sep = tok.indexOf('](');
           const a = document.createElement('a');

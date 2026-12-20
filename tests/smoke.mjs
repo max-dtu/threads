@@ -188,7 +188,7 @@ try {
   const root = mkNode('div');
   const sample = [
     '# Heading',
-    'See [[Linear Algebra]] and #ml <script>alert(1)</script>',
+    'See [[Linear Algebra]] and #ml ![|1094x984](https://example.com/img.png) <script>alert(1)</script>',
     '\\[ w_{\\text{new}} = w_{\\text{old}} - \\eta \\frac{\\partial L}{\\partial w} \\]',
     '| A | B |',
     '| --- | --- |',
@@ -204,6 +204,7 @@ try {
   if (!html.includes('<table><thead><tr><th>A</th><th>B</th></tr></thead>')) throw new Error('Table render failed');
   if (!html.includes('<a>Linear Algebra</a>')) throw new Error('Wiki-link render failed');
   if (!html.includes('<button>#ml</button>')) throw new Error('#tag render failed');
+  if (!html.includes('<img></img>')) throw new Error('Remote Markdown image render failed');
   if (root.children.some((c) => c.tag === 'script')) throw new Error('XSS script node created');
   const quizBox = root.children.find((c) => c.className === 'md-quiz');
   if (!quizBox) throw new Error('Quiz box missing');

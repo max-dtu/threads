@@ -136,6 +136,10 @@
 
     idModal: document.getElementById('id-modal'),
     myIdBtn: document.getElementById('my-id-btn'),
+    myIdLabel: document.getElementById('my-id-label'),
+    introMoreBtn: document.getElementById('intro-more-btn'),
+    introMoreMenu: document.getElementById('intro-more-menu'),
+    introRegisterVoucherBtn: document.getElementById('intro-register-voucher-btn'),
     idCloseBtn: document.getElementById('id-close-btn'),
     idCancelBtn: document.getElementById('id-cancel-btn'),
     idForm: document.getElementById('id-form'),
@@ -1767,29 +1771,77 @@
       el.cCountry.addEventListener('change', (e) => updateCitySelect(e.target.value));
     }
 
+    if (el.introMoreBtn && el.introMoreMenu) {
+      el.introMoreBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const open = el.introMoreMenu.hidden;
+        el.introMoreMenu.hidden = !open;
+        el.introMoreBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+      document.addEventListener('click', (e) => {
+        if (!el.introMoreMenu.hidden && !el.introMoreMenu.contains(e.target) && e.target !== el.introMoreBtn) {
+          el.introMoreMenu.hidden = true;
+          el.introMoreBtn.setAttribute('aria-expanded', 'false');
+        }
+      });
+    }
+
     if (el.myIdBtn) {
       el.myIdBtn.addEventListener('click', async () => {
-        pendingIdentityCallback = null;
+        let existing = await loadStoredIdentity();
+        if (!existing) {
+          existing = await window.ThreadsCrypto.generateSigningIdentity('Coordinator', '');
+          await saveIdentity(existing);
+        }
+        const fp = existing.fingerprint || '';
+        if (!fp) return;
+        try {
+          await navigator.clipboard.writeText(fp);
+        } catch {
+          window.prompt('Your Public ID:', fp);
+        }
+        if (el.myIdLabel) {
+          el.myIdLabel.textContent = '✅ Copied';
+          setTimeout(() => { el.myIdLabel.textContent = 'My ID'; }, 1600);
+        }
+        showToast(`✅ Copied (${fp})`);
+      });
+    }
+
+    if (el.introRegisterVoucherBtn) {
+      el.introRegisterVoucherBtn.addEventListener('click', async () => {
+        if (el.introMoreMenu) el.introMoreMenu.hidden = true;
         let existing = await loadStoredIdentity();
         if (!existing) {
           existing = await window.ThreadsCrypto.generateSigningIdentity('Coordinator', '');
           await saveIdentity(existing);
         }
         const dev = await getDeviceSummary();
-        el.idName.value = existing.displayName === 'Coordinator' ? '' : existing.displayName || '';
-        el.idRole.value = existing.role || '';
-        if (el.idFpBox && el.idFpCode) {
-          el.idFpCode.textContent = existing.fingerprint;
-          if (el.idFpLbl) el.idFpLbl.textContent = 'Public ID (12-char):';
-          if (el.idDeviceInfo) {
-            el.idDeviceInfo.textContent = `Device: ${dev.label}`;
-          }
-          if (el.idCopyBtn) {
-            el.idCopyBtn.textContent = 'Copy Public ID & Device Info';
-          }
-          el.idFpBox.hidden = false;
-        }
-        el.idModal.hidden = false;
+        const voucherObj = {
+          fingerprint: (existing.fingerprint || '').toLowerCase(),
+          legalName: existing.displayName === 'Coordinator' ? '' : existing.displayName || '',
+          knownAs: '',
+          role: existing.role || '',
+          region: '',
+          cvr: '',
+          orgReg: '',
+          linkedin: '',
+          facebook: '',
+          x: '',
+          website: '',
+          device: dev.model,
+          os: dev.os,
+          browser: dev.browser,
+          verifiedBy: '',
+          publicProofUrl: '',
+          verifiedAt: new Date().toISOString().slice(0, 10),
+        };
+        const json = JSON.stringify(voucherObj, null, 2);
+        try { await navigator.clipboard.writeText(json); } catch {}
+        const title = encodeURIComponent(`Voucher Application: ${voucherObj.legalName || voucherObj.fingerprint}`);
+        const body = encodeURIComponent(`Please add me to \`vouchers.json\`:\n\n\`\`\`json\n${json}\n\`\`\`\n`);
+        window.open(`https://github.com/max-dtu/threads/issues/new?title=${title}&body=${body}`, '_blank', 'noopener');
+        showToast('✓ Voucher JSON copied & application opened');
       });
     }
     if (el.idCopyBtn) {

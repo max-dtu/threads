@@ -300,7 +300,9 @@
     composerLongHints: document.getElementById('composer-long-hints'),
     composerPreview: document.getElementById('composer-preview'),
     composerPreviewBtn: document.getElementById('composer-preview-btn'),
-    composerWordCount: document.getElementById('composer-word-count'),
+    sidebarToggleBtn: document.getElementById('sidebar-toggle-btn'),
+    homeWidgetRow: document.getElementById('home-widget-row'),
+    addHomeWidgetBtn: document.getElementById('add-home-widget-btn'),
     composerSummaryHint: document.getElementById('composer-summary-hint'),
     composerSlideHint: document.getElementById('composer-slide-hint'),
     composerQuizHint: document.getElementById('composer-quiz-hint'),
@@ -1551,6 +1553,13 @@
         );
         actions.appendChild(copyBtn);
 
+        const shareNodeBtn = createActionBtn(
+          'Share node (.html)',
+          '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>',
+          () => shareSingleNode(thread, msg)
+        );
+        actions.appendChild(shareNodeBtn);
+
         if (!thread.verifiable) {
           const editBtn = createActionBtn(
             'Edit message',
@@ -2794,6 +2803,7 @@
   async function deleteMessage(messageId) {
     const thread = getActiveThread();
     if (!thread) return;
+    if (!window.confirm('Delete this message? This cannot be undone.')) return;
     if (editingMessageId === messageId) cancelEdit();
 
     const target = thread.messages.find((m) => m.id === messageId);
@@ -2817,6 +2827,134 @@
     } catch {
       showToast('Could not copy text');
     }
+  }
+
+  async function shareSingleNode(thread, msg) {
+    if (!window.ThreadsPublish || !window.ThreadsPublish.generateOfflineHtml) {
+      showToast('Export module unavailable');
+      return;
+    }
+    try {
+      const nodeThread = {
+        id: `${thread.id}-${msg.id}`,
+        title: getThreadDisplayTitle(thread),
+        color: thread.color,
+        verifiable: false,
+        createdAt: msg.createdAt || thread.createdAt,
+        updatedAt: msg.editedAt || msg.createdAt || Date.now(),
+        messages: [msg],
+      };
+      const html = await window.ThreadsPublish.generateOfflineHtml(nodeThread, { passphrase: null });
+      const slug = (getThreadDisplayTitle(thread).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'node');
+      const filename = `${slug}-node.html`;
+      const file = new File([html], filename, { type: 'text/html' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ title: nodeThread.title, files: [file] });
+        return;
+      }
+      const url = URL.createObjectURL(file);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast('✓ View-only node webpage saved (.html)');
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      showToast('Could not share node');
+    }
+  }
+
+  async function applyToBecomeVoucher() {
+    const ident = await ensureIdentity();
+    const fp = (ident && ident.fingerprint) || '';
+    const voucherObj = {
+      fingerprint: fp.toLowerCase(),
+      legalName: (ident && ident.displayName) || '',
+      knownAs: '',
+      role: (ident && ident.role) || '',
+      region: '',
+      cvr: '',
+      orgReg: '',
+      linkedin: '',
+      facebook: '',
+      x: '',
+      website: '',
+      verifiedBy: '',
+      publicProofUrl: '',
+      verifiedAt: new Date().toISOString().slice(0, 10),
+    };
+    const json = JSON.stringify(voucherObj, null, 2);
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(json);
+      }
+    } catch {
+      // ignore
+    }
+    const title = encodeURIComponent(`Voucher Application: ${voucherObj.legalName || fp}`);
+    const body = encodeURIComponent(`Please add me to \`vouchers.json\`:\n\n\`\`\`json\n${json}\n\`\`\`\n`);
+    window.open(`https://github.com/max-dtu/threads/issues/new?title=${title}&body=${body}`, '_blank', 'noopener');
+    showToast('✓ Voucher JSON copied & application opened');
+  }
+
+  async function openOrCreateSandboxThread() {
+    let sb = (state.threads || []).find((th) => th && (th.isSandbox || String(th.title || '').toLowerCase() === 'sandbox'));
+    if (!sb) {
+      const now = Date.now();
+      sb = {
+        id: createId(),
+        title: 'Sandbox',
+        color: '#10b981',
+        pinned: true,
+        verifiable: false,
+        isSandbox: true,
+        createdAt: now,
+        updatedAt: now,
+        messages: [],
+      };
+      state.threads.unshift(sb);
+      await persistState();
+    }
+    selectThread(sb.id);
+    return sb;
+  }
+
+  async function handleStartupShortcutAction() {
+    const params = new URLSearchParams(window.location.search || '');
+    const action = (params.get('action') || '').toLowerCase();
+    if (!action) return false;
+    try {
+      const cleanUrl = `${window.location.pathname}${window.location.hash}`;
+      window.history.replaceState(null, '', cleanUrl);
+    } catch {
+      // ignore
+    }
+    if (action === 'home') {
+      state.activeThreadId = null;
+      el.app.setAttribute('data-view', 'list');
+      render();
+      return true;
+    }
+    if (action === 'sandbox') {
+      await openOrCreateSandboxThread();
+      return true;
+    }
+    if (action === 'last') {
+      const sorted = (state.threads || []).slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      if (sorted[0]) selectThread(sorted[0].id);
+      return true;
+    }
+    if (action === 'write') {
+      const sorted = (state.threads || []).slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      if (sorted[0]) selectThread(sorted[0].id);
+      else await openOrCreateSandboxThread();
+      setComposerExpanded(true);
+      return true;
+    }
+    return false;
   }
 
   function resizeComposer() {
@@ -2850,12 +2988,6 @@
       if (el.composerSlideHint) el.composerSlideHint.hidden = !needSlide;
       if (el.composerQuizHint) el.composerQuizHint.hidden = !needQuiz;
       el.composerLongHints.hidden = !(needSum || needSlide || needQuiz);
-    }
-    if (el.composerWordCount) {
-      const words = (el.messageInput.value || '').trim().split(/\s+/).filter(Boolean).length;
-      el.composerWordCount.textContent = words
-        ? `${words} ${words === 1 ? 'word' : 'words'} · ${Math.max(1, Math.round(words / 200))} min read`
-        : '';
     }
     saveComposerDraft();
   }
@@ -5621,6 +5753,14 @@
       }
     });
 
+    if (el.sidebarToggleBtn) {
+      el.sidebarToggleBtn.addEventListener('click', () => {
+        el.app.classList.toggle('sidebar-collapsed');
+      });
+    }
+    if (el.addHomeWidgetBtn) {
+      el.addHomeWidgetBtn.addEventListener('click', () => triggerAddToHomeScreen());
+    }
     el.backBtn.addEventListener('click', () => {
       state.activeThreadId = null;
       pruneEmptyDraftThreads(null);
@@ -5690,6 +5830,8 @@
       if (action === 'security-settings') openSecurityModal();
       if (action === 'publish-settings') openPublishModal({ forceSetup: !(publishConfig && publishConfig.token) });
       if (action === 'identity-settings') openIdentityModal();
+      if (action === 'apply-voucher') applyToBecomeVoucher();
+      if (action === 'add-home-widget') triggerAddToHomeScreen();
       if (action === 'copy-public-id') {
         ensureIdentity()
           .then((ident) => {
@@ -6329,6 +6471,10 @@
     }
   }
 
+  let triggerAddToHomeScreen = () => {
+    showToast('Use your browser menu → "Add to Home Screen"');
+  };
+
   // ---------- Mobile PWA Install Banner ----------
   function initPwaInstallBanner() {
     const banner = document.getElementById('pwa-install-banner');
@@ -6345,6 +6491,41 @@
     const isIos = /iphone|ipad|ipod/i.test(window.navigator.userAgent || '');
     const isMobile = isIos || /android/i.test(window.navigator.userAgent || '');
     let deferredPrompt = null;
+
+    function updateHomeWidgetRow() {
+      if (el.homeWidgetRow) {
+        el.homeWidgetRow.hidden = isStandalone;
+      }
+    }
+
+    triggerAddToHomeScreen = async () => {
+      if (isStandalone) {
+        showToast('✓ Already added to Home Screen');
+        if (el.homeWidgetRow) el.homeWidgetRow.hidden = true;
+        return;
+      }
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+        try {
+          const choice = await deferredPrompt.userChoice;
+          if (choice && choice.outcome === 'accepted') {
+            if (el.homeWidgetRow) el.homeWidgetRow.hidden = true;
+            banner.hidden = true;
+            showToast('✓ Added to Home Screen! Long-press icon for quick shortcuts.');
+          }
+        } catch {
+          // ignore
+        }
+        deferredPrompt = null;
+        return;
+      }
+      if (isIos) {
+        showToast('Tap Share (⎋) → "Add to Home Screen", then long-press the icon for shortcuts', 5000);
+      } else {
+        showToast('Open browser menu (⋮) → "Add to Home screen" / "Install app"', 5000);
+      }
+    };
+    updateHomeWidgetRow();
 
     function isDismissedRecently() {
       try {
@@ -6385,6 +6566,7 @@
     window.addEventListener('appinstalled', () => {
       deferredPrompt = null;
       banner.hidden = true;
+      if (el.homeWidgetRow) el.homeWidgetRow.hidden = true;
     });
 
     if (installBtn) {
@@ -6474,6 +6656,7 @@
       await handleFulfillParam();
       await handleIntroParam();
       await handleCircleParam();
+      await handleStartupShortcutAction();
       const initParams = new URLSearchParams(window.location.search);
       const tplParam = initParams.get('template');
       const openTemplatesParam = initParams.get('templates') === '1';
