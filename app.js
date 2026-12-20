@@ -304,6 +304,7 @@
     composerForm: document.getElementById('composer-form'),
     attachBtn: document.getElementById('attach-btn'),
     cameraBtn: document.getElementById('camera-btn'),
+    videoBtn: document.getElementById('video-btn'),
     messageInput: document.getElementById('message-input'),
     recordBtn: document.getElementById('record-btn'),
     composerTemplatesBtn: document.getElementById('composer-templates-btn'),
@@ -459,6 +460,7 @@
 
     attachFileInput: document.getElementById('attach-file-input'),
     cameraFileInput: document.getElementById('camera-file-input'),
+    videoFileInput: document.getElementById('video-file-input'),
     importFileInput: document.getElementById('import-file-input'),
     importVthreadInput: document.getElementById('import-vthread-input'),
     toast: document.getElementById('toast'),
@@ -2066,6 +2068,14 @@
 
           wrap.append(label, audio);
           holder.appendChild(wrap);
+        } else if (att.kind === 'video' || (att.mime && att.mime.startsWith('video/'))) {
+          const video = document.createElement('video');
+          video.className = 'attachment-video';
+          video.controls = true;
+          video.playsInline = true;
+          video.preload = 'metadata';
+          video.src = url;
+          holder.appendChild(video);
         } else {
           const link = document.createElement('a');
           link.className = 'attachment-file';
@@ -6399,6 +6409,13 @@
     if (el.cameraBtn && el.cameraFileInput) {
       el.cameraBtn.addEventListener('click', () => el.cameraFileInput.click());
       el.cameraFileInput.addEventListener('change', (e) => {
+        addPendingFiles(e.target.files);
+        e.target.value = '';
+      });
+    }
+    if (el.videoBtn && el.videoFileInput) {
+      el.videoBtn.addEventListener('click', () => el.videoFileInput.click());
+      el.videoFileInput.addEventListener('change', (e) => {
         addPendingFiles(e.target.files);
         e.target.value = '';
       });
