@@ -6260,10 +6260,6 @@
     });
 
     el.dataMenu.addEventListener('click', (e) => {
-      if (e.target.closest('.quick-links-details')) {
-        e.stopPropagation();
-        return;
-      }
       const item = e.target.closest('[data-action]');
       if (!item) return;
       closeDropdowns();
@@ -6934,14 +6930,6 @@
     const isIos = /iphone|ipad|ipod/i.test(window.navigator.userAgent || '');
     const isAndroid = /android/i.test(window.navigator.userAgent || '');
     const isMobile = isIos || isAndroid;
-    const qlGuide = document.getElementById('quick-links-guide-line');
-    if (qlGuide) {
-      qlGuide.textContent = isIos
-        ? 'Tap Home or Quick Write above → Share → Add to Home Screen.'
-        : isAndroid
-          ? 'Install app → long-press its icon → drag Quick Write to Home Screen.'
-          : 'Drag Home or Quick Write above to your Bookmarks Bar.';
-    }
 
     const tipRow = document.getElementById('home-shortcut-tip');
     const tipText = document.getElementById('home-shortcut-tip-text');
