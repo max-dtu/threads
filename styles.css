@@ -3877,6 +3877,10 @@ a.btn {
     padding: 8px 10px;
   }
 
+  .chat-workspace.is-split #composer-expand-btn {
+    display: none;
+  }
+
   .chat-workspace.is-split .message-bubble {
     max-width: 96%;
     cursor: pointer;
