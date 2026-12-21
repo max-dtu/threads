@@ -193,6 +193,7 @@ try {
     '| A | B |',
     '| --- | --- |',
     '| 1 | 2 |',
+    '* **$p(\\mathbf{x} \\mid y = k) \\cdot p(y = k)$:** Joint density',
     'Quiz: 2 + 2?',
     '- [ ] 3',
     '- [x] 4',
@@ -205,6 +206,7 @@ try {
   if (!html.includes('<a>Linear Algebra</a>')) throw new Error('Wiki-link render failed');
   if (!html.includes('<button>#ml</button>')) throw new Error('#tag render failed');
   if (!html.includes('<img></img>')) throw new Error('Remote Markdown image render failed');
+  if (!html.includes('<strong><math>')) throw new Error('Nested math inside bold render failed');
   if (root.children.some((c) => c.tag === 'script')) throw new Error('XSS script node created');
   const quizBox = root.children.find((c) => c.className === 'md-quiz');
   if (!quizBox) throw new Error('Quiz box missing');

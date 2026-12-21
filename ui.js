@@ -136,7 +136,7 @@
       in: '∈', notin: '∉', subset: '⊂', subseteq: '⊆', supset: '⊃', supseteq: '⊇',
       cup: '∪', cap: '∩', emptyset: '∅', varnothing: '∅',
       forall: '∀', exists: '∃', neg: '¬', land: '∧', lor: '∨',
-      perp: '⊥', parallel: '∥', angle: '∠', triangle: '△',
+      perp: '⊥', parallel: '∥', mid: '∣', angle: '∠', triangle: '△',
       therefore: '∴', because: '∵', sum: '∑', prod: '∏', int: '∫', iint: '∬', oint: '∮',
       ldots: '…', cdots: '⋯', vdots: '⋮', ddots: '⋱',
       langle: '⟨', rangle: '⟩', lceil: '⌈', rceil: '⌉', lfloor: '⌊', rfloor: '⌋',
@@ -294,10 +294,10 @@
     const inlineRe =
       /(\$\$[^$]+\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?!\s)[^$\n]+?(?<!\s)\$|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*[^*\n]+\*|`[^`\n]+`|\[\[[^\]\n]+\]\]|!\[[^\]\n]*\]\((?:https?:\/\/|media:)[^\s)]+\)|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<]+|(?<!\w)#[a-zA-Z][a-zA-Z0-9_-]{1,30}\b)/g;
     function appendInline(parent, str) {
+      const re = new RegExp(inlineRe.source, 'g');
       let last = 0;
       let m;
-      inlineRe.lastIndex = 0;
-      while ((m = inlineRe.exec(str)) !== null) {
+      while ((m = re.exec(str)) !== null) {
         if (m.index > last) parent.appendChild(document.createTextNode(str.slice(last, m.index)));
         const tok = m[0];
         if (tok.startsWith('$$') || tok.startsWith('\\[')) {
@@ -308,15 +308,15 @@
           parent.appendChild(renderTex(tok.slice(1, -1), false));
         } else if (tok.startsWith('**')) {
           const el = document.createElement('strong');
-          el.textContent = tok.slice(2, -2);
+          appendInline(el, tok.slice(2, -2));
           parent.appendChild(el);
         } else if (tok.startsWith('~~')) {
           const el = document.createElement('del');
-          el.textContent = tok.slice(2, -2);
+          appendInline(el, tok.slice(2, -2));
           parent.appendChild(el);
         } else if (tok.startsWith('*')) {
           const el = document.createElement('em');
-          el.textContent = tok.slice(1, -1);
+          appendInline(el, tok.slice(1, -1));
           parent.appendChild(el);
         } else if (tok.startsWith('`')) {
           const el = document.createElement('code');
@@ -377,7 +377,7 @@
           a.rel = 'noopener noreferrer';
           parent.appendChild(a);
         }
-        last = inlineRe.lastIndex;
+        last = re.lastIndex;
       }
       if (last < str.length) parent.appendChild(document.createTextNode(str.slice(last)));
     }
