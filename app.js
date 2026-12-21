@@ -1870,7 +1870,7 @@
         moreBtn.setAttribute('popovertarget', popId);
         moreBtn.setAttribute('aria-label', 'Node options');
         moreBtn.title = 'More';
-        moreBtn.textContent = '…';
+        moreBtn.textContent = '⋮';
 
         const pop = document.createElement('div');
         pop.id = popId;
