@@ -161,6 +161,7 @@
   let docsInlinePreview = false;
   let splitNodeId = null;
   let splitPreview = false;
+  let splitClosedByUser = false;
   let docsAutoSaveTimer = null;
   let draftThreadId = null;
   let draftSaveTimer = null;
@@ -2484,9 +2485,10 @@
     draftSaveTimer = setTimeout(() => persistState(), 700);
   }
 
-  function closeSplitEditorPane() {
+  function closeSplitEditorPane(userClosed = false) {
     splitNodeId = null;
     splitPreview = false;
+    if (userClosed) splitClosedByUser = true;
     if (el.chatWorkspace) el.chatWorkspace.classList.remove('is-split');
     if (el.splitEditorPane) {
       el.splitEditorPane.hidden = true;
@@ -2498,7 +2500,7 @@
   function renderSplitEditorPane(thread) {
     if (!el.chatWorkspace || !el.splitEditorPane) return;
     const isBigScreen = window.innerWidth >= 1025;
-    if (!isBigScreen || !thread || activeThreadTab !== 'messages' || !splitNodeId) {
+    if (!isBigScreen || !thread || activeThreadTab !== 'messages') {
       el.chatWorkspace.classList.remove('is-split');
       el.splitEditorPane.hidden = true;
       el.splitEditorPane.replaceChildren();
@@ -2508,6 +2510,15 @@
       thread.verifiable && window.ThreadsChain && window.ThreadsChain.resolveRevisions
         ? window.ThreadsChain.resolveRevisions(thread.messages)
         : thread.messages;
+    if (!splitNodeId && !splitClosedByUser && displayMessages.length > 0) {
+      splitNodeId = displayMessages[displayMessages.length - 1].id;
+    }
+    if (!splitNodeId) {
+      el.chatWorkspace.classList.remove('is-split');
+      el.splitEditorPane.hidden = true;
+      el.splitEditorPane.replaceChildren();
+      return;
+    }
     const activeMsg = displayMessages.find((m) => m.id === splitNodeId);
     if (!activeMsg) {
       closeSplitEditorPane();
@@ -2566,7 +2577,7 @@
     closeBtn.setAttribute('aria-label', 'Close editor pane');
     closeBtn.title = 'Close editor pane';
     closeBtn.textContent = '✕';
-    closeBtn.addEventListener('click', closeSplitEditorPane);
+    closeBtn.addEventListener('click', () => closeSplitEditorPane(true));
     bar.appendChild(closeBtn);
     card.appendChild(bar);
 
@@ -2641,7 +2652,8 @@
   }
 
   function selectThread(threadId) {
-    closeSplitEditorPane();
+    splitClosedByUser = false;
+    closeSplitEditorPane(false);
     setComposerExpanded(false);
     pruneEmptyDraftThreads(threadId);
     cancelEdit();
@@ -6459,6 +6471,7 @@
         const row = bubble && bubble.closest('.message-row');
         const thread = getActiveThread();
         if (row && row.dataset.messageId && thread) {
+          splitClosedByUser = false;
           splitNodeId = row.dataset.messageId;
           splitPreview = false;
           renderSplitEditorPane(thread);
