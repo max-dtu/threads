@@ -2606,6 +2606,18 @@
       const card = document.createElement('article');
       card.className = 'docs-page-card';
       if (!isReadOnlyThread) {
+        const bar = document.createElement('div');
+        bar.className = 'docs-inline-bar';
+        const helpBtn = document.createElement('button');
+        helpBtn.type = 'button';
+        helpBtn.className = 'composer-tool-btn';
+        helpBtn.setAttribute('popovertarget', 'composer-help-pop');
+        helpBtn.setAttribute('aria-label', 'Formatting help');
+        helpBtn.title = 'Formatting help';
+        helpBtn.innerHTML =
+          '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>';
+        bar.appendChild(helpBtn);
+
         const ta = document.createElement('textarea');
         ta.className = 'docs-inline-editor';
         ta.placeholder = 'Start writing your first node... (Markdown, $math$, ```mermaid, Quiz:)';
@@ -2631,8 +2643,6 @@
           });
         } else {
           ta.addEventListener('paste', (ev) => handleSplitPaneImagePaste(ev, thread, null, ta));
-          const bar = document.createElement('div');
-          bar.className = 'docs-inline-bar';
           const saveBtn = document.createElement('button');
           saveBtn.type = 'button';
           saveBtn.className = 'btn btn-primary small-btn';
@@ -2645,8 +2655,8 @@
             await sendMessageWithAttachments(val, []);
           });
           bar.appendChild(saveBtn);
-          card.appendChild(bar);
         }
+        card.appendChild(bar);
         card.appendChild(ta);
         requestAnimationFrame(() => ta.focus());
       }
@@ -2689,6 +2699,16 @@
         renderSplitEditorPane(thread);
       });
       bar.appendChild(prevBtn);
+
+      const helpBtn = document.createElement('button');
+      helpBtn.type = 'button';
+      helpBtn.className = 'composer-tool-btn';
+      helpBtn.setAttribute('popovertarget', 'composer-help-pop');
+      helpBtn.setAttribute('aria-label', 'Formatting help');
+      helpBtn.title = 'Formatting help';
+      helpBtn.innerHTML =
+        '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>';
+      bar.appendChild(helpBtn);
 
       if (thread.verifiable) {
         saveRevBtn = document.createElement('button');
