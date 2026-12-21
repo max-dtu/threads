@@ -292,7 +292,7 @@
     }
 
     const inlineRe =
-      /(\$\$[^$]+\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?!\s)[^$\n]+?(?<!\s)\$|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*[^*\n]+\*|`[^`\n]+`|\[\[[^\]\n]+\]\]|!\[[^\]\n]*\]\(https?:\/\/[^\s)]+\)|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<]+|(?<!\w)#[a-zA-Z][a-zA-Z0-9_-]{1,30}\b)/g;
+      /(\$\$[^$]+\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?!\s)[^$\n]+?(?<!\s)\$|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*[^*\n]+\*|`[^`\n]+`|\[\[[^\]\n]+\]\]|!\[[^\]\n]*\]\((?:https?:\/\/|media:)[^\s)]+\)|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<]+|(?<!\w)#[a-zA-Z][a-zA-Z0-9_-]{1,30}\b)/g;
     function appendInline(parent, str) {
       let last = 0;
       let m;
@@ -343,10 +343,23 @@
           const url = tok.slice(sep + 2, -1);
           const img = document.createElement('img');
           img.className = 'md-img';
-          img.src = url;
           img.alt = rawAlt.replace(/\|\d+(?:x\d+)?$/i, '').trim();
           img.loading = 'lazy';
-          img.referrerPolicy = 'no-referrer';
+          if (url.startsWith('media:')) {
+            const mediaId = url.slice(6);
+            if (typeof window !== 'undefined' && typeof window.__threadsResolveMedia === 'function') {
+              Promise.resolve(window.__threadsResolveMedia(mediaId))
+                .then((resolved) => { if (resolved) img.src = resolved; })
+                .catch(() => {});
+            } else if (typeof window !== 'undefined' && window.ThreadsStorage && window.ThreadsStorage.getMediaBlob) {
+              window.ThreadsStorage.getMediaBlob(mediaId)
+                .then((blob) => { if (blob) img.src = URL.createObjectURL(blob); })
+                .catch(() => {});
+            }
+          } else {
+            img.src = url;
+            img.referrerPolicy = 'no-referrer';
+          }
           parent.appendChild(img);
         } else if (tok.startsWith('[')) {
           const sep = tok.indexOf('](');

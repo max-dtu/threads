@@ -1952,12 +1952,16 @@
       }
 
       if (Array.isArray(msg.attachments) && msg.attachments.length > 0) {
-        const attWrap = document.createElement('div');
-        attWrap.className = 'message-attachments';
-        for (const att of msg.attachments) {
-          attWrap.appendChild(createAttachmentElement(att));
+        const inlineText = String(msg.text || '');
+        const nonInlineAtts = msg.attachments.filter((att) => !inlineText.includes(`(media:${att.id})`));
+        if (nonInlineAtts.length > 0) {
+          const attWrap = document.createElement('div');
+          attWrap.className = 'message-attachments';
+          for (const att of nonInlineAtts) {
+            attWrap.appendChild(createAttachmentElement(att));
+          }
+          bubble.appendChild(attWrap);
         }
-        bubble.appendChild(attWrap);
       }
 
       if (msg.text) {
@@ -2506,7 +2510,7 @@
     el.messagesList.querySelectorAll('.message-row.is-split-active').forEach((r) => r.classList.remove('is-split-active'));
   }
 
-  async function handleSplitPaneImagePaste(ev, thread, targetMsg) {
+  async function handleSplitPaneImagePaste(ev, thread, targetMsg, taEl) {
     const items = ev.clipboardData && ev.clipboardData.items ? Array.from(ev.clipboardData.items) : [];
     const imageFiles = items
       .filter((it) => it.kind === 'file' && it.type && it.type.startsWith('image/'))
@@ -2521,32 +2525,46 @@
     }
     const now = Date.now();
     let realMsg = targetMsg ? thread.messages.find((x) => x.id === targetMsg.id) : null;
+    const startVal = taEl ? taEl.value : (realMsg && realMsg.text) || '';
+    const selStart = taEl && typeof taEl.selectionStart === 'number' ? taEl.selectionStart : startVal.length;
+    const selEnd = taEl && typeof taEl.selectionEnd === 'number' ? taEl.selectionEnd : startVal.length;
     if (!realMsg) {
-      realMsg = { id: createId(), text: '', createdAt: now, attachments: [] };
+      realMsg = { id: createId(), text: startVal, createdAt: now, attachments: [] };
       thread.messages.push(realMsg);
       splitNodeId = realMsg.id;
     }
     if (!Array.isArray(realMsg.attachments)) realMsg.attachments = [];
+    const mdTags = [];
     for (const file of imageFiles) {
       const attId = createId();
       const ext = (file.type.split('/')[1] || 'png').replace(/[^a-z0-9]/gi, '');
+      const name = file.name || `image-${Date.now()}.${ext}`;
       const meta = {
         id: attId,
-        name: file.name || `pasted-image-${Date.now()}.${ext}`,
+        name,
         mime: file.type || 'image/png',
         size: file.size || 0,
         kind: 'image',
       };
       await window.ThreadsStorage.saveMedia(meta, file);
       realMsg.attachments.push(meta);
+      mdTags.push(`![${name.replace(/[\[\]]/g, '')}](media:${attId})`);
     }
+    const insertText = mdTags.join('\n');
+    const updatedText = `${startVal.slice(0, selStart)}${insertText}${startVal.slice(selEnd)}`;
+    realMsg.text = updatedText;
     realMsg.editedAt = now;
     thread.updatedAt = now;
+    if (taEl) {
+      taEl.value = updatedText;
+      const newPos = selStart + insertText.length;
+      taEl.setSelectionRange(newPos, newPos);
+    }
     await persistState();
     renderThreadList();
+    updateThreadTabCounts(thread);
     renderMessages(thread, { scrollToBottom: false });
-    renderSplitEditorPane(thread);
-    showToast(`✓ Pasted ${imageFiles.length} ${imageFiles.length === 1 ? 'image' : 'images'}`);
+    showToast(`✓ Pasted as Markdown & added to Gallery`);
   }
 
   function renderSplitEditorPane(thread) {
@@ -2579,7 +2597,7 @@
         ta.className = 'docs-inline-editor';
         ta.placeholder = 'Start writing your first node... (Markdown, $math$, ```mermaid, Quiz:)';
         if (!thread.verifiable) {
-          ta.addEventListener('paste', (ev) => handleSplitPaneImagePaste(ev, thread, null));
+          ta.addEventListener('paste', (ev) => handleSplitPaneImagePaste(ev, thread, null, ta));
           ta.addEventListener('input', () => {
             if (!ta.value) return;
             const now = Date.now();
@@ -2599,7 +2617,7 @@
             renderMessages(thread, { scrollToBottom: false });
           });
         } else {
-          ta.addEventListener('paste', (ev) => handleSplitPaneImagePaste(ev, thread, null));
+          ta.addEventListener('paste', (ev) => handleSplitPaneImagePaste(ev, thread, null, ta));
           const bar = document.createElement('div');
           bar.className = 'docs-inline-bar';
           const saveBtn = document.createElement('button');
@@ -2672,12 +2690,16 @@
     if (bar.childElementCount > 0) card.appendChild(bar);
 
     if (Array.isArray(activeMsg.attachments) && activeMsg.attachments.length > 0) {
-      const attWrap = document.createElement('div');
-      attWrap.className = 'message-attachments';
-      for (const att of activeMsg.attachments) {
-        attWrap.appendChild(createAttachmentElement(att));
+      const inlineText = String(activeMsg.text || '');
+      const nonInlineAtts = activeMsg.attachments.filter((att) => !inlineText.includes(`(media:${att.id})`));
+      if (nonInlineAtts.length > 0) {
+        const attWrap = document.createElement('div');
+        attWrap.className = 'message-attachments';
+        for (const att of nonInlineAtts) {
+          attWrap.appendChild(createAttachmentElement(att));
+        }
+        card.appendChild(attWrap);
       }
-      card.appendChild(attWrap);
     }
 
     if (canEdit && !splitPreview) {
@@ -2685,7 +2707,7 @@
       ta.className = 'docs-inline-editor';
       ta.value = activeMsg.text || '';
       ta.placeholder = 'Write here, or paste an image... (Markdown, $math$, ```mermaid, Quiz:)';
-      ta.addEventListener('paste', (ev) => handleSplitPaneImagePaste(ev, thread, activeMsg));
+      ta.addEventListener('paste', (ev) => handleSplitPaneImagePaste(ev, thread, activeMsg, ta));
       ta.addEventListener('input', () => {
         if (!thread.verifiable) {
           const realMsg = thread.messages.find((x) => x.id === activeMsg.id);

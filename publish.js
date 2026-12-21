@@ -636,6 +636,7 @@ async function verifyChainClient(b){
 }
 
 function renderBundle(b){
+  window.__threadsResolveMedia=(id)=>dataUri(b.media,id);
   document.title=b.title;
   const root=document.getElementById('reader');root.hidden=false;root.innerHTML='';
   let viewMode='book',slideIdx=0,sumMode='author',slideMode='author';
