@@ -161,7 +161,6 @@
   let docsInlinePreview = false;
   let splitNodeId = null;
   let splitPreview = false;
-  let splitClosedByUser = false;
   let docsAutoSaveTimer = null;
   let draftThreadId = null;
   let draftSaveTimer = null;
@@ -2485,10 +2484,9 @@
     draftSaveTimer = setTimeout(() => persistState(), 700);
   }
 
-  function closeSplitEditorPane(userClosed = false) {
+  function closeSplitEditorPane() {
     splitNodeId = null;
     splitPreview = false;
-    if (userClosed) splitClosedByUser = true;
     if (el.chatWorkspace) el.chatWorkspace.classList.remove('is-split');
     if (el.splitEditorPane) {
       el.splitEditorPane.hidden = true;
@@ -2510,7 +2508,7 @@
       thread.verifiable && window.ThreadsChain && window.ThreadsChain.resolveRevisions
         ? window.ThreadsChain.resolveRevisions(thread.messages)
         : thread.messages;
-    if (!splitNodeId && !splitClosedByUser && displayMessages.length > 0) {
+    if (!splitNodeId && displayMessages.length > 0) {
       splitNodeId = displayMessages[displayMessages.length - 1].id;
     }
     if (!splitNodeId) {
@@ -2571,15 +2569,7 @@
       }
     }
 
-    const closeBtn = document.createElement('button');
-    closeBtn.type = 'button';
-    closeBtn.className = 'icon-btn small';
-    closeBtn.setAttribute('aria-label', 'Close editor pane');
-    closeBtn.title = 'Close editor pane';
-    closeBtn.textContent = '✕';
-    closeBtn.addEventListener('click', () => closeSplitEditorPane(true));
-    bar.appendChild(closeBtn);
-    card.appendChild(bar);
+    if (bar.childElementCount > 0) card.appendChild(bar);
 
     if (Array.isArray(activeMsg.attachments) && activeMsg.attachments.length > 0) {
       const attWrap = document.createElement('div');
@@ -2652,8 +2642,7 @@
   }
 
   function selectThread(threadId) {
-    splitClosedByUser = false;
-    closeSplitEditorPane(false);
+    closeSplitEditorPane();
     setComposerExpanded(false);
     pruneEmptyDraftThreads(threadId);
     cancelEdit();
@@ -6471,7 +6460,6 @@
         const row = bubble && bubble.closest('.message-row');
         const thread = getActiveThread();
         if (row && row.dataset.messageId && thread) {
-          splitClosedByUser = false;
           splitNodeId = row.dataset.messageId;
           splitPreview = false;
           renderSplitEditorPane(thread);
