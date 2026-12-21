@@ -1210,6 +1210,8 @@
         footer.className = 'gallery-card-footer';
         const dateSpan = document.createElement('span');
         dateSpan.textContent = formatListTime(item.createdAt);
+        const actions = document.createElement('div');
+        actions.className = 'gallery-card-actions';
         const jumpBtn = document.createElement('button');
         jumpBtn.type = 'button';
         jumpBtn.className = 'gallery-jump-btn';
@@ -1218,7 +1220,45 @@
           e.stopPropagation();
           jumpToMessage(item.messageId);
         });
-        footer.append(dateSpan, jumpBtn);
+        actions.appendChild(jumpBtn);
+
+        const canDeleteAtt = !thread.verifiable && !(thread.sync && thread.sync.readOnly);
+        if (canDeleteAtt) {
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'gallery-del-btn';
+          delBtn.setAttribute('aria-label', `Delete ${item.att.name || 'photo'}`);
+          delBtn.title = 'Delete photo';
+          delBtn.innerHTML =
+            '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path></svg>';
+          delBtn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            if (!window.confirm('Delete this photo from the gallery?')) return;
+            const ownerMsg = (thread.messages || []).find((m) => m.id === item.messageId);
+            if (ownerMsg) {
+              if (Array.isArray(ownerMsg.attachments)) {
+                ownerMsg.attachments = ownerMsg.attachments.filter((a) => a.id !== item.att.id);
+              }
+              if (ownerMsg.text && ownerMsg.text.includes(`(media:${item.att.id})`)) {
+                const escapedId = item.att.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                ownerMsg.text = ownerMsg.text
+                  .replace(new RegExp(`!\\[[^\\]\\n]*\\]\\(media:${escapedId}\\)\\n?`, 'g'), '')
+                  .trim();
+                ownerMsg.editedAt = Date.now();
+              }
+              thread.updatedAt = Date.now();
+            }
+            await window.ThreadsStorage.deleteMediaBatch([item.att.id]);
+            await persistState();
+            updateThreadTabCounts(thread);
+            renderThreadList();
+            renderMediaTab(thread, 'gallery');
+            showToast('Photo deleted');
+          });
+          actions.appendChild(delBtn);
+        }
+
+        footer.append(dateSpan, actions);
 
         card.append(thumbBtn, footer);
         grid.appendChild(card);
@@ -1958,7 +1998,9 @@
 
       if (Array.isArray(msg.attachments) && msg.attachments.length > 0) {
         const inlineText = String(msg.text || '');
-        const nonInlineAtts = msg.attachments.filter((att) => !inlineText.includes(`(media:${att.id})`));
+        const nonInlineAtts = msg.attachments.filter(
+          (att) => !att.inline && !inlineText.includes(`(media:${att.id})`)
+        );
         if (nonInlineAtts.length > 0) {
           const attWrap = document.createElement('div');
           attWrap.className = 'message-attachments';
@@ -2552,6 +2594,7 @@
         mime: file.type || 'image/png',
         size: file.size || 0,
         kind: 'image',
+        inline: true,
       };
       await window.ThreadsStorage.saveMedia(meta, file);
       realMsg.attachments.push(meta);
@@ -2736,7 +2779,9 @@
 
     if (Array.isArray(activeMsg.attachments) && activeMsg.attachments.length > 0) {
       const inlineText = String(activeMsg.text || '');
-      const nonInlineAtts = activeMsg.attachments.filter((att) => !inlineText.includes(`(media:${att.id})`));
+      const nonInlineAtts = activeMsg.attachments.filter(
+        (att) => !att.inline && !inlineText.includes(`(media:${att.id})`)
+      );
       if (nonInlineAtts.length > 0) {
         const attWrap = document.createElement('div');
         attWrap.className = 'message-attachments';

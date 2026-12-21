@@ -2335,6 +2335,12 @@ dialog.native-dialog::backdrop {
   opacity: 1;
 }
 
+.gallery-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
 .gallery-jump-btn {
   padding: 3px 7px;
   border-radius: var(--radius-full);
@@ -2347,6 +2353,24 @@ dialog.native-dialog::backdrop {
 
 .gallery-jump-btn:hover {
   background: rgba(255, 255, 255, 0.34);
+}
+
+.gallery-del-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-full);
+  background: rgba(239, 68, 68, 0.72);
+  color: #ffffff;
+  backdrop-filter: blur(4px);
+  cursor: pointer;
+}
+
+.gallery-del-btn:hover {
+  background: rgba(239, 68, 68, 0.95);
 }
 
 /* Documents & Audio Lists */

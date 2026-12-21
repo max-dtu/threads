@@ -960,9 +960,10 @@ function renderBundle(b){
           const cl=document.createElement('span');cl.textContent='Chapter '+(idx+1)+(m.index?' · #'+m.index:'');
           const cr=document.createElement('span');cr.textContent=fmtDate(m.createdAt)+' · '+fmtTime(m.createdAt);
           cb.append(cl,cr);card.appendChild(cb);
-          if((m.attachments||[]).length){
+          const visAtts=(m.attachments||[]).filter(a=>!a.inline&&!(m.text||'').includes('(media:'+a.id+')'));
+          if(visAtts.length){
             const al=document.createElement('div');al.className='att-list';
-            for(const a of m.attachments){
+            for(const a of visAtts){
               const src=dataUri(b.media,a.id);if(!src)continue;
               if(a.kind==='image'){const im=document.createElement('img');im.className='att-img';im.src=src;im.alt=a.name||'';im.onclick=()=>openLb(src);al.appendChild(im);}
               else if(a.kind==='audio'){const au=document.createElement('audio');au.controls=true;au.src=src;al.appendChild(au);}
@@ -1073,9 +1074,10 @@ function renderBundle(b){
           const eb=document.createElement('div');eb.className='entry-badge dec';eb.textContent='Agreement / Decision';
           stage.appendChild(eb);
         }
-        if(sl.chapSlide===1&&(m.attachments||[]).length){
+        const slAtts=(m.attachments||[]).filter(a=>!a.inline&&!(m.text||'').includes('(media:'+a.id+')'));
+        if(sl.chapSlide===1&&slAtts.length){
           const al=document.createElement('div');al.className='att-list';
-          for(const a of m.attachments){
+          for(const a of slAtts){
             const src=dataUri(b.media,a.id);if(!src)continue;
             if(a.kind==='image'){const im=document.createElement('img');im.className='att-img';im.src=src;im.alt=a.name||'';im.onclick=()=>openLb(src);al.appendChild(im);}
             else if(a.kind==='audio'){const au=document.createElement('audio');au.controls=true;au.src=src;al.appendChild(au);}
@@ -1176,9 +1178,10 @@ function renderBundle(b){
           const eb=document.createElement('div');eb.className='entry-badge dec';eb.textContent='Agreement / Decision';
           row.appendChild(eb);
         }
-        if((m.attachments||[]).length){
+        const rowAtts=(m.attachments||[]).filter(a=>!a.inline&&!(m.text||'').includes('(media:'+a.id+')'));
+        if(rowAtts.length){
           const al=document.createElement('div');al.className='att-list';
-          for(const a of m.attachments){
+          for(const a of rowAtts){
             const src=dataUri(b.media,a.id);if(!src)continue;
             if(a.kind==='image'){const im=document.createElement('img');im.className='att-img';im.src=src;im.alt=a.name||'';im.onclick=()=>openLb(src);al.appendChild(im);}
             else if(a.kind==='audio'){const au=document.createElement('audio');au.controls=true;au.src=src;al.appendChild(au);}
