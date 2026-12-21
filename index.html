@@ -29,7 +29,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=threads" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="styles.css?v=264" />
+  <link rel="stylesheet" href="styles.css?v=265" />
 </head>
 
 <body>
@@ -469,17 +469,16 @@
         </div>
 
         <div id="chat-workspace" class="chat-workspace">
-          <div id="messages-container" class="messages-container" role="log" aria-live="polite">
-            <div id="messages-list" class="messages-list"></div>
-          </div>
-          <aside id="split-editor-pane" class="split-editor-pane" aria-label="Node editor" hidden></aside>
-        </div>
+          <div class="chat-col">
+            <div id="messages-container" class="messages-container" role="log" aria-live="polite">
+              <div id="messages-list" class="messages-list"></div>
+            </div>
 
-        <div id="media-tab-panel" class="media-tab-panel" role="tabpanel" hidden>
-          <div id="media-tab-content" class="media-tab-content"></div>
-        </div>
+            <div id="media-tab-panel" class="media-tab-panel" role="tabpanel" hidden>
+              <div id="media-tab-content" class="media-tab-content"></div>
+            </div>
 
-        <footer id="composer-wrap" class="composer-wrap">
+            <footer id="composer-wrap" class="composer-wrap">
           <div id="pending-attachments" class="pending-attachments" hidden></div>
 
           <!-- Verifiable Entry Type Selector (Note / Ledger / Decision) -->
@@ -663,7 +662,10 @@
               </div>
             </div>
           </form>
-        </footer>
+            </footer>
+          </div>
+          <aside id="split-editor-pane" class="split-editor-pane" aria-label="Node editor" hidden></aside>
+        </div>
       </section>
     </main>
   </div>
