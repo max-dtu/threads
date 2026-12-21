@@ -2506,6 +2506,49 @@
     el.messagesList.querySelectorAll('.message-row.is-split-active').forEach((r) => r.classList.remove('is-split-active'));
   }
 
+  async function handleSplitPaneImagePaste(ev, thread, targetMsg) {
+    const items = ev.clipboardData && ev.clipboardData.items ? Array.from(ev.clipboardData.items) : [];
+    const imageFiles = items
+      .filter((it) => it.kind === 'file' && it.type && it.type.startsWith('image/'))
+      .map((it) => it.getAsFile())
+      .filter(Boolean);
+    if (imageFiles.length === 0) return;
+    ev.preventDefault();
+    if (thread.verifiable) {
+      addPendingFiles(imageFiles);
+      showToast('Image attached to composer — send to add a signed node');
+      return;
+    }
+    const now = Date.now();
+    let realMsg = targetMsg ? thread.messages.find((x) => x.id === targetMsg.id) : null;
+    if (!realMsg) {
+      realMsg = { id: createId(), text: '', createdAt: now, attachments: [] };
+      thread.messages.push(realMsg);
+      splitNodeId = realMsg.id;
+    }
+    if (!Array.isArray(realMsg.attachments)) realMsg.attachments = [];
+    for (const file of imageFiles) {
+      const attId = createId();
+      const ext = (file.type.split('/')[1] || 'png').replace(/[^a-z0-9]/gi, '');
+      const meta = {
+        id: attId,
+        name: file.name || `pasted-image-${Date.now()}.${ext}`,
+        mime: file.type || 'image/png',
+        size: file.size || 0,
+        kind: 'image',
+      };
+      await window.ThreadsStorage.saveMedia(meta, file);
+      realMsg.attachments.push(meta);
+    }
+    realMsg.editedAt = now;
+    thread.updatedAt = now;
+    await persistState();
+    renderThreadList();
+    renderMessages(thread, { scrollToBottom: false });
+    renderSplitEditorPane(thread);
+    showToast(`✓ Pasted ${imageFiles.length} ${imageFiles.length === 1 ? 'image' : 'images'}`);
+  }
+
   function renderSplitEditorPane(thread) {
     if (!el.chatWorkspace || !el.splitEditorPane) return;
     const isBigScreen = window.innerWidth >= 1025;
@@ -2536,6 +2579,7 @@
         ta.className = 'docs-inline-editor';
         ta.placeholder = 'Start writing your first node... (Markdown, $math$, ```mermaid, Quiz:)';
         if (!thread.verifiable) {
+          ta.addEventListener('paste', (ev) => handleSplitPaneImagePaste(ev, thread, null));
           ta.addEventListener('input', () => {
             if (!ta.value) return;
             const now = Date.now();
@@ -2555,6 +2599,7 @@
             renderMessages(thread, { scrollToBottom: false });
           });
         } else {
+          ta.addEventListener('paste', (ev) => handleSplitPaneImagePaste(ev, thread, null));
           const bar = document.createElement('div');
           bar.className = 'docs-inline-bar';
           const saveBtn = document.createElement('button');
@@ -2572,6 +2617,7 @@
           card.appendChild(bar);
         }
         card.appendChild(ta);
+        requestAnimationFrame(() => ta.focus());
       }
       el.splitEditorPane.appendChild(card);
       return;
@@ -2638,7 +2684,8 @@
       const ta = document.createElement('textarea');
       ta.className = 'docs-inline-editor';
       ta.value = activeMsg.text || '';
-      ta.placeholder = 'Write here... (Markdown, $math$, ```mermaid, Quiz:)';
+      ta.placeholder = 'Write here, or paste an image... (Markdown, $math$, ```mermaid, Quiz:)';
+      ta.addEventListener('paste', (ev) => handleSplitPaneImagePaste(ev, thread, activeMsg));
       ta.addEventListener('input', () => {
         if (!thread.verifiable) {
           const realMsg = thread.messages.find((x) => x.id === activeMsg.id);
@@ -2717,7 +2764,7 @@
     }
     renderThreadList();
     renderActiveThread({ scrollToBottom: true });
-    if (window.innerWidth > 768) {
+    if (window.innerWidth > 768 && window.innerWidth < 1025) {
       el.messageInput.focus();
     }
   }
@@ -2818,6 +2865,7 @@
     };
     state.threads.unshift(thread);
     state.activeThreadId = thread.id;
+    closeSplitEditorPane();
     activeThreadTab = 'messages';
     await persistState();
     el.app.setAttribute('data-view', 'chat');
@@ -2827,7 +2875,9 @@
     }
     renderThreadList();
     renderActiveThread({ scrollToBottom: true });
-    el.messageInput.focus();
+    if (window.innerWidth < 1025) {
+      el.messageInput.focus();
+    }
   }
 
   function renameActiveThread(newTitle, newColor) {
