@@ -343,7 +343,12 @@
           const url = tok.slice(sep + 2, -1);
           const img = document.createElement('img');
           img.className = 'md-img';
-          img.alt = rawAlt.replace(/\|\d+(?:x\d+)?$/i, '').trim();
+          const dimMatch = rawAlt.match(/\|(\d+)(?:x(\d+))?(?:\s*\([^)]*\))?$/i);
+          if (dimMatch && dimMatch[1]) {
+            img.style.width = `${dimMatch[1]}px`;
+            img.style.height = 'auto';
+          }
+          img.alt = rawAlt.replace(/\|\d+(?:x\d+)?(?:\s*\([^)]*\))?$/i, '').trim();
           img.loading = 'lazy';
           if (url.startsWith('media:')) {
             const mediaId = url.slice(6);

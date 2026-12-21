@@ -2548,7 +2548,20 @@
       };
       await window.ThreadsStorage.saveMedia(meta, file);
       realMsg.attachments.push(meta);
-      mdTags.push(`![${name.replace(/[\[\]]/g, '')}](media:${attId})`);
+      let dimTag = '';
+      try {
+        const bmp = typeof createImageBitmap === 'function' ? await createImageBitmap(file) : null;
+        if (bmp && bmp.width && bmp.height) {
+          const w = bmp.width;
+          const h = bmp.height;
+          if (bmp.close) bmp.close();
+          const ratio = (w / h).toFixed(2).replace(/\.00$/, '');
+          dimTag = `|${w}x${h} (${ratio}:1)`;
+        }
+      } catch {
+        // ignore if image dimensions cannot be read
+      }
+      mdTags.push(`![${name.replace(/[\[\]]/g, '')}${dimTag}](media:${attId})`);
     }
     const insertText = mdTags.join('\n');
     const updatedText = `${startVal.slice(0, selStart)}${insertText}${startVal.slice(selEnd)}`;

@@ -152,6 +152,7 @@ try {
       checked: false,
       disabled: false,
       dataset: {},
+      style: {},
       attrs: {},
       children: [],
       listeners: {},
