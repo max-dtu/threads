@@ -1222,6 +1222,13 @@ textarea:focus-visible {
 .composer-help-pop {
   width: 320px;
   max-height: 60vh;
+  margin: 140px 24px auto auto;
+}
+
+@media (max-width: 1024px) {
+  .composer-help-pop {
+    margin: auto auto 76px 14px;
+  }
 }
 
 .composer-help-pop .help-title {
