@@ -1474,6 +1474,7 @@
       p.textContent = 'Send text, photos, files, or voice notes. Everything stays privately on this device.';
       empty.append(strong, p);
       el.messagesList.appendChild(empty);
+      renderSplitEditorPane(thread);
       return;
     }
 
@@ -2521,15 +2522,58 @@
     if (!splitNodeId && displayMessages.length > 0) {
       splitNodeId = displayMessages[displayMessages.length - 1].id;
     }
-    if (!splitNodeId) {
-      el.chatWorkspace.classList.remove('is-split');
-      el.splitEditorPane.hidden = true;
-      el.splitEditorPane.replaceChildren();
-      return;
-    }
-    const activeMsg = displayMessages.find((m) => m.id === splitNodeId);
+    const activeMsg = splitNodeId ? displayMessages.find((m) => m.id === splitNodeId) : null;
     if (!activeMsg) {
-      closeSplitEditorPane();
+      // Empty new thread on big screen: show both Chat column and ready-to-write Editor pane immediately
+      const isReadOnlyThread = Boolean(thread.sync && thread.sync.readOnly);
+      el.chatWorkspace.classList.add('is-split');
+      el.splitEditorPane.hidden = false;
+      el.splitEditorPane.replaceChildren();
+      const card = document.createElement('article');
+      card.className = 'docs-page-card';
+      if (!isReadOnlyThread) {
+        const ta = document.createElement('textarea');
+        ta.className = 'docs-inline-editor';
+        ta.placeholder = 'Start writing your first node... (Markdown, $math$, ```mermaid, Quiz:)';
+        if (!thread.verifiable) {
+          ta.addEventListener('input', () => {
+            if (!ta.value) return;
+            const now = Date.now();
+            const firstMsg = { id: createId(), text: ta.value, createdAt: now, attachments: [] };
+            thread.messages.push(firstMsg);
+            thread.updatedAt = now;
+            if (thread.autoTitle) {
+              const firstLine = ta.value.trim().split('\n')[0].replace(/^#+\s*/, '').trim();
+              if (firstLine) {
+                thread.title = firstLine.length > 42 ? `${firstLine.slice(0, 42).trim()}…` : firstLine;
+                thread.autoTitle = false;
+              }
+            }
+            splitNodeId = firstMsg.id;
+            persistState();
+            renderThreadList();
+            renderMessages(thread, { scrollToBottom: false });
+          });
+        } else {
+          const bar = document.createElement('div');
+          bar.className = 'docs-inline-bar';
+          const saveBtn = document.createElement('button');
+          saveBtn.type = 'button';
+          saveBtn.className = 'btn btn-primary small-btn';
+          saveBtn.textContent = 'Save Node';
+          saveBtn.hidden = true;
+          ta.addEventListener('input', () => { saveBtn.hidden = !ta.value.trim(); });
+          saveBtn.addEventListener('click', async () => {
+            const val = ta.value.trim();
+            if (!val) return;
+            await sendMessageWithAttachments(val, []);
+          });
+          bar.appendChild(saveBtn);
+          card.appendChild(bar);
+        }
+        card.appendChild(ta);
+      }
+      el.splitEditorPane.appendChild(card);
       return;
     }
     const myFpLower = (signingIdentity && signingIdentity.fingerprint ? signingIdentity.fingerprint : '').toLowerCase();
