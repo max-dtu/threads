@@ -253,6 +253,8 @@
     messagesList: document.getElementById('messages-list'),
     chatWorkspace: document.getElementById('chat-workspace'),
     splitEditorPane: document.getElementById('split-editor-pane'),
+    chatColBar: document.getElementById('chat-col-bar'),
+    collapseBubblesBtn: document.getElementById('collapse-bubbles-btn'),
     mediaTabPanel: document.getElementById('media-tab-panel'),
     mediaTabContent: document.getElementById('media-tab-content'),
     composerWrap: document.getElementById('composer-wrap'),
@@ -1045,13 +1047,11 @@
         ? 'Empty thread'
         : `${count} ${count === 1 ? 'message' : 'messages'}`;
 
-    if (el.docsModeBtn) {
-      const isDocs = Boolean(thread.docsMode);
-      el.docsModeBtn.setAttribute('aria-pressed', isDocs ? 'true' : 'false');
-      if (el.threadView) {
-        el.threadView.classList.toggle('docs-mode', isDocs && activeThreadTab === 'messages');
-        el.threadView.classList.toggle('docs-inline-active', isDocs && activeThreadTab === 'messages' && !thread.verifiable);
-      }
+    if (el.chatColBar) {
+      el.chatColBar.hidden = activeThreadTab !== 'messages' || (thread.messages || []).length === 0;
+    }
+    if (el.threadView) {
+      el.threadView.classList.remove('docs-mode', 'docs-inline-active');
     }
     const renameMenuItem = el.threadMenu.querySelector('[data-action="rename-thread"]');
     if (renameMenuItem) renameMenuItem.hidden = Boolean(thread.verifiable && !thread.isContact);
@@ -1498,7 +1498,7 @@
     const showCollabRoles = Boolean(thread.verifiable && ownerFpLower && (thread.sync || thread.collabMode || thread.ownerFp));
 
     // Google Docs vertical node tabs layout
-    if (thread.docsMode && displayMessages.length > 0) {
+    if (false && thread.docsMode && displayMessages.length > 0) {
       const nodeTabTitle = (m, idx) => {
         const lines = String(m.text || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
         const h = lines.find((l) => /^#{1,6}\s+/.test(l));
@@ -2498,7 +2498,7 @@
   function renderSplitEditorPane(thread) {
     if (!el.chatWorkspace || !el.splitEditorPane) return;
     const isBigScreen = window.innerWidth >= 1025;
-    if (!isBigScreen || !thread || thread.docsMode || activeThreadTab !== 'messages' || !splitNodeId) {
+    if (!isBigScreen || !thread || activeThreadTab !== 'messages' || !splitNodeId) {
       el.chatWorkspace.classList.remove('is-split');
       el.splitEditorPane.hidden = true;
       el.splitEditorPane.replaceChildren();
@@ -6458,7 +6458,7 @@
         const bubble = e.target.closest('.message-bubble');
         const row = bubble && bubble.closest('.message-row');
         const thread = getActiveThread();
-        if (row && row.dataset.messageId && thread && !thread.docsMode) {
+        if (row && row.dataset.messageId && thread) {
           splitNodeId = row.dataset.messageId;
           splitPreview = false;
           renderSplitEditorPane(thread);
@@ -6466,15 +6466,11 @@
       }
     });
 
-    if (el.docsModeBtn) {
-      el.docsModeBtn.addEventListener('click', async () => {
-        const thread = getActiveThread();
-        if (!thread) return;
-        thread.docsMode = !thread.docsMode;
-        activeDocsNodeId = null;
-        if (activeThreadTab !== 'messages') activeThreadTab = 'messages';
-        await persistState();
-        renderActiveThread({ scrollToBottom: false });
+    if (el.collapseBubblesBtn && el.chatWorkspace) {
+      el.collapseBubblesBtn.addEventListener('click', () => {
+        const next = el.chatWorkspace.classList.toggle('bubbles-compact');
+        el.collapseBubblesBtn.setAttribute('aria-pressed', next ? 'true' : 'false');
+        el.collapseBubblesBtn.textContent = next ? 'Expand bubbles' : 'Compact bubbles';
       });
     }
 
