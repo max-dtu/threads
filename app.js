@@ -255,6 +255,7 @@
     chatWorkspace: document.getElementById('chat-workspace'),
     splitEditorPane: document.getElementById('split-editor-pane'),
     chatColBar: document.getElementById('chat-col-bar'),
+    newNodeBtn: document.getElementById('new-node-btn'),
     collapseBubblesBtn: document.getElementById('collapse-bubbles-btn'),
     mediaTabPanel: document.getElementById('media-tab-panel'),
     mediaTabContent: document.getElementById('media-tab-content'),
@@ -1050,6 +1051,9 @@
 
     if (el.chatColBar) {
       el.chatColBar.hidden = activeThreadTab !== 'messages' || (thread.messages || []).length === 0;
+    }
+    if (el.newNodeBtn) {
+      el.newNodeBtn.hidden = Boolean((thread.sync && thread.sync.readOnly) || (thread.verifiable && thread.sealed));
     }
     if (el.threadView) {
       el.threadView.classList.remove('docs-mode', 'docs-inline-active');
@@ -2696,21 +2700,6 @@
     bar.className = 'docs-inline-bar';
 
     let saveRevBtn = null;
-    if (!isReadOnlyThread) {
-      const newNodeBtn = document.createElement('button');
-      newNodeBtn.type = 'button';
-      newNodeBtn.className = 'docs-inline-pill';
-      newNodeBtn.style.marginRight = 'auto';
-      newNodeBtn.textContent = '+ New Node';
-      newNodeBtn.title = 'Start writing a new node right here';
-      newNodeBtn.addEventListener('click', () => {
-        splitNewDraft = true;
-        splitNodeId = null;
-        splitPreview = false;
-        renderSplitEditorPane(thread);
-      });
-      bar.appendChild(newNodeBtn);
-    }
     if (canEdit) {
       const prevBtn = document.createElement('button');
       prevBtn.type = 'button';
@@ -6655,11 +6644,24 @@
       }
     });
 
+    if (el.newNodeBtn) {
+      el.newNodeBtn.addEventListener('click', () => {
+        const thread = getActiveThread();
+        if (!thread) return;
+        splitNewDraft = true;
+        splitNodeId = null;
+        splitPreview = false;
+        renderSplitEditorPane(thread);
+      });
+    }
+
     if (el.collapseBubblesBtn && el.chatWorkspace) {
       el.collapseBubblesBtn.addEventListener('click', () => {
         const next = el.chatWorkspace.classList.toggle('bubbles-compact');
+        const label = next ? 'Expand bubbles' : 'Compact bubbles';
         el.collapseBubblesBtn.setAttribute('aria-pressed', next ? 'true' : 'false');
-        el.collapseBubblesBtn.textContent = next ? 'Expand bubbles' : 'Compact bubbles';
+        el.collapseBubblesBtn.setAttribute('aria-label', label);
+        el.collapseBubblesBtn.title = label;
       });
     }
 

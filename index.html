@@ -29,7 +29,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=threads" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="styles.css?v=280" />
+  <link rel="stylesheet" href="styles.css?v=282" />
 </head>
 
 <body>
@@ -462,8 +462,22 @@
         <div id="chat-workspace" class="chat-workspace">
           <div class="chat-col">
             <div id="chat-col-bar" class="chat-col-bar" hidden>
-              <button id="collapse-bubbles-btn" class="collapse-bubbles-btn" type="button" aria-pressed="false"
-                title="Collapse or expand node bubble heights">Compact bubbles</button>
+              <button id="new-node-btn" class="chat-col-icon-btn new-node-btn" type="button"
+                aria-label="New node" title="New node">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="12" y1="5" x2="12" y2="19"></line>
+                  <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
+              </button>
+              <button id="collapse-bubbles-btn" class="chat-col-icon-btn collapse-bubbles-btn" type="button"
+                aria-pressed="false" aria-label="Compact bubbles" title="Compact bubbles">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="7 4 12 9 17 4"></polyline>
+                  <polyline points="7 20 12 15 17 20"></polyline>
+                </svg>
+              </button>
             </div>
             <div id="messages-container" class="messages-container" role="log" aria-live="polite">
               <div id="messages-list" class="messages-list"></div>
@@ -1206,7 +1220,7 @@
   <script src="chain.js?v=243"></script>
   <script src="sync.js?v=243"></script>
   <script src="publish.js?v=274"></script>
-  <script src="app.js?v=281"></script>
+  <script src="app.js?v=282"></script>
 </body>
 
 </html>
