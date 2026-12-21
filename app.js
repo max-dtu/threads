@@ -1858,43 +1858,52 @@
       }
       row.dataset.messageId = msg.id;
 
-      // Subtle hover actions
+      // Single "…" (More) popover menu per node
       const actions = document.createElement('div');
       actions.className = 'message-actions';
+      const hasAnyAction = Boolean(msg.text || !thread.verifiable);
+      if (hasAnyAction) {
+        const popId = `msg-more-menu-${msgIdx}`;
+        const moreBtn = document.createElement('button');
+        moreBtn.type = 'button';
+        moreBtn.className = 'msg-action-btn';
+        moreBtn.setAttribute('popovertarget', popId);
+        moreBtn.setAttribute('aria-label', 'Node options');
+        moreBtn.title = 'More';
+        moreBtn.textContent = '…';
 
-      if (msg.text) {
-        const copyBtn = createActionBtn(
-          'Copy message',
-          '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>',
-          () => copyMessage(msg.text)
-        );
-        actions.appendChild(copyBtn);
+        const pop = document.createElement('div');
+        pop.id = popId;
+        pop.className = 'docs-node-menu';
+        pop.setAttribute('popover', '');
+        pop.setAttribute('role', 'menu');
 
-        const shareNodeBtn = createActionBtn(
-          'Share node (.html)',
-          '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>',
-          () => shareSingleNode(thread, msg)
-        );
-        actions.appendChild(shareNodeBtn);
+        const addItem = (label, fn, isDanger = false) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = `dropdown-item${isDanger ? ' danger' : ''}`;
+          b.setAttribute('role', 'menuitem');
+          b.textContent = label;
+          b.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            if (pop.hidePopover) pop.hidePopover();
+            fn();
+          });
+          pop.appendChild(b);
+        };
 
-        if (!thread.verifiable || canEditVerifiable) {
-          const editBtn = createActionBtn(
-            thread.verifiable ? 'Edit node (signed revision)' : 'Edit message',
-            '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>',
-            () => startEditMessage(msg)
-          );
-          actions.appendChild(editBtn);
+        if (msg.text) {
+          addItem('Copy', () => copyMessage(msg.text));
+          addItem('Share (.html)', () => shareSingleNode(thread, msg));
+          if (!thread.verifiable || canEditVerifiable) {
+            addItem(thread.verifiable ? 'Edit (signed revision)' : 'Edit', () => startEditMessage(msg));
+          }
         }
-      }
+        if (!thread.verifiable) {
+          addItem('Delete', () => deleteMessage(msg.id), true);
+        }
 
-      if (!thread.verifiable) {
-        const delBtn = createActionBtn(
-          'Delete message',
-          '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>',
-          () => deleteMessage(msg.id),
-          true
-        );
-        actions.appendChild(delBtn);
+        actions.append(moreBtn, pop);
       }
 
       // Bubble
