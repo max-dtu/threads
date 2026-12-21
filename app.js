@@ -1910,6 +1910,7 @@
       const bubble = document.createElement('article');
       bubble.className = 'message-bubble';
       if (msg.kind === 'decision') bubble.classList.add('is-decision');
+      if (actions.childElementCount > 0) bubble.appendChild(actions);
 
       if (thread.verifiable && msg.author) {
         const msgAuthorFp = String(msg.author.fingerprint || '').toLowerCase();
@@ -1987,7 +1988,7 @@
 
       if (msg.id === splitNodeId) row.classList.add('is-split-active');
       bubble.appendChild(meta);
-      row.append(actions, bubble);
+      row.appendChild(bubble);
       fragment.appendChild(row);
     }
 

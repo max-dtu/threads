@@ -650,8 +650,9 @@ textarea:focus-visible {
 }
 
 .message-bubble {
+  position: relative;
   max-width: 90%;
-  padding: 9px 13px 7px;
+  padding: 9px 32px 7px 13px;
   border-radius: 16px 16px 4px 16px;
   background: var(--bg-bubble);
   color: var(--text-bubble);
@@ -659,6 +660,14 @@ textarea:focus-visible {
   word-wrap: break-word;
   overflow-wrap: anywhere;
   transition: background 0.14s ease;
+}
+
+.message-bubble > .message-actions {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  margin: 0;
+  z-index: 2;
 }
 
 .message-row.is-grouped .message-bubble {
