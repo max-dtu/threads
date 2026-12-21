@@ -159,6 +159,8 @@
   let editingMessageId = null;
   let activeDocsNodeId = null;
   let docsInlinePreview = false;
+  let splitNodeId = null;
+  let splitPreview = false;
   let docsAutoSaveTimer = null;
   let draftThreadId = null;
   let draftSaveTimer = null;
@@ -249,6 +251,8 @@
 
     messagesContainer: document.getElementById('messages-container'),
     messagesList: document.getElementById('messages-list'),
+    chatWorkspace: document.getElementById('chat-workspace'),
+    splitEditorPane: document.getElementById('split-editor-pane'),
     mediaTabPanel: document.getElementById('media-tab-panel'),
     mediaTabContent: document.getElementById('media-tab-content'),
     composerWrap: document.getElementById('composer-wrap'),
@@ -1972,12 +1976,14 @@
       timeEl.textContent = formatTime(msg.createdAt);
       meta.appendChild(timeEl);
 
+      if (msg.id === splitNodeId) row.classList.add('is-split-active');
       bubble.appendChild(meta);
       row.append(actions, bubble);
       fragment.appendChild(row);
     }
 
     el.messagesList.appendChild(fragment);
+    renderSplitEditorPane(thread);
 
     // Automatic backlinks ("Mentioned in: ...") for [[Wiki-links]]
     const curTitleLower = getThreadDisplayTitle(thread).trim().toLowerCase();
@@ -2478,7 +2484,164 @@
     draftSaveTimer = setTimeout(() => persistState(), 700);
   }
 
+  function closeSplitEditorPane() {
+    splitNodeId = null;
+    splitPreview = false;
+    if (el.chatWorkspace) el.chatWorkspace.classList.remove('is-split');
+    if (el.splitEditorPane) {
+      el.splitEditorPane.hidden = true;
+      el.splitEditorPane.replaceChildren();
+    }
+    el.messagesList.querySelectorAll('.message-row.is-split-active').forEach((r) => r.classList.remove('is-split-active'));
+  }
+
+  function renderSplitEditorPane(thread) {
+    if (!el.chatWorkspace || !el.splitEditorPane) return;
+    const isBigScreen = window.innerWidth >= 1025;
+    if (!isBigScreen || !thread || thread.docsMode || activeThreadTab !== 'messages' || !splitNodeId) {
+      el.chatWorkspace.classList.remove('is-split');
+      el.splitEditorPane.hidden = true;
+      el.splitEditorPane.replaceChildren();
+      return;
+    }
+    const displayMessages =
+      thread.verifiable && window.ThreadsChain && window.ThreadsChain.resolveRevisions
+        ? window.ThreadsChain.resolveRevisions(thread.messages)
+        : thread.messages;
+    const activeMsg = displayMessages.find((m) => m.id === splitNodeId);
+    if (!activeMsg) {
+      closeSplitEditorPane();
+      return;
+    }
+    const myFpLower = (signingIdentity && signingIdentity.fingerprint ? signingIdentity.fingerprint : '').toLowerCase();
+    const ownerFpLower = (
+      thread.ownerFp ||
+      (displayMessages[0] && displayMessages[0].author && displayMessages[0].author.fingerprint) ||
+      ''
+    ).toLowerCase();
+    const isReadOnlyThread = Boolean(thread.sync && thread.sync.readOnly);
+    const canEdit =
+      !thread.verifiable ||
+      (!isReadOnlyThread && (thread.collabMode === 'edit' || (myFpLower && ownerFpLower && myFpLower === ownerFpLower)));
+
+    el.chatWorkspace.classList.add('is-split');
+    el.splitEditorPane.hidden = false;
+    el.splitEditorPane.replaceChildren();
+    el.messagesList.querySelectorAll('.message-row').forEach((r) => {
+      r.classList.toggle('is-split-active', r.dataset.messageId === splitNodeId);
+    });
+
+    const card = document.createElement('article');
+    card.className = 'docs-page-card';
+
+    const bar = document.createElement('div');
+    bar.className = 'docs-inline-bar';
+
+    let saveRevBtn = null;
+    if (canEdit) {
+      const prevBtn = document.createElement('button');
+      prevBtn.type = 'button';
+      prevBtn.className = 'docs-inline-pill';
+      prevBtn.setAttribute('aria-pressed', splitPreview ? 'true' : 'false');
+      prevBtn.textContent = splitPreview ? 'Write' : 'Preview';
+      prevBtn.addEventListener('click', () => {
+        splitPreview = !splitPreview;
+        renderSplitEditorPane(thread);
+      });
+      bar.appendChild(prevBtn);
+
+      if (thread.verifiable) {
+        saveRevBtn = document.createElement('button');
+        saveRevBtn.type = 'button';
+        saveRevBtn.className = 'btn btn-primary small-btn';
+        saveRevBtn.textContent = 'Save Revision';
+        saveRevBtn.hidden = true;
+        bar.appendChild(saveRevBtn);
+      }
+    }
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'icon-btn small';
+    closeBtn.setAttribute('aria-label', 'Close editor pane');
+    closeBtn.title = 'Close editor pane';
+    closeBtn.textContent = '✕';
+    closeBtn.addEventListener('click', closeSplitEditorPane);
+    bar.appendChild(closeBtn);
+    card.appendChild(bar);
+
+    if (Array.isArray(activeMsg.attachments) && activeMsg.attachments.length > 0) {
+      const attWrap = document.createElement('div');
+      attWrap.className = 'message-attachments';
+      for (const att of activeMsg.attachments) {
+        attWrap.appendChild(createAttachmentElement(att));
+      }
+      card.appendChild(attWrap);
+    }
+
+    if (canEdit && !splitPreview) {
+      const ta = document.createElement('textarea');
+      ta.className = 'docs-inline-editor';
+      ta.value = activeMsg.text || '';
+      ta.placeholder = 'Write here... (Markdown, $math$, ```mermaid, Quiz:)';
+      ta.addEventListener('input', () => {
+        if (!thread.verifiable) {
+          const realMsg = thread.messages.find((x) => x.id === activeMsg.id);
+          if (!realMsg) return;
+          realMsg.text = ta.value;
+          realMsg.editedAt = Date.now();
+          thread.updatedAt = realMsg.editedAt;
+          const bubbleText = el.messagesList.querySelector(
+            `.message-row[data-message-id="${CSS.escape(activeMsg.id)}"] .message-text`
+          );
+          if (bubbleText) {
+            bubbleText.replaceChildren();
+            window.ThreadsUI.renderMarkdown(bubbleText, ta.value);
+          }
+          clearTimeout(docsAutoSaveTimer);
+          docsAutoSaveTimer = setTimeout(() => {
+            persistState();
+            renderThreadList();
+          }, 400);
+        } else if (saveRevBtn) {
+          saveRevBtn.hidden = ta.value === (activeMsg.text || '');
+        }
+      });
+      if (saveRevBtn) {
+        saveRevBtn.addEventListener('click', async () => {
+          const ident = await ensureIdentity();
+          const revNode = await window.ThreadsChain.createSignedNode({
+            thread,
+            identity: ident,
+            text: ta.value,
+            kind: 'revision',
+            revises: activeMsg.id,
+            id: createId(),
+          });
+          thread.messages.push(revNode);
+          thread.updatedAt = revNode.createdAt;
+          await persistState();
+          if (thread.sync) syncPushThread(thread);
+          renderThreadList();
+          renderMessages(thread, { scrollToBottom: false });
+          renderSplitEditorPane(thread);
+          showToast('✓ Signed revision saved');
+        });
+      }
+      card.appendChild(ta);
+      requestAnimationFrame(() => ta.focus());
+    } else if (activeMsg.text) {
+      const textEl = document.createElement('div');
+      textEl.className = 'message-text';
+      window.ThreadsUI.renderMarkdown(textEl, activeMsg.text);
+      card.appendChild(textEl);
+    }
+
+    el.splitEditorPane.appendChild(card);
+  }
+
   function selectThread(threadId) {
+    closeSplitEditorPane();
     setComposerExpanded(false);
     pruneEmptyDraftThreads(threadId);
     cancelEdit();
@@ -6288,6 +6451,18 @@
         searchQuery = tag;
         renderThreadList();
         showToast(`Filtered threads by ${tag}`);
+        return;
+      }
+      // On big screens, clicking a message bubble opens it in the right-side Docs editor pane
+      if (window.innerWidth >= 1025 && !e.target.closest('a, button, audio, video, input, .md-quiz')) {
+        const bubble = e.target.closest('.message-bubble');
+        const row = bubble && bubble.closest('.message-row');
+        const thread = getActiveThread();
+        if (row && row.dataset.messageId && thread && !thread.docsMode) {
+          splitNodeId = row.dataset.messageId;
+          splitPreview = false;
+          renderSplitEditorPane(thread);
+        }
       }
     });
 

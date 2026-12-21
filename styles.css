@@ -1066,6 +1066,7 @@ textarea:focus-visible {
 .thread-view.composer-expanded .chat-header,
 .thread-view.composer-expanded .thread-tabs,
 .thread-view.composer-expanded .trust-bar,
+.thread-view.composer-expanded .chat-workspace,
 .thread-view.composer-expanded .messages-container,
 .thread-view.composer-expanded .media-tab-panel {
   display: none !important;
@@ -3780,6 +3781,55 @@ a.btn {
   font: inherit;
   font-size: 0.98rem;
   line-height: 1.68;
+}
+
+/* Big-screen split view: narrowed Chat bubbles on left + Docs editor on right */
+.chat-workspace {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.chat-workspace > .messages-container {
+  flex: 1;
+  min-width: 0;
+}
+
+.split-editor-pane {
+  display: none;
+}
+
+@media (min-width: 1025px) {
+  .chat-workspace.is-split > .messages-container {
+    flex: 0 0 380px;
+    max-width: 380px;
+    border-right: 1px solid var(--border);
+    padding: 12px 10px;
+  }
+
+  .chat-workspace.is-split .message-bubble {
+    max-width: 96%;
+    cursor: pointer;
+  }
+
+  .messages-list .message-bubble {
+    cursor: pointer;
+  }
+
+  .message-row.is-split-active .message-bubble {
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+
+  .chat-workspace.is-split > .split-editor-pane {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    padding: 18px 24px;
+    background: var(--bg-app);
+  }
 }
 
 .docs-page-card .message-text {

@@ -29,7 +29,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=threads" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="styles.css?v=263" />
+  <link rel="stylesheet" href="styles.css?v=264" />
 </head>
 
 <body>
@@ -468,8 +468,11 @@
           </div>
         </div>
 
-        <div id="messages-container" class="messages-container" role="log" aria-live="polite">
-          <div id="messages-list" class="messages-list"></div>
+        <div id="chat-workspace" class="chat-workspace">
+          <div id="messages-container" class="messages-container" role="log" aria-live="polite">
+            <div id="messages-list" class="messages-list"></div>
+          </div>
+          <aside id="split-editor-pane" class="split-editor-pane" aria-label="Node editor" hidden></aside>
         </div>
 
         <div id="media-tab-panel" class="media-tab-panel" role="tabpanel" hidden>
@@ -1205,7 +1208,7 @@
   <script src="chain.js?v=243"></script>
   <script src="sync.js?v=243"></script>
   <script src="publish.js?v=243"></script>
-  <script src="app.js?v=263"></script>
+  <script src="app.js?v=264"></script>
 </body>
 
 </html>
