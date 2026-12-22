@@ -866,14 +866,8 @@
       (el.contactExtraIdsInput && el.contactExtraIdsInput.value) || '',
       ...picked,
     ].join(',');
-    return Array.from(
-      new Set(
-        rawParts
-          .split(/[,\s]+/)
-          .map((s) => s.trim().toLowerCase())
-          .filter(Boolean)
-      )
-    );
+    const matches = rawParts.toLowerCase().match(/[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}/g) || [];
+    return Array.from(new Set(matches));
   }
 
   async function createInviteGroupThread(name, memberFps) {
@@ -5678,9 +5672,14 @@
         thread.anchors = thread.anchors || [];
       }
       await window.ThreadsSync.ensureThreadSyncMeta(thread, relayUrl);
-      await window.ThreadsSync.pushThread(thread);
-      await persistState();
-      restartSyncPolling();
+      if (!thread.sync.lastVersion) {
+        try {
+          await window.ThreadsSync.pushThread(thread);
+        } catch {
+          // Do not block /pubkey + /dm delivery if initial push hits a transient error/429
+        }
+        await persistState();
+      }
 
       let sentCount = 0;
       for (const targetFp of targets) {
@@ -5691,6 +5690,14 @@
           if (!pkRes.ok) continue;
           const pkData = await pkRes.json();
           if (!pkData || !pkData.encPublicJwk) continue;
+
+          if (!thread.sync.lastVersion) {
+            try {
+              await window.ThreadsSync.pushThread(thread);
+            } catch {
+              // continue sending invite envelope so peer gets the channel details
+            }
+          }
 
           const envelope = await window.ThreadsCrypto.encryptForPublicKey(pkData.encPublicJwk, {
             relayUrl: thread.sync.relayUrl,
@@ -5712,6 +5719,9 @@
           if (dmRes.ok) {
             delivered.add(targetFp);
             sentCount += 1;
+            if (window.ThreadsCall && typeof window.ThreadsCall.notifyPeerMessage === 'function') {
+              window.ThreadsCall.notifyPeerMessage(targetFp);
+            }
           }
         } catch {
           // retry remaining targets on next poll
@@ -5815,6 +5825,27 @@
           lastVersion: pullRes.version || 0,
         };
         incoming.unreadCount = (incoming.messages || []).length || 1;
+        if (!payload.isGroup && senderFp) {
+          const stubIdx = state.threads.findIndex(
+            (th) =>
+              th &&
+              th.isContact &&
+              !th.sync &&
+              (!th.messages || th.messages.length === 0) &&
+              th.contactMeta &&
+              String(th.contactMeta.publicId || '').toLowerCase() === senderFp
+          );
+          if (stubIdx !== -1) {
+            const stub = state.threads[stubIdx];
+            if (stub.contactMeta && stub.contactMeta.name) {
+              incoming.contactMeta.name = stub.contactMeta.name;
+            }
+            if (state.activeThreadId === stub.id) {
+              state.activeThreadId = incoming.id;
+            }
+            state.threads.splice(stubIdx, 1);
+          }
+        }
         state.threads.unshift(incoming);
         addedAny = true;
         showToast(
@@ -6935,12 +6966,7 @@
         const mode = (el.collabModeSelect && el.collabModeSelect.value) || 'edit';
         const raw = (el.collabIdsInput && el.collabIdsInput.value) || '';
         const fps = Array.from(
-          new Set(
-            raw
-              .split(/[,\s]+/)
-              .map((s) => s.trim().toLowerCase())
-              .filter((fp) => /^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(fp))
-          )
+          new Set(raw.toLowerCase().match(/[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}/g) || [])
         );
         if (fps.length === 0) {
           showToast('Enter at least one valid Public ID, or click Copy Invite Link');
