@@ -39,6 +39,8 @@
   let nudgeTimers = [];
   let ringCtx = null;
   let ringInterval = null;
+  let ringStepTimers = [];
+  let activeOscs = [];
   const handledCallIds = new Set();
 
   function b64UrlToUint8Array(str) {
@@ -66,23 +68,55 @@
     return `call-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
   }
 
-  function playToneBurst(freqs, durationSec) {
+  function ensureAudioContext() {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!ringCtx || ringCtx.state === 'closed') {
+      ringCtx = new AudioCtx();
+    }
+    return ringCtx;
+  }
+
+  function unlockAudioContext() {
     try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      if (!ringCtx || ringCtx.state === 'closed') ringCtx = new AudioCtx();
-      if (ringCtx.state === 'suspended') ringCtx.resume().catch(() => {});
-      const now = ringCtx.currentTime;
-      const gain = ringCtx.createGain();
+      const ctx = ensureAudioContext();
+      if (!ctx) return;
+      if (ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
+      // Play a silent 1-sample buffer to unlock audio output on Safari/Chrome
+      const buf = ctx.createBuffer(1, 1, ctx.sampleRate || 22050);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      src.start(0);
+    } catch {
+      // ignore if blocked
+    }
+  }
+
+  function playRingPulse(freqs, durationSec, peakGain, waveType = 'sine') {
+    try {
+      const ctx = ensureAudioContext();
+      if (!ctx) return;
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      const now = ctx.currentTime;
+      const gain = ctx.createGain();
+      const sustainEnd = Math.max(now + 0.03, now + durationSec - 0.05);
       gain.gain.setValueAtTime(0.001, now);
-      gain.gain.exponentialRampToValueAtTime(0.09, now + 0.03);
+      gain.gain.exponentialRampToValueAtTime(peakGain, now + 0.02);
+      gain.gain.setValueAtTime(peakGain, sustainEnd);
       gain.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
-      gain.connect(ringCtx.destination);
+      gain.connect(ctx.destination);
       for (const f of freqs) {
-        const osc = ringCtx.createOscillator();
-        osc.type = 'sine';
+        const osc = ctx.createOscillator();
+        osc.type = waveType;
         osc.frequency.setValueAtTime(f, now);
         osc.connect(gain);
+        activeOscs.push(osc);
+        osc.onended = () => {
+          activeOscs = activeOscs.filter((o) => o !== osc);
+        };
         osc.start(now);
         osc.stop(now + durationSec + 0.02);
       }
@@ -91,14 +125,27 @@
     }
   }
 
+  function playIncomingBurst() {
+    playRingPulse([880, 1108.7], 0.28, 0.42, 'triangle');
+    const t = setTimeout(() => {
+      playRingPulse([880, 1108.7], 0.28, 0.42, 'triangle');
+    }, 400);
+    ringStepTimers.push(t);
+    try {
+      if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+    } catch {
+      // ignore if vibrate unsupported
+    }
+  }
+
   function startRingtone(mode) {
     stopRingtone();
     if (mode === 'incoming') {
-      playToneBurst([440, 480], 0.6);
-      ringInterval = setInterval(() => playToneBurst([440, 480], 0.6), 2200);
+      playIncomingBurst();
+      ringInterval = setInterval(playIncomingBurst, 2000);
     } else if (mode === 'outgoing') {
-      playToneBurst([425], 0.5);
-      ringInterval = setInterval(() => playToneBurst([425], 0.5), 2800);
+      playRingPulse([440, 480], 0.7, 0.22, 'sine');
+      ringInterval = setInterval(() => playRingPulse([440, 480], 0.7, 0.22, 'sine'), 2800);
     }
   }
 
@@ -107,13 +154,20 @@
       clearInterval(ringInterval);
       ringInterval = null;
     }
-    if (ringCtx) {
+    for (const t of ringStepTimers) clearTimeout(t);
+    ringStepTimers = [];
+    for (const osc of activeOscs) {
       try {
-        ringCtx.close();
+        osc.stop();
       } catch {
-        // ignore
+        // already stopped
       }
-      ringCtx = null;
+    }
+    activeOscs = [];
+    try {
+      if (navigator.vibrate) navigator.vibrate(0);
+    } catch {
+      // ignore
     }
   }
 
@@ -874,6 +928,16 @@
     if (declineBtn) declineBtn.addEventListener('click', declineIncomingCall);
     if (muteBtn) muteBtn.addEventListener('click', toggleMute);
     if (hangupBtn) hangupBtn.addEventListener('click', () => hangupCall());
+
+    const onFirstInteract = () => {
+      unlockAudioContext();
+      if (ringCtx && ringCtx.state === 'running') {
+        document.removeEventListener('pointerdown', onFirstInteract);
+        document.removeEventListener('keydown', onFirstInteract);
+      }
+    };
+    document.addEventListener('pointerdown', onFirstInteract, { passive: true });
+    document.addEventListener('keydown', onFirstInteract, { passive: true });
   }
 
   window.ThreadsCall = {
