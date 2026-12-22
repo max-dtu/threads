@@ -3998,9 +3998,86 @@
     }
   }
 
+  async function getDeviceSummary() {
+    const ua = navigator.userAgent || '';
+    const browser = /SamsungBrowser/i.test(ua)
+      ? 'Samsung Internet'
+      : /OPR|Opera/i.test(ua)
+        ? 'Opera'
+        : /DuckDuckGo/i.test(ua)
+          ? 'DuckDuckGo'
+          : /EdgA?|EdgiOS|Edge/i.test(ua)
+            ? 'Edge'
+            : /Firefox|FxiOS/i.test(ua)
+              ? 'Firefox'
+              : navigator.brave && typeof navigator.brave.isBrave === 'function'
+                ? 'Brave'
+                : /Chrome|CriOS/i.test(ua)
+                  ? 'Chrome'
+                  : /Safari/i.test(ua)
+                    ? 'Safari'
+                    : 'Browser';
+
+    let model = '';
+    let platform = '';
+    let osVersion = '';
+    if (navigator.userAgentData && typeof navigator.userAgentData.getHighEntropyValues === 'function') {
+      try {
+        const hints = await navigator.userAgentData.getHighEntropyValues(['model', 'platform', 'platformVersion']);
+        if (hints && hints.model) model = String(hints.model).trim();
+        if (hints && hints.platform) platform = String(hints.platform).trim();
+        if (hints && hints.platformVersion) osVersion = String(hints.platformVersion).trim().replace(/\.0+$/, '');
+      } catch {
+        // ignore
+      }
+    }
+    if (!model) {
+      const androidMatch = ua.match(/Android[^;]*;\s*([^;)]+?)(?:\s+Build\/|\))/i);
+      if (androidMatch && androidMatch[1] && androidMatch[1].trim() !== 'K') {
+        model = androidMatch[1].trim();
+      } else if (/iPhone/i.test(ua)) {
+        model = 'iPhone';
+      } else if (/iPad/i.test(ua)) {
+        model = 'iPad';
+      } else if (/Macintosh/i.test(ua)) {
+        model = 'Mac';
+      } else if (/Windows/i.test(ua)) {
+        model = 'Windows PC';
+      } else if (/Android/i.test(ua)) {
+        model = 'Android Phone';
+      } else {
+        model = 'Unknown Device';
+      }
+    }
+    if (!platform) {
+      platform = /Android/i.test(ua)
+        ? 'Android'
+        : /iPhone|iPad|iPod/i.test(ua)
+          ? 'iOS'
+          : /Macintosh/i.test(ua)
+            ? 'macOS'
+            : /Windows/i.test(ua)
+              ? 'Windows'
+              : 'Web';
+    }
+    if (!osVersion) {
+      const aVer = ua.match(/Android\s+([0-9.]+)/i);
+      const iVer = ua.match(/OS\s+([0-9_]+)\s+like Mac OS X/i);
+      const mVer = ua.match(/Mac OS X\s+([0-9_]+)/i);
+      const wVer = ua.match(/Windows NT\s+([0-9.]+)/i);
+      if (aVer) osVersion = aVer[1];
+      else if (iVer) osVersion = iVer[1].replace(/_/g, '.');
+      else if (mVer) osVersion = mVer[1].replace(/_/g, '.');
+      else if (wVer) osVersion = wVer[1];
+    }
+    const osLabel = osVersion ? `${platform} ${osVersion}` : platform;
+    return { model, os: osLabel, browser };
+  }
+
   async function applyToBecomeVoucher() {
     const ident = await ensureIdentity();
     const fp = (ident && ident.fingerprint) || '';
+    const dev = await getDeviceSummary();
     const voucherObj = {
       legalName: (ident && ident.displayName) || '',
       knownAs: '',
@@ -4018,9 +4095,9 @@
       devices: [
         {
           fingerprint: fp.toLowerCase(),
-          device: '',
-          os: '',
-          browser: '',
+          device: dev.model,
+          os: dev.os,
+          browser: dev.browser,
         },
       ],
     };
@@ -7096,16 +7173,27 @@
       if (action === 'add-home-widget') triggerAddToHomeScreen();
       if (action === 'copy-public-id') {
         ensureIdentity()
-          .then((ident) => {
+          .then(async (ident) => {
             const fp = (ident && ident.fingerprint) || '';
             if (!fp) return;
+            const dev = await getDeviceSummary();
+            const payload = JSON.stringify(
+              {
+                fingerprint: fp.toLowerCase(),
+                device: dev.model,
+                os: dev.os,
+                browser: dev.browser,
+              },
+              null,
+              2
+            );
             if (navigator.clipboard && navigator.clipboard.writeText) {
               navigator.clipboard
-                .writeText(fp)
-                .then(() => showToast(`✓ Public ID copied: ${fp}`))
-                .catch(() => window.prompt('Your Public ID:', fp));
+                .writeText(payload)
+                .then(() => showToast(`✓ Device ID copied: ${fp}`))
+                .catch(() => window.prompt('Your Device ID:', payload));
             } else {
-              window.prompt('Your Public ID:', fp);
+              window.prompt('Your Device ID:', payload);
             }
           })
           .catch(() => showToast('Could not read Public ID'));
