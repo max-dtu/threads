@@ -378,8 +378,6 @@
     videoRecSendBtn: document.getElementById('video-rec-send-btn'),
     messageInput: document.getElementById('message-input'),
     recordBtn: document.getElementById('record-btn'),
-    composerTemplatesBtn: document.getElementById('composer-templates-btn'),
-    composerTemplatesMenu: document.getElementById('composer-templates-menu'),
     composerExpandBtn: document.getElementById('composer-expand-btn'),
     composerLongHints: document.getElementById('composer-long-hints'),
     composerPreview: document.getElementById('composer-preview'),
@@ -7064,74 +7062,6 @@
 
     // Voice Recording
     el.recordBtn.addEventListener('click', startRecording);
-
-    let composerTplLang = 'en';
-
-    function renderComposerTemplatesMenu() {
-      if (!el.composerTemplatesMenu) return;
-      el.composerTemplatesMenu.innerHTML = '';
-
-      const mkLangBtn = (code, label) =>
-        h(
-          'button',
-          {
-            type: 'button',
-            style:
-              'flex:1;padding:4px 8px;border-radius:6px;font-size:0.75rem;font-weight:600;border:1px solid var(--border);' +
-              (composerTplLang === code
-                ? 'background:var(--accent);color:#fff;border-color:var(--accent)'
-                : 'background:var(--bg-input);color:var(--text-secondary)'),
-            onclick: (ev) => {
-              ev.stopPropagation();
-              composerTplLang = code;
-              renderComposerTemplatesMenu();
-            },
-          },
-          label
-        );
-
-      el.composerTemplatesMenu.appendChild(
-        h(
-          'div',
-          { style: 'display:flex;gap:4px;padding:2px 4px 6px;border-bottom:1px solid var(--border);margin-bottom:4px' },
-          mkLangBtn('en', 'English'),
-          mkLangBtn('ar', 'العربية')
-        )
-      );
-
-      const isAr = composerTplLang === 'ar';
-      for (const tpl of THREAD_TEMPLATES.filter((t) => t.id !== 'blank' && t.id !== 'intro' && t.starterDraft)) {
-        el.composerTemplatesMenu.appendChild(
-          h(
-            'button',
-            {
-              type: 'button',
-              className: 'composer-template-item',
-              role: 'menuitem',
-              dir: isAr ? 'rtl' : 'ltr',
-              style: isAr ? 'text-align:right' : '',
-              onclick: () => {
-                const draft = isAr && tpl.starterDraftAr ? tpl.starterDraftAr : tpl.starterDraft;
-                const cur = el.messageInput.value.trim();
-                el.messageInput.value = cur ? `${el.messageInput.value}\n\n${draft}` : draft;
-                el.messageInput.dispatchEvent(new Event('input'));
-                updateSendButton();
-                el.messageInput.focus();
-                if (el.composerTemplatesMenu.hidePopover) el.composerTemplatesMenu.hidePopover();
-              },
-            },
-            h('strong', null, isAr && tpl.nameAr ? tpl.nameAr : tpl.name),
-            h('span', null, isAr && tpl.subtitleAr ? tpl.subtitleAr : tpl.subtitle)
-          )
-        );
-      }
-    }
-
-    if (el.composerTemplatesMenu) {
-      el.composerTemplatesMenu.addEventListener('beforetoggle', (e) => {
-        if (e.newState === 'open') renderComposerTemplatesMenu();
-      });
-    }
 
     let announceLang = 'en';
     const ANNOUNCE_ITEMS = [
