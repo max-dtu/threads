@@ -135,7 +135,7 @@
       starterDraft:
         'Seller / Teacher / Cooperative Name:\nLocation & Timezone:\nService or Product Offered (e.g. Arabic tutoring, translation, handmade goods):\nPrice & Availability / Delivery:\nLocal Voucher / Community Reference:',
       starterDraftAr:
-        'اسم البائع / المعلّم / الجمعية:\nالموقع والمنطقة الزمنية:\nالخدمة أو المنتج المعروض (مثلاً دروس عربية، ترجمة، أعمال يدوية):\nالسعر والتوفّر / التوصيل:\nالجهة الضامنة أو المرجع المجتمعي:',
+        'اسم البائع / المعلّم / الجمعية:\nالموقع والمنطقة الزمنية:\nالخدمة أو المنتج المعروض (مثلاً دروس عربية، ترجمة، أعمال يدوية):\nالسعر والتوفّر / التوصيل:\n',
     },
     {
       id: 'intro',
@@ -1804,6 +1804,11 @@
           if (saveRevBtn) {
             saveRevBtn.addEventListener('click', async () => {
               const ident = await ensureIdentity();
+              const revCheck = await checkBrowseListingEditable(thread, activeMsg.id);
+              if (revCheck.locked) {
+                showToast('Announcement can only be edited while it is open');
+                return;
+              }
               const revNode = await window.ThreadsChain.createSignedNode({
                 thread,
                 identity: ident,
@@ -1816,9 +1821,10 @@
               thread.updatedAt = revNode.createdAt;
               await persistState();
               if (thread.sync) syncPushThread(thread);
+              const syncedBrowse = await updateBrowseListingFromRevision(thread, activeMsg.id, ta.value, revCheck.existing);
               renderThreadList();
               renderMessages(thread, { scrollToBottom: false });
-              showToast('✓ Signed revision saved');
+              showToast(syncedBrowse.updated ? '✓ Signed revision saved & Browse card updated' : '✓ Signed revision saved');
             });
           }
           card.appendChild(ta);
@@ -2879,6 +2885,11 @@
       });
       if (saveRevBtn) {
         saveRevBtn.addEventListener('click', async () => {
+          const revCheck = await checkBrowseListingEditable(thread, activeMsg.id);
+          if (revCheck.locked) {
+            showToast('Announcement can only be edited while it is open');
+            return;
+          }
           const ident = await ensureIdentity();
           const revNode = await window.ThreadsChain.createSignedNode({
             thread,
@@ -2892,10 +2903,11 @@
           thread.updatedAt = revNode.createdAt;
           await persistState();
           if (thread.sync) syncPushThread(thread);
+          const syncedBrowse = await updateBrowseListingFromRevision(thread, activeMsg.id, ta.value, revCheck.existing);
           renderThreadList();
           renderMessages(thread, { scrollToBottom: false });
           renderSplitEditorPane(thread);
-          showToast('✓ Signed revision saved');
+          showToast(syncedBrowse.updated ? '✓ Signed revision saved & Browse card updated' : '✓ Signed revision saved');
         });
       }
       card.appendChild(ta);
@@ -3364,17 +3376,9 @@
     }
   }
 
-  async function autoListThreadOnBrowseBoard(thread, firstText, { locationOverride = '' } = {}) {
-    const cat = thread.listingCategory || 'equipment';
-    const relayUrl = getEffectiveRelayUrl();
-
-    // Family Introductions are now self-contained in intros.html + intros.js
-    if (cat === 'intro') return;
-
-    const BOARD_KEY = 'threads_board_local_v1';
-
+  function parseBrowseListingFields(text, fallbackTitle, locationOverride = '') {
     const nameVal =
-      parseLabeledField(firstText, [
+      parseLabeledField(text, [
         /^Family Code[^:]*:\s*(.+)$/i,
         /^رمز الأسرة[^:]*:\s*(.+)$/i,
         /^Seller\s*\/\s*Teacher[^:]*:\s*(.+)$/i,
@@ -3386,13 +3390,13 @@
         /^Title\s*\/\s*Topic[^:]*:\s*(.+)$/i,
         /^العنوان[^:]*:\s*(.+)$/i,
         /^Circle\s*\/\s*Cooperative[^:]*:\s*(.+)$/i,
-      ]) || thread.title;
+      ]) || fallbackTitle;
     const locVal =
       (locationOverride || '').trim() ||
-      parseLabeledField(firstText, [/^City\s*\/\s*Area[^:]*:\s*(.+)$/i, /^المدينة[^:]*:\s*(.+)$/i, /^الموقع[^:]*:\s*(.+)$/i, /^Location[^:]*:\s*(.+)$/i]) ||
+      parseLabeledField(text, [/^City\s*\/\s*Area[^:]*:\s*(.+)$/i, /^المدينة[^:]*:\s*(.+)$/i, /^الموقع[^:]*:\s*(.+)$/i, /^Location[^:]*:\s*(.+)$/i]) ||
       'Local / Online';
     const needVal =
-      parseLabeledField(firstText, [
+      parseLabeledField(text, [
         /^Household[^:]*:\s*(.+)$/i,
         /^الاحتياجات الشهرية[^:]*:\s*(.+)$/i,
         /^Service or Product[^:]*:\s*(.+)$/i,
@@ -3406,25 +3410,177 @@
         /^Goal[^:]*:\s*(.+)$/i,
         /^الهدف[^:]*:\s*(.+)$/i,
       ]) || nameVal;
-    const priceVal = parseLabeledField(firstText, [/^Price[^:]*:\s*(.+)$/i, /^السعر[^:]*:\s*(.+)$/i]);
+    const priceVal = parseLabeledField(text, [/^Price[^:]*:\s*(.+)$/i, /^السعر[^:]*:\s*(.+)$/i]);
     const voucherVal =
-      parseLabeledField(firstText, [
+      parseLabeledField(text, [
         /^Trusted Female Voucher[^:]*:\s*(.+)$/i,
         /^الجهة الضامنة[^:]*:\s*(.+)$/i,
         /^Local Voucher[^:]*:\s*(.+)$/i,
       ]) ||
       'Pending local voucher sign-off';
-    const rawSocialUrl = parseLabeledField(firstText, [
+    const rawSocialUrl = parseLabeledField(text, [
       /^School Social[^:]*:\s*(.+)$/i,
       /^رابط صفحة المدرسة[^:]*:\s*(.+)$/i,
       /^رابط فيديو من داخل المدرسة[^:]*:\s*(.+)$/i,
     ]);
-    const rawVillageUrl = parseLabeledField(firstText, [
+    const rawVillageUrl = parseLabeledField(text, [
       /^Village\s*\/\s*Town[^:]*:\s*(.+)$/i,
       /^رابط مجموعة القرية[^:]*:\s*(.+)$/i,
     ]);
     const socialVideoUrl = /^https?:\/\/\S+$/i.test(rawSocialUrl) ? rawSocialUrl : '';
     const villageGroupUrl = /^https?:\/\/\S+$/i.test(rawVillageUrl) ? rawVillageUrl : '';
+    return { nameVal, locVal, needVal, priceVal, voucherVal, socialVideoUrl, villageGroupUrl };
+  }
+
+  function isFirstListingNode(thread, nodeId) {
+    if (!thread || !nodeId || !thread.listedOnBoard || !thread.listingId || !thread.listingCategory) return false;
+    if (thread.listingCategory === 'intro') return false;
+    const firstNode = (thread.messages || []).find((m) => m && m.kind !== 'revision' && m.kind !== 'system');
+    return Boolean(firstNode && firstNode.id === nodeId);
+  }
+
+  async function checkBrowseListingEditable(thread, nodeId) {
+    if (!isFirstListingNode(thread, nodeId)) return { locked: false, existing: null };
+    const isClub = thread.listingCategory === 'club';
+    const boardKind = isClub ? 'circles' : 'requests';
+    const relayUrl = getEffectiveRelayUrl();
+    let existing = null;
+    if (relayUrl) {
+      try {
+        const res = await fetch(`${relayUrl.replace(/\/+$/, '')}/board/${boardKind}?_=${Date.now()}`, {
+          cache: 'no-store',
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const items = Array.isArray(data && data.items) ? data.items : [];
+          existing = items.find((x) => x && x.id === thread.listingId) || null;
+        }
+      } catch {
+        // fallback to localStorage below
+      }
+    }
+    if (!existing && !isClub) {
+      try {
+        const raw = localStorage.getItem('threads_board_local_v1');
+        const parsed = raw ? JSON.parse(raw) : null;
+        if (parsed && Array.isArray(parsed.requests)) {
+          existing = parsed.requests.find((x) => x && x.id === thread.listingId) || null;
+        }
+      } catch {
+        // ignore
+      }
+    }
+    const locked = Boolean(existing && existing.status && existing.status !== 'open');
+    return { locked, existing };
+  }
+
+  async function updateBrowseListingFromRevision(thread, revisedNodeId, newText, prefetchedExisting = null) {
+    if (!isFirstListingNode(thread, revisedNodeId)) return { updated: false, locked: false };
+    const check = prefetchedExisting ? { locked: Boolean(prefetchedExisting.status && prefetchedExisting.status !== 'open'), existing: prefetchedExisting } : await checkBrowseListingEditable(thread, revisedNodeId);
+    if (check.locked) return { updated: false, locked: true };
+
+    const cat = thread.listingCategory;
+    const isClub = cat === 'club';
+    const boardKind = isClub ? 'circles' : 'requests';
+    const relayUrl = getEffectiveRelayUrl();
+    const BOARD_KEY = 'threads_board_local_v1';
+    const existing = check.existing || {};
+    const { nameVal, locVal, needVal, priceVal, voucherVal, socialVideoUrl, villageGroupUrl } =
+      parseBrowseListingFields(newText, thread.title);
+    const needLine = priceVal ? `${needVal} · ${priceVal}` : needVal;
+    const identity = await ensureIdentity();
+    const today = new Date().toISOString().slice(0, 10);
+    const deleteTokenHash =
+      existing.deleteTokenHash ||
+      (thread.deleteToken ? await window.ThreadsCrypto.sha256Hex(thread.deleteToken) : '');
+
+    let liveLink = existing.liveLink || '';
+    if (!liveLink && relayUrl && window.ThreadsSync && thread.sync) {
+      const baseAppUrl = `${window.location.origin}${window.location.pathname}`;
+      liveLink = window.ThreadsSync.createLiveActionLink(baseAppUrl, thread, { includeWrite: false }) || '';
+    }
+
+    const updatedListing = isClub
+      ? {
+        ...existing,
+        id: thread.listingId,
+        status: 'open',
+        category: 'club',
+        seatsTaken: existing.seatsTaken || 1,
+        seatsMax: existing.seatsMax || 6,
+        hostName: existing.hostName || identity.displayName || nameVal,
+        hostFingerprint: existing.hostFingerprint || identity.fingerprint || '',
+        ...(deleteTokenHash ? { deleteTokenHash } : {}),
+        ...(liveLink ? { liveLink } : {}),
+        createdAt: existing.createdAt || today,
+        en: { title: nameVal, location: locVal, summary: newText.slice(0, 380) },
+        ar: { title: nameVal, location: locVal, summary: newText.slice(0, 380) },
+      }
+      : {
+        ...existing,
+        id: thread.listingId,
+        status: 'open',
+        category: cat,
+        vouched: Boolean(existing.vouched),
+        vouchedBy: existing.vouched ? existing.vouchedBy : voucherVal,
+        requesterName: existing.requesterName || identity.displayName || nameVal,
+        requesterFingerprint: existing.requesterFingerprint || identity.fingerprint || '',
+        ...(deleteTokenHash ? { deleteTokenHash } : {}),
+        ...(socialVideoUrl ? { socialVideoUrl } : {}),
+        ...(villageGroupUrl ? { villageGroupUrl } : {}),
+        tipHash:
+          (thread.messages[thread.messages.length - 1] && thread.messages[thread.messages.length - 1].nodeHash) ||
+          existing.tipHash ||
+          '',
+        ...(liveLink ? { liveLink } : {}),
+        createdAt: existing.createdAt || today,
+        en: { title: nameVal, location: locVal, need: needLine, summary: newText.slice(0, 380) },
+        ar: { title: nameVal, location: locVal, need: needLine, summary: newText.slice(0, 380) },
+      };
+
+    if (relayUrl) {
+      try {
+        const res = await fetch(`${relayUrl.replace(/\/+$/, '')}/board/${boardKind}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            item: updatedListing,
+            ...(thread.deleteToken ? { deleteToken: thread.deleteToken } : {}),
+          }),
+        });
+        if (res.status === 403) return { updated: false, locked: true };
+      } catch {
+        // localStorage fallback updated below
+      }
+    }
+
+    if (!isClub) {
+      try {
+        const raw = localStorage.getItem(BOARD_KEY);
+        const board = raw ? JSON.parse(raw) : { version: 1, isDemo: false, requests: [] };
+        if (board && Array.isArray(board.requests)) {
+          board.requests = [updatedListing, ...board.requests.filter((r) => r && r.id !== thread.listingId)];
+          board.updatedAt = new Date().toISOString();
+          localStorage.setItem(BOARD_KEY, JSON.stringify(board));
+        }
+      } catch {
+        // ignore
+      }
+    }
+    return { updated: true, locked: false };
+  }
+
+  async function autoListThreadOnBrowseBoard(thread, firstText, { locationOverride = '' } = {}) {
+    const cat = thread.listingCategory || 'equipment';
+    const relayUrl = getEffectiveRelayUrl();
+
+    // Family Introductions are now self-contained in intros.html + intros.js
+    if (cat === 'intro') return;
+
+    const BOARD_KEY = 'threads_board_local_v1';
+
+    const { nameVal, locVal, needVal, priceVal, voucherVal, socialVideoUrl, villageGroupUrl } =
+      parseBrowseListingFields(firstText, thread.title, locationOverride);
 
     // Update thread title to the user's real name/service if still default
     if (nameVal && nameVal !== thread.title && !thread.messages.length <= 1) {
@@ -3621,6 +3777,12 @@
 
     if (editingMessageId) {
       if (thread.verifiable) {
+        const revCheck = await checkBrowseListingEditable(thread, editingMessageId);
+        if (revCheck.locked) {
+          cancelEdit();
+          showToast('Announcement can only be edited while it is open');
+          return;
+        }
         const ident = await ensureIdentity();
         const revNode = await window.ThreadsChain.createSignedNode({
           thread,
@@ -3633,11 +3795,13 @@
         thread.messages.push(revNode);
         thread.updatedAt = revNode.createdAt;
         await persistState();
+        const revisedTargetId = editingMessageId;
         cancelEdit();
         renderThreadList();
         renderActiveThread({ scrollToBottom: false });
         if (thread.sync) syncPushThread(thread);
-        showToast('✓ Signed revision saved');
+        const syncedBrowse = await updateBrowseListingFromRevision(thread, revisedTargetId, text, revCheck.existing);
+        showToast(syncedBrowse.updated ? '✓ Signed revision saved & Browse card updated' : '✓ Signed revision saved');
         return;
       }
       const msg = thread.messages.find((m) => m.id === editingMessageId);

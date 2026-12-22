@@ -463,8 +463,23 @@ export default {
         const existing = existingRaw ? JSON.parse(existingRaw) : [];
         const list = Array.isArray(existing) ? existing : [];
         const prevItem = list.find((x) => x && x.id === item.id);
+        if (prevItem) {
+          if (prevItem.status && prevItem.status !== 'open') {
+            return json({ error: 'This listing is no longer open and cannot be edited.' }, 403);
+          }
+          if (prevItem.deleteTokenHash) {
+            const providedToken = typeof body.deleteToken === 'string' ? body.deleteToken.trim() : '';
+            const providedHash = providedToken ? await sha256Hex(providedToken) : '';
+            if (!providedHash || providedHash !== prevItem.deleteTokenHash) {
+              return json({ error: 'Unauthorized: invalid owner token for listing update' }, 403);
+            }
+          }
+        }
         const stampedItem = {
           ...item,
+          deleteTokenHash: (prevItem && prevItem.deleteTokenHash) || item.deleteTokenHash,
+          vouched: (prevItem && prevItem.vouched) || Boolean(item.vouched),
+          vouchedBy: prevItem && prevItem.vouched ? prevItem.vouchedBy : item.vouchedBy,
           postedAt: (prevItem && prevItem.postedAt) || item.postedAt || Date.now(),
           flagCount: (prevItem && prevItem.flagCount) || 0,
           flaggedBy: (prevItem && prevItem.flaggedBy) || [],
