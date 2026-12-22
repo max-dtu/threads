@@ -3366,11 +3366,13 @@
     return (
       list.find((v) => {
         if (!v) return false;
-        const fps = Array.isArray(v.fingerprints)
-          ? v.fingerprints
-          : v.fingerprint
-            ? [v.fingerprint]
-            : [];
+        const fps = Array.isArray(v.devices)
+          ? v.devices.map((d) => d && d.fingerprint).filter(Boolean)
+          : Array.isArray(v.fingerprints)
+            ? v.fingerprints
+            : v.fingerprint
+              ? [v.fingerprint]
+              : [];
         return fps.some((f) => String(f || '').trim().toUpperCase() === norm);
       }) || null
     );
@@ -4000,7 +4002,6 @@
     const ident = await ensureIdentity();
     const fp = (ident && ident.fingerprint) || '';
     const voucherObj = {
-      fingerprints: [fp.toLowerCase()],
       legalName: (ident && ident.displayName) || '',
       knownAs: '',
       role: (ident && ident.role) || '',
@@ -4014,6 +4015,14 @@
       verifiedBy: '',
       publicProofUrl: '',
       verifiedAt: new Date().toISOString().slice(0, 10),
+      devices: [
+        {
+          fingerprint: fp.toLowerCase(),
+          device: '',
+          os: '',
+          browser: '',
+        },
+      ],
     };
     const json = JSON.stringify(voucherObj, null, 2);
     try {

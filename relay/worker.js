@@ -44,11 +44,13 @@ async function isTrustedVoucherFingerprint(fp) {
         const fps = new Set();
         for (const v of list) {
           if (!v) continue;
-          const vFps = Array.isArray(v.fingerprints)
-            ? v.fingerprints
-            : v.fingerprint
-              ? [v.fingerprint]
-              : [];
+          const vFps = Array.isArray(v.devices)
+            ? v.devices.map((d) => d && d.fingerprint).filter(Boolean)
+            : Array.isArray(v.fingerprints)
+              ? v.fingerprints
+              : v.fingerprint
+                ? [v.fingerprint]
+                : [];
           for (const f of vFps) {
             const normFp = String(f || '').trim().toUpperCase();
             if (normFp) fps.add(normFp);

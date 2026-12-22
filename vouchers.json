@@ -4,9 +4,6 @@
   "description": "Curated registry of known community organizations, NGOs, and education coordinators whose Threads signing key fingerprints have been independently verified.",
   "vouchers": [
     {
-      "fingerprints": [
-        "9717-f195-2ae4"
-      ],
       "legalName": "Kal Adam Kalo",
       "knownAs": "",
       "role": "Founder / Developer",
@@ -15,12 +12,17 @@
       "orgReg": "",
       "linkedin": "https://www.linkedin.com/in/jor-orgs/",
       "github": "https://github.com/max-dtu",
-      "device": "moto g24 power",
-      "os": "Android 14",
-      "browser": "Chrome",
       "verifiedBy": "",
       "publicProofUrl": "",
-      "verifiedAt": "2026-12-16"
+      "verifiedAt": "2026-12-16",
+      "devices": [
+        {
+          "fingerprint": "9717-f195-2ae4",
+          "device": "moto g24 power",
+          "os": "Android 14",
+          "browser": "Chrome"
+        }
+      ]
     }
   ]
 }

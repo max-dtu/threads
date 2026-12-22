@@ -405,11 +405,13 @@
     return (
       list.find((v) => {
         if (!v) return false;
-        const fps = Array.isArray(v.fingerprints)
-          ? v.fingerprints
-          : v.fingerprint
-            ? [v.fingerprint]
-            : [];
+        const fps = Array.isArray(v.devices)
+          ? v.devices.map((d) => d && d.fingerprint).filter(Boolean)
+          : Array.isArray(v.fingerprints)
+            ? v.fingerprints
+            : v.fingerprint
+              ? [v.fingerprint]
+              : [];
         return fps.some((f) => String(f || '').trim().toUpperCase() === norm);
       }) || null
     );
@@ -1828,7 +1830,6 @@
         }
         const dev = await getDeviceSummary();
         const voucherObj = {
-          fingerprints: [(existing.fingerprint || '').toLowerCase()],
           legalName: existing.displayName === 'Coordinator' ? '' : existing.displayName || '',
           knownAs: '',
           role: existing.role || '',
@@ -1839,16 +1840,21 @@
           facebook: '',
           x: '',
           website: '',
-          device: dev.model,
-          os: dev.os,
-          browser: dev.browser,
           verifiedBy: '',
           publicProofUrl: '',
           verifiedAt: new Date().toISOString().slice(0, 10),
+          devices: [
+            {
+              fingerprint: (existing.fingerprint || '').toLowerCase(),
+              device: dev.model,
+              os: dev.os,
+              browser: dev.browser,
+            },
+          ],
         };
         const json = JSON.stringify(voucherObj, null, 2);
         try { await navigator.clipboard.writeText(json); } catch {}
-        const title = encodeURIComponent(`Voucher Application: ${voucherObj.legalName || (voucherObj.fingerprints && voucherObj.fingerprints[0]) || ''}`);
+        const title = encodeURIComponent(`Voucher Application: ${voucherObj.legalName || (existing.fingerprint || '').toLowerCase()}`);
         const body = encodeURIComponent(`Please add me to \`vouchers.json\`:\n\n\`\`\`json\n${json}\n\`\`\`\n`);
         window.open(`https://github.com/max-dtu/threads/issues/new?title=${title}&body=${body}`, '_blank', 'noopener');
         showToast('✓ Voucher JSON copied & application opened');

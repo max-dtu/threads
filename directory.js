@@ -1279,11 +1279,13 @@
         top.style.alignItems = 'center';
         top.style.gap = '8px';
 
-        const vFps = Array.isArray(v.fingerprints)
-          ? v.fingerprints.map((f) => String(f || '').trim()).filter(Boolean)
-          : v.fingerprint
-            ? [String(v.fingerprint).trim()]
-            : [];
+        const vFps = Array.isArray(v.devices)
+          ? v.devices.map((d) => String((d && d.fingerprint) || '').trim()).filter(Boolean)
+          : Array.isArray(v.fingerprints)
+            ? v.fingerprints.map((f) => String(f || '').trim()).filter(Boolean)
+            : v.fingerprint
+              ? [String(v.fingerprint).trim()]
+              : [];
         const nameEl = document.createElement('strong');
         const baseName = v.legalName || v.name || vFps[0] || '';
         const aka = v.knownAs ? String(v.knownAs).trim() : '';
@@ -1451,11 +1453,13 @@
         const vData = await vRes.json();
         for (const v of vData.vouchers || []) {
           if (!v) continue;
-          const fps = Array.isArray(v.fingerprints)
-            ? v.fingerprints
-            : v.fingerprint
-              ? [v.fingerprint]
-              : [];
+          const fps = Array.isArray(v.devices)
+            ? v.devices.map((d) => d && d.fingerprint).filter(Boolean)
+            : Array.isArray(v.fingerprints)
+              ? v.fingerprints
+              : v.fingerprint
+                ? [v.fingerprint]
+                : [];
           for (const fp of fps) {
             const clean = String(fp || '').trim();
             if (clean) trustedVouchersMap.set(clean, v);

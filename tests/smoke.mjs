@@ -70,13 +70,15 @@ try {
   const vData = JSON.parse(fs.readFileSync('vouchers.json', 'utf8'));
   const seen = new Set();
   for (const v of vData.vouchers || []) {
-    const fps = Array.isArray(v.fingerprints)
-      ? v.fingerprints
-      : v.fingerprint
-        ? [v.fingerprint]
-        : [];
+    const fps = Array.isArray(v.devices)
+      ? v.devices.map((d) => d && d.fingerprint).filter(Boolean)
+      : Array.isArray(v.fingerprints)
+        ? v.fingerprints
+        : v.fingerprint
+          ? [v.fingerprint]
+          : [];
     if (fps.length === 0) {
-      fail(`Voucher entry missing fingerprints in vouchers.json: "${v.legalName || v.name || 'unknown'}"`);
+      fail(`Voucher entry missing devices/fingerprints in vouchers.json: "${v.legalName || v.name || 'unknown'}"`);
     }
     for (const rawFp of fps) {
       const fp = String(rawFp || '').trim().toLowerCase();
