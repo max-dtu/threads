@@ -41,11 +41,19 @@ async function isTrustedVoucherFingerprint(fp) {
       if (res.ok) {
         const data = await res.json();
         const list = Array.isArray(data && data.vouchers) ? data.vouchers : [];
-        const fps = new Set(
-          list
-            .map((v) => String((v && v.fingerprint) || '').trim().toUpperCase())
-            .filter(Boolean)
-        );
+        const fps = new Set();
+        for (const v of list) {
+          if (!v) continue;
+          const vFps = Array.isArray(v.fingerprints)
+            ? v.fingerprints
+            : v.fingerprint
+              ? [v.fingerprint]
+              : [];
+          for (const f of vFps) {
+            const normFp = String(f || '').trim().toUpperCase();
+            if (normFp) fps.add(normFp);
+          }
+        }
         cachedVouchers = { fetchedAt: now, fps };
       }
     } catch {

@@ -70,16 +70,26 @@ try {
   const vData = JSON.parse(fs.readFileSync('vouchers.json', 'utf8'));
   const seen = new Set();
   for (const v of vData.vouchers || []) {
-    const fp = String(v.fingerprint || '').trim().toLowerCase();
-    if (!/^[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}$/.test(fp)) {
-      fail(`Invalid fingerprint format in vouchers.json: "${v.fingerprint}"`);
+    const fps = Array.isArray(v.fingerprints)
+      ? v.fingerprints
+      : v.fingerprint
+        ? [v.fingerprint]
+        : [];
+    if (fps.length === 0) {
+      fail(`Voucher entry missing fingerprints in vouchers.json: "${v.legalName || v.name || 'unknown'}"`);
     }
-    if (seen.has(fp)) {
-      fail(`Duplicate fingerprint in vouchers.json: "${fp}"`);
+    for (const rawFp of fps) {
+      const fp = String(rawFp || '').trim().toLowerCase();
+      if (!/^[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}$/.test(fp)) {
+        fail(`Invalid fingerprint format in vouchers.json: "${rawFp}"`);
+      }
+      if (seen.has(fp)) {
+        fail(`Duplicate fingerprint in vouchers.json: "${fp}"`);
+      }
+      seen.add(fp);
     }
-    seen.add(fp);
   }
-  ok(`vouchers.json verified (${seen.size} unique voucher(s))`);
+  ok(`vouchers.json verified (${(vData.vouchers || []).length} voucher(s), ${seen.size} unique fingerprint(s))`);
 } catch (err) {
   fail(`vouchers.json check failed: ${err.message}`);
 }

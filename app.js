@@ -3364,7 +3364,15 @@
     if (!norm) return null;
     const list = await loadTrustedVouchers();
     return (
-      list.find((v) => v && String(v.fingerprint || '').trim().toUpperCase() === norm) || null
+      list.find((v) => {
+        if (!v) return false;
+        const fps = Array.isArray(v.fingerprints)
+          ? v.fingerprints
+          : v.fingerprint
+            ? [v.fingerprint]
+            : [];
+        return fps.some((f) => String(f || '').trim().toUpperCase() === norm);
+      }) || null
     );
   }
 
@@ -3992,7 +4000,7 @@
     const ident = await ensureIdentity();
     const fp = (ident && ident.fingerprint) || '';
     const voucherObj = {
-      fingerprint: fp.toLowerCase(),
+      fingerprints: [fp.toLowerCase()],
       legalName: (ident && ident.displayName) || '',
       knownAs: '',
       role: (ident && ident.role) || '',

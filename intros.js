@@ -402,7 +402,17 @@
     const norm = String(fp || '').trim().toUpperCase();
     if (!norm) return null;
     const list = await loadTrustedVouchers();
-    return list.find((v) => v && String(v.fingerprint || '').trim().toUpperCase() === norm) || null;
+    return (
+      list.find((v) => {
+        if (!v) return false;
+        const fps = Array.isArray(v.fingerprints)
+          ? v.fingerprints
+          : v.fingerprint
+            ? [v.fingerprint]
+            : [];
+        return fps.some((f) => String(f || '').trim().toUpperCase() === norm);
+      }) || null
+    );
   }
 
   function switchView(view, { pushHash = true } = {}) {
@@ -1818,7 +1828,7 @@
         }
         const dev = await getDeviceSummary();
         const voucherObj = {
-          fingerprint: (existing.fingerprint || '').toLowerCase(),
+          fingerprints: [(existing.fingerprint || '').toLowerCase()],
           legalName: existing.displayName === 'Coordinator' ? '' : existing.displayName || '',
           knownAs: '',
           role: existing.role || '',
@@ -1838,7 +1848,7 @@
         };
         const json = JSON.stringify(voucherObj, null, 2);
         try { await navigator.clipboard.writeText(json); } catch {}
-        const title = encodeURIComponent(`Voucher Application: ${voucherObj.legalName || voucherObj.fingerprint}`);
+        const title = encodeURIComponent(`Voucher Application: ${voucherObj.legalName || (voucherObj.fingerprints && voucherObj.fingerprints[0]) || ''}`);
         const body = encodeURIComponent(`Please add me to \`vouchers.json\`:\n\n\`\`\`json\n${json}\n\`\`\`\n`);
         window.open(`https://github.com/max-dtu/threads/issues/new?title=${title}&body=${body}`, '_blank', 'noopener');
         showToast('✓ Voucher JSON copied & application opened');

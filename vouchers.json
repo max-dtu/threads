@@ -4,7 +4,9 @@
   "description": "Curated registry of known community organizations, NGOs, and education coordinators whose Threads signing key fingerprints have been independently verified.",
   "vouchers": [
     {
-      "fingerprint": "9717-f195-2ae4",
+      "fingerprints": [
+        "9717-f195-2ae4"
+      ],
       "legalName": "Kal Adam Kalo",
       "knownAs": "",
       "role": "Founder / Developer",

@@ -1254,7 +1254,7 @@
     desc.textContent = c('vouchersModalDesc');
     el.vouchersModalBody.appendChild(desc);
 
-    const entries = Array.from(trustedVouchersMap.values());
+    const entries = Array.from(new Set(trustedVouchersMap.values()));
     if (entries.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'security-status-box';
@@ -1279,17 +1279,25 @@
         top.style.alignItems = 'center';
         top.style.gap = '8px';
 
+        const vFps = Array.isArray(v.fingerprints)
+          ? v.fingerprints.map((f) => String(f || '').trim()).filter(Boolean)
+          : v.fingerprint
+            ? [String(v.fingerprint).trim()]
+            : [];
         const nameEl = document.createElement('strong');
-        const baseName = v.legalName || v.name || v.fingerprint;
+        const baseName = v.legalName || v.name || vFps[0] || '';
         const aka = v.knownAs ? String(v.knownAs).trim() : '';
         const displayTitle = aka ? `${baseName} (known as: ${aka})` : baseName;
         nameEl.textContent = `✓ ${displayTitle}`;
-        const fpCode = document.createElement('code');
-        fpCode.className = 'fingerprint-code';
-        fpCode.dir = 'ltr';
-        fpCode.style.unicodeBidi = 'isolate';
-        fpCode.textContent = v.fingerprint;
-        top.append(nameEl, fpCode);
+        top.appendChild(nameEl);
+        for (const fp of vFps) {
+          const fpCode = document.createElement('code');
+          fpCode.className = 'fingerprint-code';
+          fpCode.dir = 'ltr';
+          fpCode.style.unicodeBidi = 'isolate';
+          fpCode.textContent = fp;
+          top.appendChild(fpCode);
+        }
         card.appendChild(top);
 
         const metaParts = [];
@@ -1307,7 +1315,7 @@
         badgeBar.className = 'verify-quick-actions';
         badgeBar.style.marginTop = '4px';
 
-        const pastCount = getVoucherDeliveredCount(v.fingerprint);
+        const pastCount = vFps.reduce((sum, fp) => sum + getVoucherDeliveredCount(fp), 0);
         if (pastCount > 0) {
           const tr = document.createElement('span');
           tr.className = 'track-record-badge';
@@ -1442,7 +1450,16 @@
       if (vRes.ok) {
         const vData = await vRes.json();
         for (const v of vData.vouchers || []) {
-          if (v && v.fingerprint) trustedVouchersMap.set(v.fingerprint.trim(), v);
+          if (!v) continue;
+          const fps = Array.isArray(v.fingerprints)
+            ? v.fingerprints
+            : v.fingerprint
+              ? [v.fingerprint]
+              : [];
+          for (const fp of fps) {
+            const clean = String(fp || '').trim();
+            if (clean) trustedVouchersMap.set(clean, v);
+          }
         }
       }
     } catch {
