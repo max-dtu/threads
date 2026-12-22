@@ -186,16 +186,29 @@
 
   async function requestMic() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      if (!window.isSecureContext) {
+        throw new Error('Microphone requires HTTPS or localhost — check browser microphone permissions.');
+      }
       throw new Error('Microphone access is not available in this browser.');
     }
-    return navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-      },
-      video: false,
-    });
+    try {
+      return await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+        video: false,
+      });
+    } catch (err) {
+      if (err && (err.name === 'OverconstrainedError' || err.name === 'TypeError')) {
+        return navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      }
+      if (err && err.name === 'NotAllowedError' && !window.isSecureContext) {
+        throw new Error('Microphone requires HTTPS or localhost — check browser microphone permissions.');
+      }
+      throw err;
+    }
   }
 
   function createPeer() {
@@ -363,29 +376,40 @@
       return;
     }
 
+    // Request mic synchronously inside the click handler before any await
+    // so Safari/WebKit keeps the user-gesture token alive.
+    const micPromise = requestMic();
+
     let ident;
     try {
       ident = await hooks.getIdentity();
     } catch {
+      micPromise.then((s) => s.getTracks().forEach((t) => t.stop())).catch(() => {});
       hooks.showToast('Could not read your identity.');
       return;
     }
-    if (!ident || !ident.fingerprint) return;
+    if (!ident || !ident.fingerprint) {
+      micPromise.then((s) => s.getTracks().forEach((t) => t.stop())).catch(() => {});
+      return;
+    }
 
     try {
       await hooks.ensureContactSync(thread);
     } catch (err) {
+      micPromise.then((s) => s.getTracks().forEach((t) => t.stop())).catch(() => {});
       hooks.showToast((err && err.message) || 'Could not initialize encrypted call channel.');
       return;
     }
     if (!thread.sync || !thread.sync.channelId || !thread.sync.syncKey) {
+      micPromise.then((s) => s.getTracks().forEach((t) => t.stop())).catch(() => {});
       hooks.showToast('Send a message first to set up encrypted sync with this contact.');
       return;
     }
 
     try {
-      localStream = await requestMic();
+      localStream = await micPromise;
     } catch (err) {
+      cleanupCallResources();
       hooks.showToast((err && err.message) || 'Microphone permission denied.');
       return;
     }
@@ -500,12 +524,16 @@
     const callId = currentCallId;
     const chId = currentChannelId;
 
+    // Request mic synchronously before stopping ringtone/updating UI
+    // so Safari/WebKit preserves the user-gesture token.
+    const micPromise = requestMic();
+
     stopRingtone();
     callState = 'connecting';
     updateOverlay();
 
     try {
-      localStream = await requestMic();
+      localStream = await micPromise;
       peerConnection = createPeer();
       for (const track of localStream.getTracks()) {
         peerConnection.addTrack(track, localStream);

@@ -8192,6 +8192,9 @@
             if (state.threads.some((t) => t.id === tid)) selectThread(tid);
           },
           ensureContactSync: async (th) => {
+            if (th.sync && th.sync.channelId && th.sync.syncKey && !th.contactInvitePending) {
+              return;
+            }
             const relayUrl = getEffectiveRelayUrl();
             if (!relayUrl || !window.ThreadsSync) throw new Error('Sync relay unavailable.');
             if (!th.verifiable) {
