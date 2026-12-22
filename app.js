@@ -7165,6 +7165,9 @@
       if (!item) return;
       closeDropdowns();
       const action = item.dataset.action;
+      if (action === 'make-announcement' && el.announceMenu && el.announceMenu.showPopover) {
+        el.announceMenu.showPopover();
+      }
       if (action === 'lock-now') lockAppNow();
       if (action === 'security-settings') openSecurityModal();
       if (action === 'publish-settings') openPublishModal({ forceSetup: !(publishConfig && publishConfig.token) });
