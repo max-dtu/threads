@@ -37,6 +37,7 @@
       tabDonations: 'Donations',
       tabTeachers: 'Services & Goods',
       tabClubs: 'Find a Club or Member',
+      tabAll: 'All',
       tabOther: 'Other',
       heroTitle: 'Browse Verified Community Marketplace',
       heroSub:
@@ -130,7 +131,7 @@
   };
 
   let lang = 'en';
-  let activeSection = 'donations'; // 'donations' | 'teachers' | 'clubs'
+  let activeSection = 'all'; // 'all' | 'donations' | 'teachers' | 'clubs' | 'other'
   let statusFilter = 'open';
   let categoryFilter = 'all';
   let clubAudienceFilter = 'all';
@@ -289,6 +290,7 @@
     }
     el.browseTabs.forEach((tab) => {
       const sec = tab.dataset.section;
+      if (sec === 'all') tab.textContent = c('tabAll');
       if (sec === 'donations') tab.textContent = c('tabDonations');
       if (sec === 'teachers') tab.textContent = c('tabTeachers');
       if (sec === 'clubs') tab.textContent = c('tabClubs');
@@ -362,12 +364,18 @@
     }
 
     const flagged = getFlaggedSet();
-    const sectionItems = (dataset.requests || []).filter((r) => {
+    const reqItems = (dataset.requests || []).filter((r) => {
       if (flagged.has(r.id)) return false;
+      if (activeSection === 'all') return true;
       if (activeSection === 'teachers') return r.category === 'skills';
       if (activeSection === 'other') return r.category === 'other';
       return r.category !== 'skills' && r.category !== 'other';
     });
+    const clubItems =
+      activeSection === 'all'
+        ? (circlesData.circles || []).filter((ci) => ci && !flagged.has(ci.id)).map((ci) => ({ ...ci, status: ci.status || 'open' }))
+        : [];
+    const sectionItems = [...reqItems, ...clubItems];
     const counts = {
       open: sectionItems.filter((r) => r.status === 'open').length,
       in_progress: sectionItems.filter((r) => r.status === 'in_progress').length,
@@ -602,26 +610,30 @@
     return btn;
   }
 
-  function renderClubsGrid() {
+  function renderClubsGrid({ append = false } = {}) {
     const flagged = getFlaggedSet();
     const q = searchQuery.trim().toLowerCase();
     const list = (circlesData.circles || []).filter((item) => {
       if (flagged.has(item.id)) return false;
-      if (clubAudienceFilter !== 'all' && item.audience !== clubAudienceFilter) return false;
-      if (clubActivityFilter !== 'all' && item.activity !== clubActivityFilter) return false;
+      if (!append) {
+        if (clubAudienceFilter !== 'all' && item.audience !== clubAudienceFilter) return false;
+        if (clubActivityFilter !== 'all' && item.activity !== clubActivityFilter) return false;
+      }
       if (!q) return true;
       const loc = item[lang] || item.en;
-      const hay = `${loc.title} ${loc.city} ${loc.venue} ${loc.summary} ${item.vouchedBy || ''}`.toLowerCase();
+      const hay = `${item.id} ${loc.title || ''} ${loc.city || loc.location || ''} ${loc.venue || ''} ${loc.summary || ''} ${item.vouchedBy || ''}`.toLowerCase();
       return hay.includes(q);
     });
 
-    el.reqGrid.innerHTML = '';
-    if (list.length === 0) {
-      const empty = document.createElement('div');
-      empty.className = 'media-empty';
-      empty.textContent = c('noResults');
-      el.reqGrid.appendChild(empty);
-      return;
+    if (!append) {
+      el.reqGrid.innerHTML = '';
+      if (list.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'media-empty';
+        empty.textContent = c('noResults');
+        el.reqGrid.appendChild(empty);
+        return 0;
+      }
     }
 
     for (const item of list) {
@@ -745,6 +757,7 @@
       card.append(top, venueBox, summary, ice, trust, seatWrap, actions);
       el.reqGrid.appendChild(card);
     }
+    return list.length;
   }
 
   function renderGrid() {
@@ -769,7 +782,8 @@
     });
 
     el.reqGrid.innerHTML = '';
-    if (filtered.length === 0) {
+    const includeClubs = activeSection === 'all' && (statusFilter === 'all' || statusFilter === 'open');
+    if (filtered.length === 0 && !includeClubs) {
       const empty = document.createElement('div');
       empty.className = 'media-empty';
       empty.textContent = c('noResults');
@@ -960,6 +974,14 @@
       }
 
       el.reqGrid.appendChild(card);
+    }
+
+    const clubCount = includeClubs ? renderClubsGrid({ append: true }) : 0;
+    if (filtered.length === 0 && clubCount === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'media-empty';
+      empty.textContent = c('noResults');
+      el.reqGrid.appendChild(empty);
     }
   }
 
@@ -1537,7 +1559,7 @@
     const urlTab = params.get('tab');
     const urlCat = params.get('cat');
     const urlId = (params.get('id') || '').trim();
-    if (urlTab === 'donations' || urlTab === 'teachers' || urlTab === 'clubs' || urlTab === 'other') {
+    if (urlTab === 'all' || urlTab === 'donations' || urlTab === 'teachers' || urlTab === 'clubs' || urlTab === 'other') {
       activeSection = urlTab;
     } else if (urlCat === 'other') {
       activeSection = 'other';
