@@ -17,9 +17,13 @@ const BOARD_EXPIRY_MS = 180 * 24 * 60 * 60 * 1000; // 6 months (180 days) auto-e
 const INTROS_EXPIRY_MS = 180 * 24 * 60 * 60 * 1000; // 6 months (180 days) auto-expiry
 const AUTO_HIDE_FLAG_THRESHOLD = 3; // Hide public item after 3 distinct reporters
 const RATE_LIMIT_POSTS_PER_HOUR = 10;
+const RATE_LIMIT_NEW_LISTINGS_PER_DAY = 3; // Max 3 new Browse listings per IP per 24h
 const RATE_LIMIT_FLAGS_PER_HOUR = 20;
 const RATE_LIMIT_RELAY_PER_HOUR = 60;
 const RATE_LIMIT_INBOX_PER_HOUR = 8;
+const POW_DIFFICULTY_BITS = 14; // ~0.5-1.5s silent SHA-256 PoW for new Browse listings
+const POW_WINDOW_MS = 10 * 60 * 1000;
+const MIN_LISTING_CONTENT_CHARS = 15;
 const MAX_INBOX_ITEM_BYTES = 64 * 1024;
 const MAX_INBOX_ITEMS = 50;
 const TTL_SECONDS = 60 * 60 * 24 * 185; // 185 days (> 6 months)
@@ -54,6 +58,82 @@ async function isTrustedVoucherFingerprint(fp) {
 async function sha256Hex(str) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(str)));
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function computePublicKeyFingerprint(publicJwk) {
+  if (!publicJwk || publicJwk.kty !== 'EC' || publicJwk.crv !== 'P-256' || !publicJwk.x || !publicJwk.y) {
+    return '';
+  }
+  const canonical = JSON.stringify({
+    crv: publicJwk.crv,
+    kty: publicJwk.kty,
+    x: publicJwk.x,
+    y: publicJwk.y,
+  });
+  const hash = await sha256Hex(canonical);
+  return `${hash.slice(0, 4)}-${hash.slice(4, 8)}-${hash.slice(8, 12)}`;
+}
+
+async function verifyEcdsaSignature(publicJwk, payload, signatureB64) {
+  try {
+    const key = await crypto.subtle.importKey(
+      'jwk',
+      publicJwk,
+      { name: 'ECDSA', namedCurve: 'P-256' },
+      false,
+      ['verify']
+    );
+    const bin = atob(String(signatureB64 || ''));
+    const sigBytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) sigBytes[i] = bin.charCodeAt(i);
+    return await crypto.subtle.verify(
+      { name: 'ECDSA', hash: 'SHA-256' },
+      key,
+      sigBytes,
+      new TextEncoder().encode(String(payload))
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function verifyListingPoW(itemId, pow, difficultyBits = POW_DIFFICULTY_BITS) {
+  if (!pow || typeof pow !== 'object') return false;
+  const ts = Number(pow.ts);
+  const nonce = Number(pow.nonce);
+  if (!Number.isFinite(ts) || !Number.isInteger(nonce) || nonce < 0) return false;
+  if (Math.abs(Date.now() - ts) > POW_WINDOW_MS) return false;
+  const hash = await sha256Hex(`threads-pow-v1:${itemId}:${ts}:${nonce}`);
+  const fullHexZeros = Math.floor(difficultyBits / 4);
+  const remBits = difficultyBits % 4;
+  const maxNibble = remBits ? 1 << (4 - remBits) : 16;
+  return hash.startsWith('0'.repeat(fullHexZeros)) && (!remBits || parseInt(hash[fullHexZeros], 16) < maxNibble);
+}
+
+function stripTemplateLabels(text) {
+  return String(text || '')
+    .split('\n')
+    .map((line) => {
+      const trimmed = line.trim();
+      if (!trimmed || /^---.*---$/.test(trimmed)) return '';
+      const idx = trimmed.indexOf(':');
+      return idx > 0 && idx < 70 ? trimmed.slice(idx + 1).trim() : trimmed;
+    })
+    .filter(Boolean)
+    .join(' ')
+    .trim();
+}
+
+async function checkDailyRateLimit(env, ipHash, bucket, maxPerDay) {
+  const daySlot = Math.floor(Date.now() / (24 * 60 * 60 * 1000));
+  const key = `rl:d:${bucket}:${ipHash}:${daySlot}`;
+  const raw = await env.THREADS_RELAY.get(key);
+  const count = raw ? Number(raw) || 0 : 0;
+  if (count >= maxPerDay) {
+    return false;
+  }
+  await env.THREADS_RELAY.put(key, String(count + 1), { expirationTtl: 86500 });
+  return true;
 }
 
 async function hashIpShort(request) {
@@ -362,13 +442,31 @@ export default {
       const targetId = body && typeof body.id === 'string' ? body.id.trim() : '';
       if (!targetId) return json({ error: 'Missing item id' }, 400);
 
-      const boardKey = `board:${flagMatch[1]}`;
+      const boardKind = flagMatch[1];
+      const boardKey = `board:${boardKind}`;
       const existingRaw = await env.THREADS_RELAY.get(boardKey);
       const existing = existingRaw ? JSON.parse(existingRaw) : [];
       if (!Array.isArray(existing)) return json({ ok: true, flagged: false });
 
+      // Optional cryptographic Trusted Voucher moderation (1-tap instant hide)
+      let verifiedVoucherFp = '';
+      if (body && body.voucher && typeof body.voucher === 'object') {
+        const v = body.voucher;
+        const ts = Number(v.ts);
+        if (Number.isFinite(ts) && Math.abs(Date.now() - ts) <= 5 * 60 * 1000 && v.publicJwk && v.signature) {
+          const derivedFp = await computePublicKeyFingerprint(v.publicJwk);
+          if (derivedFp && (await isTrustedVoucherFingerprint(derivedFp))) {
+            const payload = `threads-flag-v1:${boardKind}:${targetId}:${ts}`;
+            if (await verifyEcdsaSignature(v.publicJwk, payload, v.signature)) {
+              verifiedVoucherFp = derivedFp;
+            }
+          }
+        }
+      }
+
       let flagged = false;
       let hidden = false;
+      let voucherMod = false;
       const next = existing.map((item) => {
         if (!item || item.id !== targetId) return item;
         const reporters = Array.isArray(item.flaggedBy) ? [...item.flaggedBy] : [];
@@ -376,11 +474,17 @@ export default {
           reporters.push(ipHash);
         }
         flagged = true;
-        hidden = reporters.length >= AUTO_HIDE_FLAG_THRESHOLD;
+        const canVoucherHide = Boolean(verifiedVoucherFp && item.status !== 'delivered');
+        const nextFlagCount = canVoucherHide
+          ? Math.max(AUTO_HIDE_FLAG_THRESHOLD, reporters.length)
+          : reporters.length;
+        if (canVoucherHide) voucherMod = true;
+        hidden = nextFlagCount >= AUTO_HIDE_FLAG_THRESHOLD;
         return {
           ...item,
           flaggedBy: reporters,
-          flagCount: reporters.length,
+          flagCount: nextFlagCount,
+          ...(canVoucherHide ? { hiddenByVoucher: verifiedVoucherFp } : {}),
         };
       });
 
@@ -389,7 +493,7 @@ export default {
           expirationTtl: TTL_SECONDS,
         });
       }
-      return json({ ok: true, flagged, hidden });
+      return json({ ok: true, flagged, hidden, voucherMod });
     }
 
     // Public Browse & Clubs shared board endpoints (private threads stay E2EE on /relay/:id)
@@ -473,6 +577,37 @@ export default {
             if (!providedHash || providedHash !== prevItem.deleteTokenHash) {
               return json({ error: 'Unauthorized: invalid owner token for listing update' }, 403);
             }
+          }
+        } else if (boardMatch[1] !== 'intros') {
+          // Anti-spam protections for NEW public Browse / Club listings:
+          // 1) Silent SHA-256 Proof-of-Work verification
+          if (!(await verifyListingPoW(item.id, body.pow, POW_DIFFICULTY_BITS))) {
+            return json({ error: 'Verification check failed. Please refresh and try again.' }, 400);
+          }
+          // 2) Stricter daily new-listing cap per IP (3/day)
+          if (!(await checkDailyRateLimit(env, ipHash, 'new_listing', RATE_LIMIT_NEW_LISTINGS_PER_DAY))) {
+            return json({ error: 'Daily limit reached (max 3 new announcements per day). Please try again tomorrow.' }, 429);
+          }
+          // 3) Minimum real content check (reject blank/unfilled templates)
+          const locObj = item.en || item.ar || {};
+          const realContent = stripTemplateLabels(locObj.summary || locObj.need || '');
+          if (realContent.length < MIN_LISTING_CONTENT_CHARS) {
+            return json({ error: 'Please fill in more details before posting to Browse.' }, 400);
+          }
+          // 4) Duplicate content check within last 7 days
+          const normKey = `${String(locObj.title || '').trim()}|${realContent}`.toLowerCase().replace(/\s+/g, ' ');
+          const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+          const isDup = list.some((x) => {
+            if (!x || !isPublicItemVisible(x, Date.now())) return false;
+            if (x.postedAt && Number(x.postedAt) < sevenDaysAgo) return false;
+            const xl = x.en || x.ar || {};
+            const xKey = `${String(xl.title || '').trim()}|${stripTemplateLabels(xl.summary || xl.need || '')}`
+              .toLowerCase()
+              .replace(/\s+/g, ' ');
+            return xKey === normKey;
+          });
+          if (isDup) {
+            return json({ error: 'This announcement was already posted on Browse.' }, 409);
           }
         }
         const stampedItem = {

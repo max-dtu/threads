@@ -3698,14 +3698,40 @@
         ],
       };
 
+    // Minimum real content check (reject blank/unfilled templates before publishing)
+    const strippedContent = String(firstText || '')
+      .split('\n')
+      .map((line) => {
+        const tr = line.trim();
+        if (!tr || /^---.*---$/.test(tr)) return '';
+        const ci = tr.indexOf(':');
+        return ci > 0 && ci < 70 ? tr.slice(ci + 1).trim() : tr;
+      })
+      .filter(Boolean)
+      .join(' ')
+      .trim();
+    if (strippedContent.length < 15) {
+      showToast('Please fill in more details before posting to Browse.', 4000);
+      return;
+    }
+
     // Publish to shared Cloudflare board so other browsers/devices see it immediately
     if (relayUrl) {
       try {
-        await fetch(`${relayUrl.replace(/\/+$/, '')}/board/${isClub ? 'circles' : 'requests'}`, {
+        const pow =
+          window.ThreadsCrypto && typeof window.ThreadsCrypto.solveListingPoW === 'function'
+            ? await window.ThreadsCrypto.solveListingPoW(listing.id, 14)
+            : null;
+        const res = await fetch(`${relayUrl.replace(/\/+$/, '')}/board/${isClub ? 'circles' : 'requests'}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ item: listing }),
+          body: JSON.stringify({ item: listing, ...(pow ? { pow } : {}) }),
         });
+        if (!res.ok) {
+          const errData = await res.json().catch(() => null);
+          showToast((errData && errData.error) || 'Could not post listing to Browse. Please try again.', 5000);
+          return;
+        }
       } catch {
         // localStorage fallback already saved below
       }

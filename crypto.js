@@ -319,6 +319,25 @@
     return decryptJSON(aesKey, { iv: envelope.iv, data: envelope.data });
   }
 
+  async function solveListingPoW(itemId, difficultyBits = 14) {
+    const ts = Date.now();
+    const prefix = `threads-pow-v1:${itemId}:${ts}:`;
+    const fullHexZeros = Math.floor(difficultyBits / 4);
+    const remBits = difficultyBits % 4;
+    const maxNibble = remBits ? 1 << (4 - remBits) : 16;
+    const zeroPrefix = '0'.repeat(fullHexZeros);
+    for (let nonce = 0; nonce < 2000000; nonce += 1) {
+      const hash = await sha256Hex(`${prefix}${nonce}`);
+      if (hash.startsWith(zeroPrefix) && (!remBits || parseInt(hash[fullHexZeros], 16) < maxNibble)) {
+        return { ts, nonce };
+      }
+      if ((nonce & 511) === 511) {
+        await new Promise((r) => setTimeout(r, 0));
+      }
+    }
+    return { ts, nonce: 0 };
+  }
+
   window.ThreadsCrypto = {
     isSupported,
     bytesToBase64,
@@ -343,5 +362,6 @@
     decryptBlob,
     createVaultConfig,
     unlockVault,
+    solveListingPoW,
   };
 })();

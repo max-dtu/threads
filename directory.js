@@ -501,19 +501,39 @@
     } catch {
       // ignore
     }
+    let voucherMod = false;
     try {
-      await fetch(`${DEFAULT_RELAY_URL}/board/${kind}/flag`, {
+      const payloadBody = { id: itemId };
+      if (window.ThreadsStorage && window.ThreadsCrypto) {
+        const ident = await window.ThreadsStorage.getIdentity().catch(() => null);
+        if (ident && ident.privateJwk && ident.publicJwk && ident.fingerprint) {
+          const ts = Date.now();
+          const sigPayload = `threads-flag-v1:${kind}:${itemId}:${ts}`;
+          const signature = await window.ThreadsCrypto.signHash(ident.privateJwk, sigPayload);
+          payloadBody.voucher = {
+            fingerprint: ident.fingerprint,
+            publicJwk: ident.publicJwk,
+            ts,
+            signature,
+          };
+        }
+      }
+      const res = await fetch(`${DEFAULT_RELAY_URL}/board/${kind}/flag`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: itemId }),
+        body: JSON.stringify(payloadBody),
       });
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        if (data && data.voucherMod) voucherMod = true;
+      }
     } catch {
       // hidden locally even if offline
     }
     renderStats();
     renderFilters();
     renderGrid();
-    showToast(c('reportDone'));
+    showToast(voucherMod ? '✓ Hidden immediately (Trusted Voucher)' : c('reportDone'));
   }
 
   function resolveDevInfo(item, fp) {
