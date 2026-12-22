@@ -363,9 +363,7 @@
       return;
     }
 
-    const flagged = getFlaggedSet();
     const reqItems = (dataset.requests || []).filter((r) => {
-      if (flagged.has(r.id)) return false;
       if (activeSection === 'all') return true;
       if (activeSection === 'teachers') return r.category === 'skills';
       if (activeSection === 'other') return r.category === 'other';
@@ -373,7 +371,7 @@
     });
     const clubItems =
       activeSection === 'all'
-        ? (circlesData.circles || []).filter((ci) => ci && !flagged.has(ci.id)).map((ci) => ({ ...ci, status: ci.status || 'open' }))
+        ? (circlesData.circles || []).filter((ci) => Boolean(ci)).map((ci) => ({ ...ci, status: ci.status || 'open' }))
         : [];
     const sectionItems = [...reqItems, ...clubItems];
     const counts = {
@@ -500,16 +498,12 @@
     }
   }
 
-  async function flagBoardItem(kind, itemId) {
+  async function flagBoardItem(kind, itemId, btnEl = null) {
     if (!window.confirm(c('reportConfirm'))) return;
-    const set = getFlaggedSet();
-    set.add(itemId);
-    try {
-      localStorage.setItem(FLAGGED_KEY, JSON.stringify(Array.from(set)));
-    } catch {
-      // ignore
-    }
+    if (btnEl) btnEl.disabled = true;
     let voucherMod = false;
+    let hiddenGlobally = false;
+    let ok = false;
     try {
       const payloadBody = { id: itemId };
       if (window.ThreadsStorage && window.ThreadsCrypto) {
@@ -532,16 +526,45 @@
         body: JSON.stringify(payloadBody),
       });
       if (res.ok) {
+        ok = true;
         const data = await res.json().catch(() => null);
         if (data && data.voucherMod) voucherMod = true;
+        if (data && data.hidden) hiddenGlobally = true;
       }
     } catch {
-      // hidden locally even if offline
+      ok = false;
     }
-    renderStats();
-    renderFilters();
-    renderGrid();
-    showToast(voucherMod ? '✓ Hidden immediately (Trusted Voucher)' : c('reportDone'));
+    if (!ok) {
+      if (btnEl) btnEl.disabled = false;
+      showToast('Could not send report. Please try again.');
+      return;
+    }
+    const set = getFlaggedSet();
+    set.add(itemId);
+    try {
+      localStorage.setItem(FLAGGED_KEY, JSON.stringify(Array.from(set)));
+    } catch {
+      // ignore
+    }
+    if (voucherMod || hiddenGlobally) {
+      if (kind === 'circles') {
+        circlesData.circles = (circlesData.circles || []).filter((x) => x && x.id !== itemId);
+      } else {
+        dataset.requests = (dataset.requests || []).filter((x) => x && x.id !== itemId);
+      }
+      renderStats();
+      renderFilters();
+      renderGrid();
+      showToast(voucherMod ? '✓ Hidden immediately (Trusted Voucher)' : '✓ Hidden after community reports');
+      return;
+    }
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = 'Report sent';
+      btnEl.style.opacity = '0.6';
+      btnEl.style.cursor = 'default';
+    }
+    showToast('Report sent');
   }
 
   function resolveDevInfo(item, fp) {
@@ -614,7 +637,6 @@
     const flagged = getFlaggedSet();
     const q = searchQuery.trim().toLowerCase();
     const list = (circlesData.circles || []).filter((item) => {
-      if (flagged.has(item.id)) return false;
       if (!append) {
         if (clubAudienceFilter !== 'all' && item.audience !== clubAudienceFilter) return false;
         if (clubActivityFilter !== 'all' && item.activity !== clubActivityFilter) return false;
@@ -747,10 +769,12 @@
           {
             type: 'button',
             className: 'flag-link-btn',
-            title: c('reportBtn'),
-            onclick: () => flagBoardItem('circles', item.id),
+            title: flagged.has(item.id) ? 'Report sent' : c('reportBtn'),
+            disabled: flagged.has(item.id),
+            style: flagged.has(item.id) ? 'opacity:0.6;cursor:default' : '',
+            onclick: (ev) => flagBoardItem('circles', item.id, ev.currentTarget),
           },
-          `⚑ ${c('reportBtn')}`
+          flagged.has(item.id) ? 'Report sent' : `⚑ ${c('reportBtn')}`
         )
       );
 
@@ -769,7 +793,6 @@
     const flagged = getFlaggedSet();
     const q = searchQuery.trim().toLowerCase();
     const filtered = (dataset.requests || []).filter((req) => {
-      if (flagged.has(req.id)) return false;
       if (activeSection === 'teachers' && req.category !== 'skills') return false;
       if (activeSection === 'other' && req.category !== 'other') return false;
       if (activeSection === 'donations' && (req.category === 'skills' || req.category === 'other')) return false;
@@ -950,10 +973,12 @@
           {
             type: 'button',
             className: 'flag-link-btn',
-            title: c('reportBtn'),
-            onclick: () => flagBoardItem('requests', req.id),
+            title: flagged.has(req.id) ? 'Report sent' : c('reportBtn'),
+            disabled: flagged.has(req.id),
+            style: flagged.has(req.id) ? 'opacity:0.6;cursor:default' : '',
+            onclick: (ev) => flagBoardItem('requests', req.id, ev.currentTarget),
           },
-          `⚑ ${c('reportBtn')}`
+          flagged.has(req.id) ? 'Report sent' : `⚑ ${c('reportBtn')}`
         )
       );
 
