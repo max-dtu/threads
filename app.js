@@ -5654,9 +5654,15 @@
       ? (Array.isArray(thread.groupMemberFps) ? thread.groupMemberFps : [])
       : (thread.isContact && thread.contactMeta && thread.contactMeta.publicId ? [thread.contactMeta.publicId] : []);
     const delivered = new Set(Array.isArray(thread.deliveredMemberFps) ? thread.deliveredMemberFps : []);
-    const targets = rawTargets
-      .map((fp) => String(fp || '').trim().toLowerCase())
-      .filter((fp) => /^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(fp) && !delivered.has(fp));
+    const validAll = Array.from(
+      new Set(
+        rawTargets
+          .join(',')
+          .toLowerCase()
+          .match(/[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}/g) || []
+      )
+    );
+    const targets = validAll.filter((fp) => !delivered.has(fp));
     if (targets.length === 0) {
       thread.contactInvitePending = false;
       return false;
@@ -5728,9 +5734,6 @@
         }
       }
       thread.deliveredMemberFps = Array.from(delivered);
-      const validAll = rawTargets
-        .map((fp) => String(fp || '').trim().toLowerCase())
-        .filter((fp) => /^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(fp));
       thread.contactInvitePending = validAll.some((fp) => !delivered.has(fp));
       await persistState();
       return sentCount > 0;
@@ -7048,7 +7051,10 @@
         }
 
         const normFp = memberFps[0] || '';
-        if (!normFp) return;
+        if (!normFp) {
+          showToast('Enter a valid Public ID (e.g. 9717-f195-2ae4)');
+          return;
+        }
         const existingContact = state.threads.find(
           (t) => t && t.isContact && t.contactMeta && String(t.contactMeta.publicId || '').toLowerCase() === normFp
         );
