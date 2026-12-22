@@ -118,9 +118,9 @@
       verifiable: true,
       starterKind: 'decision',
       starterDraft:
-        'School / Organization Name: \nLocation (City / Region): \nEquipment Requested (Qty & Specs): \nContact Person & Role: \n\n--- Proof Fields (the more the better) ---\nLocal Voucher / Reference (e.g. village mosque/church, NGO): \nSchool Social / Classroom Video Link (Facebook / Instagram): \nVillage / Town Active Facebook Group Link: ',
+        'School / Organization Name: \nLocation (City / Region): \nEquipment Requested (Qty & Specs): \nContact Person & Role: \n\n--- Proof Fields (the more the better) ---\nLocal Voucher / Reference (e.g. village mosque/church, NGO): \nSchool Social: \nVillage / Town Active Facebook Group Link: ',
       starterDraftAr:
-        'اسم المدرسة / المؤسسة: \nالمدينة / المنطقة: \nالمعدات المطلوبة والعدد: \nالشخص المسؤول وصفته: \n\n--- حقول الإثبات (كلما زادت كان أفضل) ---\nالجهة الضامنة المحلية (مثلاً مسجد/كنيسة القرية أو جمعية): \nرابط صفحة المدرسة على واسائل التواصل:\nرابط مجموعة القرية أو الحي النشطة على فيسبوك: ',
+        'اسم المدرسة / المؤسسة: \nالمدينة / المنطقة: \nالمعدات المطلوبة والعدد: \nالشخص المسؤول وصفته: \n\n--- حقول الإثبات (كلما زادت كان أفضل) ---\nالجهة الضامنة المحلية (مثلاً مسجد/كنيسة القرية أو جمعية): \nرابط صفحة المدرسة على وسائل التواصل: \nرابط مجموعة القرية أو الحي النشطة على فيسبوك: ',
     },
     {
       id: 'skills',
@@ -3368,6 +3368,7 @@
       'Pending local voucher sign-off';
     const rawSocialUrl = parseLabeledField(firstText, [
       /^School Social[^:]*:\s*(.+)$/i,
+      /^رابط صفحة المدرسة[^:]*:\s*(.+)$/i,
       /^رابط فيديو من داخل المدرسة[^:]*:\s*(.+)$/i,
     ]);
     const rawVillageUrl = parseLabeledField(firstText, [
