@@ -1,4 +1,4 @@
-const CACHE_NAME = 'threads-pwa-v285';
+const CACHE_NAME = 'threads-pwa-v286';
 const ASSETS = [
   './',
   './index.html',
@@ -75,9 +75,13 @@ self.addEventListener('fetch', (event) => {
   }
   if (url.origin !== self.location.origin) return;
 
-  // Network-first so updates apply immediately, falling back to cache offline
+  // Network-first (revalidating HTML against HTTP max-age cache) so updates apply immediately
+  const fetchReq =
+    event.request.mode === 'navigate' || event.request.destination === 'document'
+      ? new Request(event.request, { cache: 'no-cache' })
+      : event.request;
   event.respondWith(
-    fetch(event.request)
+    fetch(fetchReq)
       .then((response) => {
         if (response && response.status === 200 && response.type === 'basic') {
           const clone = response.clone();
