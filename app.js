@@ -1897,14 +1897,19 @@
       }
 
       if (thread.verifiable && msg.kind === 'system') {
-        const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
         const isSkills = thread.listingCategory === 'skills';
+        const isClub = thread.listingCategory === 'club';
+        const isOther = thread.listingCategory === 'other';
         const isIntro = thread.listingCategory === 'intro';
         const browseHref = isIntro
           ? './intros.html'
           : isSkills
             ? './directory.html?tab=teachers'
-            : './directory.html?tab=donations';
+            : isClub
+              ? './directory.html?tab=clubs'
+              : isOther
+                ? './directory.html?tab=other'
+                : './directory.html?tab=donations';
 
         const fbRow = document.createElement('div');
         fbRow.className = 'message-row is-other is-system-feedback';
@@ -1919,6 +1924,7 @@
 
         const fbText = document.createElement('div');
         fbText.className = 'message-text';
+        fbText.dir = /[\u0600-\u06FF]/.test(msg.text || '') ? 'rtl' : 'auto';
         fbText.textContent = msg.text;
 
         const fbActionWrap = document.createElement('div');
@@ -3715,6 +3721,7 @@
       }
     }
 
+    const isArabicPost = /[\u0600-\u06FF]/.test(firstText || '');
     const sectionName =
       cat === 'club'
         ? 'Find a Club or Member'
@@ -3723,7 +3730,17 @@
           : cat === 'other'
             ? 'Other'
             : 'Donations';
-    const confirmText = `✓ Your listing is now live on Browse (${sectionName}). People can find it and message you directly in this thread.`;
+    const sectionNameAr =
+      cat === 'club'
+        ? 'نادٍ محلي أو البحث عن أعضاء'
+        : cat === 'skills'
+          ? 'خدمات ومنتجات'
+          : cat === 'other'
+            ? 'أخرى'
+            : 'التبرعات';
+    const confirmText = isArabicPost
+      ? `✓ تم نشر إعلانك الآن في صفحة التصفّح (${sectionNameAr}).\n\n• يطّلع الزوّار على هذا الموضوع للقراءة فقط (دون إزعاج) ويتواصلون معك عبر صفحة التصفّح.\n• يمكنك تعديل الرسالة #1 (⋮ ← Edit) في أي وقت ما دام الإعلان مفتوحاً لتحديث بطاقتك.\n• أي تحديثات أو صور أو إيصالات تضيفها هنا ستظهر مباشرةً لكل من يتابع إعلانك.`
+      : `✓ Your listing is live on Browse (${sectionName}).\n\n• Visitors view this thread read-only (no spam) and reach you via Browse.\n• Edit Node #1 (⋮ → Edit) anytime while it is open to update your Browse card.\n• Post follow-up nodes here (photos, receipts, Ledger +/-) — they appear live for everyone viewing your listing.`;
 
     const noticeNode = await window.ThreadsChain.createSignedNode({
       thread,
