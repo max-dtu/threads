@@ -35,18 +35,24 @@
     {
       id: 'donation',
       name: 'Start a Donation Fund',
+      nameAr: 'إنشاء صندوق تبرعات',
       subtitle: 'Track donations, expenses & receipts',
+      subtitleAr: 'متابعة التبرعات والمصاريف والإيصالات',
       defaultTitle: 'Community Relief Fund',
       color: '#10b981',
       verifiable: true,
       starterKind: 'decision',
       starterDraft:
         'Fund Charter & Rules:\nGoal:\nHow funds will be spent:\nAudit / Co-Sign schedule:',
+      starterDraftAr:
+        'ميثاق وقواعد الصندوق:\nالهدف:\nكيفية صرف الأموال:\nجدول التدقيق والتوقيع المشترك:',
     },
     {
       id: 'family_essentials',
       name: 'Request Anonymous Family Support',
+      nameAr: 'طلب دعم أسري بسرّية',
       subtitle: 'Via voucher · no real names or photos',
+      subtitleAr: 'عبر جهة ضامنة · بدون أسماء حقيقية أو صور',
       defaultTitle: 'Family Essentials (Anonymous)',
       color: '#ec4899',
       verifiable: true,
@@ -59,7 +65,9 @@
     {
       id: 'agreement',
       name: 'Write a Contract / Agreement',
+      nameAr: 'كتابة عقد / اتفاق',
       subtitle: 'Shared terms & signatures',
+      subtitleAr: 'الشروط المشتركة والتوقيعات',
       defaultTitle: 'Contract / Agreement',
       color: '#6366f1',
       verifiable: true,
@@ -72,29 +80,39 @@
     {
       id: 'governance',
       name: 'Log Group Decisions',
+      nameAr: 'توثيق قرارات المجموعة',
       subtitle: 'Meeting rules & member votes',
+      subtitleAr: 'قواعد الاجتماعات وتصويت الأعضاء',
       defaultTitle: 'Group Decisions Log',
       color: '#0ea5e9',
       verifiable: true,
       starterKind: 'decision',
       starterDraft:
         'Charter / Quorum Rules:\nVoting Members:\nFirst Motion / Decision:',
+      starterDraftAr:
+        'الميثاق / قواعد النصاب:\nالأعضاء المصوّتون:\nالمقترح / القرار الأول:',
     },
     {
       id: 'care',
       name: 'Track Family Care',
+      nameAr: 'متابعة الرعاية الأسرية',
       subtitle: 'Medications, schedule & notes',
+      subtitleAr: 'الأدوية والمواعيد والملاحظات',
       defaultTitle: 'Family Care Log',
       color: '#ec4899',
       verifiable: true,
       starterKind: 'message',
       starterDraft:
         'Baseline Care Summary:\nMedications & Schedule:\nAllergies & Emergency Contacts:',
+      starterDraftAr:
+        'ملخص الرعاية الأساسي:\nالأدوية ومواعيدها:\nالحساسية وأرقام الطوارئ:',
     },
     {
       id: 'aid',
       name: 'Request Aid',
+      nameAr: 'طلب مساعدة',
       subtitle: 'Request school equipment or supplies',
+      subtitleAr: 'طلب أجهزة أو مستلزمات مدرسية',
       defaultTitle: 'School Laptop Donation',
       color: '#0ea5e9',
       verifiable: true,
@@ -107,18 +125,24 @@
     {
       id: 'skills',
       name: 'Offer a Service or Sell',
+      nameAr: 'عرض خدمة أو بيع منتج',
       subtitle: 'Teaching, skills & handmade goods',
+      subtitleAr: 'تدريس ومهارات ومنتجات يدوية',
       defaultTitle: 'Service / Goods Listing',
       color: '#8b5cf6',
       verifiable: true,
       starterKind: 'decision',
       starterDraft:
         'Seller / Teacher / Cooperative Name:\nLocation & Timezone:\nService or Product Offered (e.g. Arabic tutoring, translation, handmade goods):\nPrice & Availability / Delivery:\nLocal Voucher / Community Reference:',
+      starterDraftAr:
+        'اسم البائع / المعلّم / الجمعية:\nالموقع والمنطقة الزمنية:\nالخدمة أو المنتج المعروض (مثلاً دروس عربية، ترجمة، أعمال يدوية):\nالسعر والتوفّر / التوصيل:\nالجهة الضامنة أو المرجع المجتمعي:',
     },
     {
       id: 'intro',
       name: 'Vouched Introduction',
+      nameAr: 'تعارف عائلي موثّق',
       subtitle: 'Private, family-respectful intro',
+      subtitleAr: 'تعارف خاص يحترم خصوصية الأسرة',
       defaultTitle: 'Private Vouched Introduction',
       color: '#ec4899',
       verifiable: true,
@@ -131,7 +155,9 @@
     {
       id: 'evidence',
       name: 'Record Evidence / Witness',
+      nameAr: 'توثيق دليل / شهادة',
       subtitle: 'Timestamped proof & attachments',
+      subtitleAr: 'إثبات مؤرّخ ومرفقات',
       defaultTitle: 'Witness Record',
       color: '#f59e0b',
       verifiable: true,
@@ -7013,6 +7039,7 @@
         )
       );
 
+      const isAr = composerTplLang === 'ar';
       for (const tpl of THREAD_TEMPLATES.filter((t) => t.id !== 'blank' && t.id !== 'intro' && t.starterDraft)) {
         el.composerTemplatesMenu.appendChild(
           h(
@@ -7021,8 +7048,10 @@
               type: 'button',
               className: 'composer-template-item',
               role: 'menuitem',
+              dir: isAr ? 'rtl' : 'ltr',
+              style: isAr ? 'text-align:right' : '',
               onclick: () => {
-                const draft = composerTplLang === 'ar' && tpl.starterDraftAr ? tpl.starterDraftAr : tpl.starterDraft;
+                const draft = isAr && tpl.starterDraftAr ? tpl.starterDraftAr : tpl.starterDraft;
                 const cur = el.messageInput.value.trim();
                 el.messageInput.value = cur ? `${el.messageInput.value}\n\n${draft}` : draft;
                 el.messageInput.dispatchEvent(new Event('input'));
@@ -7031,8 +7060,8 @@
                 if (el.composerTemplatesMenu.hidePopover) el.composerTemplatesMenu.hidePopover();
               },
             },
-            h('strong', null, tpl.name),
-            h('span', null, tpl.subtitle)
+            h('strong', null, isAr && tpl.nameAr ? tpl.nameAr : tpl.name),
+            h('span', null, isAr && tpl.subtitleAr ? tpl.subtitleAr : tpl.subtitle)
           )
         );
       }
