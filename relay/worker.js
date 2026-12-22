@@ -21,6 +21,11 @@ const RATE_LIMIT_NEW_LISTINGS_PER_DAY = 3; // Max 3 new Browse listings per IP p
 const RATE_LIMIT_FLAGS_PER_HOUR = 20;
 const RATE_LIMIT_RELAY_PER_HOUR = 60;
 const RATE_LIMIT_INBOX_PER_HOUR = 8;
+const RATE_LIMIT_CALLS_PER_HOUR = 30;
+const CALL_TTL_SECONDS = 90;
+const CALL_RING_TTL_SECONDS = 60;
+const PUSH_SUB_TTL_SECONDS = 60 * 60 * 24 * 90; // 90 days
+const MAX_CALL_BODY_BYTES = 64 * 1024;
 const POW_DIFFICULTY_BITS = 14; // ~0.5-1.5s silent SHA-256 PoW for new Browse listings
 const POW_WINDOW_MS = 10 * 60 * 1000;
 const MIN_LISTING_CONTENT_CHARS = 15;
@@ -68,6 +73,98 @@ async function isTrustedVoucherFingerprint(fp) {
 async function sha256Hex(str) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(str)));
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function bytesToBase64Url(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 1) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+async function sendWebPush(env, subscription, { urgency = 'high', ttl = 60 } = {}) {
+  if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_JWK || !subscription || !subscription.endpoint) {
+    return { sent: false, configured: false };
+  }
+  try {
+    const endpointOrigin = new URL(subscription.endpoint).origin;
+    const enc = new TextEncoder();
+    const header = bytesToBase64Url(enc.encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
+    const payload = bytesToBase64Url(
+      enc.encode(
+        JSON.stringify({
+          aud: endpointOrigin,
+          exp: Math.floor(Date.now() / 1000) + 43200,
+          sub: 'mailto:threads@xthreads.app',
+        })
+      )
+    );
+    const unsigned = `${header}.${payload}`;
+    const privJwk = typeof env.VAPID_PRIVATE_JWK === 'string'
+      ? JSON.parse(env.VAPID_PRIVATE_JWK)
+      : env.VAPID_PRIVATE_JWK;
+    const key = await crypto.subtle.importKey(
+      'jwk',
+      privJwk,
+      { name: 'ECDSA', namedCurve: 'P-256' },
+      false,
+      ['sign']
+    );
+    const sigBuf = await crypto.subtle.sign(
+      { name: 'ECDSA', hash: 'SHA-256' },
+      key,
+      enc.encode(unsigned)
+    );
+    const jwt = `${unsigned}.${bytesToBase64Url(new Uint8Array(sigBuf))}`;
+    const res = await fetch(subscription.endpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: `vapid t=${jwt}, k=${env.VAPID_PUBLIC_KEY}`,
+        TTL: String(ttl),
+        Urgency: urgency,
+        'Content-Length': '0',
+      },
+    });
+    return {
+      sent: res.ok,
+      configured: true,
+      status: res.status,
+      gone: res.status === 404 || res.status === 410,
+    };
+  } catch {
+    return { sent: false, configured: true, status: 0, gone: false };
+  }
+}
+
+async function triggerPushForFingerprint(env, fp, hint) {
+  const normFp = String(fp || '').trim().toLowerCase();
+  if (!/^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(normFp)) {
+    return { sent: false };
+  }
+  const subKey = `pushsub:${normFp}`;
+  const raw = await env.THREADS_RELAY.get(subKey);
+  if (!raw) return { sent: false, subscribed: false };
+  let sub;
+  try {
+    sub = JSON.parse(raw);
+  } catch {
+    return { sent: false };
+  }
+  const cleanHint = {
+    kind: hint && hint.kind === 'call' ? 'call' : 'message',
+    channelId: hint && typeof hint.channelId === 'string' ? hint.channelId : '',
+    ts: Date.now(),
+  };
+  await env.THREADS_RELAY.put(`pushhint:${normFp}`, JSON.stringify(cleanHint), {
+    expirationTtl: 60,
+  });
+  const res = await sendWebPush(env, sub, {
+    urgency: cleanHint.kind === 'call' ? 'high' : 'normal',
+    ttl: cleanHint.kind === 'call' ? 60 : 3600,
+  });
+  if (res.gone) {
+    await env.THREADS_RELAY.delete(subKey);
+  }
+  return res;
 }
 
 async function computePublicKeyFingerprint(publicJwk) {
@@ -697,6 +794,241 @@ export default {
         return json({ ok: true, id: entry.id, count: next.length });
       }
 
+      return json({ error: 'Method not allowed' }, 405);
+    }
+
+    // Zero-knowledge Web Push (VAPID) endpoints for locked-phone wake-ups
+    if (url.pathname === '/push/vapid-key' && request.method === 'GET') {
+      const configured = Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_JWK);
+      return json({
+        ok: true,
+        configured,
+        publicKey: configured ? String(env.VAPID_PUBLIC_KEY) : '',
+      });
+    }
+
+    if (url.pathname === '/push/subscribe' && request.method === 'POST') {
+      const ipHash = await hashIpShort(request);
+      if (!(await checkRateLimit(env, ipHash, 'pushsub', RATE_LIMIT_RELAY_PER_HOUR))) {
+        return json({ error: 'Rate limit reached. Please try again later.' }, 429);
+      }
+      let body;
+      try {
+        body = JSON.parse(await request.text());
+      } catch {
+        return json({ error: 'Invalid JSON' }, 400);
+      }
+      const fp = body && typeof body.fingerprint === 'string' ? body.fingerprint.trim().toLowerCase() : '';
+      const endpoint =
+        body && body.subscription && typeof body.subscription.endpoint === 'string'
+          ? body.subscription.endpoint.trim()
+          : '';
+      if (!/^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(fp) || !endpoint.startsWith('https://') || endpoint.length > 2048) {
+        return json({ error: 'Valid fingerprint and HTTPS push endpoint required' }, 400);
+      }
+      await env.THREADS_RELAY.put(`pushsub:${fp}`, JSON.stringify({ endpoint }), {
+        expirationTtl: PUSH_SUB_TTL_SECONDS,
+      });
+      return json({ ok: true });
+    }
+
+    if (url.pathname === '/push/unsubscribe' && request.method === 'POST') {
+      let body;
+      try {
+        body = JSON.parse(await request.text());
+      } catch {
+        return json({ error: 'Invalid JSON' }, 400);
+      }
+      const fp = body && typeof body.fingerprint === 'string' ? body.fingerprint.trim().toLowerCase() : '';
+      if (!/^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(fp)) {
+        return json({ error: 'Valid fingerprint required' }, 400);
+      }
+      await env.THREADS_RELAY.delete(`pushsub:${fp}`);
+      await env.THREADS_RELAY.delete(`pushhint:${fp}`);
+      return json({ ok: true });
+    }
+
+    const pushHintMatch = url.pathname.match(/^\/push\/hint\/([a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4})$/i);
+    if (pushHintMatch && request.method === 'GET') {
+      const fp = pushHintMatch[1].toLowerCase();
+      const raw = await env.THREADS_RELAY.get(`pushhint:${fp}`);
+      let hint = null;
+      if (raw) {
+        try {
+          hint = JSON.parse(raw);
+        } catch {
+          hint = null;
+        }
+      }
+      return json({ ok: true, hint });
+    }
+
+    if (url.pathname === '/push/notify' && request.method === 'POST') {
+      const ipHash = await hashIpShort(request);
+      if (!(await checkRateLimit(env, ipHash, 'pushnotify', RATE_LIMIT_RELAY_PER_HOUR))) {
+        return json({ error: 'Rate limit reached. Please try again later.' }, 429);
+      }
+      let body;
+      try {
+        body = JSON.parse(await request.text());
+      } catch {
+        return json({ error: 'Invalid JSON' }, 400);
+      }
+      const toFp = body && typeof body.toFp === 'string' ? body.toFp.trim().toLowerCase() : '';
+      const kind = body && body.kind === 'call' ? 'call' : 'message';
+      const channelId = body && typeof body.channelId === 'string' ? body.channelId.trim() : '';
+      if (!/^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(toFp)) {
+        return json({ error: 'Valid recipient fingerprint required' }, 400);
+      }
+      const res = await triggerPushForFingerprint(env, toFp, { kind, channelId });
+      return json({ ok: true, ...res });
+    }
+
+    // Zero-knowledge 1-on-1 WebRTC audio call signaling endpoints
+    const callInboxMatch = url.pathname.match(/^\/call-inbox\/([a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4})$/i);
+    if (callInboxMatch && request.method === 'GET') {
+      const fp = callInboxMatch[1].toLowerCase();
+      const raw = await env.THREADS_RELAY.get(`callring:${fp}`);
+      let ring = null;
+      if (raw) {
+        try {
+          ring = JSON.parse(raw);
+        } catch {
+          ring = null;
+        }
+      }
+      return json({ ok: true, ring });
+    }
+
+    const callNudgeMatch = url.pathname.match(/^\/call\/([a-f0-9]{32,64})\/nudge$/i);
+    if (callNudgeMatch && request.method === 'POST') {
+      const ipHash = await hashIpShort(request);
+      if (!(await checkRateLimit(env, ipHash, 'call', RATE_LIMIT_CALLS_PER_HOUR))) {
+        return json({ error: 'Too many call attempts. Please slow down.' }, 429);
+      }
+      const chId = callNudgeMatch[1].toLowerCase();
+      const raw = await env.THREADS_RELAY.get(`call:${chId}`);
+      if (raw) {
+        try {
+          const sig = JSON.parse(raw);
+          if (sig && sig.state === 'ringing' && sig.calleeFp) {
+            await triggerPushForFingerprint(env, sig.calleeFp, { kind: 'call', channelId: chId });
+          }
+        } catch {
+          // ignore
+        }
+      }
+      return json({ ok: true });
+    }
+
+    const callMatch = url.pathname.match(/^\/call\/([a-f0-9]{32,64})$/i);
+    if (callMatch) {
+      const chId = callMatch[1].toLowerCase();
+      const callKey = `call:${chId}`;
+      if (request.method === 'GET') {
+        const raw = await env.THREADS_RELAY.get(callKey);
+        let signal = null;
+        if (raw) {
+          try {
+            signal = JSON.parse(raw);
+          } catch {
+            signal = null;
+          }
+        }
+        return json({ ok: true, signal });
+      }
+      if (request.method === 'POST') {
+        const ipHash = await hashIpShort(request);
+        if (!(await checkRateLimit(env, ipHash, 'call', RATE_LIMIT_CALLS_PER_HOUR))) {
+          return json({ error: 'Too many call attempts. Please slow down.' }, 429);
+        }
+        const text = await request.text();
+        if (text.length > MAX_CALL_BODY_BYTES) {
+          return json({ error: 'Call signal too large' }, 413);
+        }
+        let body;
+        try {
+          body = JSON.parse(text);
+        } catch {
+          return json({ error: 'Invalid JSON' }, 400);
+        }
+        const callId = body && typeof body.callId === 'string' ? body.callId.trim() : '';
+        const stateVal = body && typeof body.state === 'string' ? body.state.trim() : '';
+        if (!callId || !['ringing', 'answered', 'ended', 'declined'].includes(stateVal)) {
+          return json({ error: 'Valid callId and state required' }, 400);
+        }
+        const existingRaw = await env.THREADS_RELAY.get(callKey);
+        let existing = null;
+        if (existingRaw) {
+          try {
+            existing = JSON.parse(existingRaw);
+          } catch {
+            existing = null;
+          }
+        }
+        const now = Date.now();
+        if (stateVal === 'ringing') {
+          const calleeFp = typeof body.calleeFp === 'string' ? body.calleeFp.trim().toLowerCase() : '';
+          const callerFp = typeof body.callerFp === 'string' ? body.callerFp.trim().toLowerCase() : '';
+          if (!body.offerEnvelope || !body.offerEnvelope.encrypted || !/^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(calleeFp)) {
+            return json({ error: 'Encrypted offerEnvelope and valid calleeFp required' }, 400);
+          }
+          const rec = {
+            callId,
+            state: 'ringing',
+            offerEnvelope: {
+              encrypted: true,
+              iv: String(body.offerEnvelope.iv),
+              data: String(body.offerEnvelope.data),
+            },
+            calleeFp,
+            callerFp,
+            updatedAt: now,
+          };
+          await env.THREADS_RELAY.put(callKey, JSON.stringify(rec), { expirationTtl: CALL_TTL_SECONDS });
+          await env.THREADS_RELAY.put(
+            `callring:${calleeFp}`,
+            JSON.stringify({ channelId: chId, callId, callerFp, ts: now }),
+            { expirationTtl: CALL_RING_TTL_SECONDS }
+          );
+          await triggerPushForFingerprint(env, calleeFp, { kind: 'call', channelId: chId });
+          return json({ ok: true, state: 'ringing' });
+        }
+        if (stateVal === 'answered') {
+          if (!existing || existing.callId !== callId) {
+            return json({ error: 'Call no longer active' }, 404);
+          }
+          if (!body.answerEnvelope || !body.answerEnvelope.encrypted) {
+            return json({ error: 'Encrypted answerEnvelope required' }, 400);
+          }
+          const rec = {
+            ...existing,
+            state: 'answered',
+            answerEnvelope: {
+              encrypted: true,
+              iv: String(body.answerEnvelope.iv),
+              data: String(body.answerEnvelope.data),
+            },
+            updatedAt: now,
+          };
+          await env.THREADS_RELAY.put(callKey, JSON.stringify(rec), { expirationTtl: CALL_TTL_SECONDS });
+          if (existing.calleeFp) {
+            await env.THREADS_RELAY.delete(`callring:${existing.calleeFp}`);
+          }
+          return json({ ok: true, state: 'answered' });
+        }
+        // ended | declined
+        const rec = {
+          ...(existing && existing.callId === callId ? existing : { callId }),
+          state: stateVal,
+          updatedAt: now,
+        };
+        await env.THREADS_RELAY.put(callKey, JSON.stringify(rec), { expirationTtl: 60 });
+        if (existing && existing.calleeFp) {
+          await env.THREADS_RELAY.delete(`callring:${existing.calleeFp}`);
+        }
+        return json({ ok: true, state: stateVal });
+      }
       return json({ error: 'Method not allowed' }, 405);
     }
 

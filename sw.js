@@ -1,4 +1,5 @@
-const CACHE_NAME = 'threads-pwa-v298';
+const CACHE_NAME = 'threads-pwa-v299';
+const PUSH_META_CACHE = 'threads-push-meta';
 const ASSETS = [
   './',
   './index.html',
@@ -16,6 +17,7 @@ const ASSETS = [
   './chain.js',
   './sync.js',
   './publish.js',
+  './call.js',
   './app.js',
   './directory.js',
   './intros.js',
@@ -46,7 +48,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((key) => key !== CACHE_NAME)
+          .filter((key) => key !== CACHE_NAME && key !== PUSH_META_CACHE)
           .map((key) => caches.delete(key))
       )
     )
@@ -90,5 +92,90 @@ self.addEventListener('fetch', (event) => {
         return response;
       })
       .catch(() => caches.match(event.request))
+  );
+});
+
+self.addEventListener('push', (event) => {
+  event.waitUntil(
+    (async () => {
+      let hint = null;
+      try {
+        const metaCache = await caches.open(PUSH_META_CACHE);
+        const metaRes = await metaCache.match('/__push_meta__');
+        if (metaRes) {
+          const meta = await metaRes.json();
+          if (meta && meta.fp && meta.relayUrl) {
+            const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+            const timer = ctrl ? setTimeout(() => ctrl.abort(), 3000) : null;
+            try {
+              const res = await fetch(
+                `${String(meta.relayUrl).replace(/\/+$/, '')}/push/hint/${encodeURIComponent(meta.fp)}`,
+                { cache: 'no-store', ...(ctrl ? { signal: ctrl.signal } : {}) }
+              );
+              if (res.ok) {
+                const data = await res.json();
+                if (data && data.hint) hint = data.hint;
+              }
+            } finally {
+              if (timer) clearTimeout(timer);
+            }
+          }
+        }
+      } catch {
+        // always fall through to showNotification (required by iOS Safari)
+      }
+
+      if (hint && hint.kind === 'call') {
+        const ch = encodeURIComponent(hint.channelId || '');
+        await self.registration.showNotification('📞 Incoming audio call', {
+          body: 'Tap to answer in Threads',
+          icon: './icon.svg',
+          badge: './icon.svg',
+          tag: 'threads-call',
+          renotify: true,
+          requireInteraction: true,
+          vibrate: [300, 150, 300, 150, 300],
+          data: {
+            url: `./index.html?action=call&channel=${ch}`,
+            kind: 'call',
+            channelId: hint.channelId || '',
+          },
+        });
+      } else {
+        await self.registration.showNotification('Threads', {
+          body: 'New encrypted message',
+          icon: './icon.svg',
+          badge: './icon.svg',
+          tag: 'threads-msg',
+          renotify: true,
+          data: { url: './index.html', kind: 'message' },
+        });
+      }
+    })()
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const data = (event.notification && event.notification.data) || {};
+  const targetUrl = data.url || './index.html';
+  event.waitUntil(
+    (async () => {
+      const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      for (const client of list) {
+        if ('focus' in client) {
+          await client.focus();
+          client.postMessage({
+            type: 'threads-push-open',
+            kind: data.kind || 'message',
+            channelId: data.channelId || '',
+          });
+          return;
+        }
+      }
+      if (self.clients.openWindow) {
+        await self.clients.openWindow(targetUrl);
+      }
+    })()
   );
 });

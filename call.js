@@ -1,0 +1,806 @@
+(() => {
+  'use strict';
+
+  const ICE_SERVERS = [
+    { urls: 'stun:stun.cloudflare.com:3478' },
+    { urls: 'stun:stun.l.google.com:19302' },
+  ];
+  const PUSH_META_CACHE = 'threads-push-meta';
+  const RING_TIMEOUT_MS = 40000;
+  const STALE_RING_MS = 55000;
+  const ICE_WAIT_MS = 2500;
+
+  let hooks = null;
+  let overlayEl = null;
+  let peerNameEl = null;
+  let statusEl = null;
+  let acceptBtn = null;
+  let declineBtn = null;
+  let muteBtn = null;
+  let hangupBtn = null;
+  let remoteAudioEl = null;
+
+  let callState = 'idle'; // idle | outgoing | incoming | connecting | active
+  let currentThread = null;
+  let currentCallId = '';
+  let currentChannelId = '';
+  let currentRole = ''; // caller | callee
+  let pendingOfferSdp = '';
+  let peerConnection = null;
+  let localStream = null;
+  let isMuted = false;
+  let connectedAt = 0;
+
+  let pollTimer = null;
+  let durationTimer = null;
+  let timeoutTimer = null;
+  let nudgeTimers = [];
+  let ringCtx = null;
+  let ringInterval = null;
+  const handledCallIds = new Set();
+
+  function b64UrlToUint8Array(str) {
+    const pad = str.length % 4 === 0 ? '' : '='.repeat(4 - (str.length % 4));
+    const b64 = str.replace(/-/g, '+').replace(/_/g, '/') + pad;
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function cleanUrl(url) {
+    return String(url || '').trim().replace(/\/+$/, '');
+  }
+
+  function formatDuration(ms) {
+    const totalSec = Math.max(0, Math.floor(ms / 1000));
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+
+  function createCallId() {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    return `call-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+
+  function playToneBurst(freqs, durationSec) {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!ringCtx || ringCtx.state === 'closed') ringCtx = new AudioCtx();
+      if (ringCtx.state === 'suspended') ringCtx.resume().catch(() => {});
+      const now = ringCtx.currentTime;
+      const gain = ringCtx.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.exponentialRampToValueAtTime(0.09, now + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
+      gain.connect(ringCtx.destination);
+      for (const f of freqs) {
+        const osc = ringCtx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(f, now);
+        osc.connect(gain);
+        osc.start(now);
+        osc.stop(now + durationSec + 0.02);
+      }
+    } catch {
+      // autoplay blocked or Web Audio unavailable
+    }
+  }
+
+  function startRingtone(mode) {
+    stopRingtone();
+    if (mode === 'incoming') {
+      playToneBurst([440, 480], 0.6);
+      ringInterval = setInterval(() => playToneBurst([440, 480], 0.6), 2200);
+    } else if (mode === 'outgoing') {
+      playToneBurst([425], 0.5);
+      ringInterval = setInterval(() => playToneBurst([425], 0.5), 2800);
+    }
+  }
+
+  function stopRingtone() {
+    if (ringInterval) {
+      clearInterval(ringInterval);
+      ringInterval = null;
+    }
+    if (ringCtx) {
+      try {
+        ringCtx.close();
+      } catch {
+        // ignore
+      }
+      ringCtx = null;
+    }
+  }
+
+  function clearTimers() {
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+    if (durationTimer) {
+      clearInterval(durationTimer);
+      durationTimer = null;
+    }
+    if (timeoutTimer) {
+      clearTimeout(timeoutTimer);
+      timeoutTimer = null;
+    }
+    for (const t of nudgeTimers) clearTimeout(t);
+    nudgeTimers = [];
+  }
+
+  function updateOverlay() {
+    if (!overlayEl) return;
+    if (callState === 'idle') {
+      overlayEl.hidden = true;
+      overlayEl.removeAttribute('data-state');
+      return;
+    }
+    overlayEl.hidden = false;
+    overlayEl.setAttribute('data-state', callState);
+
+    const peerLabel =
+      (currentThread && currentThread.contactMeta && currentThread.contactMeta.name) ||
+      (currentThread && currentThread.title) ||
+      'Contact';
+    if (peerNameEl) peerNameEl.textContent = peerLabel;
+
+    if (statusEl) {
+      if (callState === 'outgoing') statusEl.textContent = 'Ringing…';
+      else if (callState === 'incoming') statusEl.textContent = 'Incoming audio call';
+      else if (callState === 'connecting') statusEl.textContent = 'Connecting…';
+      else if (callState === 'active') statusEl.textContent = formatDuration(Date.now() - connectedAt);
+    }
+
+    if (acceptBtn) acceptBtn.hidden = callState !== 'incoming';
+    if (declineBtn) declineBtn.hidden = callState !== 'incoming';
+    if (muteBtn) {
+      muteBtn.hidden = callState !== 'outgoing' && callState !== 'connecting' && callState !== 'active';
+      muteBtn.setAttribute('aria-pressed', isMuted ? 'true' : 'false');
+      muteBtn.textContent = isMuted ? 'Unmute' : 'Mute';
+    }
+    if (hangupBtn) hangupBtn.hidden = callState === 'incoming';
+  }
+
+  function waitForIceGathering(pc, timeoutMs = ICE_WAIT_MS) {
+    if (pc.iceGatheringState === 'complete') return Promise.resolve();
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        pc.removeEventListener('icegatheringstatechange', onChange);
+        resolve();
+      };
+      const onChange = () => {
+        if (pc.iceGatheringState === 'complete') finish();
+      };
+      const timer = setTimeout(finish, timeoutMs);
+      pc.addEventListener('icegatheringstatechange', onChange);
+    });
+  }
+
+  async function requestMic() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      throw new Error('Microphone access is not available in this browser.');
+    }
+    return navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+      video: false,
+    });
+  }
+
+  function createPeer() {
+    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    pc.ontrack = (ev) => {
+      if (remoteAudioEl && ev.streams && ev.streams[0]) {
+        remoteAudioEl.srcObject = ev.streams[0];
+        remoteAudioEl.play().catch(() => {});
+      }
+      if (callState === 'connecting' || callState === 'outgoing') {
+        enterActiveState();
+      }
+    };
+    pc.onconnectionstatechange = () => {
+      const s = pc.connectionState;
+      if (s === 'connected' && callState !== 'active') {
+        enterActiveState();
+      } else if (s === 'failed' || s === 'closed') {
+        if (callState !== 'idle') {
+          hangupCall({ silent: true, reason: s === 'failed' ? 'Connection failed' : 'Call ended' });
+        }
+      } else if (s === 'disconnected' && callState === 'active') {
+        setTimeout(() => {
+          if (peerConnection === pc && pc.connectionState === 'disconnected') {
+            hangupCall({ silent: true, reason: 'Call disconnected' });
+          }
+        }, 4000);
+      }
+    };
+    return pc;
+  }
+
+  function enterActiveState() {
+    if (callState === 'active') return;
+    stopRingtone();
+    if (timeoutTimer) {
+      clearTimeout(timeoutTimer);
+      timeoutTimer = null;
+    }
+    for (const t of nudgeTimers) clearTimeout(t);
+    nudgeTimers = [];
+    callState = 'active';
+    connectedAt = Date.now();
+    updateOverlay();
+    if (durationTimer) clearInterval(durationTimer);
+    durationTimer = setInterval(() => {
+      if (callState === 'active' && statusEl) {
+        statusEl.textContent = formatDuration(Date.now() - connectedAt);
+      }
+    }, 1000);
+  }
+
+  async function postSignal(relayUrl, channelId, body) {
+    const res = await fetch(`${cleanUrl(relayUrl)}/call/${encodeURIComponent(channelId)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    return res;
+  }
+
+  async function fetchSignal(relayUrl, channelId) {
+    const res = await fetch(`${cleanUrl(relayUrl)}/call/${encodeURIComponent(channelId)}?_=${Date.now()}`, {
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    return data && data.signal ? data.signal : null;
+  }
+
+  function cleanupCallResources() {
+    stopRingtone();
+    clearTimers();
+    if (peerConnection) {
+      try {
+        peerConnection.onconnectionstatechange = null;
+        peerConnection.ontrack = null;
+        peerConnection.close();
+      } catch {
+        // ignore
+      }
+      peerConnection = null;
+    }
+    if (localStream) {
+      for (const track of localStream.getTracks()) {
+        try {
+          track.stop();
+        } catch {
+          // ignore
+        }
+      }
+      localStream = null;
+    }
+    if (remoteAudioEl) {
+      remoteAudioEl.srcObject = null;
+    }
+    isMuted = false;
+    pendingOfferSdp = '';
+    connectedAt = 0;
+  }
+
+  async function hangupCall({ silent = false, reason = '' } = {}) {
+    if (callState === 'idle') return;
+    const prevState = callState;
+    const thread = currentThread;
+    const role = currentRole;
+    const callId = currentCallId;
+    const chId = currentChannelId;
+    const wasConnected = connectedAt > 0;
+    const durationMs = wasConnected ? Date.now() - connectedAt : 0;
+    const relayUrl = hooks && hooks.getRelayUrl ? cleanUrl(hooks.getRelayUrl()) : '';
+
+    if (callId) handledCallIds.add(callId);
+    callState = 'idle';
+    currentThread = null;
+    currentCallId = '';
+    currentChannelId = '';
+    currentRole = '';
+    cleanupCallResources();
+    updateOverlay();
+
+    if (!silent && relayUrl && chId && callId) {
+      postSignal(relayUrl, chId, { callId, state: 'ended' }).catch(() => {});
+    }
+
+    if (thread && role === 'caller' && hooks && hooks.logCallMessage) {
+      let summary = '';
+      if (wasConnected) {
+        summary = `📞 Audio call · ${formatDuration(durationMs)}`;
+      } else if (reason === 'declined') {
+        summary = '📞 Audio call declined';
+      } else if (reason === 'missed') {
+        summary = '📞 Missed audio call';
+      } else if (prevState === 'outgoing') {
+        summary = '📞 Cancelled audio call';
+      }
+      if (summary) {
+        hooks.logCallMessage(thread, summary).catch(() => {});
+      }
+    } else if (reason && hooks && hooks.showToast) {
+      hooks.showToast(reason);
+    }
+  }
+
+  async function startCall(thread) {
+    if (!hooks) return;
+    if (callState !== 'idle') {
+      hooks.showToast('Already in a call.');
+      return;
+    }
+    if (!thread || !thread.isContact || thread.isGroup) {
+      hooks.showToast('Audio calls are available for 1-on-1 contacts.');
+      return;
+    }
+    const relayUrl = cleanUrl(hooks.getRelayUrl());
+    if (!relayUrl) {
+      hooks.showToast('Sync relay is not configured.');
+      return;
+    }
+    const calleeFp = String((thread.contactMeta && thread.contactMeta.publicId) || '')
+      .trim()
+      .toLowerCase();
+    if (!/^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(calleeFp)) {
+      hooks.showToast('Contact Public ID is missing.');
+      return;
+    }
+
+    let ident;
+    try {
+      ident = await hooks.getIdentity();
+    } catch {
+      hooks.showToast('Could not read your identity.');
+      return;
+    }
+    if (!ident || !ident.fingerprint) return;
+
+    try {
+      await hooks.ensureContactSync(thread);
+    } catch (err) {
+      hooks.showToast((err && err.message) || 'Could not initialize encrypted call channel.');
+      return;
+    }
+    if (!thread.sync || !thread.sync.channelId || !thread.sync.syncKey) {
+      hooks.showToast('Send a message first to set up encrypted sync with this contact.');
+      return;
+    }
+
+    try {
+      localStream = await requestMic();
+    } catch (err) {
+      hooks.showToast((err && err.message) || 'Microphone permission denied.');
+      return;
+    }
+
+    const callId = createCallId();
+    handledCallIds.add(callId);
+    currentThread = thread;
+    currentCallId = callId;
+    currentChannelId = thread.sync.channelId;
+    currentRole = 'caller';
+    callState = 'outgoing';
+    isMuted = false;
+    updateOverlay();
+
+    try {
+      peerConnection = createPeer();
+      for (const track of localStream.getTracks()) {
+        peerConnection.addTrack(track, localStream);
+      }
+      const offer = await peerConnection.createOffer({ offerToReceiveAudio: true });
+      await peerConnection.setLocalDescription(offer);
+      await waitForIceGathering(peerConnection, ICE_WAIT_MS);
+
+      const callerFp = ident.fingerprint.toLowerCase();
+      const offerEnvelope = await window.ThreadsCrypto.encryptJSONWithRawKey(thread.sync.syncKey, {
+        type: 'offer',
+        callId,
+        sdp: peerConnection.localDescription.sdp,
+        callerFp,
+        callerName: ident.displayName || callerFp,
+        ts: Date.now(),
+      });
+
+      const res = await postSignal(relayUrl, currentChannelId, {
+        callId,
+        state: 'ringing',
+        offerEnvelope,
+        calleeFp,
+        callerFp,
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => null);
+        throw new Error((errData && errData.error) || 'Could not place call.');
+      }
+
+      startRingtone('outgoing');
+
+      // Send 2 push nudges while waiting so locked phones buzz multiple times
+      for (const delayMs of [6000, 12000]) {
+        const ch = currentChannelId;
+        const cId = callId;
+        const t = setTimeout(() => {
+          if (callState === 'outgoing' && currentCallId === cId) {
+            fetch(`${relayUrl}/call/${encodeURIComponent(ch)}/nudge`, { method: 'POST' }).catch(() => {});
+          }
+        }, delayMs);
+        nudgeTimers.push(t);
+      }
+
+      timeoutTimer = setTimeout(() => {
+        if (callState === 'outgoing' && currentCallId === callId) {
+          hangupCall({ reason: 'missed' });
+        }
+      }, RING_TIMEOUT_MS);
+
+      pollTimer = setInterval(async () => {
+        if (callState !== 'outgoing' && callState !== 'active' && callState !== 'connecting') return;
+        const sig = await fetchSignal(relayUrl, currentChannelId).catch(() => null);
+        if (!sig || sig.callId !== callId) return;
+        if (sig.state === 'declined') {
+          await hangupCall({ silent: true, reason: 'declined' });
+          if (hooks.showToast) hooks.showToast('Call declined');
+          return;
+        }
+        if (sig.state === 'ended') {
+          await hangupCall({ silent: true, reason: 'Call ended' });
+          return;
+        }
+        if (sig.state === 'answered' && sig.answerEnvelope && callState === 'outgoing') {
+          try {
+            const ans = await window.ThreadsCrypto.decryptJSONWithRawKey(
+              thread.sync.syncKey,
+              sig.answerEnvelope
+            );
+            if (ans && ans.sdp && peerConnection && peerConnection.signalingState === 'have-local-offer') {
+              callState = 'connecting';
+              stopRingtone();
+              updateOverlay();
+              await peerConnection.setRemoteDescription({ type: 'answer', sdp: ans.sdp });
+            }
+          } catch {
+            await hangupCall({ reason: 'Could not decrypt call answer' });
+          }
+        }
+      }, 1200);
+    } catch (err) {
+      cleanupCallResources();
+      callState = 'idle';
+      currentThread = null;
+      currentCallId = '';
+      currentChannelId = '';
+      currentRole = '';
+      updateOverlay();
+      hooks.showToast((err && err.message) || 'Could not start audio call.');
+    }
+  }
+
+  async function acceptIncomingCall() {
+    if (callState !== 'incoming' || !currentThread || !pendingOfferSdp) return;
+    const relayUrl = cleanUrl(hooks.getRelayUrl());
+    const thread = currentThread;
+    const callId = currentCallId;
+    const chId = currentChannelId;
+
+    stopRingtone();
+    callState = 'connecting';
+    updateOverlay();
+
+    try {
+      localStream = await requestMic();
+      peerConnection = createPeer();
+      for (const track of localStream.getTracks()) {
+        peerConnection.addTrack(track, localStream);
+      }
+      await peerConnection.setRemoteDescription({ type: 'offer', sdp: pendingOfferSdp });
+      const answer = await peerConnection.createAnswer();
+      await peerConnection.setLocalDescription(answer);
+      await waitForIceGathering(peerConnection, ICE_WAIT_MS);
+
+      const answerEnvelope = await window.ThreadsCrypto.encryptJSONWithRawKey(thread.sync.syncKey, {
+        type: 'answer',
+        callId,
+        sdp: peerConnection.localDescription.sdp,
+        ts: Date.now(),
+      });
+      const res = await postSignal(relayUrl, chId, {
+        callId,
+        state: 'answered',
+        answerEnvelope,
+      });
+      if (!res.ok) throw new Error('Call is no longer active.');
+      if (hooks.openThreadById) hooks.openThreadById(thread.id);
+    } catch (err) {
+      hooks.showToast((err && err.message) || 'Could not answer call.');
+      await hangupCall({ silent: false });
+    }
+  }
+
+  async function declineIncomingCall() {
+    if (callState !== 'incoming') return;
+    const relayUrl = cleanUrl(hooks.getRelayUrl());
+    const callId = currentCallId;
+    const chId = currentChannelId;
+    if (callId) handledCallIds.add(callId);
+    if (relayUrl && chId && callId) {
+      postSignal(relayUrl, chId, { callId, state: 'declined' }).catch(() => {});
+    }
+    callState = 'idle';
+    currentThread = null;
+    currentCallId = '';
+    currentChannelId = '';
+    currentRole = '';
+    cleanupCallResources();
+    updateOverlay();
+  }
+
+  function toggleMute() {
+    if (!localStream) return;
+    isMuted = !isMuted;
+    for (const track of localStream.getAudioTracks()) {
+      track.enabled = !isMuted;
+    }
+    updateOverlay();
+  }
+
+  async function pollIncomingCalls({ channelId = '' } = {}) {
+    if (!hooks || callState !== 'idle') return;
+    const relayUrl = cleanUrl(hooks.getRelayUrl());
+    if (!relayUrl) return;
+    let ident;
+    try {
+      ident = await hooks.getIdentity();
+    } catch {
+      return;
+    }
+    if (!ident || !ident.fingerprint) return;
+    const myFp = ident.fingerprint.toLowerCase();
+
+    let targetCh = String(channelId || '').trim().toLowerCase();
+    if (!targetCh) {
+      try {
+        const res = await fetch(`${relayUrl}/call-inbox/${encodeURIComponent(myFp)}?_=${Date.now()}`, {
+          cache: 'no-store',
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        const ring = data && data.ring;
+        if (!ring || !ring.channelId || (ring.callId && handledCallIds.has(ring.callId))) return;
+        if (ring.ts && Date.now() - Number(ring.ts) > STALE_RING_MS) return;
+        targetCh = String(ring.channelId).toLowerCase();
+      } catch {
+        return;
+      }
+    }
+
+    const threads = hooks.getThreads ? hooks.getThreads() : [];
+    const thread = threads.find((t) => t && t.sync && String(t.sync.channelId || '').toLowerCase() === targetCh);
+    if (!thread || !thread.sync || !thread.sync.syncKey) return;
+
+    const sig = await fetchSignal(relayUrl, targetCh).catch(() => null);
+    if (!sig || sig.state !== 'ringing' || !sig.offerEnvelope || !sig.callId) return;
+    if (handledCallIds.has(sig.callId)) return;
+    if (sig.updatedAt && Date.now() - Number(sig.updatedAt) > STALE_RING_MS) return;
+    if (sig.callerFp && String(sig.callerFp).toLowerCase() === myFp) return;
+
+    try {
+      const offer = await window.ThreadsCrypto.decryptJSONWithRawKey(thread.sync.syncKey, sig.offerEnvelope);
+      if (!offer || !offer.sdp) return;
+
+      handledCallIds.add(sig.callId);
+      currentThread = thread;
+      currentCallId = sig.callId;
+      currentChannelId = targetCh;
+      currentRole = 'callee';
+      pendingOfferSdp = offer.sdp;
+      callState = 'incoming';
+      updateOverlay();
+      startRingtone('incoming');
+
+      pollTimer = setInterval(async () => {
+        if (callState !== 'incoming' && callState !== 'connecting' && callState !== 'active') return;
+        const cur = await fetchSignal(relayUrl, targetCh).catch(() => null);
+        if (!cur || cur.callId !== sig.callId || cur.state === 'ended' || cur.state === 'declined') {
+          await hangupCall({ silent: true, reason: callState === 'incoming' ? 'Missed call' : 'Call ended' });
+        }
+      }, 2000);
+    } catch {
+      // ignore undecryptable signal
+    }
+  }
+
+  // ---------- Web Push Subscription Management ----------
+  function isPushSupported() {
+    return (
+      typeof window !== 'undefined' &&
+      'serviceWorker' in navigator &&
+      'PushManager' in window &&
+      'Notification' in window
+    );
+  }
+
+  async function savePushMeta(fp, relayUrl) {
+    if (!('caches' in window)) return;
+    try {
+      const cache = await caches.open(PUSH_META_CACHE);
+      await cache.put(
+        '/__push_meta__',
+        new Response(JSON.stringify({ fp: String(fp).toLowerCase(), relayUrl: cleanUrl(relayUrl) }), {
+          headers: { 'Content-Type': 'application/json' },
+        })
+      );
+    } catch {
+      // ignore
+    }
+  }
+
+  async function getPushStatus() {
+    const supported = isPushSupported();
+    const permission = supported ? Notification.permission : 'denied';
+    let enabled = false;
+    if (supported) {
+      try {
+        const reg = await navigator.serviceWorker.getRegistration();
+        const sub = reg ? await reg.pushManager.getSubscription() : null;
+        enabled = Boolean(sub) && permission === 'granted';
+      } catch {
+        enabled = false;
+      }
+    }
+    return { supported, enabled, permission };
+  }
+
+  async function enablePushNotifications() {
+    if (!hooks) return { ok: false };
+    if (!isPushSupported()) {
+      const isIos = /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+      hooks.showToast(
+        isIos
+          ? 'On iPhone, tap Share → Add to Home Screen first to enable lock-screen alerts.'
+          : 'Push notifications are not supported in this browser.',
+        5000
+      );
+      return { ok: false, unsupported: true };
+    }
+    const relayUrl = cleanUrl(hooks.getRelayUrl());
+    if (!relayUrl) {
+      hooks.showToast('Sync relay is not configured.');
+      return { ok: false };
+    }
+    let ident;
+    try {
+      ident = await hooks.getIdentity();
+    } catch {
+      return { ok: false };
+    }
+    if (!ident || !ident.fingerprint) return { ok: false };
+
+    let vapidKey = '';
+    try {
+      const res = await fetch(`${relayUrl}/push/vapid-key`, { cache: 'no-store' });
+      const data = res.ok ? await res.json() : null;
+      if (!data || !data.configured || !data.publicKey) {
+        hooks.showToast('Push alerts need VAPID keys set on your Cloudflare Worker first.', 5000);
+        return { ok: false, unconfigured: true };
+      }
+      vapidKey = String(data.publicKey);
+    } catch {
+      hooks.showToast('Could not reach relay server.');
+      return { ok: false };
+    }
+
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') {
+      hooks.showToast('Notification permission denied.');
+      return { ok: false, denied: true };
+    }
+
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: b64UrlToUint8Array(vapidKey),
+        });
+      }
+      const fp = ident.fingerprint.toLowerCase();
+      await savePushMeta(fp, relayUrl);
+      const sRes = await fetch(`${relayUrl}/push/subscribe`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fingerprint: fp, subscription: sub.toJSON() }),
+      });
+      if (!sRes.ok) throw new Error('Relay rejected push subscription.');
+      hooks.showToast('✓ Lock-screen call & message alerts enabled');
+      return { ok: true };
+    } catch (err) {
+      hooks.showToast((err && err.message) || 'Could not enable push alerts.');
+      return { ok: false };
+    }
+  }
+
+  async function disablePushNotifications() {
+    if (!hooks) return { ok: false };
+    const relayUrl = cleanUrl(hooks.getRelayUrl());
+    try {
+      const reg = isPushSupported() ? await navigator.serviceWorker.getRegistration() : null;
+      const sub = reg ? await reg.pushManager.getSubscription() : null;
+      if (sub) await sub.unsubscribe();
+      const ident = await hooks.getIdentity().catch(() => null);
+      if (relayUrl && ident && ident.fingerprint) {
+        await fetch(`${relayUrl}/push/unsubscribe`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ fingerprint: ident.fingerprint.toLowerCase() }),
+        }).catch(() => {});
+      }
+      hooks.showToast('Call & message alerts turned off');
+      return { ok: true };
+    } catch {
+      return { ok: false };
+    }
+  }
+
+  function notifyPeerMessage(peerFp) {
+    if (!hooks || !peerFp) return;
+    const relayUrl = cleanUrl(hooks.getRelayUrl());
+    const cleanFp = String(peerFp).trim().toLowerCase();
+    if (!relayUrl || !/^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(cleanFp)) return;
+    fetch(`${relayUrl}/push/notify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ toFp: cleanFp, kind: 'message' }),
+    }).catch(() => {});
+  }
+
+  function init(configHooks) {
+    hooks = configHooks;
+    overlayEl = document.getElementById('call-overlay');
+    peerNameEl = document.getElementById('call-peer-name');
+    statusEl = document.getElementById('call-status-text');
+    acceptBtn = document.getElementById('call-accept-btn');
+    declineBtn = document.getElementById('call-decline-btn');
+    muteBtn = document.getElementById('call-mute-btn');
+    hangupBtn = document.getElementById('call-hangup-btn');
+    remoteAudioEl = document.getElementById('call-remote-audio');
+
+    if (acceptBtn) acceptBtn.addEventListener('click', acceptIncomingCall);
+    if (declineBtn) declineBtn.addEventListener('click', declineIncomingCall);
+    if (muteBtn) muteBtn.addEventListener('click', toggleMute);
+    if (hangupBtn) hangupBtn.addEventListener('click', () => hangupCall());
+  }
+
+  window.ThreadsCall = {
+    init,
+    startCall,
+    pollIncomingCalls,
+    acceptIncomingCall,
+    declineIncomingCall,
+    hangupCall,
+    toggleMute,
+    isPushSupported,
+    getPushStatus,
+    enablePushNotifications,
+    disablePushNotifications,
+    notifyPeerMessage,
+  };
+})();

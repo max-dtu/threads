@@ -255,6 +255,9 @@
   const el = {
     app: document.getElementById('app'),
     privacyBadgeText: document.getElementById('privacy-badge-text'),
+    pushNotifyBtn: document.getElementById('push-notify-btn'),
+    pushStatusBadge: document.getElementById('push-status-badge'),
+    audioCallBtn: document.getElementById('audio-call-btn'),
     menuPublicIdLabel: document.getElementById('menu-public-id-label'),
     langMenuLabel: document.getElementById('lang-menu-label'),
     themeMenuLabel: document.getElementById('theme-menu-label'),
@@ -1105,6 +1108,9 @@
         ? 'Empty thread'
         : `${count} ${count === 1 ? 'message' : 'messages'}`;
 
+    if (el.audioCallBtn) {
+      el.audioCallBtn.hidden = !(thread && thread.isContact && !thread.isGroup);
+    }
     if (el.chatColBar) {
       el.chatColBar.hidden = activeThreadTab !== 'messages' || (thread.messages || []).length === 0;
     }
@@ -1897,6 +1903,7 @@
       }
 
       if (thread.verifiable && msg.kind === 'system') {
+        const isCallLog = typeof msg.text === 'string' && msg.text.trim().startsWith('📞');
         const isSkills = thread.listingCategory === 'skills';
         const isClub = thread.listingCategory === 'club';
         const isOther = thread.listingCategory === 'other';
@@ -1920,7 +1927,11 @@
 
         const fbAuthor = document.createElement('div');
         fbAuthor.className = 'message-author';
-        fbAuthor.textContent = isIntro ? 'Threads · Family Introductions' : 'Threads · Browse';
+        fbAuthor.textContent = isCallLog
+          ? 'Threads · Call'
+          : isIntro
+            ? 'Threads · Family Introductions'
+            : 'Threads · Browse';
 
         const fbText = document.createElement('div');
         fbText.className = 'message-text';
@@ -1948,7 +1959,7 @@
         fbMeta.appendChild(fbTime);
 
         const isPendingNotice = typeof msg.text === 'string' && msg.text.trim().startsWith('⏳');
-        const showBoardLink = !isPendingNotice && (!isIntro || Boolean(thread.listedOnBoard));
+        const showBoardLink = !isCallLog && !isPendingNotice && (!isIntro || Boolean(thread.listedOnBoard));
         if (showBoardLink) {
           fbBubble.append(fbAuthor, fbText, fbActionWrap, fbMeta);
         } else {
@@ -3908,6 +3919,15 @@
     clearPendingAttachments();
 
     await sendMessageWithAttachments(text, entries, sendOptions);
+    if (
+      window.ThreadsCall &&
+      thread.isContact &&
+      !thread.isGroup &&
+      thread.contactMeta &&
+      thread.contactMeta.publicId
+    ) {
+      window.ThreadsCall.notifyPeerMessage(thread.contactMeta.publicId);
+    }
     el.messageInput.focus();
   }
 
@@ -4185,6 +4205,19 @@
         renderActiveThread({ scrollToBottom: true });
       }
       if (el.messageInput) requestAnimationFrame(() => el.messageInput.focus());
+      return true;
+    }
+    if (action === 'call') {
+      const ch = (params.get('channel') || '').trim().toLowerCase();
+      if (ch) {
+        const matchThread = (state.threads || []).find(
+          (th) => th && th.sync && String(th.sync.channelId || '').toLowerCase() === ch
+        );
+        if (matchThread) selectThread(matchThread.id);
+        if (window.ThreadsCall) {
+          window.ThreadsCall.pollIncomingCalls({ channelId: ch });
+        }
+      }
       return true;
     }
     return false;
@@ -5860,6 +5893,10 @@
         anyChanged = true;
       }
 
+      if (window.ThreadsCall) {
+        window.ThreadsCall.pollIncomingCalls();
+      }
+
       for (const thread of syncedThreads) {
         try {
           // Check if an awaiting intro profile was approved & published by the Trusted Coordinator
@@ -7130,6 +7167,11 @@
     });
 
     el.pinThreadBtn.addEventListener('click', togglePinActiveThread);
+    if (el.audioCallBtn) {
+      el.audioCallBtn.addEventListener('click', () => {
+        if (window.ThreadsCall) window.ThreadsCall.startCall(getActiveThread());
+      });
+    }
     el.putOnChainBtn.addEventListener('click', () => {
       closeDropdowns();
       handlePutOnChainClick();
@@ -7170,6 +7212,14 @@
       }
       if (action === 'lock-now') lockAppNow();
       if (action === 'security-settings') openSecurityModal();
+      if (action === 'toggle-push' && window.ThreadsCall) {
+        window.ThreadsCall.getPushStatus().then(async (st) => {
+          if (st.enabled) await window.ThreadsCall.disablePushNotifications();
+          else await window.ThreadsCall.enablePushNotifications();
+          const next = await window.ThreadsCall.getPushStatus();
+          if (el.pushStatusBadge) el.pushStatusBadge.textContent = next.enabled ? 'On' : 'Off';
+        });
+      }
       if (action === 'publish-settings') openPublishModal({ forceSetup: !(publishConfig && publishConfig.token) });
       if (action === 'identity-settings') openIdentityModal();
       if (action === 'apply-voucher') applyToBecomeVoucher();
@@ -8100,6 +8150,66 @@
       }
       if (pruneEmptyDraftThreads(state.activeThreadId)) {
         persistState();
+      }
+      if (window.ThreadsCall) {
+        window.ThreadsCall.init({
+          getRelayUrl: () => getEffectiveRelayUrl(),
+          getIdentity: () => ensureIdentity(),
+          getThreads: () => state.threads || [],
+          openThreadById: (tid) => {
+            if (state.threads.some((t) => t.id === tid)) selectThread(tid);
+          },
+          ensureContactSync: async (th) => {
+            const relayUrl = getEffectiveRelayUrl();
+            if (!relayUrl || !window.ThreadsSync) throw new Error('Sync relay unavailable.');
+            if (!th.verifiable) {
+              th.verifiable = true;
+              if (!th.genesisHash) th.genesisHash = await window.ThreadsChain.computeGenesisHash(th);
+              th.anchors = th.anchors || [];
+            }
+            await window.ThreadsSync.ensureThreadSyncMeta(th, relayUrl);
+            await window.ThreadsSync.pushThread(th);
+            await persistState();
+            if (th.contactInvitePending) await deliverContactInvite(th);
+          },
+          logCallMessage: async (th, text) => {
+            const me = await ensureIdentity();
+            const node = await window.ThreadsChain.createSignedNode({
+              thread: th,
+              identity: me,
+              text,
+              attachments: [],
+              kind: 'system',
+              ledger: null,
+              id: createId(),
+            });
+            th.messages.push(node);
+            th.updatedAt = node.createdAt;
+            await persistState();
+            renderThreadList();
+            if (state.activeThreadId === th.id) renderActiveThread({ scrollToBottom: true });
+            if (th.sync) syncPushThread(th);
+          },
+          showToast,
+        });
+        window.ThreadsCall.getPushStatus()
+          .then((st) => {
+            if (el.pushStatusBadge) el.pushStatusBadge.textContent = st.enabled ? 'On' : 'Off';
+          })
+          .catch(() => {});
+        if ('serviceWorker' in navigator) {
+          navigator.serviceWorker.addEventListener('message', (ev) => {
+            const msg = ev && ev.data;
+            if (!msg || msg.type !== 'threads-push-open') return;
+            if (msg.kind === 'call' && msg.channelId) {
+              const matchThread = (state.threads || []).find(
+                (t) => t && t.sync && String(t.sync.channelId || '').toLowerCase() === String(msg.channelId).toLowerCase()
+              );
+              if (matchThread) selectThread(matchThread.id);
+              window.ThreadsCall.pollIncomingCalls({ channelId: msg.channelId });
+            }
+          });
+        }
       }
       render();
       updateDocumentTitleUnread();

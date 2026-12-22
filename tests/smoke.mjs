@@ -18,12 +18,14 @@ const JS_FILES = [
   'chain.js',
   'sync.js',
   'publish.js',
+  'call.js',
   'app.js',
   'directory.js',
   'intros.js',
   'circles.js',
   'sw.js',
   'relay/worker.js',
+  'relay/gen-vapid.mjs',
 ];
 
 const JSON_FILES = [
