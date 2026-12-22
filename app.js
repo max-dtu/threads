@@ -153,6 +153,36 @@
         '⚠️ تنبيه: هذه الرسالة الأولى فقط هي التي تُنشر في القائمة العامة بعد توثيقها (ويمكن للجميع رؤيتها). أما جميع الرسائل التالية فتبقى سرّية 100% بينك وبين الولي والمنسّق.\n\n--- بطاقة تعارف عائلية (الرسالة #1 = البطاقة العامة) ---\nمُرسل البطاقة (الشخص نفسه / الولي / المنسّق): \nنوع الملف (رجل / امرأة بسرّية): \nالاسم الأول (أو رمز سري للنساء مثل #W-101): \nالمدينة والفئة العمرية: \nالتعليم والعمل: \nالقيم والتوقعات العائلية: \nالاستعداد للانتقال / السفر: \nالولي / الأب / الأم / كبير العائلة (إلزامي للتوقيع المتبادل): \nالمنسّق المجتمعي / الإمام / كبير العائلة الموثّق (إلزامي قبل النشر): ',
     },
     {
+      id: 'club',
+      name: 'Find a Club or Member',
+      nameAr: 'نادٍ محلي أو البحث عن أعضاء',
+      subtitle: 'Start a local club or find members',
+      subtitleAr: 'إنشاء نادٍ محلي أو البحث عن أعضاء',
+      defaultTitle: 'Local Club',
+      color: '#14b8a6',
+      verifiable: true,
+      starterKind: 'decision',
+      starterDraft:
+        'Club / Group Name: \nLocation (City / Neighborhood): \nTopic / Activity (e.g. Reading, Coding, Football, Study Circle): \nSchedule & Seats (e.g. Saturdays 5pm · 4–6 members): \nWho Can Join / Notes: ',
+      starterDraftAr:
+        'اسم النادي / المجموعة: \nالمدينة / الحي: \nالمجال / النشاط (مثلاً قراءة، برمجة، رياضة، حلقة دراسية): \nالموعد وعدد الأعضاء (مثلاً السبت 5 مساءً · 4–6 أعضاء): \nشروط الانضمام / ملاحظات: ',
+    },
+    {
+      id: 'other',
+      name: 'Other',
+      nameAr: 'إعلان آخر',
+      subtitle: 'General community announcement',
+      subtitleAr: 'إعلان مجتمعي عام',
+      defaultTitle: 'Community Announcement',
+      color: '#64748b',
+      verifiable: true,
+      starterKind: 'message',
+      starterDraft:
+        'Title / Topic: \nLocation (City / Online): \nDetails: \nHow to Reach / Next Steps: ',
+      starterDraftAr:
+        'العنوان / الموضوع: \nالموقع (المدينة / أونلاين): \nالتفاصيل: \nكيفية التواصل / الخطوات التالية: ',
+    },
+    {
       id: 'evidence',
       name: 'Record Evidence / Witness',
       nameAr: 'توثيق دليل / شهادة',
@@ -234,6 +264,8 @@
     dataMenuBtn: document.getElementById('data-menu-btn'),
     dataMenu: document.getElementById('data-menu'),
     newThreadBtn: document.getElementById('new-thread-btn'),
+    announceBtn: document.getElementById('announce-btn'),
+    announceMenu: document.getElementById('announce-menu'),
     myRepoBtn: document.getElementById('my-repo-btn'),
     contactsTabBtn: document.getElementById('contacts-tab-btn'),
     addContactDialog: document.getElementById('add-contact-dialog'),
@@ -2916,6 +2948,8 @@
         template.id === 'aid' ||
         template.id === 'donation' ||
         template.id === 'family_essentials' ||
+        template.id === 'club' ||
+        template.id === 'other' ||
         template.id === 'intro')
     );
     const listingCat = isListingTpl
@@ -2927,7 +2961,11 @@
             ? 'family_essentials'
             : template.id === 'donation'
               ? 'funds'
-              : 'equipment'
+              : template.id === 'club'
+                ? 'club'
+                : template.id === 'other'
+                  ? 'other'
+                  : 'equipment'
       : '';
     const preListingId = isListingTpl ? `${threadId.slice(0, 8)}-${now.toString(36).slice(-4)}` : '';
     const initialTitle = isListingTpl
@@ -2935,7 +2973,11 @@
         ? `service/sell ${preListingId}`
         : listingCat === 'intro'
           ? `intro ${preListingId}`
-          : `donation ${preListingId}`
+          : listingCat === 'club'
+            ? `club ${preListingId}`
+            : listingCat === 'other'
+              ? `other ${preListingId}`
+              : `donation ${preListingId}`
       : title.trim();
 
     const thread = {
@@ -3341,6 +3383,10 @@
         /^اسم البائع[^:]*:\s*(.+)$/i,
         /^School\s*\/\s*Organization[^:]*:\s*(.+)$/i,
         /^اسم المدرسة[^:]*:\s*(.+)$/i,
+        /^Club\s*\/\s*Group[^:]*:\s*(.+)$/i,
+        /^اسم النادي[^:]*:\s*(.+)$/i,
+        /^Title\s*\/\s*Topic[^:]*:\s*(.+)$/i,
+        /^العنوان[^:]*:\s*(.+)$/i,
         /^Circle\s*\/\s*Cooperative[^:]*:\s*(.+)$/i,
       ]) || thread.title;
     const locVal =
@@ -3355,6 +3401,10 @@
         /^الخدمة أو المنتج[^:]*:\s*(.+)$/i,
         /^Equipment Requested[^:]*:\s*(.+)$/i,
         /^المعدات المطلوبة[^:]*:\s*(.+)$/i,
+        /^Topic\s*\/\s*Activity[^:]*:\s*(.+)$/i,
+        /^المجال[^:]*:\s*(.+)$/i,
+        /^Details[^:]*:\s*(.+)$/i,
+        /^التفاصيل[^:]*:\s*(.+)$/i,
         /^Goal[^:]*:\s*(.+)$/i,
         /^الهدف[^:]*:\s*(.+)$/i,
       ]) || nameVal;
@@ -7080,6 +7130,98 @@
     if (el.composerTemplatesMenu) {
       el.composerTemplatesMenu.addEventListener('beforetoggle', (e) => {
         if (e.newState === 'open') renderComposerTemplatesMenu();
+      });
+    }
+
+    let announceLang = 'en';
+    const ANNOUNCE_ITEMS = [
+      {
+        id: 'aid',
+        name: 'Donations',
+        nameAr: 'التبرعات',
+        sub: 'Request equipment, laptops, or aid',
+        subAr: 'طلب معدات أو أجهزة لابتوب أو مساعدات',
+      },
+      {
+        id: 'skills',
+        name: 'Services & Goods',
+        nameAr: 'خدمات ومنتجات',
+        sub: 'Teaching, skills & handmade goods',
+        subAr: 'تدريس ومهارات ومنتجات يدوية',
+      },
+      {
+        id: 'club',
+        name: 'Find a Club or Member',
+        nameAr: 'نادٍ محلي أو البحث عن أعضاء',
+        sub: 'Start a local club or find members',
+        subAr: 'إنشاء نادٍ محلي أو البحث عن أعضاء',
+      },
+      {
+        id: 'other',
+        name: 'Other',
+        nameAr: 'أخرى',
+        sub: 'General community announcement',
+        subAr: 'إعلان مجتمعي عام',
+      },
+    ];
+    function renderAnnounceMenu() {
+      if (!el.announceMenu) return;
+      el.announceMenu.replaceChildren();
+      const mkBtn = (code, label) =>
+        h(
+          'button',
+          {
+            type: 'button',
+            className: announceLang === code ? 'btn-primary small' : 'btn-secondary small',
+            style: 'flex:1;padding:4px 8px;font-size:.76rem',
+            onclick: (ev) => {
+              ev.stopPropagation();
+              announceLang = code;
+              renderAnnounceMenu();
+            },
+          },
+          label
+        );
+      el.announceMenu.appendChild(
+        h(
+          'div',
+          { style: 'padding:4px 8px 6px;font-size:.76rem;font-weight:700;color:var(--text-secondary)' },
+          announceLang === 'ar' ? 'نشر إعلان في التصفّح' : 'Make Announcement'
+        )
+      );
+      el.announceMenu.appendChild(
+        h(
+          'div',
+          { style: 'display:flex;gap:4px;padding:2px 4px 6px;border-bottom:1px solid var(--border);margin-bottom:4px' },
+          mkBtn('en', 'English'),
+          mkBtn('ar', 'العربية')
+        )
+      );
+      const isAr = announceLang === 'ar';
+      for (const item of ANNOUNCE_ITEMS) {
+        el.announceMenu.appendChild(
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'composer-template-item',
+              role: 'menuitem',
+              dir: isAr ? 'rtl' : 'ltr',
+              style: isAr ? 'text-align:right' : '',
+              onclick: async () => {
+                if (el.announceMenu.hidePopover) el.announceMenu.hidePopover();
+                await startFromTemplate(item.id, announceLang);
+              },
+            },
+            h('strong', null, isAr ? item.nameAr : item.name),
+            h('span', null, isAr ? item.subAr : item.sub)
+          )
+        );
+      }
+    }
+    if (el.announceMenu) {
+      el.announceMenu.addEventListener('beforetoggle', (e) => {
+        if (e.newState === 'open') renderAnnounceMenu();
       });
     }
     el.cancelRecordBtn.addEventListener('click', () => stopRecording(false));

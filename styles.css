@@ -1219,6 +1219,11 @@ textarea:focus-visible {
   color: var(--text-primary);
 }
 
+.announce-popover {
+  margin: 56px auto auto 14px;
+  width: 268px;
+}
+
 .composer-help-pop {
   width: 320px;
   max-height: 60vh;
