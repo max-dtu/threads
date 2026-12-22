@@ -7,7 +7,7 @@
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Headers': 'Content-Type, X-Write-Token, X-Push-Token',
 };
 
 const MAX_BODY_BYTES = 10 * 1024 * 1024; // 10 MB per encrypted envelope
@@ -202,6 +202,32 @@ async function verifyEcdsaSignature(publicJwk, payload, signatureB64) {
   } catch {
     return false;
   }
+}
+
+async function verifyChannelWriteToken(env, channelId, writeToken) {
+  const chId = String(channelId || '').trim().toLowerCase();
+  const tok = String(writeToken || '').trim();
+  if (!/^[a-f0-9]{32,64}$/.test(chId) || !tok) return false;
+  const raw = await env.THREADS_RELAY.get(chId);
+  if (!raw) return false;
+  try {
+    const rec = JSON.parse(raw);
+    if (!rec || !rec.writeTokenHash) return false;
+    return (await sha256Hex(tok)) === rec.writeTokenHash;
+  } catch {
+    return false;
+  }
+}
+
+async function verifyOwnerAuth(fp, publicJwk, ts, signature, purpose) {
+  const normFp = String(fp || '').trim().toLowerCase();
+  if (!/^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(normFp)) return false;
+  const tsNum = Number(ts);
+  if (!Number.isFinite(tsNum) || Math.abs(Date.now() - tsNum) > 5 * 60 * 1000) return false;
+  if (!publicJwk || !signature) return false;
+  const derived = await computePublicKeyFingerprint(publicJwk);
+  if (!derived || derived.toLowerCase() !== normFp) return false;
+  return verifyEcdsaSignature(publicJwk, `${purpose}:${normFp}:${tsNum}`, signature);
 }
 
 async function verifyListingPoW(itemId, pow, difficultyBits = POW_DIFFICULTY_BITS) {
@@ -823,10 +849,21 @@ export default {
         body && body.subscription && typeof body.subscription.endpoint === 'string'
           ? body.subscription.endpoint.trim()
           : '';
-      if (!/^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(fp) || !endpoint.startsWith('https://') || endpoint.length > 2048) {
-        return json({ error: 'Valid fingerprint and HTTPS push endpoint required' }, 400);
+      const hintTokenHash =
+        body && typeof body.hintTokenHash === 'string' ? body.hintTokenHash.trim().toLowerCase() : '';
+      if (
+        !/^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(fp) ||
+        !endpoint.startsWith('https://') ||
+        endpoint.length > 2048 ||
+        !/^[a-f0-9]{64}$/.test(hintTokenHash)
+      ) {
+        return json({ error: 'Valid fingerprint, hintTokenHash, and HTTPS push endpoint required' }, 400);
       }
-      await env.THREADS_RELAY.put(`pushsub:${fp}`, JSON.stringify({ endpoint }), {
+      const authed = await verifyOwnerAuth(fp, body.publicJwk, body.ts, body.signature, 'threads-push-sub-v1');
+      if (!authed) {
+        return json({ error: 'Unauthorized: valid device signature required' }, 403);
+      }
+      await env.THREADS_RELAY.put(`pushsub:${fp}`, JSON.stringify({ endpoint, hintTokenHash }), {
         expirationTtl: PUSH_SUB_TTL_SECONDS,
       });
       return json({ ok: true });
@@ -843,6 +880,10 @@ export default {
       if (!/^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(fp)) {
         return json({ error: 'Valid fingerprint required' }, 400);
       }
+      const authed = await verifyOwnerAuth(fp, body.publicJwk, body.ts, body.signature, 'threads-push-unsub-v1');
+      if (!authed) {
+        return json({ error: 'Unauthorized: valid device signature required' }, 403);
+      }
       await env.THREADS_RELAY.delete(`pushsub:${fp}`);
       await env.THREADS_RELAY.delete(`pushhint:${fp}`);
       return json({ ok: true });
@@ -851,6 +892,20 @@ export default {
     const pushHintMatch = url.pathname.match(/^\/push\/hint\/([a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4})$/i);
     if (pushHintMatch && request.method === 'GET') {
       const fp = pushHintMatch[1].toLowerCase();
+      const token = (request.headers.get('X-Push-Token') || '').trim();
+      if (!token) return json({ error: 'Unauthorized' }, 403);
+      const subRaw = await env.THREADS_RELAY.get(`pushsub:${fp}`);
+      let sub = null;
+      if (subRaw) {
+        try {
+          sub = JSON.parse(subRaw);
+        } catch {
+          sub = null;
+        }
+      }
+      if (!sub || !sub.hintTokenHash || (await sha256Hex(token)) !== sub.hintTokenHash) {
+        return json({ error: 'Unauthorized' }, 403);
+      }
       const raw = await env.THREADS_RELAY.get(`pushhint:${fp}`);
       let hint = null;
       if (raw) {
@@ -876,18 +931,34 @@ export default {
       }
       const toFp = body && typeof body.toFp === 'string' ? body.toFp.trim().toLowerCase() : '';
       const kind = body && body.kind === 'call' ? 'call' : 'message';
-      const channelId = body && typeof body.channelId === 'string' ? body.channelId.trim() : '';
+      const channelId = body && typeof body.channelId === 'string' ? body.channelId.trim().toLowerCase() : '';
+      const writeToken = (body && typeof body.writeToken === 'string' ? body.writeToken : request.headers.get('X-Write-Token') || '').trim();
       if (!/^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(toFp)) {
         return json({ error: 'Valid recipient fingerprint required' }, 400);
+      }
+      if (!(await verifyChannelWriteToken(env, channelId, writeToken))) {
+        return json({ error: 'Unauthorized: valid contact channel token required' }, 403);
       }
       const res = await triggerPushForFingerprint(env, toFp, { kind, channelId });
       return json({ ok: true, ...res });
     }
 
     // Zero-knowledge 1-on-1 WebRTC audio call signaling endpoints
-    const callInboxMatch = url.pathname.match(/^\/call-inbox\/([a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4})$/i);
-    if (callInboxMatch && request.method === 'GET') {
-      const fp = callInboxMatch[1].toLowerCase();
+    if (url.pathname === '/call-inbox' && request.method === 'POST') {
+      let body;
+      try {
+        body = JSON.parse(await request.text());
+      } catch {
+        return json({ error: 'Invalid JSON' }, 400);
+      }
+      const fp = body && typeof body.fingerprint === 'string' ? body.fingerprint.trim().toLowerCase() : '';
+      if (!/^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(fp)) {
+        return json({ error: 'Valid fingerprint required' }, 400);
+      }
+      const authed = await verifyOwnerAuth(fp, body.publicJwk, body.ts, body.signature, 'threads-call-inbox-v1');
+      if (!authed) {
+        return json({ error: 'Unauthorized: valid device signature required' }, 403);
+      }
       const raw = await env.THREADS_RELAY.get(`callring:${fp}`);
       let ring = null;
       if (raw) {
@@ -907,6 +978,17 @@ export default {
         return json({ error: 'Too many call attempts. Please slow down.' }, 429);
       }
       const chId = callNudgeMatch[1].toLowerCase();
+      let body = null;
+      try {
+        const text = await request.text();
+        if (text) body = JSON.parse(text);
+      } catch {
+        body = null;
+      }
+      const writeToken = ((body && typeof body.writeToken === 'string' ? body.writeToken : '') || request.headers.get('X-Write-Token') || '').trim();
+      if (!(await verifyChannelWriteToken(env, chId, writeToken))) {
+        return json({ error: 'Unauthorized' }, 403);
+      }
       const raw = await env.THREADS_RELAY.get(`call:${chId}`);
       if (raw) {
         try {
@@ -926,6 +1008,10 @@ export default {
       const chId = callMatch[1].toLowerCase();
       const callKey = `call:${chId}`;
       if (request.method === 'GET') {
+        const writeToken = (request.headers.get('X-Write-Token') || '').trim();
+        if (!(await verifyChannelWriteToken(env, chId, writeToken))) {
+          return json({ error: 'Unauthorized' }, 403);
+        }
         const raw = await env.THREADS_RELAY.get(callKey);
         let signal = null;
         if (raw) {
@@ -951,6 +1037,10 @@ export default {
           body = JSON.parse(text);
         } catch {
           return json({ error: 'Invalid JSON' }, 400);
+        }
+        const writeToken = ((body && typeof body.writeToken === 'string' ? body.writeToken : '') || request.headers.get('X-Write-Token') || '').trim();
+        if (!(await verifyChannelWriteToken(env, chId, writeToken))) {
+          return json({ error: 'Unauthorized' }, 403);
         }
         const callId = body && typeof body.callId === 'string' ? body.callId.trim() : '';
         const stateVal = body && typeof body.state === 'string' ? body.state.trim() : '';

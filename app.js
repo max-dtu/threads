@@ -3920,7 +3920,7 @@
       thread.contactMeta &&
       thread.contactMeta.publicId
     ) {
-      window.ThreadsCall.notifyPeerMessage(thread.contactMeta.publicId);
+      window.ThreadsCall.notifyPeerMessage(thread.contactMeta.publicId, thread);
     }
     el.messageInput.focus();
   }
@@ -5726,7 +5726,7 @@
             delivered.add(targetFp);
             sentCount += 1;
             if (window.ThreadsCall && typeof window.ThreadsCall.notifyPeerMessage === 'function') {
-              window.ThreadsCall.notifyPeerMessage(targetFp);
+              window.ThreadsCall.notifyPeerMessage(targetFp, thread);
             }
           }
         } catch {

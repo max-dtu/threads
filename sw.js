@@ -1,4 +1,4 @@
-const CACHE_NAME = 'threads-pwa-v302';
+const CACHE_NAME = 'threads-pwa-v303';
 const PUSH_META_CACHE = 'threads-push-meta';
 const ASSETS = [
   './',
@@ -104,13 +104,17 @@ self.addEventListener('push', (event) => {
         const metaRes = await metaCache.match('/__push_meta__');
         if (metaRes) {
           const meta = await metaRes.json();
-          if (meta && meta.fp && meta.relayUrl) {
+          if (meta && meta.fp && meta.relayUrl && meta.hintToken) {
             const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
             const timer = ctrl ? setTimeout(() => ctrl.abort(), 3000) : null;
             try {
               const res = await fetch(
                 `${String(meta.relayUrl).replace(/\/+$/, '')}/push/hint/${encodeURIComponent(meta.fp)}`,
-                { cache: 'no-store', ...(ctrl ? { signal: ctrl.signal } : {}) }
+                {
+                  cache: 'no-store',
+                  headers: { 'X-Push-Token': String(meta.hintToken) },
+                  ...(ctrl ? { signal: ctrl.signal } : {}),
+                }
               );
               if (res.ok) {
                 const data = await res.json();

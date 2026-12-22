@@ -24,7 +24,9 @@
   let currentThread = null;
   let currentCallId = '';
   let currentChannelId = '';
+  let currentWriteToken = '';
   let currentRole = ''; // caller | callee
+  let cachedInboxAuth = null;
   let pendingOfferSdp = '';
   let peerConnection = null;
   let localStream = null;
@@ -261,22 +263,43 @@
     }, 1000);
   }
 
-  async function postSignal(relayUrl, channelId, body) {
+  async function postSignal(relayUrl, channelId, writeToken, body) {
     const res = await fetch(`${cleanUrl(relayUrl)}/call/${encodeURIComponent(channelId)}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      headers: {
+        'Content-Type': 'application/json',
+        ...(writeToken ? { 'X-Write-Token': writeToken } : {}),
+      },
+      body: JSON.stringify({ ...body, ...(writeToken ? { writeToken } : {}) }),
     });
     return res;
   }
 
-  async function fetchSignal(relayUrl, channelId) {
+  async function fetchSignal(relayUrl, channelId, writeToken) {
     const res = await fetch(`${cleanUrl(relayUrl)}/call/${encodeURIComponent(channelId)}?_=${Date.now()}`, {
       cache: 'no-store',
+      headers: writeToken ? { 'X-Write-Token': writeToken } : {},
     });
     if (!res.ok) return null;
     const data = await res.json().catch(() => null);
     return data && data.signal ? data.signal : null;
+  }
+
+  async function signOwnerAction(ident, purpose) {
+    const fp = ident.fingerprint.toLowerCase();
+    const ts = Date.now();
+    const payload = `${purpose}:${fp}:${ts}`;
+    const signature = await window.ThreadsCrypto.signHash(ident.privateJwk, payload);
+    return { fingerprint: fp, publicJwk: ident.publicJwk, ts, signature };
+  }
+
+  async function getSignedInboxAuth(ident) {
+    const fp = ident.fingerprint.toLowerCase();
+    if (cachedInboxAuth && cachedInboxAuth.fingerprint === fp && Date.now() - cachedInboxAuth.ts < 60000) {
+      return cachedInboxAuth;
+    }
+    cachedInboxAuth = await signOwnerAction(ident, 'threads-call-inbox-v1');
+    return cachedInboxAuth;
   }
 
   function cleanupCallResources() {
@@ -317,6 +340,7 @@
     const role = currentRole;
     const callId = currentCallId;
     const chId = currentChannelId;
+    const writeTok = currentWriteToken;
     const wasConnected = connectedAt > 0;
     const durationMs = wasConnected ? Date.now() - connectedAt : 0;
     const relayUrl = hooks && hooks.getRelayUrl ? cleanUrl(hooks.getRelayUrl()) : '';
@@ -326,12 +350,13 @@
     currentThread = null;
     currentCallId = '';
     currentChannelId = '';
+    currentWriteToken = '';
     currentRole = '';
     cleanupCallResources();
     updateOverlay();
 
     if (!silent && relayUrl && chId && callId) {
-      postSignal(relayUrl, chId, { callId, state: 'ended' }).catch(() => {});
+      postSignal(relayUrl, chId, writeTok, { callId, state: 'ended' }).catch(() => {});
     }
 
     if (thread && role === 'caller' && hooks && hooks.logCallMessage) {
@@ -419,6 +444,7 @@
     currentThread = thread;
     currentCallId = callId;
     currentChannelId = thread.sync.channelId;
+    currentWriteToken = thread.sync.writeToken || '';
     currentRole = 'caller';
     callState = 'outgoing';
     isMuted = false;
@@ -443,7 +469,7 @@
         ts: Date.now(),
       });
 
-      const res = await postSignal(relayUrl, currentChannelId, {
+      const res = await postSignal(relayUrl, currentChannelId, currentWriteToken, {
         callId,
         state: 'ringing',
         offerEnvelope,
@@ -461,9 +487,13 @@
       for (const delayMs of [6000, 12000]) {
         const ch = currentChannelId;
         const cId = callId;
+        const wTok = currentWriteToken;
         const t = setTimeout(() => {
           if (callState === 'outgoing' && currentCallId === cId) {
-            fetch(`${relayUrl}/call/${encodeURIComponent(ch)}/nudge`, { method: 'POST' }).catch(() => {});
+            fetch(`${relayUrl}/call/${encodeURIComponent(ch)}/nudge`, {
+              method: 'POST',
+              headers: wTok ? { 'X-Write-Token': wTok } : {},
+            }).catch(() => {});
           }
         }, delayMs);
         nudgeTimers.push(t);
@@ -477,7 +507,7 @@
 
       pollTimer = setInterval(async () => {
         if (callState !== 'outgoing' && callState !== 'active' && callState !== 'connecting') return;
-        const sig = await fetchSignal(relayUrl, currentChannelId).catch(() => null);
+        const sig = await fetchSignal(relayUrl, currentChannelId, currentWriteToken).catch(() => null);
         if (!sig || sig.callId !== callId) return;
         if (sig.state === 'declined') {
           await hangupCall({ silent: true, reason: 'declined' });
@@ -511,6 +541,7 @@
       currentThread = null;
       currentCallId = '';
       currentChannelId = '';
+      currentWriteToken = '';
       currentRole = '';
       updateOverlay();
       hooks.showToast((err && err.message) || 'Could not start audio call.');
@@ -523,6 +554,7 @@
     const thread = currentThread;
     const callId = currentCallId;
     const chId = currentChannelId;
+    const writeTok = currentWriteToken;
 
     // Request mic synchronously before stopping ringtone/updating UI
     // so Safari/WebKit preserves the user-gesture token.
@@ -549,7 +581,7 @@
         sdp: peerConnection.localDescription.sdp,
         ts: Date.now(),
       });
-      const res = await postSignal(relayUrl, chId, {
+      const res = await postSignal(relayUrl, chId, writeTok, {
         callId,
         state: 'answered',
         answerEnvelope,
@@ -567,14 +599,16 @@
     const relayUrl = cleanUrl(hooks.getRelayUrl());
     const callId = currentCallId;
     const chId = currentChannelId;
+    const writeTok = currentWriteToken;
     if (callId) handledCallIds.add(callId);
     if (relayUrl && chId && callId) {
-      postSignal(relayUrl, chId, { callId, state: 'declined' }).catch(() => {});
+      postSignal(relayUrl, chId, writeTok, { callId, state: 'declined' }).catch(() => {});
     }
     callState = 'idle';
     currentThread = null;
     currentCallId = '';
     currentChannelId = '';
+    currentWriteToken = '';
     currentRole = '';
     cleanupCallResources();
     updateOverlay();
@@ -604,9 +638,13 @@
 
     let targetCh = String(channelId || '').trim().toLowerCase();
     if (!targetCh) {
+      if (!ident.privateJwk || !ident.publicJwk) return;
       try {
-        const res = await fetch(`${relayUrl}/call-inbox/${encodeURIComponent(myFp)}?_=${Date.now()}`, {
-          cache: 'no-store',
+        const auth = await getSignedInboxAuth(ident);
+        const res = await fetch(`${relayUrl}/call-inbox`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(auth),
         });
         if (!res.ok) return;
         const data = await res.json();
@@ -621,9 +659,10 @@
 
     const threads = hooks.getThreads ? hooks.getThreads() : [];
     const thread = threads.find((t) => t && t.sync && String(t.sync.channelId || '').toLowerCase() === targetCh);
-    if (!thread || !thread.sync || !thread.sync.syncKey) return;
+    if (!thread || !thread.sync || !thread.sync.syncKey || !thread.sync.writeToken) return;
 
-    const sig = await fetchSignal(relayUrl, targetCh).catch(() => null);
+    const writeTok = thread.sync.writeToken;
+    const sig = await fetchSignal(relayUrl, targetCh, writeTok).catch(() => null);
     if (!sig || sig.state !== 'ringing' || !sig.offerEnvelope || !sig.callId) return;
     if (handledCallIds.has(sig.callId)) return;
     if (sig.updatedAt && Date.now() - Number(sig.updatedAt) > STALE_RING_MS) return;
@@ -637,6 +676,7 @@
       currentThread = thread;
       currentCallId = sig.callId;
       currentChannelId = targetCh;
+      currentWriteToken = writeTok;
       currentRole = 'callee';
       pendingOfferSdp = offer.sdp;
       callState = 'incoming';
@@ -645,7 +685,7 @@
 
       pollTimer = setInterval(async () => {
         if (callState !== 'incoming' && callState !== 'connecting' && callState !== 'active') return;
-        const cur = await fetchSignal(relayUrl, targetCh).catch(() => null);
+        const cur = await fetchSignal(relayUrl, targetCh, writeTok).catch(() => null);
         if (!cur || cur.callId !== sig.callId || cur.state === 'ended' || cur.state === 'declined') {
           await hangupCall({ silent: true, reason: callState === 'incoming' ? 'Missed call' : 'Call ended' });
         }
@@ -665,15 +705,18 @@
     );
   }
 
-  async function savePushMeta(fp, relayUrl) {
+  async function savePushMeta(fp, relayUrl, hintToken) {
     if (!('caches' in window)) return;
     try {
       const cache = await caches.open(PUSH_META_CACHE);
       await cache.put(
         '/__push_meta__',
-        new Response(JSON.stringify({ fp: String(fp).toLowerCase(), relayUrl: cleanUrl(relayUrl) }), {
-          headers: { 'Content-Type': 'application/json' },
-        })
+        new Response(
+          JSON.stringify({ fp: String(fp).toLowerCase(), relayUrl: cleanUrl(relayUrl), hintToken }),
+          {
+            headers: { 'Content-Type': 'application/json' },
+          }
+        )
       );
     } catch {
       // ignore
@@ -751,11 +794,18 @@
         });
       }
       const fp = ident.fingerprint.toLowerCase();
-      await savePushMeta(fp, relayUrl);
+      const hintToken = window.ThreadsCrypto.generateSyncKeyB64Url();
+      const hintTokenHash = await window.ThreadsCrypto.sha256Hex(hintToken);
+      const auth = await signOwnerAction(ident, 'threads-push-sub-v1');
+      await savePushMeta(fp, relayUrl, hintToken);
       const sRes = await fetch(`${relayUrl}/push/subscribe`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fingerprint: fp, subscription: sub.toJSON() }),
+        body: JSON.stringify({
+          ...auth,
+          hintTokenHash,
+          subscription: sub.toJSON(),
+        }),
       });
       if (!sRes.ok) throw new Error('Relay rejected push subscription.');
       hooks.showToast('✓ Lock-screen call & message alerts enabled');
@@ -774,11 +824,12 @@
       const sub = reg ? await reg.pushManager.getSubscription() : null;
       if (sub) await sub.unsubscribe();
       const ident = await hooks.getIdentity().catch(() => null);
-      if (relayUrl && ident && ident.fingerprint) {
+      if (relayUrl && ident && ident.fingerprint && ident.privateJwk && ident.publicJwk) {
+        const auth = await signOwnerAction(ident, 'threads-push-unsub-v1');
         await fetch(`${relayUrl}/push/unsubscribe`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ fingerprint: ident.fingerprint.toLowerCase() }),
+          body: JSON.stringify(auth),
         }).catch(() => {});
       }
       hooks.showToast('Call & message alerts turned off');
@@ -788,15 +839,23 @@
     }
   }
 
-  function notifyPeerMessage(peerFp) {
-    if (!hooks || !peerFp) return;
+  function notifyPeerMessage(peerFp, thread) {
+    if (!hooks || !peerFp || !thread || !thread.sync || !thread.sync.channelId || !thread.sync.writeToken) return;
     const relayUrl = cleanUrl(hooks.getRelayUrl());
     const cleanFp = String(peerFp).trim().toLowerCase();
     if (!relayUrl || !/^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(cleanFp)) return;
     fetch(`${relayUrl}/push/notify`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ toFp: cleanFp, kind: 'message' }),
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Write-Token': thread.sync.writeToken,
+      },
+      body: JSON.stringify({
+        toFp: cleanFp,
+        channelId: thread.sync.channelId,
+        writeToken: thread.sync.writeToken,
+        kind: 'message',
+      }),
     }).catch(() => {});
   }
 
