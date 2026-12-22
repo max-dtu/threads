@@ -120,7 +120,7 @@
       starterDraft:
         'School / Organization Name: \nLocation (City / Region): \nEquipment Requested (Qty & Specs): \nContact Person & Role: \n\n--- Proof Fields (the more the better) ---\nLocal Voucher / Reference (e.g. village mosque/church, NGO): \nSchool Social / Classroom Video Link (Facebook / Instagram): \nVillage / Town Active Facebook Group Link: ',
       starterDraftAr:
-        'اسم المدرسة / المؤسسة: \nالمدينة / المنطقة: \nالمعدات المطلوبة (العدد والمواصفات): \nالشخص المسؤول وصفته: \n\n--- حقول الإثبات (كلما زادت كان أفضل) ---\nالجهة الضامنة المحلية (مثلاً مسجد/كنيسة القرية أو جمعية): \nرابط فيديو من داخل المدرسة (فيسبوك / إنستغرام): \nرابط مجموعة القرية أو الحي النشطة على فيسبوك: ',
+        'اسم المدرسة / المؤسسة: \nالمدينة / المنطقة: \nالمعدات المطلوبة والعدد: \nالشخص المسؤول وصفته: \n\n--- حقول الإثبات (كلما زادت كان أفضل) ---\nالجهة الضامنة المحلية (مثلاً مسجد/كنيسة القرية أو جمعية): \nرابط صفحة المدرسة على واسائل التواصل:\nرابط مجموعة القرية أو الحي النشطة على فيسبوك: ',
     },
     {
       id: 'skills',
@@ -2907,7 +2907,7 @@
     }
   }
 
-  async function createThread(title, color, verifiable = false, template = null) {
+  async function createThread(title, color, verifiable = false, template = null, draftLang = '') {
     const now = Date.now();
     const threadId = createId();
     const isListingTpl = Boolean(
@@ -2976,11 +2976,15 @@
       if (thread.verifiable && template.starterKind) {
         setComposerKind(template.starterKind);
       }
-      const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
+      const isAr =
+        draftLang === 'ar' ||
+        (draftLang !== 'en' && window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar');
       el.messageInput.value = (isAr && template.starterDraftAr) || template.starterDraft;
+      el.messageInput.dir = isAr ? 'rtl' : 'auto';
       resizeComposer();
       updateSendButton();
-      showToast(`"${t(`tpl_${template.id}_name`) || template.name}" initialized — edit & send`);
+      const tplLabel = (isAr && template.nameAr) || t(`tpl_${template.id}_name`) || template.name;
+      showToast(isAr ? `تم تجهيز "${tplLabel}" — املأ الحقول واضغط إرسال` : `"${tplLabel}" initialized — edit & send`);
     }
     el.messageInput.focus();
   }
@@ -3334,22 +3338,27 @@
         /^Family Code[^:]*:\s*(.+)$/i,
         /^رمز الأسرة[^:]*:\s*(.+)$/i,
         /^Seller\s*\/\s*Teacher[^:]*:\s*(.+)$/i,
+        /^اسم البائع[^:]*:\s*(.+)$/i,
         /^School\s*\/\s*Organization[^:]*:\s*(.+)$/i,
+        /^اسم المدرسة[^:]*:\s*(.+)$/i,
         /^Circle\s*\/\s*Cooperative[^:]*:\s*(.+)$/i,
       ]) || thread.title;
     const locVal =
       (locationOverride || '').trim() ||
-      parseLabeledField(firstText, [/^City\s*\/\s*Area[^:]*:\s*(.+)$/i, /^المدينة[^:]*:\s*(.+)$/i, /^Location[^:]*:\s*(.+)$/i]) ||
+      parseLabeledField(firstText, [/^City\s*\/\s*Area[^:]*:\s*(.+)$/i, /^المدينة[^:]*:\s*(.+)$/i, /^الموقع[^:]*:\s*(.+)$/i, /^Location[^:]*:\s*(.+)$/i]) ||
       'Local / Online';
     const needVal =
       parseLabeledField(firstText, [
         /^Household[^:]*:\s*(.+)$/i,
         /^الاحتياجات الشهرية[^:]*:\s*(.+)$/i,
         /^Service or Product[^:]*:\s*(.+)$/i,
+        /^الخدمة أو المنتج[^:]*:\s*(.+)$/i,
         /^Equipment Requested[^:]*:\s*(.+)$/i,
+        /^المعدات المطلوبة[^:]*:\s*(.+)$/i,
         /^Goal[^:]*:\s*(.+)$/i,
+        /^الهدف[^:]*:\s*(.+)$/i,
       ]) || nameVal;
-    const priceVal = parseLabeledField(firstText, [/^Price[^:]*:\s*(.+)$/i]);
+    const priceVal = parseLabeledField(firstText, [/^Price[^:]*:\s*(.+)$/i, /^السعر[^:]*:\s*(.+)$/i]);
     const voucherVal =
       parseLabeledField(firstText, [
         /^Trusted Female Voucher[^:]*:\s*(.+)$/i,
@@ -6481,10 +6490,10 @@
     }
   }
 
-  async function startFromTemplate(templateId) {
+  async function startFromTemplate(templateId, draftLang = '') {
     const tpl = THREAD_TEMPLATES.find((x) => x.id === templateId);
     if (!tpl) return;
-    await createThread(tpl.defaultTitle || t(`tpl_${tpl.id}_name`), tpl.color, tpl.verifiable, tpl);
+    await createThread(tpl.defaultTitle || t(`tpl_${tpl.id}_name`), tpl.color, tpl.verifiable, tpl, draftLang);
   }
 
   // ---------- Events ----------
@@ -7720,12 +7729,13 @@
       await handleStartupShortcutAction();
       const initParams = new URLSearchParams(window.location.search);
       const tplParam = initParams.get('template');
+      const langParam = (initParams.get('lang') || '').toLowerCase();
       const openTemplatesParam = initParams.get('templates') === '1';
       if (tplParam) {
         if (window.history && window.history.replaceState) {
           window.history.replaceState({}, '', window.location.pathname + window.location.hash);
         }
-        await startFromTemplate(tplParam);
+        await startFromTemplate(tplParam, langParam);
       } else if (openTemplatesParam) {
         if (window.history && window.history.replaceState) {
           window.history.replaceState({}, '', window.location.pathname + window.location.hash);
