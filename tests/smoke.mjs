@@ -212,6 +212,7 @@ try {
     'Quiz: 2 + 2?',
     '- [ ] 3',
     '- [x] 4',
+    'Tags: #إيصال #رياضيات',
   ].join('\n');
   renderMarkdown(root, sample);
   const html = root.toString();
@@ -220,6 +221,7 @@ try {
   if (!html.includes('<table><thead><tr><th>A</th><th>B</th></tr></thead>')) throw new Error('Table render failed');
   if (!html.includes('<a>Linear Algebra</a>')) throw new Error('Wiki-link render failed');
   if (!html.includes('<button>#ml</button>')) throw new Error('#tag render failed');
+  if (!html.includes('<button>#إيصال</button>') || !html.includes('<button>#رياضيات</button>')) throw new Error('Arabic #tag render failed');
   if (!html.includes('<img></img>')) throw new Error('Remote Markdown image render failed');
   if (!html.includes('<strong><math>')) throw new Error('Nested math inside bold render failed');
   if (root.children.some((c) => c.tag === 'script')) throw new Error('XSS script node created');

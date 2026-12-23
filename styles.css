@@ -3936,6 +3936,22 @@ a.btn {
   fill: currentColor;
 }
 
+.active-tag-filter-btn {
+  margin-inline-end: auto;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.active-tag-filter-btn[hidden] {
+  display: none;
+}
+
 .message-bubble.is-starred {
   border-color: rgba(245, 158, 11, 0.55);
 }
