@@ -482,22 +482,25 @@
 
   // ---------- Theme & Language ----------
   function applyTheme(mode) {
-    if (mode === 'light') document.documentElement.setAttribute('data-theme', 'light');
-    else document.documentElement.removeAttribute('data-theme');
+    document.documentElement.setAttribute('data-theme', mode === 'dark' ? 'dark' : 'light');
   }
 
   function initTheme() {
+    let saved = null;
     try {
-      const saved = localStorage.getItem(THEME_KEY);
-      if (saved) applyTheme(saved);
+      saved = localStorage.getItem(THEME_KEY);
     } catch {
-      // ignore
+      saved = null;
     }
+    const prefersDark =
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-color-scheme: dark)').matches;
+    applyTheme(saved === 'dark' || saved === 'light' ? saved : prefersDark ? 'dark' : 'light');
   }
 
   function toggleTheme() {
-    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
-    const next = isLight ? 'dark' : 'light';
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
     applyTheme(next);
     try {
       localStorage.setItem(THEME_KEY, next);

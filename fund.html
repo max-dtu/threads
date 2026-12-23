@@ -124,11 +124,11 @@
 
     .role-badge.is-viewer {
       background: rgba(59, 130, 246, 0.14);
-      color: #60a5fa;
+      color: #2563eb;
     }
 
-    [data-theme="light"] .role-badge.is-viewer {
-      color: #2563eb;
+    [data-theme="dark"] .role-badge.is-viewer {
+      color: #60a5fa;
     }
 
     .fund-card-title {
@@ -373,7 +373,7 @@
 
     .btn-out {
       background: rgba(245, 158, 11, 0.16);
-      color: #f59e0b;
+      color: #b45309;
       border: 1px solid rgba(245, 158, 11, 0.4);
       font-weight: 700;
     }
@@ -382,8 +382,8 @@
       background: rgba(245, 158, 11, 0.24);
     }
 
-    [data-theme="light"] .btn-out {
-      color: #b45309;
+    [data-theme="dark"] .btn-out {
+      color: #f59e0b;
     }
 
     .btn-danger-ghost {
@@ -522,11 +522,11 @@
     }
 
     .entry-amount.is-out {
-      color: #f59e0b;
+      color: #b45309;
     }
 
-    [data-theme="light"] .entry-amount.is-out {
-      color: #b45309;
+    [data-theme="dark"] .entry-amount.is-out {
+      color: #f59e0b;
     }
 
     .entry-party {
@@ -670,7 +670,7 @@
     <div class="nav-actions">
       <button id="fund-lang-toggle" class="btn btn-ghost small-btn" type="button">العربية</button>
       <button id="fund-theme-toggle" class="icon-btn small" type="button" aria-label="Toggle theme" title="Toggle theme">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+        <svg class="icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="5"></circle>
           <line x1="12" y1="1" x2="12" y2="3"></line>
@@ -679,6 +679,12 @@
           <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
           <line x1="1" y1="12" x2="3" y2="12"></line>
           <line x1="21" y1="12" x2="23" y2="12"></line>
+          <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+          <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+        </svg>
+        <svg class="icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
         </svg>
       </button>
     </div>
@@ -927,7 +933,7 @@
   <script src="config.js?v=196"></script>
   <script src="crypto.js?v=292"></script>
   <script src="chain.js?v=243"></script>
-  <script src="fund.js?v=313"></script>
+  <script src="fund.js?v=314"></script>
 </body>
 
 </html>
