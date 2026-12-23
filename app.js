@@ -1089,18 +1089,24 @@
     el.chatTitle.textContent = displayTitle;
 
     if (el.chatScopeBadge) {
-      el.chatScopeBadge.className = `scope-badge ${scope.cls}`;
-      el.chatScopeBadge.textContent = scope.label;
+      const isPrivateIconOnly = scope.cls === 'is-private';
+      el.chatScopeBadge.className = isPrivateIconOnly
+        ? `scope-badge ${scope.cls} is-icon-only`
+        : `scope-badge ${scope.cls}`;
+      el.chatScopeBadge.textContent = isPrivateIconOnly ? '🔒' : scope.label;
       el.chatScopeBadge.title = scope.title;
+      if (isPrivateIconOnly) {
+        el.chatScopeBadge.setAttribute('aria-label', 'Private');
+      } else {
+        el.chatScopeBadge.removeAttribute('aria-label');
+      }
       el.chatScopeBadge.hidden = false;
     }
 
-    const count = thread.messages.length;
-    el.chatSubtitle.textContent = thread.verifiable
-      ? `Tamper-proof record · ${count} ${count === 1 ? 'entry' : 'entries'}`
-      : count === 0
-        ? 'Empty thread'
-        : `${count} ${count === 1 ? 'message' : 'messages'}`;
+    if (el.chatSubtitle) {
+      el.chatSubtitle.textContent = '';
+      el.chatSubtitle.hidden = true;
+    }
 
     if (el.audioCallBtn) {
       el.audioCallBtn.hidden = !(thread && thread.isContact && !thread.isGroup);
@@ -7213,7 +7219,10 @@
       closeDropdowns();
       handlePutOnChainClick();
     });
-    el.publishThreadBtn.addEventListener('click', () => openPublishModal());
+    el.publishThreadBtn.addEventListener('click', () => {
+      closeDropdowns();
+      openPublishModal();
+    });
 
     for (const tabBtn of el.threadTabs) {
       tabBtn.addEventListener('click', () => setActiveThreadTab(tabBtn.dataset.tab));
