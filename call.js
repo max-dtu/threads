@@ -862,7 +862,7 @@
         }),
       });
       if (!sRes.ok) throw new Error('Relay rejected push subscription.');
-      hooks.showToast('✓ Lock-screen call & message alerts enabled');
+      hooks.showToast('✓ Notifications enabled');
       return { ok: true };
     } catch (err) {
       hooks.showToast((err && err.message) || 'Could not enable push alerts.');
@@ -886,7 +886,7 @@
           body: JSON.stringify(auth),
         }).catch(() => {});
       }
-      hooks.showToast('Call & message alerts turned off');
+      hooks.showToast('Notifications turned off');
       return { ok: true };
     } catch {
       return { ok: false };
