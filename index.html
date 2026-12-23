@@ -1,8 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" translate="yes">
 
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="Content-Language" content="en" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Threads — Private Messaging &amp; Verified Community Trust</title>
   <meta name="description"
@@ -29,10 +30,15 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=threads" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="styles.css?v=299" />
+  <link rel="stylesheet" href="styles.css?v=305" />
 </head>
 
 <body>
+  <div id="ar-translate-tip" class="ar-translate-tip" dir="rtl" translate="no" hidden>
+    <span id="ar-translate-tip-text"></span>
+    <button id="ar-translate-tip-close" class="home-shortcut-tip-close" type="button" aria-label="إغلاق"
+      title="إغلاق">✕</button>
+  </div>
   <div id="app" class="app" data-view="list">
     <!-- Sidebar: Thread List -->
     <aside class="sidebar" aria-label="Threads">
@@ -143,7 +149,7 @@
                 <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
                 <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
               </svg>
-              <span id="menu-public-id-label" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace">…</span>
+              <span id="menu-public-id-label" translate="no" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace">…</span>
             </button>
             <div class="dropdown-divider"></div>
             <div class="mini-apps-section" role="group" aria-label="Mini Apps">
@@ -510,7 +516,7 @@
               </button>
             </div>
             <div id="messages-container" class="messages-container" role="log" aria-live="polite">
-              <div id="messages-list" class="messages-list"></div>
+              <div id="messages-list" class="messages-list" translate="no"></div>
             </div>
 
             <div id="media-tab-panel" class="media-tab-panel" role="tabpanel" hidden>
@@ -575,7 +581,7 @@
 
               <form id="composer-form" class="composer-form">
                 <div class="composer-edit-area">
-                  <textarea id="message-input" class="composer-input" rows="1"
+                  <textarea id="message-input" class="composer-input" rows="1" translate="no"
                     placeholder="Write a message, or paste/drop files..." aria-label="Write a message"></textarea>
                   <div id="composer-preview" class="composer-preview message-text" aria-label="Preview" hidden></div>
                 </div>
@@ -1144,7 +1150,7 @@
         <div class="fingerprint-box">
           <div>
             <span class="site-banner-label" data-i18n="uniqueVerId">Unique verification ID</span>
-            <code id="identity-fingerprint" class="fingerprint-code">Generating…</code>
+            <code id="identity-fingerprint" class="fingerprint-code" translate="no">Generating…</code>
           </div>
           <button id="copy-fingerprint-btn" class="jump-pill-btn" type="button" data-i18n="copy">Copy</button>
         </div>
@@ -1274,7 +1280,7 @@
   <script src="sync.js?v=243"></script>
   <script src="publish.js?v=283"></script>
   <script src="call.js?v=304"></script>
-  <script src="app.js?v=303"></script>
+  <script src="app.js?v=305"></script>
 </body>
 
 </html>

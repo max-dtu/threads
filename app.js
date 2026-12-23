@@ -1773,11 +1773,13 @@
         if (docsInlinePreview) {
           const textEl = document.createElement('div');
           textEl.className = 'message-text';
+          textEl.setAttribute('translate', 'no');
           window.ThreadsUI.renderMarkdown(textEl, activeMsg.text || '');
           card.appendChild(textEl);
         } else {
           const ta = document.createElement('textarea');
           ta.className = 'docs-inline-editor';
+          ta.setAttribute('translate', 'no');
           ta.value = activeMsg.text || '';
           ta.placeholder = 'Start writing... (Markdown, $math$, ```mermaid, Quiz:)';
           ta.addEventListener('input', () => {
@@ -2744,6 +2746,7 @@
 
         const ta = document.createElement('textarea');
         ta.className = 'docs-inline-editor';
+        ta.setAttribute('translate', 'no');
         ta.placeholder = displayMessages.length > 0
           ? 'Start writing a new node, or paste an image... (Markdown, $math$, ```mermaid, Quiz:)'
           : 'Start writing your first node... (Markdown, $math$, ```mermaid, Quiz:)';
@@ -2868,6 +2871,7 @@
     if (canEdit && !splitPreview) {
       const ta = document.createElement('textarea');
       ta.className = 'docs-inline-editor';
+      ta.setAttribute('translate', 'no');
       ta.value = activeMsg.text || '';
       ta.placeholder = 'Write here, or paste an image... (Markdown, $math$, ```mermaid, Quiz:)';
       ta.addEventListener('paste', (ev) => handleSplitPaneImagePaste(ev, thread, activeMsg, ta));
@@ -2926,6 +2930,7 @@
     } else if (activeMsg.text) {
       const textEl = document.createElement('div');
       textEl.className = 'message-text';
+      textEl.setAttribute('translate', 'no');
       window.ThreadsUI.renderMarkdown(textEl, activeMsg.text);
       card.appendChild(textEl);
     }
@@ -8126,9 +8131,61 @@
     maybeShowBanner();
   }
 
+  function initArabicTranslateTip() {
+    const tip = document.getElementById('ar-translate-tip');
+    const tipText = document.getElementById('ar-translate-tip-text');
+    const tipClose = document.getElementById('ar-translate-tip-close');
+    if (!tip || !tipText) return;
+    const DISMISS_KEY = 'threads_ar_translate_tip_dismissed_v1';
+    let dismissed = false;
+    try {
+      dismissed = localStorage.getItem(DISMISS_KEY) === '1';
+    } catch {
+      dismissed = false;
+    }
+    if (dismissed) return;
+    const langParam = (new URLSearchParams(window.location.search).get('lang') || '').toLowerCase();
+    const browserLangs = Array.isArray(navigator.languages) && navigator.languages.length
+      ? navigator.languages
+      : [navigator.language || ''];
+    const isArabic = langParam === 'ar' || browserLangs.some((l) => String(l || '').toLowerCase().startsWith('ar'));
+    if (!isArabic) return;
+    const root = document.documentElement;
+    const isAlreadyTranslated = () =>
+      root.classList.contains('translated-rtl') ||
+      root.classList.contains('translated-ltr') ||
+      (root.lang && root.lang.toLowerCase() !== 'en');
+    if (isAlreadyTranslated()) return;
+    const isIos = /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    tipText.textContent = isIos
+      ? 'لتعريب الواجهة: اضغط أيقونة القائمة (aA أو ⋯) ← ترجمة إلى العربية'
+      : 'لتعريب الواجهة: اضغط قائمة المتصفح (⋮) ← ترجمة';
+    tip.hidden = false;
+    if (tipClose) {
+      tipClose.addEventListener('click', () => {
+        tip.hidden = true;
+        try {
+          localStorage.setItem(DISMISS_KEY, '1');
+        } catch {
+          // ignore
+        }
+      });
+    }
+    if (typeof MutationObserver === 'function') {
+      const obs = new MutationObserver(() => {
+        if (isAlreadyTranslated()) {
+          tip.hidden = true;
+          obs.disconnect();
+        }
+      });
+      obs.observe(root, { attributes: true, attributeFilter: ['class', 'lang'] });
+    }
+  }
+
   // ---------- Init ----------
   async function init() {
     initTheme();
+    initArabicTranslateTip();
     if (window.ThreadsI18n) {
       window.ThreadsI18n.applyDomTranslations();
       updateLangButton();

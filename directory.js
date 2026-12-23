@@ -1621,11 +1621,63 @@
       statusFilter = 'all';
     }
 
+    initArabicTranslateTip();
     applyLang();
     el.demoBanner.hidden = !dataset.isDemo;
     renderStats();
     renderFilters();
     renderGrid();
+  }
+
+  function initArabicTranslateTip() {
+    const tip = document.getElementById('ar-translate-tip');
+    const tipText = document.getElementById('ar-translate-tip-text');
+    const tipClose = document.getElementById('ar-translate-tip-close');
+    if (!tip || !tipText) return;
+    const DISMISS_KEY = 'threads_ar_translate_tip_dismissed_v1';
+    let dismissed = false;
+    try {
+      dismissed = localStorage.getItem(DISMISS_KEY) === '1';
+    } catch {
+      dismissed = false;
+    }
+    if (dismissed) return;
+    const langParam = (new URLSearchParams(window.location.search).get('lang') || '').toLowerCase();
+    const browserLangs = Array.isArray(navigator.languages) && navigator.languages.length
+      ? navigator.languages
+      : [navigator.language || ''];
+    const isArabic = langParam === 'ar' || browserLangs.some((l) => String(l || '').toLowerCase().startsWith('ar'));
+    if (!isArabic) return;
+    const root = document.documentElement;
+    const isAlreadyTranslated = () =>
+      root.classList.contains('translated-rtl') ||
+      root.classList.contains('translated-ltr') ||
+      (root.lang && root.lang.toLowerCase() !== 'en');
+    if (isAlreadyTranslated()) return;
+    const isIos = /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    tipText.textContent = isIos
+      ? 'لتعريب الواجهة: اضغط أيقونة القائمة (aA أو ⋯) ← ترجمة إلى العربية'
+      : 'لتعريب الواجهة: اضغط قائمة المتصفح (⋮) ← ترجمة';
+    tip.hidden = false;
+    if (tipClose) {
+      tipClose.addEventListener('click', () => {
+        tip.hidden = true;
+        try {
+          localStorage.setItem(DISMISS_KEY, '1');
+        } catch {
+          // ignore
+        }
+      });
+    }
+    if (typeof MutationObserver === 'function') {
+      const obs = new MutationObserver(() => {
+        if (isAlreadyTranslated()) {
+          tip.hidden = true;
+          obs.disconnect();
+        }
+      });
+      obs.observe(root, { attributes: true, attributeFilter: ['class', 'lang'] });
+    }
   }
 
   init();

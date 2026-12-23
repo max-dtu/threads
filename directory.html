@@ -1,7 +1,8 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" translate="yes">
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="Content-Language" content="en" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Browse — Verified Donations, Services &amp; Clubs · Threads</title>
   <meta name="description" content="Support verified school donation requests, book direct services &amp; handmade goods, or join a 4–6 person local club—zero platform fees." />
@@ -20,7 +21,7 @@
   <meta name="twitter:image" content="https://max-dtu.github.io/threads/og-card.png" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=305" />
   <link rel="stylesheet" href="boards.css" />
   <style>
     body {
@@ -406,6 +407,10 @@
   </style>
 </head>
 <body>
+  <div id="ar-translate-tip" class="ar-translate-tip" dir="rtl" translate="no" hidden>
+    <span id="ar-translate-tip-text"></span>
+    <button id="ar-translate-tip-close" class="home-shortcut-tip-close" type="button" aria-label="إغلاق" title="إغلاق">✕</button>
+  </div>
   <header class="dir-nav">
     <div class="dir-nav-left">
       <a href="./index.html" aria-label="Threads" title="Threads" style="display:inline-flex;align-items:center;flex-shrink:0">
@@ -505,6 +510,6 @@
   <script src="storage.js"></script>
   <script src="chain.js"></script>
   <script src="publish.js"></script>
-  <script src="directory.js?v=298"></script>
+  <script src="directory.js?v=305"></script>
 </body>
 </html>
