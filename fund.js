@@ -271,7 +271,7 @@
 
   const el = {
     navHomeLink: $('nav-home-link'),
-    navTitle: $('nav-title'),
+    navBrandLink: $('nav-brand-link'),
     langToggle: $('fund-lang-toggle'),
     themeToggle: $('fund-theme-toggle'),
     viewHome: $('view-home'),
@@ -528,8 +528,12 @@
     const t = c();
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
-    el.navHomeLink.textContent = t.backApp;
-    el.navTitle.textContent = t.navTitle;
+    el.navHomeLink.setAttribute('aria-label', t.backApp);
+    el.navHomeLink.setAttribute('title', t.backApp);
+    if (el.navBrandLink) {
+      el.navBrandLink.setAttribute('aria-label', t.navTitle);
+      el.navBrandLink.setAttribute('title', t.navTitle);
+    }
     el.langToggle.textContent = t.langSwitch;
     el.heroTitle.textContent = t.heroTitle;
     el.heroSubtitle.textContent = t.heroSub;
