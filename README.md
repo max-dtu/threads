@@ -39,7 +39,7 @@ Everything is stored **100% locally on your device** (IndexedDB with automatic S
    - Unindexed (`noindex,nofollow`), family-respectful marriage introductions with zero swiping and zero public exposure.
    - Supports **vouched men's profiles** and **strictly anonymous, zero-photo women's listings** (`Profile #W-101`, no real names or identifiable info), with family/guardian participation in end-to-end encrypted threads.
 
-5. **Northern Europe Local Circles (`circles.html`)**
+5. **Find a Club or Member (`directory.html?tab=clubs`)**
    - Solves adult loneliness with **4–6 seat micro-tables** (never 1-on-1, never crowded), **public venues only**, **fixed end times**, **strictly platonic** rules (Mixed & Women-Only), **3-week mini-crews**, and **Do Good Together** purpose tables.
 
 ---
@@ -57,7 +57,6 @@ Open:
 - Main app: `http://localhost:8765/`
 - Verified Requests & Skills Board: `http://localhost:8765/directory.html`
 - Vouched Introductions: `http://localhost:8765/intros.html`
-- Local Circles: `http://localhost:8765/circles.html`
 
 ### Optional: Test Live 2-Browser E2EE Sync Locally
 
