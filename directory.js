@@ -917,13 +917,16 @@
         verifyBtn.addEventListener('click', () => openProofModal(req));
         actions.appendChild(verifyBtn);
 
+        const isFundLink = Boolean(req.liveLink && req.liveLink.includes('#fund='));
+        const hasLiveOrFund = Boolean(req.liveLink && (req.liveLink.includes('#live=') || isFundLink));
+        const openFundLabel = lang === 'ar' ? 'فتح الصندوق ←' : 'Open Fund →';
+
         const viewThreadLink = document.createElement('a');
         viewThreadLink.className = 'btn btn-primary small-btn';
-        viewThreadLink.href =
-          req.liveLink && req.liveLink.includes('#live=')
-            ? req.liveLink
-            : `./index.html?fulfill=${encodeURIComponent(req.id)}`;
-        viewThreadLink.textContent = c('viewThreadBtn');
+        viewThreadLink.href = hasLiveOrFund
+          ? req.liveLink
+          : `./index.html?fulfill=${encodeURIComponent(req.id)}`;
+        viewThreadLink.textContent = isFundLink ? openFundLabel : c('viewThreadBtn');
         actions.appendChild(viewThreadLink);
       } else {
         const inspectBtn = document.createElement('button');
@@ -934,20 +937,22 @@
         actions.appendChild(inspectBtn);
 
         if (req.status === 'open') {
+          const isFundLink = Boolean(req.liveLink && req.liveLink.includes('#fund='));
+          const hasLiveOrFund = Boolean(req.liveLink && (req.liveLink.includes('#live=') || isFundLink));
           const fulfillLink = document.createElement('a');
           fulfillLink.className = 'btn btn-primary small-btn';
-          fulfillLink.href =
-            req.liveLink && req.liveLink.includes('#live=')
-              ? req.liveLink
-              : `./index.html?fulfill=${encodeURIComponent(req.id)}`;
-          fulfillLink.textContent = c('connectSkillBtn');
+          fulfillLink.href = hasLiveOrFund
+            ? req.liveLink
+            : `./index.html?fulfill=${encodeURIComponent(req.id)}`;
+          fulfillLink.textContent = isFundLink ? (lang === 'ar' ? 'فتح الصندوق ←' : 'Open Fund →') : c('connectSkillBtn');
           actions.appendChild(fulfillLink);
         } else {
-          if (req.liveLink && req.liveLink.includes('#live=')) {
+          if (req.liveLink && (req.liveLink.includes('#live=') || req.liveLink.includes('#fund='))) {
+            const isFundLink = req.liveLink.includes('#fund=');
             const viewThreadLink = document.createElement('a');
             viewThreadLink.className = 'btn btn-primary small-btn';
             viewThreadLink.href = req.liveLink;
-            viewThreadLink.textContent = c('viewThreadBtn');
+            viewThreadLink.textContent = isFundLink ? (lang === 'ar' ? 'فتح الصندوق ←' : 'Open Fund →') : c('viewThreadBtn');
             actions.appendChild(viewThreadLink);
           }
           const statusNote = document.createElement('span');

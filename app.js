@@ -7958,6 +7958,33 @@
     }
   }
 
+  async function handleContactParam() {
+    const params = new URLSearchParams(window.location.search);
+    const rawFp = (params.get('contact') || '').trim().toLowerCase();
+    if (!rawFp || !/^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(rawFp)) return;
+    const rawName = (params.get('name') || '').trim().slice(0, 80);
+
+    if (window.history && window.history.replaceState) {
+      window.history.replaceState({}, '', window.location.pathname + window.location.hash);
+    }
+
+    const existing = (state.threads || []).find(
+      (th) =>
+        th &&
+        th.isContact &&
+        !th.contactMeta?.isGroup &&
+        th.contactMeta?.publicId &&
+        String(th.contactMeta.publicId).trim().toLowerCase() === rawFp
+    );
+    if (existing) {
+      selectThread(existing.id);
+      return;
+    }
+    openAddContactDialog();
+    if (el.contactIdInput) el.contactIdInput.value = rawFp;
+    if (el.contactNameInput && rawName) el.contactNameInput.value = rawName;
+  }
+
   async function handleCircleParam() {
     const params = new URLSearchParams(window.location.search);
     const circleId = params.get('circle');
@@ -8413,6 +8440,7 @@
       }
       await handleRecordHashParam();
       await handleFulfillParam();
+      await handleContactParam();
       await handleIntroParam();
       await handleCircleParam();
       await handleStartupShortcutAction();

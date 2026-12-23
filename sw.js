@@ -1,10 +1,11 @@
-const CACHE_NAME = 'threads-pwa-v312';
+const CACHE_NAME = 'threads-pwa-v313';
 const PUSH_META_CACHE = 'threads-push-meta';
 const ASSETS = [
   './',
   './index.html',
   './directory.html',
   './intros.html',
+  './fund.html',
   './styles.css',
   './boards.css',
   './config.js',
@@ -20,6 +21,7 @@ const ASSETS = [
   './app.js',
   './directory.js',
   './intros.js',
+  './fund.js',
   './requests.json',
   './vouchers.json',
   './developers.json',
@@ -29,6 +31,7 @@ const ASSETS = [
   './intros-manifest.webmanifest',
   './icon.svg',
   './intros-icon.svg',
+  './fund-icon.svg',
   './apple-touch-icon.png',
   './intros-apple-touch-icon.png',
   './og-card.png',
