@@ -30,7 +30,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=threads" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="styles.css?v=309" />
+  <link rel="stylesheet" href="styles.css?v=310" />
 </head>
 
 <body>
@@ -84,6 +84,7 @@
             </svg>
           </button>
           <div id="data-menu" class="dropdown-menu" role="menu" hidden>
+            <div class="menu-section-label">Community</div>
             <button id="announce-btn" type="button" class="dropdown-item" data-action="make-announcement" role="menuitem">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -92,6 +93,55 @@
                 <path d="M19.5 6a8.5 8.5 0 0 1 0 12"></path>
               </svg>
               <span>Make Announcement</span>
+            </button>
+            <button type="button" class="dropdown-item" data-action="publish-settings" role="menuitem">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="2" y1="12" x2="22" y2="12"></line>
+                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z">
+                </path>
+              </svg>
+              <span data-i18n="menuMyWebsite">My Website</span>
+            </button>
+            <a id="my-repo-btn" class="dropdown-item" href="#" target="_blank" rel="noopener noreferrer" role="menuitem"
+              style="text-decoration:none" hidden>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <path
+                  d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22">
+                </path>
+              </svg>
+              <span>My Website Repo</span>
+            </a>
+            <button type="button" class="dropdown-item" data-action="apply-voucher" role="menuitem">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                <polyline points="22 4 12 14.01 9 11.01"></polyline>
+              </svg>
+              <span>Apply to become a Voucher</span>
+            </button>
+            <div class="dropdown-divider"></div>
+            <div class="mini-apps-section" role="group" aria-label="Mini Apps">
+              <div class="mini-apps-label">Mini Apps</div>
+              <div class="mini-apps-row">
+                <a class="mini-app-tile" href="./intros.html" role="menuitem" title="Family Introductions (Private)">
+                  <img src="./intros-icon.svg" alt="" width="24" height="24" style="border-radius:6px;display:block" />
+                  <span>Intros</span>
+                </a>
+              </div>
+            </div>
+            <div class="dropdown-divider"></div>
+            <div class="menu-section-label">Device &amp; Privacy</div>
+            <button type="button" class="dropdown-item" data-action="copy-public-id" role="menuitem"
+              title="Click to copy your Public ID">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+              </svg>
+              <span id="menu-public-id-label" translate="no" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace">…</span>
             </button>
             <button id="quick-lock-btn" type="button" class="dropdown-item" data-action="lock-now" role="menuitem"
               hidden>
@@ -121,53 +171,6 @@
               <span>Call &amp; Message Alerts</span>
               <span id="push-status-badge" class="privacy-badge" style="margin-inline-start:auto">Off</span>
             </button>
-            <button type="button" class="dropdown-item" data-action="publish-settings" role="menuitem">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="10"></circle>
-                <line x1="2" y1="12" x2="22" y2="12"></line>
-                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z">
-                </path>
-              </svg>
-              <span data-i18n="menuMyWebsite">My Website</span>
-            </button>
-            <a id="my-repo-btn" class="dropdown-item" href="#" target="_blank" rel="noopener noreferrer" role="menuitem"
-              style="text-decoration:none" hidden>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                stroke-linecap="round" stroke-linejoin="round">
-                <path
-                  d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22">
-                </path>
-              </svg>
-              <span>My Website Repo</span>
-            </a>
-            <button type="button" class="dropdown-item" data-action="identity-settings" role="menuitem">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-              </svg>
-              <span data-i18n="menuYourName">Your Name &amp; Role</span>
-            </button>
-            <button type="button" class="dropdown-item" data-action="copy-public-id" role="menuitem"
-              title="Click to copy your Public ID">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                stroke-linecap="round" stroke-linejoin="round">
-                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-              </svg>
-              <span id="menu-public-id-label" translate="no" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace">…</span>
-            </button>
-            <div class="dropdown-divider"></div>
-            <div class="mini-apps-section" role="group" aria-label="Mini Apps">
-              <div class="mini-apps-label">Mini Apps</div>
-              <div class="mini-apps-row">
-                <a class="mini-app-tile" href="./intros.html" role="menuitem" title="Family Introductions (Private)">
-                  <img src="./intros-icon.svg" alt="" width="24" height="24" style="border-radius:6px;display:block" />
-                  <span>Intros</span>
-                </a>
-              </div>
-            </div>
-            <div class="dropdown-divider"></div>
             <button type="button" class="dropdown-item" data-action="toggle-theme" role="menuitem">
               <svg class="icon-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -187,15 +190,8 @@
               </svg>
               <span id="theme-menu-label">Dark Mode</span>
             </button>
-            <button type="button" class="dropdown-item" data-action="apply-voucher" role="menuitem">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                stroke-linecap="round" stroke-linejoin="round">
-                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-                <polyline points="22 4 12 14.01 9 11.01"></polyline>
-              </svg>
-              <span>Apply to become a Voucher</span>
-            </button>
             <div class="dropdown-divider"></div>
+            <div class="menu-section-label">Data</div>
             <button type="button" class="dropdown-item" data-action="export-all" role="menuitem">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                 stroke-linecap="round" stroke-linejoin="round">
@@ -214,7 +210,6 @@
               </svg>
               <span data-i18n="menuImportBackup">Import JSON backup</span>
             </button>
-            <div class="dropdown-divider"></div>
             <button type="button" class="dropdown-item danger" data-action="clear-all" role="menuitem">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                 stroke-linecap="round" stroke-linejoin="round">
