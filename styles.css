@@ -3926,6 +3926,26 @@ a.btn {
   border-color: var(--accent);
 }
 
+.filter-starred-btn[aria-pressed="true"] {
+  border-color: #f59e0b;
+  color: #f59e0b;
+  background: rgba(245, 158, 11, 0.16);
+}
+
+.filter-starred-btn[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+
+.message-bubble.is-starred {
+  border-color: rgba(245, 158, 11, 0.55);
+}
+
+.msg-star-badge {
+  color: #f59e0b;
+  font-size: 0.78rem;
+  line-height: 1;
+}
+
 .chat-col-icon-btn[hidden] {
   display: none;
 }

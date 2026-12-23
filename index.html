@@ -30,7 +30,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=threads" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="styles.css?v=306" />
+  <link rel="stylesheet" href="styles.css?v=307" />
 </head>
 
 <body>
@@ -498,6 +498,13 @@
         <div id="chat-workspace" class="chat-workspace">
           <div class="chat-col">
             <div id="chat-col-bar" class="chat-col-bar" hidden>
+              <button id="filter-starred-btn" class="chat-col-icon-btn filter-starred-btn" type="button"
+                aria-pressed="false" aria-label="Show starred nodes only" title="Show starred nodes only" hidden>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+                </svg>
+              </button>
               <button id="new-node-btn" class="chat-col-icon-btn new-node-btn" type="button" aria-label="New node"
                 title="New node">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
@@ -1280,7 +1287,7 @@
   <script src="sync.js?v=243"></script>
   <script src="publish.js?v=283"></script>
   <script src="call.js?v=304"></script>
-  <script src="app.js?v=306"></script>
+  <script src="app.js?v=307"></script>
 </body>
 
 </html>

@@ -218,6 +218,7 @@
   let splitNodeId = null;
   let splitPreview = false;
   let splitNewDraft = false;
+  let filterStarredOnly = false;
   let docsAutoSaveTimer = null;
   let draftThreadId = null;
   let draftSaveTimer = null;
@@ -316,6 +317,7 @@
     chatWorkspace: document.getElementById('chat-workspace'),
     splitEditorPane: document.getElementById('split-editor-pane'),
     chatColBar: document.getElementById('chat-col-bar'),
+    filterStarredBtn: document.getElementById('filter-starred-btn'),
     newNodeBtn: document.getElementById('new-node-btn'),
     collapseBubblesBtn: document.getElementById('collapse-bubbles-btn'),
     mediaTabPanel: document.getElementById('media-tab-panel'),
@@ -1114,6 +1116,11 @@
     if (el.chatColBar) {
       el.chatColBar.hidden = activeThreadTab !== 'messages' || (thread.messages || []).length === 0;
     }
+    if (el.filterStarredBtn) {
+      const starCount = Array.isArray(thread.starredIds) ? thread.starredIds.length : 0;
+      el.filterStarredBtn.hidden = starCount === 0;
+      el.filterStarredBtn.setAttribute('aria-pressed', filterStarredOnly ? 'true' : 'false');
+    }
     if (el.newNodeBtn) {
       el.newNodeBtn.hidden = Boolean((thread.sync && thread.sync.readOnly) || (thread.verifiable && thread.sealed));
     }
@@ -1592,6 +1599,11 @@
       thread.verifiable && window.ThreadsChain && window.ThreadsChain.resolveRevisions
         ? window.ThreadsChain.resolveRevisions(thread.messages)
         : thread.messages;
+    const starredSet = new Set(Array.isArray(thread.starredIds) ? thread.starredIds : []);
+    const renderList =
+      filterStarredOnly && starredSet.size > 0
+        ? displayMessages.filter((m) => starredSet.has(m.id))
+        : displayMessages;
     const myFpLower = (signingIdentity && signingIdentity.fingerprint ? signingIdentity.fingerprint : '').toLowerCase();
     const ownerFpLower = (
       thread.ownerFp ||
@@ -1851,8 +1863,8 @@
       return;
     }
 
-    for (let msgIdx = 0; msgIdx < displayMessages.length; msgIdx += 1) {
-      const msg = displayMessages[msgIdx];
+    for (let msgIdx = 0; msgIdx < renderList.length; msgIdx += 1) {
+      const msg = renderList[msgIdx];
       const dateObj = new Date(msg.createdAt);
       const dateKey = `${dateObj.getFullYear()}-${dateObj.getMonth()}-${dateObj.getDate()}`;
 
@@ -1986,9 +1998,10 @@
       row.dataset.messageId = msg.id;
 
       // Single "…" (More) popover menu per node
+      const isStarred = starredSet.has(msg.id);
       const actions = document.createElement('div');
       actions.className = 'message-actions';
-      const hasAnyAction = Boolean(msg.text || !thread.verifiable);
+      const hasAnyAction = true;
       if (hasAnyAction) {
         const popId = `msg-more-menu-${msgIdx}`;
         const moreBtn = document.createElement('button');
@@ -2019,6 +2032,7 @@
           pop.appendChild(b);
         };
 
+        addItem(isStarred ? '☆ Unstar' : '★ Star', () => toggleStarMessage(thread, msg.id));
         if (msg.text) {
           addItem('Copy', () => copyMessage(msg.text));
           addItem('Share (.html)', () => shareSingleNode(thread, msg));
@@ -2037,6 +2051,7 @@
       const bubble = document.createElement('article');
       bubble.className = 'message-bubble';
       if (msg.kind === 'decision') bubble.classList.add('is-decision');
+      if (isStarred) bubble.classList.add('is-starred');
       if (actions.childElementCount > 0) bubble.appendChild(actions);
 
       if (thread.verifiable && msg.author) {
@@ -2101,6 +2116,13 @@
 
       const meta = document.createElement('div');
       meta.className = 'message-meta';
+      if (isStarred) {
+        const starBadge = document.createElement('span');
+        starBadge.className = 'msg-star-badge';
+        starBadge.title = 'Starred';
+        starBadge.textContent = '★';
+        meta.appendChild(starBadge);
+      }
       if (thread.verifiable && msg.index) {
         const nodeTag = document.createElement('span');
         nodeTag.textContent = `#${msg.index}`;
@@ -2945,6 +2967,7 @@
   }
 
   function selectThread(threadId) {
+    filterStarredOnly = false;
     closeSplitEditorPane();
     setComposerExpanded(false);
     pruneEmptyDraftThreads(threadId);
@@ -3968,12 +3991,38 @@
     }
 
     thread.messages = thread.messages.filter((m) => m.id !== messageId);
+    if (Array.isArray(thread.starredIds)) {
+      thread.starredIds = thread.starredIds.filter((id) => id !== messageId);
+      if (thread.starredIds.length === 0) filterStarredOnly = false;
+    }
     const last = thread.messages[thread.messages.length - 1];
     thread.updatedAt = last ? last.createdAt : thread.createdAt;
     await persistState();
     renderThreadList();
     renderActiveThread({ scrollToBottom: false });
     showToast('Message deleted');
+  }
+
+  async function toggleStarMessage(thread, msgId) {
+    if (!thread || !msgId) return;
+    const list = Array.isArray(thread.starredIds) ? thread.starredIds : [];
+    const idx = list.indexOf(msgId);
+    let starred = false;
+    if (idx === -1) {
+      list.push(msgId);
+      starred = true;
+    } else {
+      list.splice(idx, 1);
+    }
+    thread.starredIds = list;
+    if (list.length === 0) filterStarredOnly = false;
+    await persistState();
+    if (el.filterStarredBtn) {
+      el.filterStarredBtn.hidden = list.length === 0;
+      el.filterStarredBtn.setAttribute('aria-pressed', filterStarredOnly ? 'true' : 'false');
+    }
+    renderMessages(thread, { scrollToBottom: false });
+    showToast(starred ? '★ Node starred' : 'Star removed');
   }
 
   async function copyMessage(text) {
@@ -7154,6 +7203,16 @@
       }
     });
 
+    if (el.filterStarredBtn) {
+      el.filterStarredBtn.addEventListener('click', () => {
+        const thread = getActiveThread();
+        if (!thread) return;
+        filterStarredOnly = !filterStarredOnly;
+        el.filterStarredBtn.setAttribute('aria-pressed', filterStarredOnly ? 'true' : 'false');
+        renderMessages(thread, { scrollToBottom: false });
+      });
+    }
+
     if (el.newNodeBtn) {
       el.newNodeBtn.addEventListener('click', () => {
         const thread = getActiveThread();
@@ -7181,6 +7240,7 @@
       });
     }
     el.backBtn.addEventListener('click', () => {
+      filterStarredOnly = false;
       state.activeThreadId = null;
       pruneEmptyDraftThreads(null);
       el.app.setAttribute('data-view', 'list');
