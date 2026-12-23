@@ -1,4 +1,4 @@
-const CACHE_NAME = 'threads-pwa-v308';
+const CACHE_NAME = 'threads-pwa-v309';
 const PUSH_META_CACHE = 'threads-push-meta';
 const ASSETS = [
   './',

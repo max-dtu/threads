@@ -1378,7 +1378,7 @@ body:has(> #app) > .app {
   top: calc(100% + 6px);
   right: 0;
   min-width: 196px;
-  padding: 6px;
+  padding: 12px 6px 6px;
   border-radius: var(--radius-md);
   background: var(--bg-surface);
   border: 1px solid var(--border);
