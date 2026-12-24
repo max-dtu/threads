@@ -1199,6 +1199,60 @@
     </div>
   </dialog>
 
+  <!-- Apply to Become a Trusted Voucher Dialog -->
+  <dialog id="voucher-apply-dialog" class="modal native-dialog">
+    <div class="modal-header">
+      <h3>Apply to Become a Trusted Voucher</h3>
+      <form method="dialog">
+        <button class="icon-btn small" type="submit" aria-label="Close">✕</button>
+      </form>
+    </div>
+    <form id="voucher-apply-form" class="modal-body">
+      <p class="modal-desc">Help verify schools, community requests, and local producers in your area. No GitHub account needed.</p>
+
+      <label class="field-label" for="va-name">Full Name or Organization</label>
+      <input id="va-name" class="text-input" type="text" required maxlength="80"
+        placeholder="e.g. Principal Ahmad / Al-Noor Committee" autocomplete="off" />
+
+      <label class="field-label field-gap" for="va-role">Role</label>
+      <input id="va-role" class="text-input" type="text" required maxlength="80"
+        placeholder="e.g. School Principal, Village Elder, NGO Coordinator" autocomplete="off" />
+
+      <label class="field-label field-gap" for="va-region">City &amp; Country / Region</label>
+      <input id="va-region" class="text-input" type="text" required maxlength="80"
+        placeholder="e.g. Aleppo, Syria · Copenhagen, Denmark" autocomplete="off" />
+
+      <label class="field-label field-gap" for="va-social">Public Proof / Social Link (optional)</label>
+      <input id="va-social" class="text-input" type="url" maxlength="200"
+        placeholder="https://facebook.com/... or LinkedIn / website" autocomplete="off" />
+
+      <label class="field-label field-gap" for="va-orgreg">Organization Reg / CVR (optional)</label>
+      <input id="va-orgreg" class="text-input" type="text" maxlength="60"
+        placeholder="e.g. CVR 12345678 or NGO registry #" autocomplete="off" />
+
+      <label class="field-label field-gap" for="va-note">Short Note / Community Reference (optional)</label>
+      <textarea id="va-note" class="text-input" rows="2" maxlength="500"
+        placeholder="Who knows you locally, or which area/schools you can help verify..."
+        style="height:auto;padding:8px 12px;resize:vertical"></textarea>
+
+      <details class="feedback-diag-details">
+        <summary>Preview vouchers.json entry</summary>
+        <pre id="va-json-preview" class="feedback-diag-preview" translate="no"></pre>
+      </details>
+
+      <div class="modal-actions feedback-actions">
+        <div class="feedback-actions-left">
+          <button id="va-email-btn" class="btn btn-ghost small-btn" type="button">Email (wx1@outlook.dk)</button>
+          <button id="va-copy-btn" class="btn btn-ghost small-btn" type="button">Copy JSON</button>
+        </div>
+        <div class="feedback-actions-right">
+          <button id="va-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
+          <button id="va-submit-btn" class="btn btn-primary" type="submit">Send in Threads</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Signing Identity Modal -->
   <div id="identity-modal" class="modal-backdrop" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="identity-modal-title">
@@ -1364,7 +1418,7 @@
   <script src="sync.js?v=321"></script>
   <script src="publish.js?v=283"></script>
   <script src="call.js?v=311"></script>
-  <script src="app.js?v=321"></script>
+  <script src="app.js?v=322"></script>
 </body>
 
 </html>

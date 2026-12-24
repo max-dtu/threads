@@ -8,7 +8,7 @@
   const DEV_FEEDBACK_FP = '9717-f195-2ae4';
   const DEV_FEEDBACK_NAME = 'Threads Support';
   const DEV_FEEDBACK_EMAIL = 'wx1@outlook.dk';
-  const APP_BUILD_VERSION = 'v321';
+  const APP_BUILD_VERSION = 'v322';
   const MAX_CAPTURED_JS_ERRORS = 3;
   const recentJsErrors = [];
 
@@ -363,6 +363,19 @@
     vouchersPickerList: document.getElementById('vouchers-picker-list'),
     vouchersCopyInviteBtn: document.getElementById('vouchers-copy-invite-btn'),
     vouchersPickerCloseBtn: document.getElementById('vouchers-picker-close-btn'),
+    voucherApplyDialog: document.getElementById('voucher-apply-dialog'),
+    voucherApplyForm: document.getElementById('voucher-apply-form'),
+    vaName: document.getElementById('va-name'),
+    vaRole: document.getElementById('va-role'),
+    vaRegion: document.getElementById('va-region'),
+    vaSocial: document.getElementById('va-social'),
+    vaOrgReg: document.getElementById('va-orgreg'),
+    vaNote: document.getElementById('va-note'),
+    vaJsonPreview: document.getElementById('va-json-preview'),
+    vaEmailBtn: document.getElementById('va-email-btn'),
+    vaCopyBtn: document.getElementById('va-copy-btn'),
+    vaCancelBtn: document.getElementById('va-cancel-btn'),
+    vaSubmitBtn: document.getElementById('va-submit-btn'),
     emptyNewThreadBtn: document.getElementById('empty-new-thread-btn'),
     threadSearch: document.getElementById('thread-search'),
     threadList: document.getElementById('thread-list'),
@@ -5226,23 +5239,43 @@
     }
   }
 
-  async function applyToBecomeVoucher() {
+  async function buildVoucherApplicationData() {
     const ident = await ensureIdentity();
     const fp = (ident && ident.fingerprint) || '';
-    const dev = await getDeviceSummary();
+    const dev = await getDeviceSummary().catch(() => ({ model: 'Unknown', os: 'Unknown', browser: 'Unknown' }));
+    const legalName = ((el.vaName && el.vaName.value) || (ident && ident.displayName) || '').trim();
+    const role = ((el.vaRole && el.vaRole.value) || (ident && ident.role) || '').trim();
+    const region = ((el.vaRegion && el.vaRegion.value) || '').trim();
+    const social = ((el.vaSocial && el.vaSocial.value) || '').trim();
+    const orgReg = ((el.vaOrgReg && el.vaOrgReg.value) || '').trim();
+    const note = ((el.vaNote && el.vaNote.value) || '').trim();
+
+    let linkedin = '';
+    let facebook = '';
+    let x = '';
+    let website = '';
+    let publicProofUrl = '';
+    if (/^https?:\/\//i.test(social)) {
+      publicProofUrl = social;
+      if (/linkedin\.com/i.test(social)) linkedin = social;
+      else if (/facebook\.com|fb\.com/i.test(social)) facebook = social;
+      else if (/x\.com|twitter\.com/i.test(social)) x = social;
+      else website = social;
+    }
+
     const voucherObj = {
-      legalName: (ident && ident.displayName) || '',
+      legalName,
       knownAs: '',
-      role: (ident && ident.role) || '',
-      region: '',
-      cvr: '',
-      orgReg: '',
-      linkedin: '',
-      facebook: '',
-      x: '',
-      website: '',
+      role,
+      region,
+      cvr: /^cvr/i.test(orgReg) ? orgReg : '',
+      orgReg: /^cvr/i.test(orgReg) ? '' : orgReg,
+      linkedin,
+      facebook,
+      x,
+      website,
       verifiedBy: '',
-      publicProofUrl: '',
+      publicProofUrl,
       verifiedAt: new Date().toISOString().slice(0, 10),
       devices: [
         {
@@ -5254,17 +5287,136 @@
       ],
     };
     const json = JSON.stringify(voucherObj, null, 2);
+    const lines = [
+      '[Voucher Application]',
+      `Name / Org: ${legalName || '—'}`,
+      `Role: ${role || '—'}`,
+      `Region: ${region || '—'}`,
+    ];
+    if (social) lines.push(`Proof / Social: ${social}`);
+    if (orgReg) lines.push(`Org Reg / CVR: ${orgReg}`);
+    if (note) lines.push(`Note: ${note}`);
+    lines.push('', '```json', json, '```');
+    return { voucherObj, json, fullMessage: lines.join('\n') };
+  }
+
+  async function refreshVoucherJsonPreview() {
+    if (!el.vaJsonPreview) return;
     try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(json);
-      }
+      const { json } = await buildVoucherApplicationData();
+      el.vaJsonPreview.textContent = json;
     } catch {
-      // ignore
+      el.vaJsonPreview.textContent = '';
     }
-    const title = encodeURIComponent(`Voucher Application: ${voucherObj.legalName || fp}`);
-    const body = encodeURIComponent(`Please add me to \`vouchers.json\`:\n\n\`\`\`json\n${json}\n\`\`\`\n`);
-    window.open(`https://github.com/max-dtu/threads/issues/new?title=${title}&body=${body}`, '_blank', 'noopener');
-    showToast('✓ Voucher JSON copied & application opened');
+  }
+
+  async function applyToBecomeVoucher() {
+    if (!el.voucherApplyDialog) return;
+    const ident = await ensureIdentity().catch(() => null);
+    if (el.vaName) {
+      const dn = (ident && ident.displayName) || '';
+      el.vaName.value = dn && dn !== 'Me' ? dn : '';
+    }
+    if (el.vaRole) el.vaRole.value = (ident && ident.role) || '';
+    if (el.vaRegion) el.vaRegion.value = '';
+    if (el.vaSocial) el.vaSocial.value = '';
+    if (el.vaOrgReg) el.vaOrgReg.value = '';
+    if (el.vaNote) el.vaNote.value = '';
+    el.voucherApplyDialog.showModal();
+    if (el.vaName) requestAnimationFrame(() => el.vaName.focus());
+    refreshVoucherJsonPreview();
+  }
+
+  async function handleSendVoucherApplication(ev) {
+    ev.preventDefault();
+    const legalName = ((el.vaName && el.vaName.value) || '').trim();
+    const role = ((el.vaRole && el.vaRole.value) || '').trim();
+    const region = ((el.vaRegion && el.vaRegion.value) || '').trim();
+    if (!legalName || !role || !region) {
+      if (!legalName && el.vaName) el.vaName.focus();
+      else if (!role && el.vaRole) el.vaRole.focus();
+      else if (el.vaRegion) el.vaRegion.focus();
+      return;
+    }
+    if (el.vaSubmitBtn) el.vaSubmitBtn.disabled = true;
+    try {
+      const ident = await ensureIdentity();
+      const myFp = String((ident && ident.fingerprint) || '').toLowerCase();
+      if (myFp === DEV_FEEDBACK_FP) {
+        showToast(
+          `You're on the developer device (${DEV_FEEDBACK_FP}) — use Email or Copy JSON, or test from another browser.`,
+          5000
+        );
+        return;
+      }
+
+      const { fullMessage } = await buildVoucherApplicationData();
+      let thread = (state.threads || []).find(
+        (th) =>
+          th &&
+          th.isContact &&
+          !th.isGroup &&
+          th.contactMeta &&
+          String(th.contactMeta.publicId || '').trim().toLowerCase() === DEV_FEEDBACK_FP
+      );
+      if (!thread) {
+        const now = Date.now();
+        thread = {
+          id: createId(),
+          title: DEV_FEEDBACK_NAME,
+          color: '#10b981',
+          pinned: false,
+          verifiable: true,
+          isContact: true,
+          contactInvitePending: true,
+          contactMeta: { name: DEV_FEEDBACK_NAME, publicId: DEV_FEEDBACK_FP },
+          createdAt: now,
+          updatedAt: now,
+          messages: [],
+          anchors: [],
+        };
+        thread.genesisHash = await window.ThreadsChain.computeGenesisHash(thread);
+        state.threads.unshift(thread);
+      }
+
+      const node = await window.ThreadsChain.createSignedNode({
+        thread,
+        identity: ident,
+        text: fullMessage,
+        attachments: [],
+        kind: 'message',
+        ledger: null,
+        id: createId(),
+      });
+      thread.messages.push(node);
+      thread.updatedAt = node.createdAt;
+      await persistState();
+
+      if (el.voucherApplyDialog) el.voucherApplyDialog.close();
+      selectThread(thread.id);
+
+      const relayUrl = getEffectiveRelayUrl();
+      if (relayUrl && window.ThreadsSync) {
+        try {
+          await window.ThreadsSync.ensureThreadSyncMeta(thread, relayUrl);
+          await window.ThreadsSync.pushThread(thread);
+          await persistState();
+        } catch {
+          // retry on next sync poll
+        }
+        if (thread.contactInvitePending) {
+          deliverContactInvite(thread).catch(() => {});
+        } else if (window.ThreadsCall && typeof window.ThreadsCall.notifyPeerMessage === 'function') {
+          window.ThreadsCall.notifyPeerMessage(DEV_FEEDBACK_FP, thread);
+        }
+      }
+
+      showToast('✓ Voucher application sent! We can now verify & chat right here.', 4800);
+    } catch (err) {
+      showToast((err && err.message) || 'Could not send application right now.');
+    } finally {
+      if (el.vaSubmitBtn) el.vaSubmitBtn.disabled = false;
+    }
   }
 
   function createSandboxThreadRecord() {
@@ -8338,6 +8490,30 @@
         await persistState();
         selectThread(thread.id);
         showToast(`✓ Contact "${name}" added`);
+      });
+    }
+    if (el.vaCancelBtn && el.voucherApplyDialog) {
+      el.vaCancelBtn.addEventListener('click', () => el.voucherApplyDialog.close());
+    }
+    if (el.voucherApplyForm) {
+      el.voucherApplyForm.addEventListener('submit', handleSendVoucherApplication);
+      el.voucherApplyForm.addEventListener('input', refreshVoucherJsonPreview);
+    }
+    if (el.vaCopyBtn) {
+      el.vaCopyBtn.addEventListener('click', async () => {
+        const { json } = await buildVoucherApplicationData();
+        copyMessage(json);
+        showToast('✓ vouchers.json entry copied!');
+      });
+    }
+    if (el.vaEmailBtn) {
+      el.vaEmailBtn.addEventListener('click', async () => {
+        const { voucherObj, fullMessage } = await buildVoucherApplicationData();
+        let body = fullMessage;
+        if (body.length > 1800) body = body.slice(0, 1800) + '\n…(truncated)';
+        const subject = `Voucher Application: ${voucherObj.legalName || 'New Voucher'}`;
+        window.location.href = `mailto:${DEV_FEEDBACK_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+        showToast(`Opening email to ${DEV_FEEDBACK_EMAIL}…`);
       });
     }
     if (el.vouchersPickerCloseBtn && el.vouchersPickerDialog) {
