@@ -696,20 +696,31 @@ export default {
           }
         }
 
+        const STATUS_RANK = { open: 0, in_progress: 1, delivered: 2 };
         const existingRaw = await env.THREADS_RELAY.get(boardKey);
         const existing = existingRaw ? JSON.parse(existingRaw) : [];
         const list = Array.isArray(existing) ? existing : [];
         const prevItem = list.find((x) => x && x.id === item.id);
+        let statusTransitionOnly = false;
+        let nextStatus = 'open';
         if (prevItem) {
-          if (prevItem.status && prevItem.status !== 'open') {
-            return json({ error: 'This listing is no longer open and cannot be edited.' }, 403);
-          }
           if (prevItem.deleteTokenHash) {
             const providedToken = typeof body.deleteToken === 'string' ? body.deleteToken.trim() : '';
             const providedHash = providedToken ? await sha256Hex(providedToken) : '';
             if (!providedHash || providedHash !== prevItem.deleteTokenHash) {
               return json({ error: 'Unauthorized: invalid owner token for listing update' }, 403);
             }
+          }
+          const prevStatus = STATUS_RANK[prevItem.status] !== undefined ? prevItem.status : 'open';
+          nextStatus = item.status || prevStatus;
+          if (STATUS_RANK[nextStatus] === undefined || STATUS_RANK[nextStatus] < STATUS_RANK[prevStatus]) {
+            return json({ error: 'Invalid status transition — listings cannot move backwards.' }, 403);
+          }
+          if (prevStatus !== 'open') {
+            if (nextStatus === prevStatus) {
+              return json({ error: 'This listing is no longer open and cannot be edited.' }, 403);
+            }
+            statusTransitionOnly = true;
           }
         } else if (boardMatch[1] !== 'intros') {
           // Anti-spam protections for NEW public Browse / Club listings:
@@ -743,15 +754,31 @@ export default {
             return json({ error: 'This announcement was already posted on Browse.' }, 409);
           }
         }
-        const stampedItem = {
-          ...item,
-          deleteTokenHash: (prevItem && prevItem.deleteTokenHash) || item.deleteTokenHash,
-          vouched: (prevItem && prevItem.vouched) || Boolean(item.vouched),
-          vouchedBy: prevItem && prevItem.vouched ? prevItem.vouchedBy : item.vouchedBy,
-          postedAt: (prevItem && prevItem.postedAt) || item.postedAt || Date.now(),
-          flagCount: (prevItem && prevItem.flagCount) || 0,
-          flaggedBy: (prevItem && prevItem.flaggedBy) || [],
-        };
+        const stampedItem = statusTransitionOnly
+          ? {
+              ...prevItem,
+              status: nextStatus,
+              ...(item.claimedBy ? { claimedBy: String(item.claimedBy).slice(0, 120) } : {}),
+              ...(Array.isArray(item.milestones) ? { milestones: item.milestones.slice(-20) } : {}),
+              ...(item.tipHash ? { tipHash: String(item.tipHash).slice(0, 128) } : {}),
+              ...(nextStatus === 'delivered' ? { deliveredAt: prevItem.deliveredAt || Date.now() } : {}),
+              deleteTokenHash: prevItem.deleteTokenHash,
+              vouched: Boolean(prevItem.vouched),
+              vouchedBy: prevItem.vouchedBy,
+              postedAt: prevItem.postedAt || Date.now(),
+              flagCount: prevItem.flagCount || 0,
+              flaggedBy: prevItem.flaggedBy || [],
+            }
+          : {
+              ...item,
+              status: prevItem ? nextStatus : item.status || 'open',
+              deleteTokenHash: (prevItem && prevItem.deleteTokenHash) || item.deleteTokenHash,
+              vouched: (prevItem && prevItem.vouched) || Boolean(item.vouched),
+              vouchedBy: prevItem && prevItem.vouched ? prevItem.vouchedBy : item.vouchedBy,
+              postedAt: (prevItem && prevItem.postedAt) || item.postedAt || Date.now(),
+              flagCount: (prevItem && prevItem.flagCount) || 0,
+              flaggedBy: (prevItem && prevItem.flaggedBy) || [],
+            };
         const filtered = list.filter((x) => x && x.id !== item.id);
         const next = [stampedItem, ...filtered].slice(0, MAX_BOARD_ITEMS);
 

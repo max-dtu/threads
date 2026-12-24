@@ -8,7 +8,7 @@
   const DEV_FEEDBACK_FP = '9717-f195-2ae4';
   const DEV_FEEDBACK_NAME = 'Threads Support';
   const DEV_FEEDBACK_EMAIL = 'wx1@outlook.dk';
-  const APP_BUILD_VERSION = 'v319';
+  const APP_BUILD_VERSION = 'v320';
   const MAX_CAPTURED_JS_ERRORS = 3;
   const recentJsErrors = [];
 
@@ -268,6 +268,7 @@
   let fundTabFilter = 'all'; // 'all' | 'in' | 'out' | 'receipts'
   let fundTabHighlightRef = '';
   let fundGoalEditing = false;
+  let fundClaimFormOpen = false;
   let editingMessageId = null;
   let activeDocsNodeId = null;
   let docsInlinePreview = false;
@@ -358,6 +359,10 @@
     feedbackCopyBtn: document.getElementById('feedback-copy-btn'),
     feedbackCancelBtn: document.getElementById('feedback-cancel-btn'),
     feedbackSubmitBtn: document.getElementById('feedback-submit-btn'),
+    vouchersPickerDialog: document.getElementById('vouchers-picker-dialog'),
+    vouchersPickerList: document.getElementById('vouchers-picker-list'),
+    vouchersCopyInviteBtn: document.getElementById('vouchers-copy-invite-btn'),
+    vouchersPickerCloseBtn: document.getElementById('vouchers-picker-close-btn'),
     emptyNewThreadBtn: document.getElementById('empty-new-thread-btn'),
     threadSearch: document.getElementById('thread-search'),
     threadList: document.getElementById('thread-list'),
@@ -1543,8 +1548,138 @@
     certBtn.textContent = 'Audit Certificate';
     certBtn.addEventListener('click', () => handleOpenCertificate());
 
+    const isReadOnlyFund = Boolean(thread.sync && thread.sync.readOnly && thread.sync.channelId && window.ThreadsSync);
+    if (isReadOnlyFund) {
+      const claimToggleBtn = document.createElement('button');
+      claimToggleBtn.type = 'button';
+      claimToggleBtn.className = 'btn fund-btn-in small-btn';
+      claimToggleBtn.textContent = '+ I Donated';
+      claimToggleBtn.addEventListener('click', () => {
+        fundClaimFormOpen = !fundClaimFormOpen;
+        renderMediaTab(thread, 'ledger');
+      });
+      actionsRow.appendChild(claimToggleBtn);
+    }
+
     actionsRow.append(csvBtn, certBtn);
     wrap.appendChild(actionsRow);
+
+    if (isReadOnlyFund && fundClaimFormOpen) {
+      const claimForm = document.createElement('form');
+      claimForm.className = 'fund-claim-form';
+
+      const grid = document.createElement('div');
+      grid.className = 'fund-claim-grid';
+
+      const amtInput = document.createElement('input');
+      amtInput.type = 'number';
+      amtInput.min = '0.01';
+      amtInput.step = 'any';
+      amtInput.required = true;
+      amtInput.className = 'fund-goal-input';
+      amtInput.placeholder = 'Amount sent (e.g. 200)';
+
+      const curSel = document.createElement('select');
+      curSel.className = 'fund-goal-select';
+      for (const code of ['DKK', 'EUR', 'USD', 'SYP', 'TRY']) {
+        const opt = document.createElement('option');
+        opt.value = code;
+        opt.textContent = code;
+        if (code === goalCur) opt.selected = true;
+        curSel.appendChild(opt);
+      }
+
+      const methodSel = document.createElement('select');
+      methodSel.className = 'fund-goal-select';
+      for (const m of ['MobilePay', 'Bank Transfer', 'Cash / Local Agent', 'PayPal', 'Other']) {
+        const opt = document.createElement('option');
+        opt.value = m;
+        opt.textContent = m;
+        methodSel.appendChild(opt);
+      }
+
+      const noteInput = document.createElement('input');
+      noteInput.type = 'text';
+      noteInput.maxLength = 240;
+      noteInput.className = 'fund-goal-input';
+      noteInput.placeholder = 'Optional note (e.g. Anonymous / receipt #)';
+
+      grid.append(amtInput, curSel, methodSel, noteInput);
+
+      const refRow = document.createElement('div');
+      refRow.className = 'fund-claim-ref-row';
+      const refInput = document.createElement('input');
+      refInput.type = 'text';
+      refInput.maxLength = 40;
+      refInput.className = 'fund-goal-input';
+      refInput.setAttribute('translate', 'no');
+      refInput.value = window.ThreadsChain.generateRefCode();
+      const copyRefBtn = document.createElement('button');
+      copyRefBtn.type = 'button';
+      copyRefBtn.className = 'btn btn-ghost small-btn';
+      copyRefBtn.textContent = 'Copy Code';
+      copyRefBtn.addEventListener('click', () => {
+        copyMessage(refInput.value.trim());
+        showToast(`✓ Copied ${refInput.value.trim()} — paste in your payment note`);
+      });
+      refRow.append(refInput, copyRefBtn);
+
+      const claimActions = document.createElement('div');
+      claimActions.className = 'fund-claim-actions';
+      const cancelClaimBtn = document.createElement('button');
+      cancelClaimBtn.type = 'button';
+      cancelClaimBtn.className = 'btn btn-ghost small-btn';
+      cancelClaimBtn.textContent = 'Cancel';
+      cancelClaimBtn.addEventListener('click', () => {
+        fundClaimFormOpen = false;
+        renderMediaTab(thread, 'ledger');
+      });
+      const submitClaimBtn = document.createElement('button');
+      submitClaimBtn.type = 'submit';
+      submitClaimBtn.className = 'btn btn-primary small-btn';
+      submitClaimBtn.textContent = 'Submit Donation Claim';
+      claimActions.append(cancelClaimBtn, submitClaimBtn);
+
+      claimForm.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const amount = parseFloat(amtInput.value);
+        if (!Number.isFinite(amount) || amount <= 0) {
+          showToast('Enter a valid amount greater than 0.');
+          return;
+        }
+        const ref = refInput.value.trim().toUpperCase() || window.ThreadsChain.generateRefCode();
+        const currency = curSel.value || goalCur;
+        const method = methodSel.value || 'MobilePay';
+        const note = noteInput.value.trim();
+        submitClaimBtn.disabled = true;
+        try {
+          const ident = await ensureIdentity();
+          await window.ThreadsSync.sendInboxInquiry(thread, {
+            kind: 'donation_claim',
+            amount,
+            currency,
+            ref,
+            method,
+            note,
+            text: `Donation claim: +${amount} ${currency} via ${method} (${ref})${note ? ` — ${note}` : ''}`,
+            senderName: (ident && (ident.displayName || ident.fingerprint)) || 'Donor',
+            senderFp: (ident && ident.fingerprint) || '',
+            createdAt: Date.now(),
+          });
+          fundClaimFormOpen = false;
+          fundTabHighlightRef = ref;
+          showToast(`✓ Claim sent (${ref}) — once confirmed, verify ${ref} here!`, 4800);
+          renderMediaTab(thread, 'ledger');
+        } catch (err) {
+          showToast((err && err.message) || 'Could not send donation claim.');
+        } finally {
+          submitClaimBtn.disabled = false;
+        }
+      });
+
+      claimForm.append(grid, refRow, claimActions);
+      wrap.appendChild(claimForm);
+    }
 
     // Anonymous Donor Code Lookup (REF-xxxx)
     const lookupBox = document.createElement('div');
@@ -3509,6 +3644,7 @@
     fundTabFilter = 'all';
     fundTabHighlightRef = '';
     fundGoalEditing = false;
+    fundClaimFormOpen = false;
     state.activeThreadId = threadId;
     const chosen = getActiveThread();
     if (chosen && chosen.unreadCount) {
@@ -3675,6 +3811,232 @@
     persistState();
     render();
     showToast(thread.pinned ? 'Thread pinned' : 'Thread unpinned');
+  }
+
+  async function openOrCreateContactThread(targetFp, targetName = 'Contact', { prefill = '' } = {}) {
+    const normFp = String(targetFp || '').trim().toLowerCase();
+    if (!/^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(normFp)) {
+      showToast('Invalid Public ID.');
+      return null;
+    }
+    const ident = await ensureIdentity();
+    if (ident && String(ident.fingerprint || '').toLowerCase() === normFp) {
+      showToast('That is your own device Public ID.');
+      return null;
+    }
+    let contactThread = (state.threads || []).find(
+      (th) =>
+        th &&
+        th.isContact &&
+        !th.isGroup &&
+        th.contactMeta &&
+        String(th.contactMeta.publicId || '').trim().toLowerCase() === normFp
+    );
+    if (!contactThread) {
+      const now = Date.now();
+      const safeName = String(targetName || normFp).trim().slice(0, 60) || normFp;
+      contactThread = {
+        id: createId(),
+        title: safeName,
+        color: COLORS[state.threads.length % COLORS.length],
+        pinned: false,
+        verifiable: true,
+        isContact: true,
+        contactInvitePending: true,
+        contactMeta: { name: safeName, publicId: normFp },
+        createdAt: now,
+        updatedAt: now,
+        messages: [],
+        anchors: [],
+      };
+      contactThread.genesisHash = await window.ThreadsChain.computeGenesisHash(contactThread);
+      state.threads.unshift(contactThread);
+      await persistState();
+    }
+    selectThread(contactThread.id);
+    if (prefill && el.messageInput && !el.messageInput.value.trim()) {
+      el.messageInput.value = prefill;
+      resizeComposer();
+      updateSendButton();
+      requestAnimationFrame(() => el.messageInput.focus());
+    }
+    return contactThread;
+  }
+
+  async function openVouchersPickerDialog(thread) {
+    if (!el.vouchersPickerDialog || !el.vouchersPickerList) return;
+    el.vouchersPickerList.textContent = 'Loading trusted vouchers…';
+    el.vouchersPickerDialog.showModal();
+    try {
+      const res = await fetch(`./vouchers.json?_=${Date.now()}`, { cache: 'no-store' });
+      const data = res.ok ? await res.json() : { vouchers: [] };
+      const vouchers = Array.isArray(data && data.vouchers) ? data.vouchers : [];
+      el.vouchersPickerList.innerHTML = '';
+      if (vouchers.length === 0) {
+        const empty = document.createElement('p');
+        empty.className = 'modal-desc';
+        empty.textContent = 'No registered vouchers found yet. Share your Vouch Invite Link directly with a trusted local coordinator or NGO.';
+        el.vouchersPickerList.appendChild(empty);
+        return;
+      }
+      for (const v of vouchers) {
+        if (!v) continue;
+        const fps = Array.isArray(v.devices)
+          ? v.devices.map((d) => d && d.fingerprint).filter(Boolean)
+          : Array.isArray(v.fingerprints)
+            ? v.fingerprints
+            : v.fingerprint
+              ? [v.fingerprint]
+              : [];
+        const firstFp = String(fps[0] || '').trim().toLowerCase();
+        if (!firstFp) continue;
+        const name = String(v.knownAs || v.legalName || firstFp);
+        const card = document.createElement('div');
+        card.className = 'voucher-picker-card';
+        const info = document.createElement('div');
+        info.className = 'voucher-picker-info';
+        const nameEl = document.createElement('div');
+        nameEl.className = 'voucher-picker-name';
+        nameEl.textContent = name;
+        const metaEl = document.createElement('div');
+        metaEl.className = 'voucher-picker-meta';
+        metaEl.textContent = [v.role, v.region, firstFp].filter(Boolean).join(' · ');
+        info.append(nameEl, metaEl);
+        const msgBtn = document.createElement('button');
+        msgBtn.type = 'button';
+        msgBtn.className = 'btn btn-primary small-btn';
+        msgBtn.textContent = 'Message Voucher';
+        msgBtn.addEventListener('click', async () => {
+          const relayUrl = getEffectiveRelayUrl();
+          let inviteLink = '';
+          if (relayUrl && window.ThreadsSync && thread.verifiable) {
+            try {
+              await window.ThreadsSync.ensureThreadSyncMeta(thread, relayUrl);
+              await window.ThreadsSync.pushThread(thread);
+              const baseAppUrl = `${window.location.origin}${window.location.pathname}`;
+              const rawLink = window.ThreadsSync.createLiveActionLink(baseAppUrl, thread, { includeWrite: true });
+              if (rawLink) inviteLink = `${rawLink}&vouch=1`;
+            } catch {
+              inviteLink = '';
+            }
+          }
+          const prefill =
+            `Assalamu Alaikum ${name}, could you please verify and vouch for our request "${getThreadDisplayTitle(thread)}"?` +
+            (inviteLink ? `\n\nReview & Vouch Link:\n${inviteLink}` : '');
+          el.vouchersPickerDialog.close();
+          await openOrCreateContactThread(firstFp, name, { prefill });
+        });
+        card.append(info, msgBtn);
+        el.vouchersPickerList.appendChild(card);
+      }
+    } catch {
+      el.vouchersPickerList.textContent = 'Could not load vouchers.json right now.';
+    }
+  }
+
+  async function advanceBrowseListingStatus(thread, nextStatus) {
+    if (!thread || !thread.listedOnBoard || !thread.listingId || !thread.deleteToken) return false;
+    if (thread.sync && thread.sync.readOnly) return false;
+    const isClub = thread.listingCategory === 'club';
+    const boardKind = isClub ? 'circles' : 'requests';
+    let claimedBy = thread.claimedBy || '';
+
+    if (nextStatus === 'in_progress') {
+      const donorInput = window.prompt('Donor or coordinator name (optional):', claimedBy);
+      if (donorInput === null) return false;
+      claimedBy = donorInput.trim();
+      const ok = window.confirm(
+        'Mark this listing as In Progress? Node #1 will be locked and the listing will stay public for audit transparency.'
+      );
+      if (!ok) return false;
+    } else if (nextStatus === 'delivered') {
+      const ok = window.confirm(
+        'Mark this listing as Delivered? Make sure handover photos or receipts are posted. This is permanent.'
+      );
+      if (!ok) return false;
+    }
+
+    const relayUrl = getEffectiveRelayUrl();
+    const today = new Date().toISOString().slice(0, 10);
+    const labelText =
+      nextStatus === 'delivered'
+        ? 'Marked Delivered — handover complete'
+        : `Claimed & In Progress${claimedBy ? ` (${claimedBy})` : ''}`;
+
+    try {
+      const existingCheck = await checkBrowseListingEditable(thread, (thread.messages[0] && thread.messages[0].id) || '');
+      const baseItem = existingCheck.existing || { id: thread.listingId, category: thread.listingCategory };
+      const ident = await ensureIdentity();
+      const nodeText =
+        nextStatus === 'delivered'
+          ? `✅ Listing marked Delivered — handover complete.`
+          : `📦 Listing marked In Progress${claimedBy ? ` (Donor/Coordinator: ${claimedBy})` : ''}.`;
+      const node = await window.ThreadsChain.createSignedNode({
+        thread,
+        identity: ident,
+        text: nodeText,
+        attachments: [],
+        kind: 'decision',
+        ledger: null,
+        id: createId(),
+      });
+      const updatedMilestones = [
+        ...(Array.isArray(baseItem.milestones) ? baseItem.milestones : []),
+        { date: today, labelEn: labelText },
+      ];
+      const updatedItem = {
+        ...baseItem,
+        id: thread.listingId,
+        status: nextStatus,
+        ...(claimedBy ? { claimedBy } : {}),
+        milestones: updatedMilestones,
+        tipHash: node.nodeHash,
+        ...(nextStatus === 'delivered' ? { deliveredAt: Date.now() } : {}),
+      };
+
+      if (relayUrl) {
+        const res = await fetch(`${relayUrl.replace(/\/+$/, '')}/board/${boardKind}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ item: updatedItem, deleteToken: thread.deleteToken }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          showToast(err.error || `Could not update status (${res.status})`, 4500);
+          return false;
+        }
+      }
+
+      thread.messages.push(node);
+      thread.updatedAt = node.createdAt;
+      thread.listingStatus = nextStatus;
+      if (claimedBy) thread.claimedBy = claimedBy;
+      await persistState();
+
+      if (!isClub) {
+        try {
+          const BOARD_KEY = 'threads_board_local_v1';
+          const raw = localStorage.getItem(BOARD_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && Array.isArray(parsed.requests)) {
+              parsed.requests = parsed.requests.map((r) => (r && r.id === thread.listingId ? updatedItem : r));
+              localStorage.setItem(BOARD_KEY, JSON.stringify(parsed));
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      if (thread.sync && !thread.sync.readOnly) syncPushThread(thread);
+      renderActiveThread({ scrollToBottom: true });
+      showToast(nextStatus === 'delivered' ? '✓ Marked Delivered!' : '✓ Status updated to In Progress');
+      return true;
+    } catch (err) {
+      showToast((err && err.message) || 'Could not update listing status.');
+      return false;
+    }
   }
 
   async function unlistBrowseListing(thread, { skipConfirm = false } = {}) {
@@ -5238,6 +5600,85 @@
           body.className = 'donor-inbox-text';
           body.textContent = item.text;
           row.append(hdr, body);
+
+          const isClaim = item.kind === 'donation_claim' && Number(item.amount) > 0;
+          const claimRef = isClaim ? String(item.ref || '').trim().toUpperCase() : '';
+          const claimCur = isClaim ? String(item.currency || 'USD').toUpperCase() : 'USD';
+          if (isClaim) {
+            const pill = document.createElement('div');
+            pill.className = 'donor-claim-pill';
+            pill.setAttribute('translate', 'no');
+            pill.textContent = `💰 Claimed: +${formatFundNum(item.amount)} ${claimCur}${claimRef ? ` · ${claimRef}` : ''} (${item.method || 'Transfer'})`;
+            row.appendChild(pill);
+          }
+
+          const actionsDiv = document.createElement('div');
+          actionsDiv.className = 'donor-inbox-actions';
+
+          if (isClaim) {
+            const alreadyLogged = claimRef
+              ? (thread.messages || []).some(
+                  (m) => m && m.kind === 'ledger' && m.ledger && String(m.ledger.ref || '').trim().toUpperCase() === claimRef
+                )
+              : false;
+            if (alreadyLogged) {
+              const badge = document.createElement('span');
+              badge.className = 'donor-claim-confirmed';
+              badge.textContent = '✓ Logged in Ledger';
+              actionsDiv.appendChild(badge);
+            } else {
+              const confirmBtn = document.createElement('button');
+              confirmBtn.type = 'button';
+              confirmBtn.className = 'btn btn-primary small-btn';
+              confirmBtn.textContent = '✓ Confirm & Sign into Ledger';
+              confirmBtn.addEventListener('click', async () => {
+                confirmBtn.disabled = true;
+                try {
+                  const ident = await ensureIdentity();
+                  const entryText = `Confirmed donation from ${item.senderName || 'Donor'} via ${item.method || 'Transfer'}${item.note ? `\n${item.note}` : ''}`;
+                  const node = await window.ThreadsChain.createSignedNode({
+                    thread,
+                    identity: ident,
+                    text: entryText,
+                    attachments: [],
+                    kind: 'ledger',
+                    ledger: {
+                      direction: 'in',
+                      amount: Number(item.amount),
+                      currency: claimCur,
+                      ref: claimRef || window.ThreadsChain.generateRefCode(),
+                    },
+                    id: createId(),
+                  });
+                  thread.messages.push(node);
+                  thread.updatedAt = node.createdAt;
+                  await persistState();
+                  if (thread.sync && !thread.sync.readOnly) syncPushThread(thread);
+                  renderActiveThread({ scrollToBottom: true });
+                  showToast(`✓ Confirmed +${formatFundNum(item.amount)} ${claimCur} (${claimRef})`);
+                } catch (err) {
+                  confirmBtn.disabled = false;
+                  showToast((err && err.message) || 'Could not confirm donation.');
+                }
+              });
+              actionsDiv.appendChild(confirmBtn);
+            }
+          }
+
+          if (item.senderFp && /^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/i.test(String(item.senderFp).trim())) {
+            const replyBtn = document.createElement('button');
+            replyBtn.type = 'button';
+            replyBtn.className = 'btn btn-ghost small-btn';
+            replyBtn.textContent = 'Reply Privately';
+            replyBtn.addEventListener('click', () => {
+              openOrCreateContactThread(item.senderFp, item.senderName || 'Donor', {
+                prefill: `Re: ${getThreadDisplayTitle(thread)}\n`,
+              });
+            });
+            actionsDiv.appendChild(replyBtn);
+          }
+
+          if (actionsDiv.childNodes.length > 0) row.appendChild(actionsDiv);
           el.donorInboxList.appendChild(row);
         }
       } else {
@@ -5277,18 +5718,51 @@
       el.ledgerSummaryBar.hidden = true;
     }
 
-    // Show Unlist button for the creator of a live Browse listing
+    // Show Status progression + Voucher finder + Unlist controls for the creator of a live Browse listing
     if (thread.listedOnBoard && thread.deleteToken && !isReadOnly && thread.listingCategory !== 'intro') {
       el.ledgerSummaryBar.hidden = false;
-      const unlistBtn = document.createElement('button');
-      unlistBtn.type = 'button';
-      unlistBtn.className = 'btn btn-ghost small-btn';
-      unlistBtn.style.color = 'var(--danger)';
-      unlistBtn.textContent = 'Unlist from Browse';
-      unlistBtn.title =
-        'Only open listings can be unlisted — In Progress or Delivered donations stay public for audit transparency';
-      unlistBtn.addEventListener('click', () => unlistBrowseListing(thread));
-      el.ledgerSummaryBar.appendChild(unlistBtn);
+      const st = thread.listingStatus || 'open';
+      const hasCosign = (thread.messages || []).some((m) => m && m.kind === 'cosign');
+
+      const stPill = document.createElement('span');
+      stPill.className = `listing-status-pill is-${st}`;
+      stPill.textContent = st === 'delivered' ? '✓ Delivered' : st === 'in_progress' ? '◐ In Progress' : '● Open';
+      el.ledgerSummaryBar.appendChild(stPill);
+
+      if (st === 'open') {
+        const inProgBtn = document.createElement('button');
+        inProgBtn.type = 'button';
+        inProgBtn.className = 'btn btn-ghost small-btn';
+        inProgBtn.textContent = 'Mark In Progress';
+        inProgBtn.addEventListener('click', () => advanceBrowseListingStatus(thread, 'in_progress'));
+        el.ledgerSummaryBar.appendChild(inProgBtn);
+
+        if (!hasCosign) {
+          const findVoucherBtn = document.createElement('button');
+          findVoucherBtn.type = 'button';
+          findVoucherBtn.className = 'btn btn-ghost small-btn';
+          findVoucherBtn.textContent = 'Find a Voucher';
+          findVoucherBtn.addEventListener('click', () => openVouchersPickerDialog(thread));
+          el.ledgerSummaryBar.appendChild(findVoucherBtn);
+        }
+
+        const unlistBtn = document.createElement('button');
+        unlistBtn.type = 'button';
+        unlistBtn.className = 'btn btn-ghost small-btn';
+        unlistBtn.style.color = 'var(--danger)';
+        unlistBtn.textContent = 'Unlist from Browse';
+        unlistBtn.title =
+          'Only open listings can be unlisted — In Progress or Delivered donations stay public for audit transparency';
+        unlistBtn.addEventListener('click', () => unlistBrowseListing(thread));
+        el.ledgerSummaryBar.appendChild(unlistBtn);
+      } else if (st === 'in_progress') {
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn btn-primary small-btn';
+        delBtn.textContent = '✓ Mark Delivered';
+        delBtn.addEventListener('click', () => advanceBrowseListingStatus(thread, 'delivered'));
+        el.ledgerSummaryBar.appendChild(delBtn);
+      }
     }
 
     syncChainBarVisibility();
@@ -7864,6 +8338,15 @@
         await persistState();
         selectThread(thread.id);
         showToast(`✓ Contact "${name}" added`);
+      });
+    }
+    if (el.vouchersPickerCloseBtn && el.vouchersPickerDialog) {
+      el.vouchersPickerCloseBtn.addEventListener('click', () => el.vouchersPickerDialog.close());
+    }
+    if (el.vouchersCopyInviteBtn && el.vouchersPickerDialog) {
+      el.vouchersCopyInviteBtn.addEventListener('click', () => {
+        el.vouchersPickerDialog.close();
+        handleInviteVoucher();
       });
     }
     if (el.feedbackCancelBtn && el.feedbackDialog) {
