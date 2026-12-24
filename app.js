@@ -7,7 +7,7 @@
     'https://threads-zk-relay.xthreads.workers.dev';
   const DEV_FEEDBACK_FALLBACK_FP = 'f715-8b0d-5ca2';
   const DEV_FEEDBACK_NAME = 'Threads Support';
-  const APP_BUILD_VERSION = 'v329';
+  const APP_BUILD_VERSION = 'v330';
   const MAX_CAPTURED_JS_ERRORS = 3;
   const recentJsErrors = [];
 
@@ -826,6 +826,7 @@
       return {
         cls: 'is-contact',
         color: '#6366f1',
+        icon: '👤',
         label: '👤 Contact',
         title: 'Direct encrypted contact thread',
       };
@@ -834,6 +835,7 @@
       return {
         cls: 'is-public',
         color: '#f59e0b',
+        icon: '🌐',
         label: '🌐 Public',
         title: 'Publicly listed on Browse',
       };
@@ -843,6 +845,7 @@
       return {
         cls: 'is-invite',
         color: '#3b82f6',
+        icon: hasPw ? '🔐' : '👥',
         label: hasPw ? '🔐 Link + Password' : '👥 Invite-Only',
         title: hasPw
           ? 'Encrypted invite-only group protected by Link + Password'
@@ -852,6 +855,7 @@
     return {
       cls: 'is-private',
       color: '#10b981',
+      icon: '🔒',
       label: '🔒 Private',
       title: thread.verifiable
         ? 'Private — your messages stay only on this device (only a proof hash is anchored on-chain)'
@@ -1179,17 +1183,13 @@
     el.chatTitle.textContent = displayTitle;
 
     if (el.chatScopeBadge) {
-      const isPrivateIconOnly = scope.cls === 'is-private';
-      el.chatScopeBadge.className = isPrivateIconOnly
-        ? `scope-badge ${scope.cls} is-icon-only`
-        : `scope-badge ${scope.cls}`;
-      el.chatScopeBadge.textContent = isPrivateIconOnly ? '🔒' : scope.label;
+      el.chatScopeBadge.className = `scope-badge ${scope.cls} is-icon-only`;
+      el.chatScopeBadge.textContent = scope.icon;
       el.chatScopeBadge.title = scope.title;
-      if (isPrivateIconOnly) {
-        el.chatScopeBadge.setAttribute('aria-label', 'Private');
-      } else {
-        el.chatScopeBadge.removeAttribute('aria-label');
-      }
+      el.chatScopeBadge.setAttribute(
+        'aria-label',
+        scope.label.replace(/^[^\p{L}\p{N}]+/u, '').trim() || scope.title
+      );
       el.chatScopeBadge.hidden = false;
     }
 
