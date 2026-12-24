@@ -1175,7 +1175,7 @@
         </div>
         <div class="feedback-actions-right">
           <button id="feedback-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
-          <button id="feedback-submit-btn" class="btn btn-primary" type="submit">Send in Threads</button>
+          <button id="feedback-submit-btn" class="btn btn-primary" type="submit">Send</button>
         </div>
       </div>
     </form>
@@ -1222,6 +1222,10 @@
       <input id="va-region" class="text-input" type="text" required maxlength="80"
         placeholder="e.g. Aleppo, Syria · Copenhagen, Denmark" autocomplete="off" />
 
+      <label class="field-label field-gap" for="va-email">Email (optional)</label>
+      <input id="va-email" class="text-input" type="email" maxlength="120"
+        placeholder="name@example.com" autocomplete="email" />
+
       <label class="field-label field-gap" for="va-social">Public Proof / Social Link (optional)</label>
       <input id="va-social" class="text-input" type="url" maxlength="200"
         placeholder="https://facebook.com/... or LinkedIn / website" autocomplete="off" />
@@ -1241,7 +1245,7 @@
         </div>
         <div class="feedback-actions-right">
           <button id="va-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
-          <button id="va-submit-btn" class="btn btn-primary" type="submit">Send in Threads</button>
+          <button id="va-submit-btn" class="btn btn-primary" type="submit">Send</button>
         </div>
       </div>
     </form>
@@ -1412,7 +1416,7 @@
   <script src="sync.js?v=321"></script>
   <script src="publish.js?v=283"></script>
   <script src="call.js?v=311"></script>
-  <script src="app.js?v=325"></script>
+  <script src="app.js?v=326"></script>
 </body>
 
 </html>

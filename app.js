@@ -8,7 +8,7 @@
   const DEV_FEEDBACK_FALLBACK_FP = 'f715-8b0d-5ca2';
   const DEV_FEEDBACK_NAME = 'Threads Support';
   const DEV_FEEDBACK_EMAIL = 'wx1@outlook.dk';
-  const APP_BUILD_VERSION = 'v325';
+  const APP_BUILD_VERSION = 'v326';
   const MAX_CAPTURED_JS_ERRORS = 3;
   const recentJsErrors = [];
 
@@ -368,6 +368,7 @@
     vaName: document.getElementById('va-name'),
     vaRole: document.getElementById('va-role'),
     vaRegion: document.getElementById('va-region'),
+    vaEmail: document.getElementById('va-email'),
     vaSocial: document.getElementById('va-social'),
     vaOrgReg: document.getElementById('va-orgreg'),
     vaNote: document.getElementById('va-note'),
@@ -5292,6 +5293,7 @@
     const legalName = ((el.vaName && el.vaName.value) || '').trim();
     const role = ((el.vaRole && el.vaRole.value) || (ident && ident.role) || '').trim();
     const region = ((el.vaRegion && el.vaRegion.value) || '').trim();
+    const email = ((el.vaEmail && el.vaEmail.value) || '').trim();
     const social = ((el.vaSocial && el.vaSocial.value) || '').trim();
     const orgReg = ((el.vaOrgReg && el.vaOrgReg.value) || '').trim();
     const note = ((el.vaNote && el.vaNote.value) || '').trim();
@@ -5314,6 +5316,7 @@
       knownAs: '',
       role,
       region,
+      email,
       cvr: /^cvr/i.test(orgReg) ? orgReg : '',
       orgReg: /^cvr/i.test(orgReg) ? '' : orgReg,
       linkedin,
@@ -5339,6 +5342,7 @@
       `Role: ${role || '—'}`,
       `Region: ${region || '—'}`,
     ];
+    if (email) lines.push(`Email: ${email}`);
     if (social) lines.push(`Proof / Social: ${social}`);
     if (orgReg) lines.push(`Org Reg / CVR: ${orgReg}`);
     if (note) lines.push(`Note: ${note}`);
@@ -5361,6 +5365,7 @@
     }
     if (el.vaRole) el.vaRole.value = (ident && ident.role) || '';
     if (el.vaRegion) el.vaRegion.value = '';
+    if (el.vaEmail) el.vaEmail.value = '';
     if (el.vaSocial) el.vaSocial.value = '';
     if (el.vaOrgReg) el.vaOrgReg.value = '';
     if (el.vaNote) el.vaNote.value = '';
