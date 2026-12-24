@@ -8,7 +8,7 @@
   const DEV_FEEDBACK_FALLBACK_FP = 'f715-8b0d-5ca2';
   const DEV_FEEDBACK_NAME = 'Threads Support';
   const DEV_FEEDBACK_EMAIL = 'wx1@outlook.dk';
-  const APP_BUILD_VERSION = 'v324';
+  const APP_BUILD_VERSION = 'v325';
   const MAX_CAPTURED_JS_ERRORS = 3;
   const recentJsErrors = [];
 
@@ -371,8 +371,6 @@
     vaSocial: document.getElementById('va-social'),
     vaOrgReg: document.getElementById('va-orgreg'),
     vaNote: document.getElementById('va-note'),
-    vaJsonPreview: document.getElementById('va-json-preview'),
-    vaEmailBtn: document.getElementById('va-email-btn'),
     vaCopyBtn: document.getElementById('va-copy-btn'),
     vaCancelBtn: document.getElementById('va-cancel-btn'),
     vaSubmitBtn: document.getElementById('va-submit-btn'),
@@ -5348,16 +5346,6 @@
     return { voucherObj, json, fullMessage: lines.join('\n') };
   }
 
-  async function refreshVoucherJsonPreview() {
-    if (!el.vaJsonPreview) return;
-    try {
-      const { json } = await buildVoucherApplicationData();
-      el.vaJsonPreview.textContent = json;
-    } catch {
-      el.vaJsonPreview.textContent = '';
-    }
-  }
-
   async function applyToBecomeVoucher() {
     if (!el.voucherApplyDialog) return;
     const ident = await ensureIdentity().catch(() => null);
@@ -5378,7 +5366,6 @@
     if (el.vaNote) el.vaNote.value = '';
     el.voucherApplyDialog.showModal();
     if (el.vaName) requestAnimationFrame(() => el.vaName.focus());
-    refreshVoucherJsonPreview();
   }
 
   async function handleSendVoucherApplication(ev) {
@@ -8487,23 +8474,12 @@
     }
     if (el.voucherApplyForm) {
       el.voucherApplyForm.addEventListener('submit', handleSendVoucherApplication);
-      el.voucherApplyForm.addEventListener('input', refreshVoucherJsonPreview);
     }
     if (el.vaCopyBtn) {
       el.vaCopyBtn.addEventListener('click', async () => {
         const { json } = await buildVoucherApplicationData();
         copyMessage(json);
         showToast('✓ vouchers.json entry copied!');
-      });
-    }
-    if (el.vaEmailBtn) {
-      el.vaEmailBtn.addEventListener('click', async () => {
-        const { voucherObj, fullMessage } = await buildVoucherApplicationData();
-        let body = fullMessage;
-        if (body.length > 1800) body = body.slice(0, 1800) + '\n…(truncated)';
-        const subject = `Voucher Application: ${voucherObj.legalName || 'New Voucher'}`;
-        window.location.href = `mailto:${DEV_FEEDBACK_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-        showToast(`Opening email to ${DEV_FEEDBACK_EMAIL}…`);
       });
     }
     if (el.vouchersPickerCloseBtn && el.vouchersPickerDialog) {
