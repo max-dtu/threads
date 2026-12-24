@@ -8,7 +8,7 @@
   const DEV_FEEDBACK_FP = '9717-f195-2ae4';
   const DEV_FEEDBACK_NAME = 'Threads Support';
   const DEV_FEEDBACK_EMAIL = 'wx1@outlook.dk';
-  const APP_BUILD_VERSION = 'v320';
+  const APP_BUILD_VERSION = 'v321';
   const MAX_CAPTURED_JS_ERRORS = 3;
   const recentJsErrors = [];
 
@@ -9609,12 +9609,16 @@
           navigator.serviceWorker.addEventListener('message', (ev) => {
             const msg = ev && ev.data;
             if (!msg || msg.type !== 'threads-push-open') return;
-            if (msg.kind === 'call' && msg.channelId) {
+            if (msg.channelId) {
               const matchThread = (state.threads || []).find(
                 (t) => t && t.sync && String(t.sync.channelId || '').toLowerCase() === String(msg.channelId).toLowerCase()
               );
               if (matchThread) selectThread(matchThread.id);
+            }
+            if (msg.kind === 'call' && msg.channelId) {
               window.ThreadsCall.pollIncomingCalls({ channelId: msg.channelId });
+            } else if (msg.kind === 'message') {
+              syncPullAllSyncedThreads({ silent: true });
             }
           });
         }

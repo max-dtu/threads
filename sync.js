@@ -80,6 +80,14 @@
     }
     const envelope = await window.ThreadsCrypto.encryptJSONWithRawKey(syncKey, bundle);
     const writeTokenHash = writeToken ? await window.ThreadsCrypto.sha256Hex(writeToken) : '';
+    const rawOwnerFp = String(
+      (thread.messages && thread.messages[0] && thread.messages[0].author && thread.messages[0].author.fingerprint) ||
+        thread.ownerFp ||
+        ''
+    )
+      .trim()
+      .toLowerCase();
+    const ownerFp = /^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(rawOwnerFp) ? rawOwnerFp : '';
 
     const res = await fetch(`${base}/relay/${encodeURIComponent(channelId)}`, {
       method: 'POST',
@@ -88,6 +96,7 @@
         envelope,
         nodeCount: (thread.messages || []).length,
         ...(writeToken ? { writeToken, writeTokenHash } : {}),
+        ...(ownerFp ? { ownerFp } : {}),
       }),
     });
 

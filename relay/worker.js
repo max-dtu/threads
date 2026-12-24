@@ -844,6 +844,15 @@ export default {
         await env.THREADS_RELAY.put(inboxKey, JSON.stringify(next), {
           expirationTtl: 60 * 60 * 24 * 30,
         });
+        try {
+          const chRaw = await env.THREADS_RELAY.get(channelId);
+          const chRec = chRaw ? JSON.parse(chRaw) : null;
+          if (chRec && chRec.ownerFp) {
+            await triggerPushForFingerprint(env, chRec.ownerFp, { kind: 'message', channelId });
+          }
+        } catch {
+          // Non-fatal: inquiry is already safely stored
+        }
         return json({ ok: true, id: entry.id, count: next.length });
       }
 
@@ -1163,7 +1172,8 @@ export default {
       if (since && record.version <= since) {
         return json({ unchanged: true, version: record.version });
       }
-      return json({ exists: true, ...record });
+      const { ownerFp: _omitFp, ...publicRecord } = record;
+      return json({ exists: true, ...publicRecord });
     }
 
     if (request.method === 'POST') {
@@ -1212,11 +1222,15 @@ export default {
         (typeof body.writeTokenHash === 'string' && /^[a-f0-9]{64}$/.test(body.writeTokenHash)
           ? body.writeTokenHash
           : '');
+      const rawBodyFp = typeof body.ownerFp === 'string' ? body.ownerFp.trim().toLowerCase() : '';
+      const validBodyFp = /^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(rawBodyFp) ? rawBodyFp : '';
+      const ownerFp = (existing && existing.ownerFp) || validBodyFp;
       const record = {
         version: nextVersion,
         nodeCount: incomingCount,
         updatedAt: Date.now(),
         ...(writeTokenHash ? { writeTokenHash } : {}),
+        ...(ownerFp ? { ownerFp } : {}),
         envelope: {
           encrypted: true,
           iv: String(body.envelope.iv),
