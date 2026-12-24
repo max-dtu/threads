@@ -178,7 +178,24 @@
       activeThreadId: null,
       threads: [],
       drafts: {},
+      blockedContacts: [],
     };
+  }
+
+  function sanitizeBlockedContacts(raw) {
+    if (!Array.isArray(raw)) return [];
+    const seen = new Set();
+    const out = [];
+    for (const entry of raw) {
+      if (!entry) continue;
+      const fp = String(typeof entry === 'string' ? entry : entry.fp || '').trim().toLowerCase();
+      if (!fp || seen.has(fp)) continue;
+      seen.add(fp);
+      const name = typeof entry === 'string' ? fp : String(entry.name || fp).slice(0, 80);
+      const blockedAt = typeof entry === 'string' ? Date.now() : Number(entry.blockedAt) || Date.now();
+      out.push({ fp, name, blockedAt });
+    }
+    return out;
   }
 
   function normalizeState(raw) {
@@ -188,6 +205,7 @@
       activeThreadId: raw.activeThreadId || null,
       threads: raw.threads,
       drafts: raw.drafts && typeof raw.drafts === 'object' ? raw.drafts : {},
+      blockedContacts: sanitizeBlockedContacts(raw.blockedContacts),
     };
   }
 

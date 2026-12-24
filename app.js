@@ -7,7 +7,7 @@
     'https://threads-zk-relay.xthreads.workers.dev';
   const DEV_FEEDBACK_FALLBACK_FP = 'f715-8b0d-5ca2';
   const DEV_FEEDBACK_NAME = 'Threads Support';
-  const APP_BUILD_VERSION = 'v330';
+  const APP_BUILD_VERSION = 'v331';
   const MAX_CAPTURED_JS_ERRORS = 3;
   const recentJsErrors = [];
 
@@ -361,6 +361,16 @@
     vouchersPickerList: document.getElementById('vouchers-picker-list'),
     vouchersCopyInviteBtn: document.getElementById('vouchers-copy-invite-btn'),
     vouchersPickerCloseBtn: document.getElementById('vouchers-picker-close-btn'),
+    blockedContactsBtn: document.getElementById('blocked-contacts-btn'),
+    blockedCountBadge: document.getElementById('blocked-count-badge'),
+    blockContactBtn: document.getElementById('block-contact-btn'),
+    blockContactLabel: document.getElementById('block-contact-label'),
+    blockedBanner: document.getElementById('blocked-banner'),
+    blockedBannerText: document.getElementById('blocked-banner-text'),
+    blockedUnblockBtn: document.getElementById('blocked-unblock-btn'),
+    blockedContactsDialog: document.getElementById('blocked-contacts-dialog'),
+    blockedContactsList: document.getElementById('blocked-contacts-list'),
+    blockedContactsCloseBtn: document.getElementById('blocked-contacts-close-btn'),
     voucherApplyDialog: document.getElementById('voucher-apply-dialog'),
     voucherApplyForm: document.getElementById('voucher-apply-form'),
     vaName: document.getElementById('va-name'),
@@ -814,9 +824,145 @@
     });
   }
 
+  // ---------- Blocked Contacts ----------
+  function normalizeFp(fp) {
+    return String(fp || '').trim().toLowerCase();
+  }
+
+  function getBlockedContacts() {
+    if (!Array.isArray(state.blockedContacts)) state.blockedContacts = [];
+    return state.blockedContacts;
+  }
+
+  function isContactBlocked(fp) {
+    const norm = normalizeFp(fp);
+    if (!norm) return false;
+    return getBlockedContacts().some((b) => b && normalizeFp(b.fp) === norm);
+  }
+
+  function getThreadContactFp(thread) {
+    if (!thread || !thread.isContact || thread.isGroup || !thread.contactMeta) return '';
+    return normalizeFp(thread.contactMeta.publicId);
+  }
+
+  function isThreadBlocked(thread) {
+    const fp = getThreadContactFp(thread);
+    return Boolean(fp && isContactBlocked(fp));
+  }
+
+  function updateBlockedContactsMenu() {
+    const list = getBlockedContacts();
+    if (el.blockedCountBadge) el.blockedCountBadge.textContent = String(list.length);
+    if (el.blockedContactsBtn) el.blockedContactsBtn.hidden = list.length === 0;
+  }
+
+  function renderBlockedContactsDialog() {
+    if (!el.blockedContactsList) return;
+    const list = getBlockedContacts();
+    el.blockedContactsList.innerHTML = '';
+    if (list.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'modal-desc';
+      empty.style.margin = '4px 0';
+      empty.textContent = 'No blocked contacts.';
+      el.blockedContactsList.appendChild(empty);
+      return;
+    }
+    for (const entry of list) {
+      const card = document.createElement('div');
+      card.className = 'voucher-picker-card';
+
+      const info = document.createElement('div');
+      info.className = 'voucher-picker-info';
+
+      const nameEl = document.createElement('div');
+      nameEl.className = 'voucher-picker-name';
+      nameEl.textContent = entry.name || entry.fp;
+
+      const metaEl = document.createElement('div');
+      metaEl.className = 'voucher-picker-meta';
+      metaEl.setAttribute('translate', 'no');
+      metaEl.style.fontFamily = 'ui-monospace,SFMono-Regular,Menlo,monospace';
+      metaEl.textContent = entry.fp;
+
+      info.append(nameEl, metaEl);
+
+      const unblockBtn = document.createElement('button');
+      unblockBtn.type = 'button';
+      unblockBtn.className = 'btn btn-ghost small-btn';
+      unblockBtn.textContent = 'Unblock';
+      unblockBtn.addEventListener('click', async () => {
+        await unblockContact(entry.fp);
+        renderBlockedContactsDialog();
+      });
+
+      card.append(info, unblockBtn);
+      el.blockedContactsList.appendChild(card);
+    }
+  }
+
+  function openBlockedContactsDialog() {
+    if (!el.blockedContactsDialog) return;
+    renderBlockedContactsDialog();
+    el.blockedContactsDialog.showModal();
+  }
+
+  async function blockContact(fp, name) {
+    const norm = normalizeFp(fp);
+    if (!norm) return;
+    const list = getBlockedContacts();
+    const label = String(name || norm).slice(0, 80);
+    if (!list.some((b) => b && normalizeFp(b.fp) === norm)) {
+      list.push({ fp: norm, name: label, blockedAt: Date.now() });
+    }
+    await persistState();
+    updateBlockedContactsMenu();
+    renderThreadList();
+    const active = getActiveThread();
+    if (active && getThreadContactFp(active) === norm) {
+      renderActiveThread();
+    }
+    showToast(`🚫 Blocked ${label}`);
+  }
+
+  async function unblockContact(fp) {
+    const norm = normalizeFp(fp);
+    if (!norm) return;
+    const list = getBlockedContacts();
+    const existing = list.find((b) => b && normalizeFp(b.fp) === norm);
+    const label = (existing && existing.name) || norm;
+    state.blockedContacts = list.filter((b) => b && normalizeFp(b.fp) !== norm);
+    await persistState();
+    updateBlockedContactsMenu();
+    renderThreadList();
+    const active = getActiveThread();
+    if (active && getThreadContactFp(active) === norm) {
+      renderActiveThread();
+    }
+    syncPullAllSyncedThreads({ silent: true });
+    showToast(`✓ Unblocked ${label}`);
+  }
+
+  async function toggleBlockActiveContact() {
+    const thread = getActiveThread();
+    const fp = getThreadContactFp(thread);
+    if (!fp) return;
+    if (isContactBlocked(fp)) {
+      await unblockContact(fp);
+      return;
+    }
+    const displayName = getThreadDisplayTitle(thread) || fp;
+    const ok = window.confirm(
+      `Block ${displayName}?\n\nYou will no longer receive messages, inquiries, or calls from this contact on this device. You can unblock them anytime in More → Blocked Contacts.`
+    );
+    if (!ok) return;
+    await blockContact(fp, displayName);
+  }
+
   // ---------- Rendering ----------
   function render() {
     updatePrivacyIndicators();
+    updateBlockedContactsMenu();
     renderThreadList();
     renderActiveThread();
   }
@@ -1178,18 +1324,26 @@
 
     const scope = getThreadScopeInfo(thread);
     const displayTitle = getThreadDisplayTitle(thread);
+    const contactFp = getThreadContactFp(thread);
+    const blocked = Boolean(contactFp && isContactBlocked(contactFp));
     el.chatAvatar.style.backgroundColor = scope.color;
     el.chatAvatar.textContent = getInitials(displayTitle);
     el.chatTitle.textContent = displayTitle;
 
     if (el.chatScopeBadge) {
       el.chatScopeBadge.className = `scope-badge ${scope.cls} is-icon-only`;
-      el.chatScopeBadge.textContent = scope.icon;
-      el.chatScopeBadge.title = scope.title;
-      el.chatScopeBadge.setAttribute(
-        'aria-label',
-        scope.label.replace(/^[^\p{L}\p{N}]+/u, '').trim() || scope.title
-      );
+      if (blocked) {
+        el.chatScopeBadge.textContent = '🚫';
+        el.chatScopeBadge.title = 'Blocked contact — messages & calls are ignored';
+        el.chatScopeBadge.setAttribute('aria-label', 'Blocked contact');
+      } else {
+        el.chatScopeBadge.textContent = scope.icon;
+        el.chatScopeBadge.title = scope.title;
+        el.chatScopeBadge.setAttribute(
+          'aria-label',
+          scope.label.replace(/^[^\p{L}\p{N}]+/u, '').trim() || scope.title
+        );
+      }
       el.chatScopeBadge.hidden = false;
     }
 
@@ -1199,7 +1353,7 @@
     }
 
     if (el.audioCallBtn) {
-      el.audioCallBtn.hidden = !(thread && thread.isContact && !thread.isGroup);
+      el.audioCallBtn.hidden = !(thread && thread.isContact && !thread.isGroup) || blocked;
     }
     if (el.chatColBar) {
       el.chatColBar.hidden = activeThreadTab !== 'messages' || (thread.messages || []).length === 0;
@@ -1214,7 +1368,14 @@
       el.filterStarredBtn.setAttribute('aria-pressed', filterStarredOnly ? 'true' : 'false');
     }
     if (el.newNodeBtn) {
-      el.newNodeBtn.hidden = Boolean((thread.sync && thread.sync.readOnly) || (thread.verifiable && thread.sealed));
+      el.newNodeBtn.hidden = Boolean(
+        blocked || (thread.sync && thread.sync.readOnly) || (thread.verifiable && thread.sealed)
+      );
+    }
+    if (el.blockContactBtn) {
+      el.blockContactBtn.hidden = !contactFp;
+      el.blockContactBtn.classList.toggle('danger', !blocked);
+      if (el.blockContactLabel) el.blockContactLabel.textContent = blocked ? 'Unblock' : 'Block';
     }
     if (el.threadView) {
       el.threadView.classList.remove('docs-mode', 'docs-inline-active');
@@ -1246,7 +1407,7 @@
     }
     if (activeThreadTab === 'messages') {
       el.messagesContainer.hidden = false;
-      el.composerWrap.hidden = false;
+      el.composerWrap.hidden = blocked;
       el.mediaTabPanel.hidden = true;
       renderMessages(thread, { scrollToBottom });
     } else {
@@ -4339,6 +4500,10 @@
   async function sendMessageWithAttachments(text, attachmentEntries, options = {}) {
     const thread = getActiveThread();
     if (!thread) return;
+    if (isThreadBlocked(thread)) {
+      showToast('Unblock this contact first to send messages.');
+      return;
+    }
 
     // Read-only public thread viewers route messages to the creator's private Donor Inbox
     // so trolls can never bloat the immutable public hash chain!
@@ -5893,6 +6058,7 @@
     const hasVisible =
       (el.vouchBanner && !el.vouchBanner.hidden) ||
       (el.readonlyBanner && !el.readonlyBanner.hidden) ||
+      (el.blockedBanner && !el.blockedBanner.hidden) ||
       (el.donorInboxBox && !el.donorInboxBox.hidden) ||
       (el.ledgerSummaryBar && !el.ledgerSummaryBar.hidden) ||
       (el.techDetailsBox && !el.techDetailsBox.hidden);
@@ -5900,9 +6066,16 @@
   }
 
   function updateChainBar(thread) {
+    const blocked = isThreadBlocked(thread);
+    if (el.blockedBanner) el.blockedBanner.hidden = !blocked;
     if (!thread || !thread.verifiable) {
-      el.chainBar.hidden = true;
+      if (el.vouchBanner) el.vouchBanner.hidden = true;
+      if (el.readonlyBanner) el.readonlyBanner.hidden = true;
+      if (el.donorInboxBox) el.donorInboxBox.hidden = true;
+      if (el.ledgerSummaryBar) el.ledgerSummaryBar.hidden = true;
+      if (el.techDetailsBox) el.techDetailsBox.hidden = true;
       if (el.threadChainMenuGroup) el.threadChainMenuGroup.hidden = true;
+      syncChainBarVisibility();
       return;
     }
     if (el.threadChainMenuGroup) el.threadChainMenuGroup.hidden = false;
@@ -5963,7 +6136,9 @@
     }
 
     if (el.donorInboxBox && el.donorInboxList && el.donorInboxSummary) {
-      const inbox = !isReadOnly && Array.isArray(thread.donorInbox) ? thread.donorInbox : [];
+      const inbox = !isReadOnly && Array.isArray(thread.donorInbox)
+        ? thread.donorInbox.filter((item) => !(item && item.senderFp && isContactBlocked(item.senderFp)))
+        : [];
       if (inbox.length > 0) {
         el.donorInboxBox.hidden = false;
         el.donorInboxSummary.textContent = isIntroListing
@@ -7416,6 +7591,8 @@
       try {
         const payload = await window.ThreadsCrypto.decryptWithPrivateKey(ident.encPrivateJwk, item.envelope);
         if (!payload || !payload.channelId || !payload.syncKey) continue;
+        const senderFp = normalizeFp(payload.senderFp);
+        if (senderFp && isContactBlocked(senderFp)) continue;
         const already = state.threads.find(
           (th) => th && (th.id === payload.threadId || (th.sync && th.sync.channelId === payload.channelId))
         );
@@ -7435,7 +7612,6 @@
         const validated = await window.ThreadsChain.validateIncomingSignedThread(pullRes.bundle, state.threads);
         await saveIncomingBundleMedia(pullRes.bundle.media || []);
         const incoming = validated.thread;
-        const senderFp = String(payload.senderFp || '').toLowerCase();
         if (payload.isGroup) {
           incoming.isGroup = true;
           incoming.isContact = false;
@@ -7540,10 +7716,14 @@
   async function syncPullAllSyncedThreads({ silent = true } = {}) {
     if (syncInFlight || !window.ThreadsSync) return;
     const syncedThreads = (state.threads || [])
-      .filter((th) => th.verifiable && th.sync)
+      .filter((th) => th.verifiable && th.sync && !isThreadBlocked(th))
       .sort((a, b) => (a.id === state.activeThreadId ? -1 : b.id === state.activeThreadId ? 1 : 0));
     const pendingContacts = (state.threads || []).filter(
-      (th) => (th.isContact || th.isGroup) && th.contactInvitePending && (th.isGroup || (th.messages || []).length > 0)
+      (th) =>
+        (th.isContact || th.isGroup) &&
+        th.contactInvitePending &&
+        !isThreadBlocked(th) &&
+        (th.isGroup || (th.messages || []).length > 0)
     );
 
     syncInFlight = true;
@@ -7609,7 +7789,10 @@
           // Creator pulls private encrypted donor inquiries (separate from public chain)
           if (!thread.sync.readOnly && thread.sync.writeToken && window.ThreadsSync.pullInboxInquiries) {
             try {
-              const inboxItems = await window.ThreadsSync.pullInboxInquiries(thread);
+              const rawInboxItems = await window.ThreadsSync.pullInboxInquiries(thread);
+              const inboxItems = rawInboxItems.filter(
+                (item) => !(item && item.senderFp && isContactBlocked(item.senderFp))
+              );
               const prevLen = Array.isArray(thread.donorInbox) ? thread.donorInbox.length : 0;
               if (inboxItems.length !== prevLen) {
                 thread.donorInbox = inboxItems;
@@ -8305,6 +8488,7 @@
         app: 'Threads',
         version: 2,
         threads: state.threads,
+        blockedContacts: getBlockedContacts(),
         media,
       };
       const dateStamp = new Date().toISOString().slice(0, 10);
@@ -8357,6 +8541,24 @@
 
         await window.ThreadsStorage.replaceAllMediaFromBase64(parsed.media || []);
         state.threads = sanitized;
+        if (Array.isArray(parsed.blockedContacts)) {
+          const seenFp = new Set();
+          state.blockedContacts = parsed.blockedContacts
+            .filter((b) => b && (typeof b === 'string' || b.fp))
+            .map((b) => {
+              const fp = normalizeFp(typeof b === 'string' ? b : b.fp);
+              return {
+                fp,
+                name: typeof b === 'string' ? fp : String(b.name || fp).slice(0, 80),
+                blockedAt: typeof b === 'string' ? Date.now() : Number(b.blockedAt) || Date.now(),
+              };
+            })
+            .filter((b) => {
+              if (!b.fp || seenFp.has(b.fp)) return false;
+              seenFp.add(b.fp);
+              return true;
+            });
+        }
         state.activeThreadId = sanitized[0] ? sanitized[0].id : null;
         cancelEdit();
         clearPendingAttachments();
@@ -8739,6 +8941,12 @@
     if (el.vouchersPickerCloseBtn && el.vouchersPickerDialog) {
       el.vouchersPickerCloseBtn.addEventListener('click', () => el.vouchersPickerDialog.close());
     }
+    if (el.blockedContactsCloseBtn && el.blockedContactsDialog) {
+      el.blockedContactsCloseBtn.addEventListener('click', () => el.blockedContactsDialog.close());
+    }
+    if (el.blockedUnblockBtn) {
+      el.blockedUnblockBtn.addEventListener('click', () => toggleBlockActiveContact());
+    }
     if (el.vouchersCopyInviteBtn && el.vouchersPickerDialog) {
       el.vouchersCopyInviteBtn.addEventListener('click', () => {
         el.vouchersPickerDialog.close();
@@ -8955,6 +9163,7 @@
           if (el.pushStatusBadge) el.pushStatusBadge.textContent = next.enabled ? 'On' : 'Off';
         });
       }
+      if (action === 'manage-blocked') openBlockedContactsDialog();
       if (action === 'publish-settings') openPublishModal({ forceSetup: !(publishConfig && publishConfig.token) });
       if (action === 'identity-settings') openIdentityModal();
       if (action === 'apply-voucher') applyToBecomeVoucher();
@@ -9015,6 +9224,7 @@
       if (action === 'export-html') handleEasyShareHtml();
       if (action === 'pass-thread') handlePassSignedThread();
       if (action === 'pdf-report') handleOpenCertificate();
+      if (action === 'toggle-block-contact') toggleBlockActiveContact();
       if (action === 'delete-thread') deleteActiveThread();
     });
 
@@ -9944,6 +10154,7 @@
           getRelayUrl: () => getEffectiveRelayUrl(),
           getIdentity: () => ensureIdentity(),
           getThreads: () => state.threads || [],
+          isBlocked: (fp) => isContactBlocked(fp),
           openThreadById: (tid) => {
             if (state.threads.some((t) => t.id === tid)) selectThread(tid);
           },

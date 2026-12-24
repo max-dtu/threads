@@ -450,6 +450,10 @@
     const calleeFp = String((thread.contactMeta && thread.contactMeta.publicId) || '')
       .trim()
       .toLowerCase();
+    if (calleeFp && typeof hooks.isBlocked === 'function' && hooks.isBlocked(calleeFp)) {
+      if (hooks.showToast) hooks.showToast('Unblock this contact first to call them.');
+      return;
+    }
     if (!/^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(calleeFp)) {
       hooks.showToast('Contact Public ID is missing.');
       return;
@@ -714,6 +718,16 @@
     const threads = hooks.getThreads ? hooks.getThreads() : [];
     const thread = threads.find((t) => t && t.sync && String(t.sync.channelId || '').toLowerCase() === targetCh);
     if (!thread || !thread.sync || !thread.sync.syncKey || !thread.sync.writeToken) return;
+    if (
+      thread.isContact &&
+      !thread.isGroup &&
+      thread.contactMeta &&
+      thread.contactMeta.publicId &&
+      typeof hooks.isBlocked === 'function' &&
+      hooks.isBlocked(thread.contactMeta.publicId)
+    ) {
+      return;
+    }
 
     const writeTok = thread.sync.writeToken;
     const sig = await fetchSignal(relayUrl, targetCh, writeTok).catch(() => null);
@@ -721,6 +735,10 @@
     if (handledCallIds.has(sig.callId)) return;
     if (sig.updatedAt && Date.now() - Number(sig.updatedAt) > STALE_RING_MS) return;
     if (sig.callerFp && String(sig.callerFp).toLowerCase() === myFp) return;
+    if (sig.callerFp && typeof hooks.isBlocked === 'function' && hooks.isBlocked(sig.callerFp)) {
+      handledCallIds.add(sig.callId);
+      return;
+    }
 
     try {
       const offer = await window.ThreadsCrypto.decryptJSONWithRawKey(thread.sync.syncKey, sig.offerEnvelope);
