@@ -30,7 +30,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=threads" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="styles.css?v=313" />
+  <link rel="stylesheet" href="styles.css?v=318" />
 </head>
 
 <body>
@@ -129,10 +129,6 @@
                 <a class="mini-app-tile" href="./intros.html" role="menuitem" title="Family Introductions (Private)">
                   <img src="./intros-icon.svg" alt="" width="24" height="24" style="border-radius:6px;display:block" />
                   <span>Intros</span>
-                </a>
-                <a class="mini-app-tile" href="./fund.html" role="menuitem" title="Village / School Fund (Transparent Ledger)">
-                  <img src="./fund-icon.svg?v=317" alt="" width="24" height="24" style="border-radius:6px;display:block" />
-                  <span>Fund</span>
                 </a>
               </div>
             </div>
@@ -457,6 +453,10 @@
           <button id="tab-messages" class="thread-tab is-active" type="button" role="tab" aria-selected="true"
             data-tab="messages">
             <span data-i18n="tabMessages">Messages</span>
+          </button>
+          <button id="tab-ledger" class="thread-tab" type="button" role="tab" aria-selected="false"
+            data-tab="ledger" hidden>
+            <span>Fund</span> <span id="tab-count-ledger" class="tab-count" hidden>0</span>
           </button>
           <button id="tab-gallery" class="thread-tab" type="button" role="tab" aria-selected="false" data-tab="gallery">
             <span data-i18n="tabGallery">Gallery</span> <span id="tab-count-gallery" class="tab-count" hidden>0</span>
@@ -1294,7 +1294,7 @@
   <script src="sync.js?v=243"></script>
   <script src="publish.js?v=283"></script>
   <script src="call.js?v=311"></script>
-  <script src="app.js?v=313"></script>
+  <script src="app.js?v=318"></script>
 </body>
 
 </html>

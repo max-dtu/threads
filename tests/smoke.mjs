@@ -22,7 +22,6 @@ const JS_FILES = [
   'app.js',
   'directory.js',
   'intros.js',
-  'fund.js',
   'sw.js',
   'relay/worker.js',
   'relay/gen-vapid.mjs',

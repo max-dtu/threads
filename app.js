@@ -211,7 +211,10 @@
   let ledgerDirection = 'in'; // 'in' | 'out'
   let searchQuery = '';
   let contactsMode = false;
-  let activeThreadTab = 'messages'; // 'messages' | 'gallery' | 'documents' | 'audio'
+  let activeThreadTab = 'messages'; // 'messages' | 'ledger' | 'gallery' | 'documents' | 'audio' | 'links'
+  let fundTabFilter = 'all'; // 'all' | 'in' | 'out' | 'receipts'
+  let fundTabHighlightRef = '';
+  let fundGoalEditing = false;
   let editingMessageId = null;
   let activeDocsNodeId = null;
   let docsInlinePreview = false;
@@ -328,6 +331,8 @@
     threadTabs: Array.from(document.querySelectorAll('.thread-tab')),
     docsModeBtn: document.getElementById('docs-mode-btn'),
     tabCountGallery: document.getElementById('tab-count-gallery'),
+    tabLedger: document.getElementById('tab-ledger'),
+    tabCountLedger: document.getElementById('tab-count-ledger'),
     tabCountDocuments: document.getElementById('tab-count-documents'),
     tabCountAudio: document.getElementById('tab-count-audio'),
     tabCountLinks: document.getElementById('tab-count-links'),
@@ -1155,6 +1160,9 @@
     el.entryTypeBar.hidden = !thread.verifiable;
     if (!thread.verifiable) setComposerKind('message');
 
+    if (activeThreadTab === 'ledger' && !thread.verifiable) {
+      activeThreadTab = 'messages';
+    }
     if (activeThreadTab === 'messages') {
       el.messagesContainer.hidden = false;
       el.composerWrap.hidden = false;
@@ -1217,6 +1225,17 @@
       links: links.length,
     };
 
+    const ledgerCount = thread.verifiable
+      ? (thread.messages || []).filter((m) => m && m.kind === 'ledger' && m.ledger).length
+      : 0;
+    if (el.tabLedger) {
+      el.tabLedger.hidden = !thread.verifiable;
+    }
+    if (el.tabCountLedger) {
+      el.tabCountLedger.textContent = String(ledgerCount);
+      el.tabCountLedger.hidden = ledgerCount === 0;
+    }
+
     el.tabCountGallery.textContent = String(counts.gallery);
     el.tabCountGallery.hidden = counts.gallery === 0;
     el.tabCountDocuments.textContent = String(counts.documents);
@@ -1253,9 +1272,449 @@
     });
   }
 
+  function formatFundNum(num) {
+    const n = Number(num) || 0;
+    return n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  }
+
+  function renderFundTab(thread) {
+    const summary = window.ThreadsChain.computeLedgerSummary(thread);
+    const isWritable = !(thread.sync && thread.sync.readOnly) && !(thread.verifiable && thread.sealed);
+    const ledgerEntries = (thread.messages || []).filter((m) => m && m.kind === 'ledger' && m.ledger);
+    const goalCur = String(
+      (thread.fundGoal && thread.fundGoal.currency) ||
+        (summary[0] && summary[0].currency) ||
+        'USD'
+    ).toUpperCase();
+    const goalAmt = Number(thread.fundGoal && thread.fundGoal.amount) || 0;
+    const primary = summary.find((s) => s.currency === goalCur) || {
+      currency: goalCur,
+      totalIn: 0,
+      totalOut: 0,
+      balance: 0,
+      count: 0,
+    };
+    const pct = goalAmt > 0 ? Math.min(100, Math.round((primary.totalIn / goalAmt) * 100)) : 0;
+
+    const wrap = document.createElement('div');
+    wrap.className = 'fund-tab-wrap';
+
+    // Summary Card
+    const sumCard = document.createElement('div');
+    sumCard.className = 'fund-tab-summary';
+
+    if (goalAmt > 0) {
+      const pHead = document.createElement('div');
+      pHead.className = 'fund-progress-head';
+      const pLbl = document.createElement('span');
+      pLbl.textContent = `Goal: ${formatFundNum(goalAmt)} ${goalCur} · ${ledgerEntries.length} ${ledgerEntries.length === 1 ? 'entry' : 'entries'}`;
+      const pPct = document.createElement('span');
+      pPct.className = 'fund-progress-pct';
+      pPct.textContent = `${pct}%`;
+      pHead.append(pLbl, pPct);
+
+      const pTrack = document.createElement('div');
+      pTrack.className = 'fund-progress-track';
+      const pFill = document.createElement('div');
+      pFill.className = 'fund-progress-fill';
+      pFill.style.width = `${pct}%`;
+      pTrack.appendChild(pFill);
+      sumCard.append(pHead, pTrack);
+    }
+
+    const statsGrid = document.createElement('div');
+    statsGrid.className = 'fund-stats-grid';
+    const statDefs = [
+      ['Raised', `+${formatFundNum(primary.totalIn)} ${goalCur}`, 'is-in'],
+      ['Spent', `−${formatFundNum(primary.totalOut)} ${goalCur}`, 'is-out'],
+      ['Balance in Hand', `${formatFundNum(primary.balance)} ${goalCur}`, ''],
+    ];
+    for (const [label, val, cls] of statDefs) {
+      const box = document.createElement('div');
+      box.className = 'fund-stat-box';
+      const lblEl = document.createElement('div');
+      lblEl.className = 'fund-stat-label';
+      lblEl.textContent = label;
+      const valEl = document.createElement('div');
+      valEl.className = `fund-stat-value${cls ? ` ${cls}` : ''}`;
+      valEl.setAttribute('translate', 'no');
+      valEl.textContent = val;
+      box.append(lblEl, valEl);
+      statsGrid.appendChild(box);
+    }
+    sumCard.appendChild(statsGrid);
+
+    if (summary.length > 1) {
+      const curRow = document.createElement('div');
+      curRow.className = 'fund-currency-pills';
+      for (const s of summary) {
+        const pill = document.createElement('span');
+        pill.className = 'fund-currency-pill';
+        pill.setAttribute('translate', 'no');
+        pill.textContent = `${s.currency}: +${formatFundNum(s.totalIn)} / −${formatFundNum(s.totalOut)} (= ${formatFundNum(s.balance)})`;
+        curRow.appendChild(pill);
+      }
+      sumCard.appendChild(curRow);
+    }
+
+    if (fundGoalEditing && isWritable) {
+      const goalForm = document.createElement('form');
+      goalForm.className = 'fund-goal-form';
+      const amtInput = document.createElement('input');
+      amtInput.type = 'number';
+      amtInput.min = '0';
+      amtInput.step = 'any';
+      amtInput.className = 'fund-goal-input';
+      amtInput.placeholder = 'Goal amount (e.g. 2500)';
+      amtInput.value = goalAmt > 0 ? String(goalAmt) : '';
+
+      const curSel = document.createElement('select');
+      curSel.className = 'fund-goal-select';
+      for (const code of ['USD', 'EUR', 'SYP', 'TRY', 'DKK']) {
+        const opt = document.createElement('option');
+        opt.value = code;
+        opt.textContent = code;
+        if (code === goalCur) opt.selected = true;
+        curSel.appendChild(opt);
+      }
+
+      const saveBtn = document.createElement('button');
+      saveBtn.type = 'submit';
+      saveBtn.className = 'btn btn-primary small-btn';
+      saveBtn.textContent = 'Save Goal';
+
+      const clearBtn = document.createElement('button');
+      clearBtn.type = 'button';
+      clearBtn.className = 'btn btn-ghost small-btn';
+      clearBtn.textContent = 'Clear';
+      clearBtn.addEventListener('click', () => {
+        delete thread.fundGoal;
+        fundGoalEditing = false;
+        persistState();
+        if (thread.sync && !thread.sync.readOnly) syncPushThread(thread);
+        renderMediaTab(thread, 'ledger');
+      });
+
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'btn btn-ghost small-btn';
+      cancelBtn.textContent = 'Cancel';
+      cancelBtn.addEventListener('click', () => {
+        fundGoalEditing = false;
+        renderMediaTab(thread, 'ledger');
+      });
+
+      goalForm.addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        const nextAmt = parseFloat(amtInput.value);
+        if (Number.isFinite(nextAmt) && nextAmt > 0) {
+          thread.fundGoal = { amount: nextAmt, currency: curSel.value };
+        } else {
+          delete thread.fundGoal;
+        }
+        fundGoalEditing = false;
+        persistState();
+        if (thread.sync && !thread.sync.readOnly) syncPushThread(thread);
+        renderMediaTab(thread, 'ledger');
+      });
+      goalForm.append(amtInput, curSel, saveBtn, clearBtn, cancelBtn);
+      sumCard.appendChild(goalForm);
+    }
+
+    wrap.appendChild(sumCard);
+
+    // Action Row
+    const actionsRow = document.createElement('div');
+    actionsRow.className = 'fund-tab-actions';
+
+    if (isWritable) {
+      const addInBtn = document.createElement('button');
+      addInBtn.type = 'button';
+      addInBtn.className = 'btn fund-btn-in small-btn';
+      addInBtn.textContent = '+ Donation';
+      addInBtn.addEventListener('click', () => {
+        activeThreadTab = 'messages';
+        renderActiveThread({ scrollToBottom: true });
+        setComposerKind('ledger');
+        setLedgerDirection('in');
+        if (el.ledgerRef) el.ledgerRef.value = window.ThreadsChain.generateRefCode();
+        if (el.ledgerAmount) el.ledgerAmount.focus();
+      });
+
+      const addOutBtn = document.createElement('button');
+      addOutBtn.type = 'button';
+      addOutBtn.className = 'btn fund-btn-out small-btn';
+      addOutBtn.textContent = '− Expense';
+      addOutBtn.addEventListener('click', () => {
+        activeThreadTab = 'messages';
+        renderActiveThread({ scrollToBottom: true });
+        setComposerKind('ledger');
+        setLedgerDirection('out');
+        if (el.ledgerRef) el.ledgerRef.value = '';
+        if (el.ledgerAmount) el.ledgerAmount.focus();
+      });
+
+      const goalBtn = document.createElement('button');
+      goalBtn.type = 'button';
+      goalBtn.className = 'btn btn-ghost small-btn';
+      goalBtn.textContent = goalAmt > 0 ? 'Edit Goal' : 'Set Goal';
+      goalBtn.addEventListener('click', () => {
+        fundGoalEditing = !fundGoalEditing;
+        renderMediaTab(thread, 'ledger');
+      });
+
+      actionsRow.append(addInBtn, addOutBtn, goalBtn);
+    }
+
+    const csvBtn = document.createElement('button');
+    csvBtn.type = 'button';
+    csvBtn.className = 'btn btn-ghost small-btn';
+    csvBtn.textContent = 'Export CSV';
+    csvBtn.addEventListener('click', () => {
+      window.ThreadsUI.exportLedgerCsv(getThreadDisplayTitle(thread), thread.messages || []);
+    });
+
+    const certBtn = document.createElement('button');
+    certBtn.type = 'button';
+    certBtn.className = 'btn btn-ghost small-btn';
+    certBtn.textContent = 'Audit Certificate';
+    certBtn.addEventListener('click', () => handleOpenCertificate());
+
+    actionsRow.append(csvBtn, certBtn);
+    wrap.appendChild(actionsRow);
+
+    // Anonymous Donor Code Lookup (REF-xxxx)
+    const lookupBox = document.createElement('div');
+    lookupBox.className = 'fund-lookup-box';
+    const lookupRow = document.createElement('div');
+    lookupRow.className = 'fund-lookup-row';
+    const lookupInput = document.createElement('input');
+    lookupInput.type = 'text';
+    lookupInput.className = 'fund-lookup-input';
+    lookupInput.placeholder = 'Verify donor code (e.g. REF-4821)';
+    lookupInput.setAttribute('translate', 'no');
+    lookupInput.value = fundTabHighlightRef;
+    const lookupBtn = document.createElement('button');
+    lookupBtn.type = 'button';
+    lookupBtn.className = 'btn btn-ghost small-btn';
+    lookupBtn.textContent = 'Verify';
+
+    const lookupRes = document.createElement('div');
+    lookupRes.className = 'fund-lookup-result';
+    lookupRes.hidden = true;
+
+    const updateLookupResult = (code) => {
+      const clean = String(code || '').trim().toUpperCase();
+      if (!clean) {
+        lookupRes.hidden = true;
+        return;
+      }
+      const match = ledgerEntries.find(
+        (m) => String(m.ledger.ref || '').trim().toUpperCase() === clean
+      );
+      lookupRes.hidden = false;
+      if (match) {
+        const sign = match.ledger.direction === 'out' ? '−' : '+';
+        lookupRes.className = 'fund-lookup-result is-found';
+        lookupRes.textContent = `✓ Found in signed ledger: ${sign}${formatFundNum(match.ledger.amount)} ${String(match.ledger.currency || 'USD').toUpperCase()} (#${match.index} · ${formatDateLabel(match.createdAt)})`;
+      } else {
+        lookupRes.className = 'fund-lookup-result is-missing';
+        lookupRes.textContent = `No ledger entry matching ${clean} was found in this thread.`;
+      }
+    };
+
+    const runLookup = () => {
+      fundTabHighlightRef = lookupInput.value.trim().toUpperCase();
+      renderMediaTab(thread, 'ledger');
+    };
+    lookupBtn.addEventListener('click', runLookup);
+    lookupInput.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        runLookup();
+      }
+    });
+    if (fundTabHighlightRef) updateLookupResult(fundTabHighlightRef);
+    lookupRow.append(lookupInput, lookupBtn);
+    lookupBox.append(lookupRow, lookupRes);
+    wrap.appendChild(lookupBox);
+
+    // Filter Pills
+    const filterRow = document.createElement('div');
+    filterRow.className = 'fund-filter-row';
+    const filterDefs = [
+      ['all', 'All'],
+      ['in', 'Donations (+)'],
+      ['out', 'Expenses (−)'],
+      ['receipts', 'With Receipts'],
+    ];
+    for (const [key, label] of filterDefs) {
+      const pill = document.createElement('button');
+      pill.type = 'button';
+      pill.className = `fund-filter-pill${fundTabFilter === key ? ' is-active' : ''}`;
+      pill.textContent = label;
+      pill.addEventListener('click', () => {
+        fundTabFilter = key;
+        renderMediaTab(thread, 'ledger');
+      });
+      filterRow.appendChild(pill);
+    }
+    wrap.appendChild(filterRow);
+
+    // Ledger Entries List (newest first)
+    const filtered = ledgerEntries
+      .slice()
+      .reverse()
+      .filter((m) => {
+        if (fundTabFilter === 'in') return m.ledger.direction !== 'out';
+        if (fundTabFilter === 'out') return m.ledger.direction === 'out';
+        if (fundTabFilter === 'receipts') {
+          return Array.isArray(m.attachments) && m.attachments.some((a) => a && a.kind === 'image');
+        }
+        return true;
+      });
+
+    if (filtered.length === 0) {
+      el.mediaTabContent.appendChild(wrap);
+      const empty = document.createElement('div');
+      empty.className = 'media-empty';
+      const title = document.createElement('h4');
+      title.textContent = 'No ledger entries yet';
+      const sub = document.createElement('p');
+      sub.textContent = isWritable
+        ? 'Tap "+ Donation" or "− Expense" above to log a signed entry with an optional receipt photo.'
+        : 'No signed donations or expenses have been recorded in this thread yet.';
+      empty.append(title, sub);
+      wrap.appendChild(empty);
+      return;
+    }
+
+    const list = document.createElement('div');
+    list.className = 'fund-entries-list';
+
+    for (const msg of filtered) {
+      const l = msg.ledger;
+      const isOut = l.direction === 'out';
+      const refCode = String(l.ref || '').trim();
+      const isHl = fundTabHighlightRef && refCode && refCode.toUpperCase() === fundTabHighlightRef;
+      const cur = String(l.currency || 'USD').toUpperCase();
+
+      const card = document.createElement('article');
+      card.className = `fund-entry-card${isOut ? ' is-out' : ''}${isHl ? ' is-highlight' : ''}`;
+
+      const top = document.createElement('div');
+      top.className = 'fund-entry-top';
+      const amtEl = document.createElement('div');
+      amtEl.className = `fund-entry-amount${isOut ? ' is-out' : ' is-in'}`;
+      amtEl.setAttribute('translate', 'no');
+      amtEl.textContent = `${isOut ? '−' : '+'}${formatFundNum(l.amount)} ${cur}`;
+      const dateEl = document.createElement('span');
+      dateEl.className = 'fund-entry-date';
+      dateEl.textContent = `#${msg.index} · ${formatDateLabel(msg.createdAt)}, ${formatTime(msg.createdAt)}`;
+      top.append(amtEl, dateEl);
+      card.appendChild(top);
+
+      if (msg.text) {
+        const body = document.createElement('div');
+        body.className = 'fund-entry-note';
+        body.setAttribute('translate', 'no');
+        body.textContent = msg.text;
+        card.appendChild(body);
+      }
+
+      const imgAtts = (msg.attachments || []).filter((a) => a && a.kind === 'image');
+      if (imgAtts.length > 0) {
+        const thumbRow = document.createElement('div');
+        thumbRow.className = 'fund-receipt-row';
+        for (const att of imgAtts) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'fund-receipt-btn';
+          btn.setAttribute('aria-label', `Preview ${att.name || 'receipt'}`);
+          const img = document.createElement('img');
+          img.className = 'fund-receipt-thumb';
+          img.alt = att.name || 'Receipt';
+          img.loading = 'lazy';
+          btn.appendChild(img);
+          thumbRow.appendChild(btn);
+
+          window.ThreadsStorage.getMediaBlob(att.id)
+            .then((blob) => {
+              if (!blob) return;
+              const url = URL.createObjectURL(blob);
+              renderedObjectUrls.add(url);
+              img.src = url;
+              btn.addEventListener('click', () => openLightbox(url, att.name || 'Receipt'));
+            })
+            .catch(() => {});
+        }
+        card.appendChild(thumbRow);
+      }
+
+      const meta = document.createElement('div');
+      meta.className = 'fund-entry-meta';
+      if (refCode) {
+        const refChip = document.createElement('span');
+        refChip.className = 'fund-ref-chip';
+        refChip.setAttribute('translate', 'no');
+        refChip.textContent = refCode;
+        meta.appendChild(refChip);
+      }
+      if (msg.author && msg.author.name) {
+        const authSpan = document.createElement('span');
+        authSpan.setAttribute('translate', 'no');
+        const fpShort = msg.author.fingerprint ? ` (${msg.author.fingerprint})` : '';
+        authSpan.textContent = `${msg.author.name}${fpShort}`;
+        meta.appendChild(authSpan);
+      }
+      if (msg.nodeHash) {
+        const hashSpan = document.createElement('span');
+        hashSpan.className = 'fund-hash-chip';
+        hashSpan.setAttribute('translate', 'no');
+        hashSpan.textContent = `${msg.nodeHash.slice(0, 10)}…`;
+        meta.appendChild(hashSpan);
+      }
+
+      const metaBtns = document.createElement('div');
+      metaBtns.className = 'fund-entry-meta-btns';
+      if (!isOut && refCode) {
+        const copyRecBtn = document.createElement('button');
+        copyRecBtn.type = 'button';
+        copyRecBtn.className = 'jump-pill-btn';
+        copyRecBtn.textContent = 'Copy Receipt';
+        copyRecBtn.addEventListener('click', () => {
+          const shareMsg =
+            `✓ Donation Recorded — ${getThreadDisplayTitle(thread)}\n` +
+            `Amount: +${formatFundNum(l.amount)} ${cur}\n` +
+            `Verification Code: ${refCode}\n` +
+            (thread.publishedUrl ? `Check in ledger: ${thread.publishedUrl}` : '');
+          copyMessage(shareMsg);
+        });
+        metaBtns.appendChild(copyRecBtn);
+      }
+      const jumpBtn = document.createElement('button');
+      jumpBtn.type = 'button';
+      jumpBtn.className = 'jump-pill-btn';
+      jumpBtn.textContent = 'Jump';
+      jumpBtn.addEventListener('click', () => jumpToMessage(msg.id));
+      metaBtns.appendChild(jumpBtn);
+
+      meta.appendChild(metaBtns);
+      card.appendChild(meta);
+      list.appendChild(card);
+    }
+
+    wrap.appendChild(list);
+    el.mediaTabContent.appendChild(wrap);
+  }
+
   function renderMediaTab(thread, tab) {
     revokeRenderedUrls();
     el.mediaTabContent.innerHTML = '';
+    if (tab === 'ledger') {
+      renderFundTab(thread);
+      return;
+    }
     const media = collectThreadMedia(thread);
 
     if (tab === 'gallery') {
@@ -2984,6 +3443,9 @@
     clearPendingAttachments();
     if (mediaRecorder) stopRecording(false);
     activeThreadTab = 'messages';
+    fundTabFilter = 'all';
+    fundTabHighlightRef = '';
+    fundGoalEditing = false;
     state.activeThreadId = threadId;
     const chosen = getActiveThread();
     if (chosen && chosen.unreadCount) {
@@ -7958,33 +8420,6 @@
     }
   }
 
-  async function handleContactParam() {
-    const params = new URLSearchParams(window.location.search);
-    const rawFp = (params.get('contact') || '').trim().toLowerCase();
-    if (!rawFp || !/^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(rawFp)) return;
-    const rawName = (params.get('name') || '').trim().slice(0, 80);
-
-    if (window.history && window.history.replaceState) {
-      window.history.replaceState({}, '', window.location.pathname + window.location.hash);
-    }
-
-    const existing = (state.threads || []).find(
-      (th) =>
-        th &&
-        th.isContact &&
-        !th.contactMeta?.isGroup &&
-        th.contactMeta?.publicId &&
-        String(th.contactMeta.publicId).trim().toLowerCase() === rawFp
-    );
-    if (existing) {
-      selectThread(existing.id);
-      return;
-    }
-    openAddContactDialog();
-    if (el.contactIdInput) el.contactIdInput.value = rawFp;
-    if (el.contactNameInput && rawName) el.contactNameInput.value = rawName;
-  }
-
   async function handleCircleParam() {
     const params = new URLSearchParams(window.location.search);
     const circleId = params.get('circle');
@@ -8440,7 +8875,6 @@
       }
       await handleRecordHashParam();
       await handleFulfillParam();
-      await handleContactParam();
       await handleIntroParam();
       await handleCircleParam();
       await handleStartupShortcutAction();
