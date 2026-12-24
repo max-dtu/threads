@@ -8,7 +8,7 @@
   const DEV_FEEDBACK_FP = '9717-f195-2ae4';
   const DEV_FEEDBACK_NAME = 'Threads Support';
   const DEV_FEEDBACK_EMAIL = 'wx1@outlook.dk';
-  const APP_BUILD_VERSION = 'v322';
+  const APP_BUILD_VERSION = 'v323';
   const MAX_CAPTURED_JS_ERRORS = 3;
   const recentJsErrors = [];
 
@@ -5243,7 +5243,7 @@
     const ident = await ensureIdentity();
     const fp = (ident && ident.fingerprint) || '';
     const dev = await getDeviceSummary().catch(() => ({ model: 'Unknown', os: 'Unknown', browser: 'Unknown' }));
-    const legalName = ((el.vaName && el.vaName.value) || (ident && ident.displayName) || '').trim();
+    const legalName = ((el.vaName && el.vaName.value) || '').trim();
     const role = ((el.vaRole && el.vaRole.value) || (ident && ident.role) || '').trim();
     const region = ((el.vaRegion && el.vaRegion.value) || '').trim();
     const social = ((el.vaSocial && el.vaSocial.value) || '').trim();
@@ -5315,7 +5315,13 @@
     const ident = await ensureIdentity().catch(() => null);
     if (el.vaName) {
       const dn = (ident && ident.displayName) || '';
-      el.vaName.value = dn && dn !== 'Me' ? dn : '';
+      const isAutoFp =
+        !ident ||
+        !ident.nameConfirmed ||
+        !dn ||
+        dn === 'Me' ||
+        dn.toLowerCase() === String(ident.fingerprint || '').toLowerCase();
+      el.vaName.value = isAutoFp ? '' : dn;
     }
     if (el.vaRole) el.vaRole.value = (ident && ident.role) || '';
     if (el.vaRegion) el.vaRegion.value = '';
