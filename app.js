@@ -5,10 +5,10 @@
   const DEFAULT_RELAY_URL =
     (window.ThreadsConfig && window.ThreadsConfig.DEFAULT_RELAY_URL) ||
     'https://threads-zk-relay.xthreads.workers.dev';
-  const DEV_FEEDBACK_FP = '9717-f195-2ae4';
+  const DEV_FEEDBACK_FALLBACK_FP = 'f715-8b0d-5ca2';
   const DEV_FEEDBACK_NAME = 'Threads Support';
   const DEV_FEEDBACK_EMAIL = 'wx1@outlook.dk';
-  const APP_BUILD_VERSION = 'v323';
+  const APP_BUILD_VERSION = 'v324';
   const MAX_CAPTURED_JS_ERRORS = 3;
   const recentJsErrors = [];
 
@@ -5149,6 +5149,122 @@
     if (el.feedbackDiagPreview) el.feedbackDiagPreview.textContent = diag;
   }
 
+  async function resolveDeveloperSupportFps() {
+    try {
+      const res = await fetch(`./vouchers.json?_=${Date.now()}`, { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        const first = Array.isArray(data && data.vouchers) ? data.vouchers[0] : null;
+        if (first) {
+          const rawList = Array.isArray(first.devices)
+            ? first.devices.map((d) => d && d.fingerprint).filter(Boolean)
+            : Array.isArray(first.fingerprints)
+              ? first.fingerprints
+              : first.fingerprint
+                ? [first.fingerprint]
+                : [];
+          const valid = Array.from(
+            new Set(
+              rawList
+                .map((fp) => String(fp || '').trim().toLowerCase())
+                .filter((fp) => /^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(fp))
+            )
+          );
+          if (valid.length > 0) return valid;
+        }
+      }
+    } catch {
+      // fall through to fallback fingerprint
+    }
+    return [DEV_FEEDBACK_FALLBACK_FP];
+  }
+
+  async function sendToDeveloperSupport(payloadText, { dialogEl, successToast } = {}) {
+    const ident = await ensureIdentity();
+    const myFp = String((ident && ident.fingerprint) || '').toLowerCase();
+    const allDevFps = await resolveDeveloperSupportFps();
+    const targetFps = allDevFps.filter((fp) => fp !== myFp);
+    if (targetFps.length === 0) {
+      showToast(
+        `You're on the developer device — use Email or Copy instead, or test from another browser.`,
+        5000
+      );
+      return false;
+    }
+
+    let thread = (state.threads || []).find((th) => {
+      if (!th || !th.isContact || th.isGroup) return false;
+      const pid = String((th.contactMeta && th.contactMeta.publicId) || '').trim().toLowerCase();
+      return th.title === DEV_FEEDBACK_NAME || allDevFps.includes(pid) || pid === '9717-f195-2ae4';
+    });
+    if (!thread) {
+      const now = Date.now();
+      thread = {
+        id: createId(),
+        title: DEV_FEEDBACK_NAME,
+        color: '#10b981',
+        pinned: false,
+        verifiable: true,
+        isContact: true,
+        contactInvitePending: true,
+        contactMeta: { name: DEV_FEEDBACK_NAME, publicId: targetFps[0] },
+        supportDeviceFps: targetFps,
+        deliveredMemberFps: [],
+        createdAt: now,
+        updatedAt: now,
+        messages: [],
+        anchors: [],
+      };
+      thread.genesisHash = await window.ThreadsChain.computeGenesisHash(thread);
+      state.threads.unshift(thread);
+    } else {
+      thread.contactMeta = { ...(thread.contactMeta || {}), name: DEV_FEEDBACK_NAME, publicId: targetFps[0] };
+      thread.supportDeviceFps = targetFps;
+      const delivered = new Set(Array.isArray(thread.deliveredMemberFps) ? thread.deliveredMemberFps : []);
+      if (targetFps.some((fp) => !delivered.has(fp))) {
+        thread.contactInvitePending = true;
+      }
+    }
+
+    const node = await window.ThreadsChain.createSignedNode({
+      thread,
+      identity: ident,
+      text: payloadText,
+      attachments: [],
+      kind: 'message',
+      ledger: null,
+      id: createId(),
+    });
+    thread.messages.push(node);
+    thread.updatedAt = node.createdAt;
+    await persistState();
+
+    if (dialogEl) dialogEl.close();
+    selectThread(thread.id);
+
+    const relayUrl = getEffectiveRelayUrl();
+    if (relayUrl && window.ThreadsSync) {
+      try {
+        await window.ThreadsSync.ensureThreadSyncMeta(thread, relayUrl);
+        await window.ThreadsSync.pushThread(thread);
+        await persistState();
+      } catch {
+        // retry on next sync poll
+      }
+      if (thread.contactInvitePending) {
+        deliverContactInvite(thread).catch(() => {});
+      }
+      if (window.ThreadsCall && typeof window.ThreadsCall.notifyPeerMessage === 'function') {
+        for (const fp of targetFps) {
+          window.ThreadsCall.notifyPeerMessage(fp, thread);
+        }
+      }
+    }
+
+    if (successToast) showToast(successToast, 4800);
+    return true;
+  }
+
   async function handleSendFeedbackInThreads(ev) {
     ev.preventDefault();
     const userText = ((el.feedbackTextInput && el.feedbackTextInput.value) || '').trim();
@@ -5158,80 +5274,12 @@
     }
     if (el.feedbackSubmitBtn) el.feedbackSubmitBtn.disabled = true;
     try {
-      const ident = await ensureIdentity();
-      const myFp = String((ident && ident.fingerprint) || '').toLowerCase();
-      if (myFp === DEV_FEEDBACK_FP) {
-        showToast(
-          `You're on the developer device (${DEV_FEEDBACK_FP}) — use Email or Copy Report, or test from another browser.`,
-          5000
-        );
-        return;
-      }
-
       const diag = await buildDebugDiagnostics();
       const payloadText = formatFeedbackPayload(diag);
-
-      let thread = (state.threads || []).find(
-        (th) =>
-          th &&
-          th.isContact &&
-          !th.isGroup &&
-          th.contactMeta &&
-          String(th.contactMeta.publicId || '').trim().toLowerCase() === DEV_FEEDBACK_FP
-      );
-      if (!thread) {
-        const now = Date.now();
-        thread = {
-          id: createId(),
-          title: DEV_FEEDBACK_NAME,
-          color: '#10b981',
-          pinned: false,
-          verifiable: true,
-          isContact: true,
-          contactInvitePending: true,
-          contactMeta: { name: DEV_FEEDBACK_NAME, publicId: DEV_FEEDBACK_FP },
-          createdAt: now,
-          updatedAt: now,
-          messages: [],
-          anchors: [],
-        };
-        thread.genesisHash = await window.ThreadsChain.computeGenesisHash(thread);
-        state.threads.unshift(thread);
-      }
-
-      const node = await window.ThreadsChain.createSignedNode({
-        thread,
-        identity: ident,
-        text: payloadText,
-        attachments: [],
-        kind: 'message',
-        ledger: null,
-        id: createId(),
+      await sendToDeveloperSupport(payloadText, {
+        dialogEl: el.feedbackDialog,
+        successToast: '✓ Feedback sent to Threads Support — you can continue chatting here!',
       });
-      thread.messages.push(node);
-      thread.updatedAt = node.createdAt;
-      await persistState();
-
-      if (el.feedbackDialog) el.feedbackDialog.close();
-      selectThread(thread.id);
-
-      const relayUrl = getEffectiveRelayUrl();
-      if (relayUrl && window.ThreadsSync) {
-        try {
-          await window.ThreadsSync.ensureThreadSyncMeta(thread, relayUrl);
-          await window.ThreadsSync.pushThread(thread);
-          await persistState();
-        } catch {
-          // retry on next sync poll
-        }
-        if (thread.contactInvitePending) {
-          deliverContactInvite(thread).catch(() => {});
-        } else if (window.ThreadsCall && typeof window.ThreadsCall.notifyPeerMessage === 'function') {
-          window.ThreadsCall.notifyPeerMessage(DEV_FEEDBACK_FP, thread);
-        }
-      }
-
-      showToast('✓ Feedback sent to Threads Support — you can continue chatting here!', 4500);
     } catch (err) {
       showToast((err && err.message) || 'Could not send feedback right now.');
     } finally {
@@ -5346,78 +5394,11 @@
     }
     if (el.vaSubmitBtn) el.vaSubmitBtn.disabled = true;
     try {
-      const ident = await ensureIdentity();
-      const myFp = String((ident && ident.fingerprint) || '').toLowerCase();
-      if (myFp === DEV_FEEDBACK_FP) {
-        showToast(
-          `You're on the developer device (${DEV_FEEDBACK_FP}) — use Email or Copy JSON, or test from another browser.`,
-          5000
-        );
-        return;
-      }
-
       const { fullMessage } = await buildVoucherApplicationData();
-      let thread = (state.threads || []).find(
-        (th) =>
-          th &&
-          th.isContact &&
-          !th.isGroup &&
-          th.contactMeta &&
-          String(th.contactMeta.publicId || '').trim().toLowerCase() === DEV_FEEDBACK_FP
-      );
-      if (!thread) {
-        const now = Date.now();
-        thread = {
-          id: createId(),
-          title: DEV_FEEDBACK_NAME,
-          color: '#10b981',
-          pinned: false,
-          verifiable: true,
-          isContact: true,
-          contactInvitePending: true,
-          contactMeta: { name: DEV_FEEDBACK_NAME, publicId: DEV_FEEDBACK_FP },
-          createdAt: now,
-          updatedAt: now,
-          messages: [],
-          anchors: [],
-        };
-        thread.genesisHash = await window.ThreadsChain.computeGenesisHash(thread);
-        state.threads.unshift(thread);
-      }
-
-      const node = await window.ThreadsChain.createSignedNode({
-        thread,
-        identity: ident,
-        text: fullMessage,
-        attachments: [],
-        kind: 'message',
-        ledger: null,
-        id: createId(),
+      await sendToDeveloperSupport(fullMessage, {
+        dialogEl: el.voucherApplyDialog,
+        successToast: '✓ Voucher application sent! We can now verify & chat right here.',
       });
-      thread.messages.push(node);
-      thread.updatedAt = node.createdAt;
-      await persistState();
-
-      if (el.voucherApplyDialog) el.voucherApplyDialog.close();
-      selectThread(thread.id);
-
-      const relayUrl = getEffectiveRelayUrl();
-      if (relayUrl && window.ThreadsSync) {
-        try {
-          await window.ThreadsSync.ensureThreadSyncMeta(thread, relayUrl);
-          await window.ThreadsSync.pushThread(thread);
-          await persistState();
-        } catch {
-          // retry on next sync poll
-        }
-        if (thread.contactInvitePending) {
-          deliverContactInvite(thread).catch(() => {});
-        } else if (window.ThreadsCall && typeof window.ThreadsCall.notifyPeerMessage === 'function') {
-          window.ThreadsCall.notifyPeerMessage(DEV_FEEDBACK_FP, thread);
-        }
-      }
-
-      showToast('✓ Voucher application sent! We can now verify & chat right here.', 4800);
     } catch (err) {
       showToast((err && err.message) || 'Could not send application right now.');
     } finally {
@@ -7058,9 +7039,12 @@
 
   async function deliverContactInvite(thread) {
     if (!thread) return false;
-    const rawTargets = thread.isGroup
-      ? (Array.isArray(thread.groupMemberFps) ? thread.groupMemberFps : [])
-      : (thread.isContact && thread.contactMeta && thread.contactMeta.publicId ? [thread.contactMeta.publicId] : []);
+    const rawTargets =
+      Array.isArray(thread.supportDeviceFps) && thread.supportDeviceFps.length > 0
+        ? thread.supportDeviceFps
+        : thread.isGroup
+          ? (Array.isArray(thread.groupMemberFps) ? thread.groupMemberFps : [])
+          : (thread.isContact && thread.contactMeta && thread.contactMeta.publicId ? [thread.contactMeta.publicId] : []);
     const delivered = new Set(Array.isArray(thread.deliveredMemberFps) ? thread.deliveredMemberFps : []);
     const validAll = Array.from(
       new Set(
