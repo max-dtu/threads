@@ -7,8 +7,7 @@
     'https://threads-zk-relay.xthreads.workers.dev';
   const DEV_FEEDBACK_FALLBACK_FP = 'f715-8b0d-5ca2';
   const DEV_FEEDBACK_NAME = 'Threads Support';
-  const DEV_FEEDBACK_EMAIL = 'wx1@outlook.dk';
-  const APP_BUILD_VERSION = 'v326';
+  const APP_BUILD_VERSION = 'v327';
   const MAX_CAPTURED_JS_ERRORS = 3;
   const recentJsErrors = [];
 
@@ -355,7 +354,6 @@
     feedbackTextInput: document.getElementById('feedback-text-input'),
     feedbackIncludeDiag: document.getElementById('feedback-include-diag'),
     feedbackDiagPreview: document.getElementById('feedback-diag-preview'),
-    feedbackEmailBtn: document.getElementById('feedback-email-btn'),
     feedbackCopyBtn: document.getElementById('feedback-copy-btn'),
     feedbackCancelBtn: document.getElementById('feedback-cancel-btn'),
     feedbackSubmitBtn: document.getElementById('feedback-submit-btn'),
@@ -8505,21 +8503,8 @@
     if (el.feedbackCopyBtn) {
       el.feedbackCopyBtn.addEventListener('click', async () => {
         const diag = (el.feedbackDiagPreview && el.feedbackDiagPreview.textContent) || (await buildDebugDiagnostics());
-        const full = `To: ${DEV_FEEDBACK_EMAIL}\n${formatFeedbackPayload(diag)}`;
-        copyMessage(full);
-        showToast(`✓ Report copied — email to ${DEV_FEEDBACK_EMAIL}`);
-      });
-    }
-    if (el.feedbackEmailBtn) {
-      el.feedbackEmailBtn.addEventListener('click', async () => {
-        const kind = el.feedbackKindSelect && el.feedbackKindSelect.value === 'feature' ? 'Feature Request' : 'Bug Report';
-        const diag = (el.feedbackDiagPreview && el.feedbackDiagPreview.textContent) || (await buildDebugDiagnostics());
-        let body = formatFeedbackPayload(diag);
-        if (body.length > 1800) body = body.slice(0, 1800) + '\n…(truncated)';
-        const subject = `Threads ${APP_BUILD_VERSION} ${kind}`;
-        const mailto = `mailto:${DEV_FEEDBACK_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-        window.location.href = mailto;
-        showToast(`Opening email to ${DEV_FEEDBACK_EMAIL}…`);
+        copyMessage(formatFeedbackPayload(diag));
+        showToast('✓ Report copied');
       });
     }
     if (el.emptyNewThreadBtn) {
