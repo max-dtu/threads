@@ -553,11 +553,35 @@
     return JSON.parse(new TextDecoder().decode(jsonBytes));
   }
 
+  function parseVoteChoice(text) {
+    const m = String(text || '').trim().match(/^VOTE:(YES|NO|ABSTAIN)\b/i);
+    return m ? m[1].toLowerCase() : '';
+  }
+
   function resolveRevisions(messages) {
     const out = [];
     const byId = new Map();
     for (const m of messages || []) {
       if (!m) continue;
+      if (m.kind === 'vote') {
+        if (m.revises && byId.has(m.revises)) {
+          const choice = parseVoteChoice(m.text);
+          const fp = m.author && m.author.fingerprint ? String(m.author.fingerprint) : '';
+          if (choice && fp) {
+            const target = byId.get(m.revises);
+            if (!target._voteMap) target._voteMap = new Map();
+            target._voteMap.set(fp.toLowerCase(), {
+              choice,
+              name: (m.author && m.author.name) || fp,
+              fingerprint: fp,
+              createdAt: m.createdAt,
+              index: m.index,
+              nodeHash: m.nodeHash || '',
+            });
+          }
+        }
+        continue;
+      }
       if (m.revises && byId.has(m.revises)) {
         const target = byId.get(m.revises);
         target.text = m.text;
@@ -571,7 +595,37 @@
       byId.set(clone.id, clone);
       out.push(clone);
     }
+    for (const item of out) {
+      if (item._voteMap) {
+        item.votes = Array.from(item._voteMap.values());
+        delete item._voteMap;
+      }
+    }
     return out;
+  }
+
+  function computeVoteSummary(msg, quorumSize = 0) {
+    const voters = Array.isArray(msg && msg.votes) ? msg.votes : [];
+    let yes = 0;
+    let no = 0;
+    let abstain = 0;
+    for (const v of voters) {
+      if (!v) continue;
+      if (v.choice === 'yes') yes += 1;
+      else if (v.choice === 'no') no += 1;
+      else if (v.choice === 'abstain') abstain += 1;
+    }
+    const total = yes + no + abstain;
+    const q = Math.max(0, Math.floor(Number(quorumSize) || 0));
+    return {
+      yes,
+      no,
+      abstain,
+      total,
+      quorumSize: q,
+      quorumMet: q > 0 ? total >= q : false,
+      voters,
+    };
   }
 
   window.ThreadsChain = {
@@ -580,6 +634,8 @@
     createSignedNode,
     sealThreadToChain,
     resolveRevisions,
+    parseVoteChoice,
+    computeVoteSummary,
     computeLedgerSummary,
     generateRefCode,
     generateChallengeCode,

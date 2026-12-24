@@ -234,6 +234,73 @@ try {
   fail(`renderMarkdown unit check failed: ${err.message}`);
 }
 
+// 5c. Signed Member Voting & Quorum unit check (ThreadsCrypto + ThreadsChain)
+try {
+  const cWin = {};
+  new Function('window', fs.readFileSync('crypto.js', 'utf8'))(cWin);
+  new Function('window', fs.readFileSync('chain.js', 'utf8'))(cWin);
+  const { ThreadsCrypto, ThreadsChain } = cWin;
+  const idA = await ThreadsCrypto.generateSigningIdentity('Alice', 'Member');
+  const idB = await ThreadsCrypto.generateSigningIdentity('Bob', 'Member');
+  const thread = {
+    id: 'vote-test-thread',
+    title: 'Governance Test',
+    createdAt: 1700000000000,
+    verifiable: true,
+    messages: [],
+  };
+  thread.genesisHash = await ThreadsChain.computeGenesisHash(thread);
+  const motion = await ThreadsChain.createSignedNode({
+    thread,
+    identity: idA,
+    kind: 'decision',
+    text: 'Motion: Adopt revised community budget',
+    id: 'motion-1',
+  });
+  thread.messages.push(motion);
+  const v1 = await ThreadsChain.createSignedNode({
+    thread,
+    identity: idA,
+    kind: 'vote',
+    text: 'VOTE:YES',
+    revises: 'motion-1',
+    id: 'vote-1',
+  });
+  thread.messages.push(v1);
+  const v2 = await ThreadsChain.createSignedNode({
+    thread,
+    identity: idB,
+    kind: 'vote',
+    text: 'VOTE:ABSTAIN',
+    revises: 'motion-1',
+    id: 'vote-2',
+  });
+  thread.messages.push(v2);
+  // Alice changes her vote to NO -> latest vote per fingerprint wins
+  const v3 = await ThreadsChain.createSignedNode({
+    thread,
+    identity: idA,
+    kind: 'vote',
+    text: 'VOTE:NO',
+    revises: 'motion-1',
+    id: 'vote-3',
+  });
+  thread.messages.push(v3);
+
+  const ver = await ThreadsChain.verifyThreadChain(thread);
+  if (!ver.valid) throw new Error(`Chain invalid: ${ver.reason}`);
+  const resolved = ThreadsChain.resolveRevisions(thread.messages);
+  if (resolved.length !== 1) throw new Error(`Expected 1 resolved motion, got ${resolved.length}`);
+  if (resolved[0].text !== 'Motion: Adopt revised community budget') throw new Error('Vote overwrote motion text');
+  const vs = ThreadsChain.computeVoteSummary(resolved[0], 2);
+  if (vs.yes !== 0 || vs.no !== 1 || vs.abstain !== 1 || vs.total !== 2 || !vs.quorumMet) {
+    throw new Error(`Unexpected vote summary: ${JSON.stringify(vs)}`);
+  }
+  ok('ThreadsChain signed voting & quorum tracking OK');
+} catch (err) {
+  fail(`Signed voting unit check failed: ${err.message}`);
+}
+
 // 6. Optional live Cloudflare Worker checks
 if (process.argv.includes('--live')) {
   const relay = 'https://threads-zk-relay.xthreads.workers.dev';
