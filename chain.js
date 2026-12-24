@@ -553,9 +553,54 @@
     return JSON.parse(new TextDecoder().decode(jsonBytes));
   }
 
+  function parsePollConfig(rawText) {
+    const lines = String(rawText || '').split('\n');
+    let rawOpts = '';
+    let quorum = 0;
+    const promptLines = [];
+    for (const line of lines) {
+      const optMatch = line.match(/^\s*\[vote-options:([^\]]+)\]\s*$/i);
+      if (optMatch) {
+        rawOpts = optMatch[1];
+        continue;
+      }
+      const qMatch = line.match(/^\s*\[vote-quorum:(\d+)\]\s*$/i);
+      if (qMatch) {
+        quorum = Math.max(0, parseInt(qMatch[1], 10) || 0);
+        continue;
+      }
+      promptLines.push(line);
+    }
+    const seen = new Set();
+    const parsedOpts = [];
+    if (rawOpts) {
+      for (const part of rawOpts.split('|')) {
+        const clean = part.trim().slice(0, 60);
+        if (!clean) continue;
+        const key = clean.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        parsedOpts.push(clean);
+        if (parsedOpts.length >= 10) break;
+      }
+    }
+    const options = parsedOpts.length >= 2 ? parsedOpts : ['Yes', 'No', 'Abstain'];
+    const isYesNoAbstain =
+      options.length === 3 &&
+      options[0].toLowerCase() === 'yes' &&
+      options[1].toLowerCase() === 'no' &&
+      options[2].toLowerCase() === 'abstain';
+    return {
+      promptText: promptLines.join('\n').trim(),
+      options,
+      quorum,
+      isYesNoAbstain,
+    };
+  }
+
   function parseVoteChoice(text) {
-    const m = String(text || '').trim().match(/^VOTE:(YES|NO|ABSTAIN)\b/i);
-    return m ? m[1].toLowerCase() : '';
+    const m = String(text || '').trim().match(/^VOTE:(.+)$/i);
+    return m ? m[1].trim() : '';
   }
 
   function resolveRevisions(messages) {
@@ -604,24 +649,45 @@
     return out;
   }
 
-  function computeVoteSummary(msg, quorumSize = 0) {
-    const voters = Array.isArray(msg && msg.votes) ? msg.votes : [];
-    let yes = 0;
-    let no = 0;
-    let abstain = 0;
-    for (const v of voters) {
-      if (!v) continue;
-      if (v.choice === 'yes') yes += 1;
-      else if (v.choice === 'no') no += 1;
-      else if (v.choice === 'abstain') abstain += 1;
+  function computeVoteSummary(msg, fallbackQuorum = 0) {
+    const cfg = parsePollConfig(msg && msg.text);
+    const optByLower = new Map();
+    for (const opt of cfg.options) optByLower.set(opt.toLowerCase(), opt);
+    const tally = new Map();
+    for (const opt of cfg.options) tally.set(opt, 0);
+
+    const rawVoters = Array.isArray(msg && msg.votes) ? msg.votes : [];
+    const voters = [];
+    for (const v of rawVoters) {
+      if (!v || !v.choice) continue;
+      const canonical = optByLower.get(String(v.choice).trim().toLowerCase());
+      if (!canonical) continue;
+      tally.set(canonical, (tally.get(canonical) || 0) + 1);
+      voters.push({ ...v, choice: canonical });
     }
-    const total = yes + no + abstain;
-    const q = Math.max(0, Math.floor(Number(quorumSize) || 0));
+
+    const total = voters.length;
+    const yes = cfg.isYesNoAbstain ? tally.get(cfg.options[0]) || 0 : 0;
+    const no = cfg.isYesNoAbstain ? tally.get(cfg.options[1]) || 0 : 0;
+    const abstain = cfg.isYesNoAbstain ? tally.get(cfg.options[2]) || 0 : 0;
+    const counts = cfg.options.map((label) => {
+      const count = tally.get(label) || 0;
+      return {
+        label,
+        count,
+        pct: total > 0 ? Math.round((count / total) * 100) : 0,
+      };
+    });
+    const q = cfg.quorum > 0 ? cfg.quorum : Math.max(0, Math.floor(Number(fallbackQuorum) || 0));
     return {
       yes,
       no,
       abstain,
       total,
+      counts,
+      options: cfg.options,
+      isYesNoAbstain: cfg.isYesNoAbstain,
+      promptText: cfg.promptText,
       quorumSize: q,
       quorumMet: q > 0 ? total >= q : false,
       voters,
@@ -634,6 +700,7 @@
     createSignedNode,
     sealThreadToChain,
     resolveRevisions,
+    parsePollConfig,
     parseVoteChoice,
     computeVoteSummary,
     computeLedgerSummary,

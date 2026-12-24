@@ -7,7 +7,7 @@
     'https://threads-zk-relay.xthreads.workers.dev';
   const DEV_FEEDBACK_FALLBACK_FP = 'f715-8b0d-5ca2';
   const DEV_FEEDBACK_NAME = 'Threads Support';
-  const APP_BUILD_VERSION = 'v328';
+  const APP_BUILD_VERSION = 'v329';
   const MAX_CAPTURED_JS_ERRORS = 3;
   const recentJsErrors = [];
 
@@ -448,6 +448,9 @@
     ledgerCurrency: document.getElementById('ledger-currency'),
     ledgerRef: document.getElementById('ledger-ref'),
     ledgerRefGen: document.getElementById('ledger-ref-gen'),
+    pollFields: document.getElementById('poll-fields'),
+    pollOptionsInput: document.getElementById('poll-options-input'),
+    pollQuorumInput: document.getElementById('poll-quorum-input'),
 
     cancelEditBtn: document.getElementById('cancel-edit-btn'),
     pendingAttachments: document.getElementById('pending-attachments'),
@@ -2726,6 +2729,7 @@
       const bubble = document.createElement('article');
       bubble.className = 'message-bubble';
       if (msg.kind === 'decision') bubble.classList.add('is-decision');
+      if (msg.kind === 'poll') bubble.classList.add('is-decision');
       if (isStarred) bubble.classList.add('is-starred');
       if (actions.childElementCount > 0) bubble.appendChild(actions);
 
@@ -2765,6 +2769,11 @@
         badge.className = 'bubble-kind-badge is-decision';
         badge.textContent = 'Agreement / Decision';
         bubble.appendChild(badge);
+      } else if (msg.kind === 'poll') {
+        const badge = document.createElement('div');
+        badge.className = 'bubble-kind-badge is-poll';
+        badge.textContent = 'Vote / Poll';
+        bubble.appendChild(badge);
       }
 
       if (Array.isArray(msg.attachments) && msg.attachments.length > 0) {
@@ -2782,69 +2791,106 @@
         }
       }
 
-      if (msg.text) {
+      const renderedText =
+        msg.kind === 'poll' && window.ThreadsChain && window.ThreadsChain.parsePollConfig
+          ? window.ThreadsChain.parsePollConfig(msg.text || '').promptText
+          : msg.text;
+      if (renderedText) {
         const textEl = document.createElement('div');
         textEl.className = 'message-text';
-        window.ThreadsUI.renderMarkdown(textEl, msg.text);
+        window.ThreadsUI.renderMarkdown(textEl, renderedText);
         bubble.appendChild(textEl);
       }
 
       if (
         thread.verifiable &&
-        msg.kind === 'decision' &&
-        !isFirstListingNode(thread, msg.id) &&
+        msg.kind === 'poll' &&
         window.ThreadsChain &&
         window.ThreadsChain.computeVoteSummary
       ) {
         const vs = window.ThreadsChain.computeVoteSummary(msg, thread.quorumSize || 0);
         const myVote = vs.voters.find((v) => String(v.fingerprint || '').toLowerCase() === myFpLower);
-        const myChoice = myVote ? myVote.choice : '';
+        const myChoiceLower = myVote ? String(myVote.choice || '').toLowerCase() : '';
         const canVote = !(thread.sync && thread.sync.readOnly) && !thread.sealed;
 
         const votePanel = document.createElement('div');
         votePanel.className = 'vote-panel';
 
-        const btnRow = document.createElement('div');
-        btnRow.className = 'vote-btn-row';
-        const defs = [
-          ['yes', `✓ Yes (${vs.yes})`, 'is-yes'],
-          ['no', `✕ No (${vs.no})`, 'is-no'],
-          ['abstain', `○ Abstain (${vs.abstain})`, 'is-abstain'],
-        ];
-        for (const [choice, label, cls] of defs) {
-          const vBtn = document.createElement('button');
-          vBtn.type = 'button';
-          vBtn.className = `vote-btn ${cls}${myChoice === choice ? ' is-chosen' : ''}`;
-          vBtn.disabled = !canVote;
-          vBtn.setAttribute('aria-pressed', myChoice === choice ? 'true' : 'false');
-          vBtn.textContent = label;
-          vBtn.addEventListener('click', () => castSignedVote(thread, msg.id, choice));
-          btnRow.appendChild(vBtn);
-        }
-        votePanel.appendChild(btnRow);
+        if (vs.isYesNoAbstain) {
+          const btnRow = document.createElement('div');
+          btnRow.className = 'vote-btn-row';
+          const defs = [
+            ['Yes', `✓ Yes (${vs.yes})`, 'is-yes'],
+            ['No', `✕ No (${vs.no})`, 'is-no'],
+            ['Abstain', `○ Abstain (${vs.abstain})`, 'is-abstain'],
+          ];
+          for (const [choice, label, cls] of defs) {
+            const isChosen = myChoiceLower === choice.toLowerCase();
+            const vBtn = document.createElement('button');
+            vBtn.type = 'button';
+            vBtn.className = `vote-btn ${cls}${isChosen ? ' is-chosen' : ''}`;
+            vBtn.disabled = !canVote;
+            vBtn.setAttribute('aria-pressed', isChosen ? 'true' : 'false');
+            vBtn.textContent = label;
+            vBtn.addEventListener('click', () => castSignedVote(thread, msg.id, choice));
+            btnRow.appendChild(vBtn);
+          }
+          votePanel.appendChild(btnRow);
 
-        if (vs.total > 0) {
-          const bar = document.createElement('div');
-          bar.className = 'vote-bar';
-          if (vs.yes > 0) {
-            const s = document.createElement('div');
-            s.className = 'vote-bar-yes';
-            s.style.width = `${(vs.yes / vs.total) * 100}%`;
-            bar.appendChild(s);
+          if (vs.total > 0) {
+            const bar = document.createElement('div');
+            bar.className = 'vote-bar';
+            if (vs.yes > 0) {
+              const s = document.createElement('div');
+              s.className = 'vote-bar-yes';
+              s.style.width = `${(vs.yes / vs.total) * 100}%`;
+              bar.appendChild(s);
+            }
+            if (vs.no > 0) {
+              const s = document.createElement('div');
+              s.className = 'vote-bar-no';
+              s.style.width = `${(vs.no / vs.total) * 100}%`;
+              bar.appendChild(s);
+            }
+            if (vs.abstain > 0) {
+              const s = document.createElement('div');
+              s.className = 'vote-bar-abstain';
+              s.style.width = `${(vs.abstain / vs.total) * 100}%`;
+              bar.appendChild(s);
+            }
+            votePanel.appendChild(bar);
           }
-          if (vs.no > 0) {
-            const s = document.createElement('div');
-            s.className = 'vote-bar-no';
-            s.style.width = `${(vs.no / vs.total) * 100}%`;
-            bar.appendChild(s);
+        } else {
+          const customList = document.createElement('div');
+          customList.className = 'vote-custom-list';
+          for (const opt of vs.counts) {
+            const isChosen = myChoiceLower === opt.label.toLowerCase();
+            const optBtn = document.createElement('button');
+            optBtn.type = 'button';
+            optBtn.className = `vote-option-btn${isChosen ? ' is-chosen' : ''}`;
+            optBtn.disabled = !canVote;
+            optBtn.setAttribute('aria-pressed', isChosen ? 'true' : 'false');
+
+            const fill = document.createElement('span');
+            fill.className = 'vote-option-fill';
+            fill.style.width = `${opt.pct}%`;
+            fill.setAttribute('aria-hidden', 'true');
+
+            const lbl = document.createElement('span');
+            lbl.className = 'vote-option-label';
+            lbl.setAttribute('translate', 'no');
+            lbl.textContent = `${isChosen ? '✓ ' : ''}${opt.label}`;
+
+            const stat = document.createElement('span');
+            stat.className = 'vote-option-stat';
+            stat.setAttribute('translate', 'no');
+            stat.textContent = vs.total > 0 ? `${opt.count} (${opt.pct}%)` : '0';
+
+            optBtn.append(fill, lbl, stat);
+            optBtn.addEventListener('click', () => castSignedVote(thread, msg.id, opt.label));
+            customList.appendChild(optBtn);
           }
-          if (vs.abstain > 0) {
-            const s = document.createElement('div');
-            s.className = 'vote-bar-abstain';
-            s.style.width = `${(vs.abstain / vs.total) * 100}%`;
-            bar.appendChild(s);
-          }
-          votePanel.appendChild(bar);
+          votePanel.appendChild(customList);
         }
 
         const metaRow = document.createElement('div');
@@ -2857,11 +2903,11 @@
             : `Quorum: ${vs.total}/${vs.quorumSize}`;
           metaRow.appendChild(qBadge);
         }
-        if (canVote) {
+        if (canVote && !vs.quorumSize) {
           const qBtn = document.createElement('button');
           qBtn.type = 'button';
           qBtn.className = 'vote-quorum-btn';
-          qBtn.textContent = vs.quorumSize > 0 ? 'Edit Quorum' : 'Set Quorum';
+          qBtn.textContent = 'Set Quorum';
           qBtn.addEventListener('click', () => promptSetQuorum(thread));
           metaRow.appendChild(qBtn);
         }
@@ -2880,8 +2926,14 @@
             who.setAttribute('translate', 'no');
             who.textContent = `${v.name} (${v.fingerprint})`;
             const tag = document.createElement('span');
-            tag.className = `vote-choice-pill is-${v.choice}`;
-            tag.textContent = v.choice === 'yes' ? 'Yes' : v.choice === 'no' ? 'No' : 'Abstain';
+            const lc = String(v.choice || '').toLowerCase();
+            const pillCls =
+              vs.isYesNoAbstain && (lc === 'yes' || lc === 'no' || lc === 'abstain')
+                ? `is-${lc}`
+                : 'is-custom';
+            tag.className = `vote-choice-pill ${pillCls}`;
+            tag.setAttribute('translate', 'no');
+            tag.textContent = v.choice;
             const hashSpan = document.createElement('span');
             hashSpan.className = 'vote-hash-chip';
             hashSpan.setAttribute('translate', 'no');
@@ -4258,17 +4310,20 @@
 
   // ---------- Message Actions ----------
   function setComposerKind(kind) {
-    composerKind = kind === 'ledger' || kind === 'decision' ? kind : 'message';
+    composerKind = kind === 'ledger' || kind === 'decision' || kind === 'poll' ? kind : 'message';
     for (const pill of el.entryPills) {
       const isAct = pill.dataset.kind === composerKind;
       pill.classList.toggle('is-active', isAct);
       pill.setAttribute('aria-checked', String(isAct));
     }
     el.ledgerFields.hidden = composerKind !== 'ledger';
+    if (el.pollFields) el.pollFields.hidden = composerKind !== 'poll';
     if (composerKind === 'decision') {
       el.messageInput.placeholder = t('composerDecisionPlaceholder');
     } else if (composerKind === 'ledger') {
       el.messageInput.placeholder = t('composerLedgerPlaceholder');
+    } else if (composerKind === 'poll') {
+      el.messageInput.placeholder = 'Write the motion or question to vote on...';
     } else {
       el.messageInput.placeholder = t('composerPlaceholder');
     }
@@ -4501,14 +4556,15 @@
 
   async function castSignedVote(thread, motionId, choice) {
     if (!thread || !thread.verifiable || thread.sealed || (thread.sync && thread.sync.readOnly)) return;
-    if (!['yes', 'no', 'abstain'].includes(choice)) return;
+    const cleanChoice = String(choice || '').trim().slice(0, 60);
+    if (!cleanChoice) return;
     try {
       const ident = await ensureIdentity();
       const node = await window.ThreadsChain.createSignedNode({
         thread,
         identity: ident,
         kind: 'vote',
-        text: `VOTE:${choice.toUpperCase()}`,
+        text: `VOTE:${cleanChoice}`,
         revises: motionId,
         attachments: [],
         ledger: null,
@@ -4519,8 +4575,7 @@
       await persistState();
       if (thread.sync && !thread.sync.readOnly) syncPushThread(thread);
       renderMessages(thread, { scrollToBottom: false });
-      const label = choice === 'yes' ? 'Yes' : choice === 'no' ? 'No' : 'Abstain';
-      showToast(`✓ Signed vote recorded: ${label}`);
+      showToast(`✓ Signed vote recorded: ${cleanChoice}`);
     } catch (err) {
       showToast((err && err.message) || 'Could not record vote.');
     }
@@ -4994,19 +5049,61 @@
       }
       : {};
 
+    const isPoll = thread.verifiable && composerKind === 'poll';
+    let outgoingText = text;
+    if (isPoll && !editingMessageId) {
+      if (!text) {
+        showToast('Write the question or motion to vote on.');
+        el.messageInput.focus();
+        return;
+      }
+      const rawOpts = ((el.pollOptionsInput && el.pollOptionsInput.value) || '').trim();
+      const metaLines = [];
+      if (rawOpts) {
+        const seen = new Set();
+        const opts = [];
+        for (const p of rawOpts.split(/[,|]/)) {
+          const clean = p.replace(/[\]\r\n]/g, '').trim().slice(0, 60);
+          if (!clean) continue;
+          const k = clean.toLowerCase();
+          if (seen.has(k)) continue;
+          seen.add(k);
+          opts.push(clean);
+          if (opts.length >= 10) break;
+        }
+        if (opts.length < 2) {
+          showToast('Enter at least 2 options separated by commas, or leave blank for Yes / No / Abstain.', 4200);
+          if (el.pollOptionsInput) el.pollOptionsInput.focus();
+          return;
+        }
+        metaLines.push(`[vote-options:${opts.join('|')}]`);
+      }
+      const qVal = parseInt(((el.pollQuorumInput && el.pollQuorumInput.value) || '').trim(), 10);
+      if (Number.isFinite(qVal) && qVal > 0) {
+        metaLines.push(`[vote-quorum:${qVal}]`);
+      }
+      if (metaLines.length > 0) {
+        outgoingText = `${metaLines.join('\n')}\n${text}`;
+      }
+    }
+
     el.messageInput.value = '';
     if (state.drafts) delete state.drafts[thread.id];
     if (isLedger) {
       el.ledgerAmount.value = '';
       el.ledgerRef.value = '';
     }
-    if (composerKind === 'decision') {
+    if (isPoll) {
+      if (el.pollOptionsInput) el.pollOptionsInput.value = '';
+      if (el.pollQuorumInput) el.pollQuorumInput.value = '';
+    }
+    if (composerKind === 'decision' || composerKind === 'poll') {
       setComposerKind('message');
     }
     resizeComposer();
     clearPendingAttachments();
 
-    await sendMessageWithAttachments(text, entries, sendOptions);
+    await sendMessageWithAttachments(outgoingText, entries, sendOptions);
     if (
       window.ThreadsCall &&
       thread.isContact &&

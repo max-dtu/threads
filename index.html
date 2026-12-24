@@ -30,7 +30,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=threads" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="styles.css?v=328" />
+  <link rel="stylesheet" href="styles.css?v=329" />
 </head>
 
 <body>
@@ -558,6 +558,7 @@
                     data-i18n="kindLedger">Ledger +/-</button>
                   <button type="button" class="entry-pill" data-kind="decision" role="radio" aria-checked="false"
                     data-i18n="kindDecision">Decision</button>
+                  <button type="button" class="entry-pill" data-kind="poll" role="radio" aria-checked="false">Vote</button>
                 </div>
                 <div id="ledger-fields" class="ledger-fields" hidden>
                   <div class="dir-toggle">
@@ -574,6 +575,13 @@
                     aria-label="Reference code" />
                   <button id="ledger-ref-gen" class="jump-pill-btn" type="button"
                     title="Generate anonymous receipt code" data-i18n="autoBtn">Auto</button>
+                </div>
+                <div id="poll-fields" class="ledger-fields poll-fields" hidden>
+                  <input id="poll-options-input" class="ledger-input poll-options-input" type="text" maxlength="300"
+                    placeholder="Options (blank = Yes / No / Abstain, or e.g. Friday, Saturday, Sunday)"
+                    aria-label="Vote options" />
+                  <input id="poll-quorum-input" class="ledger-input poll-quorum-input" type="number" min="0" step="1"
+                    placeholder="Quorum" aria-label="Quorum" title="Optional minimum votes required for quorum" />
                 </div>
               </div>
 
@@ -1411,11 +1419,11 @@
   <script src="i18n.js?v=208"></script>
   <script src="crypto.js?v=292"></script>
   <script src="storage.js?v=240"></script>
-  <script src="chain.js?v=328"></script>
+  <script src="chain.js?v=329"></script>
   <script src="sync.js?v=321"></script>
   <script src="publish.js?v=283"></script>
   <script src="call.js?v=311"></script>
-  <script src="app.js?v=328"></script>
+  <script src="app.js?v=329"></script>
 </body>
 
 </html>

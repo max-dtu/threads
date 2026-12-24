@@ -253,7 +253,7 @@ try {
   const motion = await ThreadsChain.createSignedNode({
     thread,
     identity: idA,
-    kind: 'decision',
+    kind: 'poll',
     text: 'Motion: Adopt revised community budget',
     id: 'motion-1',
   });
@@ -287,16 +287,50 @@ try {
   });
   thread.messages.push(v3);
 
+  const customPoll = await ThreadsChain.createSignedNode({
+    thread,
+    identity: idA,
+    kind: 'poll',
+    text: '[vote-options:Friday|Saturday|Sunday]\n[vote-quorum:2]\nWhen should we meet?',
+    id: 'poll-2',
+  });
+  thread.messages.push(customPoll);
+  const cv1 = await ThreadsChain.createSignedNode({
+    thread,
+    identity: idA,
+    kind: 'vote',
+    text: 'VOTE:Saturday',
+    revises: 'poll-2',
+    id: 'vote-4',
+  });
+  thread.messages.push(cv1);
+  const cv2 = await ThreadsChain.createSignedNode({
+    thread,
+    identity: idB,
+    kind: 'vote',
+    text: 'VOTE:Friday',
+    revises: 'poll-2',
+    id: 'vote-5',
+  });
+  thread.messages.push(cv2);
+
   const ver = await ThreadsChain.verifyThreadChain(thread);
   if (!ver.valid) throw new Error(`Chain invalid: ${ver.reason}`);
   const resolved = ThreadsChain.resolveRevisions(thread.messages);
-  if (resolved.length !== 1) throw new Error(`Expected 1 resolved motion, got ${resolved.length}`);
+  if (resolved.length !== 2) throw new Error(`Expected 2 resolved polls, got ${resolved.length}`);
   if (resolved[0].text !== 'Motion: Adopt revised community budget') throw new Error('Vote overwrote motion text');
   const vs = ThreadsChain.computeVoteSummary(resolved[0], 2);
   if (vs.yes !== 0 || vs.no !== 1 || vs.abstain !== 1 || vs.total !== 2 || !vs.quorumMet) {
     throw new Error(`Unexpected vote summary: ${JSON.stringify(vs)}`);
   }
-  ok('ThreadsChain signed voting & quorum tracking OK');
+  const cvs = ThreadsChain.computeVoteSummary(resolved[1]);
+  if (cvs.isYesNoAbstain || cvs.promptText !== 'When should we meet?' || cvs.total !== 2 || !cvs.quorumMet) {
+    throw new Error(`Unexpected custom poll summary: ${JSON.stringify(cvs)}`);
+  }
+  if (cvs.counts[0].count !== 1 || cvs.counts[1].count !== 1 || cvs.counts[2].count !== 0) {
+    throw new Error(`Unexpected custom poll counts: ${JSON.stringify(cvs.counts)}`);
+  }
+  ok('ThreadsChain signed voting & custom polls OK');
 } catch (err) {
   fail(`Signed voting unit check failed: ${err.message}`);
 }
