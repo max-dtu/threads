@@ -5216,3 +5216,62 @@ a.btn {
     grid-template-columns: 1fr;
   }
 }
+
+/* Feedback / Bug Report Dialog */
+.feedback-check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.feedback-check-row input {
+  margin-top: 2px;
+  accent-color: var(--accent);
+}
+
+.feedback-diag-details {
+  margin-top: 8px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.feedback-diag-details summary {
+  cursor: pointer;
+  user-select: none;
+  padding: 2px 0;
+}
+
+.feedback-diag-preview {
+  margin: 6px 0 0;
+  padding: 9px 10px;
+  max-height: 150px;
+  overflow: auto;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.72rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.feedback-actions {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.feedback-actions-left,
+.feedback-actions-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}

@@ -30,7 +30,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=threads" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="styles.css?v=318" />
+  <link rel="stylesheet" href="styles.css?v=319" />
 </head>
 
 <body>
@@ -121,6 +121,15 @@
                 <polyline points="22 4 12 14.01 9 11.01"></polyline>
               </svg>
               <span>Apply to become a Voucher</span>
+            </button>
+            <button type="button" class="dropdown-item" data-action="send-feedback" role="menuitem">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                <line x1="12" y1="8" x2="12" y2="12"></line>
+                <line x1="12" y1="16" x2="12.01" y2="16"></line>
+              </svg>
+              <span>Feedback / Report Bug</span>
             </button>
             <div class="dropdown-divider"></div>
             <div class="mini-apps-section" role="group" aria-label="Mini Apps">
@@ -1129,6 +1138,49 @@
     </form>
   </dialog>
 
+  <!-- Feedback / Bug Report Dialog -->
+  <dialog id="feedback-dialog" class="modal native-dialog">
+    <div class="modal-header">
+      <h3>Feedback / Report Bug</h3>
+      <form method="dialog">
+        <button class="icon-btn small" type="submit" aria-label="Close">✕</button>
+      </form>
+    </div>
+    <form id="feedback-form" class="modal-body">
+      <label class="field-label" for="feedback-kind-select">Type</label>
+      <select id="feedback-kind-select" class="text-input">
+        <option value="bug">Bug Report</option>
+        <option value="feature">Feature Request</option>
+      </select>
+
+      <label class="field-label field-gap" for="feedback-text-input">Details</label>
+      <textarea id="feedback-text-input" class="text-input" rows="4" maxlength="2000" required
+        placeholder="Describe what happened, steps to reproduce, or the feature you'd like..."
+        style="height:auto;padding:8px 12px;resize:vertical"></textarea>
+
+      <label class="feedback-check-row">
+        <input id="feedback-include-diag" type="checkbox" checked />
+        <span>Include technical debug info &amp; last 3 JS errors (no private messages)</span>
+      </label>
+
+      <details class="feedback-diag-details">
+        <summary>Preview technical info</summary>
+        <pre id="feedback-diag-preview" class="feedback-diag-preview" translate="no"></pre>
+      </details>
+
+      <div class="modal-actions feedback-actions">
+        <div class="feedback-actions-left">
+          <button id="feedback-email-btn" class="btn btn-ghost small-btn" type="button">Email (wx1@outlook.dk)</button>
+          <button id="feedback-copy-btn" class="btn btn-ghost small-btn" type="button">Copy Report</button>
+        </div>
+        <div class="feedback-actions-right">
+          <button id="feedback-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
+          <button id="feedback-submit-btn" class="btn btn-primary" type="submit">Send in Threads</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Signing Identity Modal -->
   <div id="identity-modal" class="modal-backdrop" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="identity-modal-title">
@@ -1294,7 +1346,7 @@
   <script src="sync.js?v=243"></script>
   <script src="publish.js?v=283"></script>
   <script src="call.js?v=311"></script>
-  <script src="app.js?v=318"></script>
+  <script src="app.js?v=319"></script>
 </body>
 
 </html>

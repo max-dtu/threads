@@ -5,6 +5,59 @@
   const DEFAULT_RELAY_URL =
     (window.ThreadsConfig && window.ThreadsConfig.DEFAULT_RELAY_URL) ||
     'https://threads-zk-relay.xthreads.workers.dev';
+  const DEV_FEEDBACK_FP = '9717-f195-2ae4';
+  const DEV_FEEDBACK_NAME = 'Threads Support';
+  const DEV_FEEDBACK_EMAIL = 'wx1@outlook.dk';
+  const APP_BUILD_VERSION = 'v319';
+  const MAX_CAPTURED_JS_ERRORS = 3;
+  const recentJsErrors = [];
+
+  function sanitizeDiagUrl(raw) {
+    if (!raw) return '';
+    try {
+      const u = new URL(String(raw), window.location.href);
+      return u.pathname.split('/').pop() || u.pathname;
+    } catch {
+      return String(raw).split('?')[0].split('#')[0].slice(0, 80);
+    }
+  }
+
+  function recordJsError(entry) {
+    recentJsErrors.push({
+      time: new Date().toISOString().slice(11, 19) + 'Z',
+      ...entry,
+    });
+    if (recentJsErrors.length > MAX_CAPTURED_JS_ERRORS) {
+      recentJsErrors.splice(0, recentJsErrors.length - MAX_CAPTURED_JS_ERRORS);
+    }
+  }
+
+  window.addEventListener('error', (ev) => {
+    const msg = String((ev && ev.message) || 'Unknown error').replace(/https?:\/\/\S+/g, sanitizeDiagUrl).slice(0, 200);
+    recordJsError({
+      type: 'error',
+      message: msg,
+      source: sanitizeDiagUrl(ev && ev.filename),
+      loc: `${(ev && ev.lineno) || 0}:${(ev && ev.colno) || 0}`,
+    });
+  });
+
+  window.addEventListener('unhandledrejection', (ev) => {
+    const reason = ev && ev.reason;
+    const rawMsg =
+      (reason && typeof reason === 'object' && reason.message) ||
+      String(reason || 'Unhandled rejection');
+    const stackLine =
+      reason && typeof reason.stack === 'string'
+        ? (reason.stack.split('\n')[1] || '').trim().replace(/https?:\/\/\S+/g, sanitizeDiagUrl).slice(0, 120)
+        : '';
+    recordJsError({
+      type: 'rejection',
+      message: String(rawMsg).replace(/https?:\/\/\S+/g, sanitizeDiagUrl).slice(0, 200),
+      source: stackLine,
+      loc: '',
+    });
+  });
 
   const COLORS = [
     '#10b981', // emerald
@@ -295,6 +348,16 @@
     contactCopyLinkBtn: document.getElementById('contact-copy-link-btn'),
     contactSubmitBtn: document.getElementById('contact-submit-btn'),
     contactCancelBtn: document.getElementById('contact-cancel-btn'),
+    feedbackDialog: document.getElementById('feedback-dialog'),
+    feedbackForm: document.getElementById('feedback-form'),
+    feedbackKindSelect: document.getElementById('feedback-kind-select'),
+    feedbackTextInput: document.getElementById('feedback-text-input'),
+    feedbackIncludeDiag: document.getElementById('feedback-include-diag'),
+    feedbackDiagPreview: document.getElementById('feedback-diag-preview'),
+    feedbackEmailBtn: document.getElementById('feedback-email-btn'),
+    feedbackCopyBtn: document.getElementById('feedback-copy-btn'),
+    feedbackCancelBtn: document.getElementById('feedback-cancel-btn'),
+    feedbackSubmitBtn: document.getElementById('feedback-submit-btn'),
     emptyNewThreadBtn: document.getElementById('empty-new-thread-btn'),
     threadSearch: document.getElementById('thread-search'),
     threadList: document.getElementById('thread-list'),
@@ -4619,6 +4682,188 @@
     return { model, os: osLabel, browser };
   }
 
+  async function buildDebugDiagnostics() {
+    const dev = await getDeviceSummary().catch(() => ({ model: 'Unknown', os: 'Unknown', browser: 'Unknown' }));
+    const isStandalone = Boolean(
+      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+        window.navigator.standalone === true
+    );
+    const theme = document.documentElement.getAttribute('data-theme') || 'light';
+    const lang = window.ThreadsI18n ? window.ThreadsI18n.getLang() : 'en';
+    const view = el.app ? el.app.getAttribute('data-view') || 'unknown' : 'unknown';
+
+    let swStatus = 'unsupported';
+    if ('serviceWorker' in navigator) {
+      try {
+        const reg = await navigator.serviceWorker.getRegistration();
+        swStatus = reg ? (reg.active ? 'active' : reg.installing ? 'installing' : 'registered') : 'none';
+      } catch {
+        swStatus = 'error';
+      }
+    }
+
+    let pushStatus = 'unknown';
+    if (window.ThreadsCall && typeof window.ThreadsCall.getPushStatus === 'function') {
+      try {
+        const st = await window.ThreadsCall.getPushStatus();
+        pushStatus = st && st.enabled ? 'on' : 'off';
+      } catch {
+        pushStatus = 'error';
+      }
+    }
+
+    const notifPerm = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
+    let relayHost = 'none';
+    try {
+      const rUrl = getEffectiveRelayUrl();
+      if (rUrl) relayHost = new URL(rUrl).host;
+    } catch {
+      relayHost = 'invalid';
+    }
+    const vaultLabel =
+      window.ThreadsStorage && window.ThreadsStorage.isVaultEnabled && window.ThreadsStorage.isVaultEnabled()
+        ? 'encrypted'
+        : 'local';
+    let myFp = 'unknown';
+    try {
+      const ident = await ensureIdentity();
+      if (ident && ident.fingerprint) myFp = ident.fingerprint;
+    } catch {
+      myFp = 'error';
+    }
+
+    const lines = [
+      `App: Threads ${APP_BUILD_VERSION}`,
+      `Time: ${new Date().toISOString()}`,
+      `Device: ${dev.model} · ${dev.os} · ${dev.browser} (${window.innerWidth}x${window.innerHeight} @${window.devicePixelRatio || 1}x)`,
+      `Mode: ${isStandalone ? 'Installed PWA' : 'Browser'} · ${navigator.onLine ? 'Online' : 'Offline'}`,
+      `UI: lang=${lang} · theme=${theme} · view=${view} · tab=${activeThreadTab} · threads=${(state.threads || []).length}`,
+      `SW: ${swStatus} · Push: ${pushStatus} · Notifications: ${notifPerm}`,
+      `Vault: ${vaultLabel} · Relay: ${relayHost}`,
+      `Sender ID: ${myFp}`,
+      `Recent JS Errors (${recentJsErrors.length}/${MAX_CAPTURED_JS_ERRORS}):`,
+    ];
+
+    if (recentJsErrors.length === 0) {
+      lines.push('  None');
+    } else {
+      for (const err of recentJsErrors) {
+        const where = [err.source, err.loc].filter(Boolean).join(':');
+        lines.push(`  - [${err.time} ${err.type}] ${err.message}${where ? ` (${where})` : ''}`);
+      }
+    }
+    return lines.join('\n');
+  }
+
+  function formatFeedbackPayload(diagText) {
+    const kind = el.feedbackKindSelect && el.feedbackKindSelect.value === 'feature' ? 'Feature Request' : 'Bug Report';
+    const userText = ((el.feedbackTextInput && el.feedbackTextInput.value) || '').trim();
+    const includeDiag = el.feedbackIncludeDiag ? el.feedbackIncludeDiag.checked : true;
+    return `[${kind}]\n${userText}${includeDiag && diagText ? `\n\n--- Technical Debug Info ---\n${diagText}` : ''}`;
+  }
+
+  async function openFeedbackDialog() {
+    if (!el.feedbackDialog) return;
+    if (el.feedbackKindSelect) el.feedbackKindSelect.value = 'bug';
+    if (el.feedbackTextInput) el.feedbackTextInput.value = '';
+    if (el.feedbackIncludeDiag) el.feedbackIncludeDiag.checked = true;
+    if (el.feedbackDiagPreview) el.feedbackDiagPreview.textContent = 'Collecting…';
+    el.feedbackDialog.showModal();
+    if (el.feedbackTextInput) requestAnimationFrame(() => el.feedbackTextInput.focus());
+    const diag = await buildDebugDiagnostics();
+    if (el.feedbackDiagPreview) el.feedbackDiagPreview.textContent = diag;
+  }
+
+  async function handleSendFeedbackInThreads(ev) {
+    ev.preventDefault();
+    const userText = ((el.feedbackTextInput && el.feedbackTextInput.value) || '').trim();
+    if (!userText) {
+      if (el.feedbackTextInput) el.feedbackTextInput.focus();
+      return;
+    }
+    if (el.feedbackSubmitBtn) el.feedbackSubmitBtn.disabled = true;
+    try {
+      const ident = await ensureIdentity();
+      const myFp = String((ident && ident.fingerprint) || '').toLowerCase();
+      if (myFp === DEV_FEEDBACK_FP) {
+        showToast(
+          `You're on the developer device (${DEV_FEEDBACK_FP}) — use Email or Copy Report, or test from another browser.`,
+          5000
+        );
+        return;
+      }
+
+      const diag = await buildDebugDiagnostics();
+      const payloadText = formatFeedbackPayload(diag);
+
+      let thread = (state.threads || []).find(
+        (th) =>
+          th &&
+          th.isContact &&
+          !th.isGroup &&
+          th.contactMeta &&
+          String(th.contactMeta.publicId || '').trim().toLowerCase() === DEV_FEEDBACK_FP
+      );
+      if (!thread) {
+        const now = Date.now();
+        thread = {
+          id: createId(),
+          title: DEV_FEEDBACK_NAME,
+          color: '#10b981',
+          pinned: false,
+          verifiable: true,
+          isContact: true,
+          contactInvitePending: true,
+          contactMeta: { name: DEV_FEEDBACK_NAME, publicId: DEV_FEEDBACK_FP },
+          createdAt: now,
+          updatedAt: now,
+          messages: [],
+          anchors: [],
+        };
+        thread.genesisHash = await window.ThreadsChain.computeGenesisHash(thread);
+        state.threads.unshift(thread);
+      }
+
+      const node = await window.ThreadsChain.createSignedNode({
+        thread,
+        identity: ident,
+        text: payloadText,
+        attachments: [],
+        kind: 'message',
+        ledger: null,
+        id: createId(),
+      });
+      thread.messages.push(node);
+      thread.updatedAt = node.createdAt;
+      await persistState();
+
+      if (el.feedbackDialog) el.feedbackDialog.close();
+      selectThread(thread.id);
+
+      const relayUrl = getEffectiveRelayUrl();
+      if (relayUrl && window.ThreadsSync) {
+        try {
+          await window.ThreadsSync.ensureThreadSyncMeta(thread, relayUrl);
+          await window.ThreadsSync.pushThread(thread);
+          await persistState();
+        } catch {
+          // retry on next sync poll
+        }
+        if (thread.contactInvitePending) {
+          deliverContactInvite(thread).catch(() => {});
+        } else if (window.ThreadsCall && typeof window.ThreadsCall.notifyPeerMessage === 'function') {
+          window.ThreadsCall.notifyPeerMessage(DEV_FEEDBACK_FP, thread);
+        }
+      }
+
+      showToast('✓ Feedback sent to Threads Support — you can continue chatting here!', 4500);
+    } catch (err) {
+      showToast((err && err.message) || 'Could not send feedback right now.');
+    } finally {
+      if (el.feedbackSubmitBtn) el.feedbackSubmitBtn.disabled = false;
+    }
+  }
+
   async function applyToBecomeVoucher() {
     const ident = await ensureIdentity();
     const fp = (ident && ident.fingerprint) || '';
@@ -7621,6 +7866,32 @@
         showToast(`✓ Contact "${name}" added`);
       });
     }
+    if (el.feedbackCancelBtn && el.feedbackDialog) {
+      el.feedbackCancelBtn.addEventListener('click', () => el.feedbackDialog.close());
+    }
+    if (el.feedbackForm) {
+      el.feedbackForm.addEventListener('submit', handleSendFeedbackInThreads);
+    }
+    if (el.feedbackCopyBtn) {
+      el.feedbackCopyBtn.addEventListener('click', async () => {
+        const diag = (el.feedbackDiagPreview && el.feedbackDiagPreview.textContent) || (await buildDebugDiagnostics());
+        const full = `To: ${DEV_FEEDBACK_EMAIL}\n${formatFeedbackPayload(diag)}`;
+        copyMessage(full);
+        showToast(`✓ Report copied — email to ${DEV_FEEDBACK_EMAIL}`);
+      });
+    }
+    if (el.feedbackEmailBtn) {
+      el.feedbackEmailBtn.addEventListener('click', async () => {
+        const kind = el.feedbackKindSelect && el.feedbackKindSelect.value === 'feature' ? 'Feature Request' : 'Bug Report';
+        const diag = (el.feedbackDiagPreview && el.feedbackDiagPreview.textContent) || (await buildDebugDiagnostics());
+        let body = formatFeedbackPayload(diag);
+        if (body.length > 1800) body = body.slice(0, 1800) + '\n…(truncated)';
+        const subject = `Threads ${APP_BUILD_VERSION} ${kind}`;
+        const mailto = `mailto:${DEV_FEEDBACK_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+        window.location.href = mailto;
+        showToast(`Opening email to ${DEV_FEEDBACK_EMAIL}…`);
+      });
+    }
     if (el.emptyNewThreadBtn) {
       el.emptyNewThreadBtn.addEventListener('click', createInstantPrivateThread);
     }
@@ -7821,6 +8092,7 @@
       if (action === 'publish-settings') openPublishModal({ forceSetup: !(publishConfig && publishConfig.token) });
       if (action === 'identity-settings') openIdentityModal();
       if (action === 'apply-voucher') applyToBecomeVoucher();
+      if (action === 'send-feedback') openFeedbackDialog();
       if (action === 'add-home-widget') triggerAddToHomeScreen();
       if (action === 'copy-public-id') {
         ensureIdentity()
