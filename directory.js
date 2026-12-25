@@ -714,9 +714,6 @@
       if (clubDev) {
         trust.appendChild(createDevTestBadge(clubDev, item.hostFingerprint));
       }
-      if (item.id) {
-        trust.appendChild(createPublicIdChip(item.id, 'club'));
-      }
 
       const seatWrap = document.createElement('div');
       seatWrap.className = 'seat-wrap';
@@ -784,6 +781,68 @@
     return list.length;
   }
 
+  function cleanCardSummary(rawText, { title = '', location = '', need = '' } = {}) {
+    const raw = String(rawText || '').trim();
+    if (!raw) return '';
+
+    const labelPatterns = [
+      'Seller\\s*\\/\\s*Teacher\\s*\\/\\s*Cooperative Name',
+      'Location\\s*&\\s*Timezone',
+      'Service or Product Offered(?:\\s*\\([^)]*\\))?',
+      'Price\\s*&\\s*Availability\\s*\\/\\s*Delivery',
+      'Local Voucher\\s*\\/\\s*Community Reference',
+      'Contact\\s*\\/\\s*Delivery Notes',
+      'School\\s*\\/\\s*Organization(?:\\s*Name)?',
+      'City\\s*&\\s*Region',
+      'Students\\s*\\/\\s*Families Helped',
+      'Exact Need\\s*&\\s*Cost',
+      'Fundraising Goal',
+      'Local Voucher',
+      'اسم البائع\\s*\\/\\s*المعلم\\s*\\/\\s*التعاونية',
+      'الموقع والمنطقة الزمنية',
+      'الخدمة أو المنتج(?:\\s*\\([^)]*\\))?',
+      'السعر والتوفر\\s*\\/\\s*التسليم',
+      'الضامن المحلي\\s*\\/\\s*مرجع المجتمع',
+      'المدرسة\\s*\\/\\s*الجهة',
+      'المدينة والمنطقة',
+      'الاحتياج الدقيق والتكلفة',
+    ];
+    const splitRe = new RegExp(`(?:^|[\\n\\s]+)(${labelPatterns.join('|')}):\\s*`, 'gi');
+    const matches = [...raw.matchAll(splitRe)];
+    if (matches.length === 0) return raw;
+
+    const norm = (s) => String(s || '').trim().toLowerCase();
+    const nTitle = norm(title);
+    const nLoc = norm(location);
+    const nNeed = norm(need);
+    const needParts = nNeed
+      .split(/[·•,|/]+/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+
+    const isDup = (val) => {
+      const nv = norm(val);
+      if (!nv) return true;
+      if (nTitle && nv === nTitle) return true;
+      if (nLoc && nv === nLoc) return true;
+      if (nNeed && nv === nNeed) return true;
+      if (needParts.includes(nv)) return true;
+      return false;
+    };
+
+    const parts = [];
+    for (let i = 0; i < matches.length; i += 1) {
+      const m = matches[i];
+      const valStart = m.index + m[0].length;
+      const valEnd = i + 1 < matches.length ? matches[i + 1].index : raw.length;
+      const val = raw.slice(valStart, valEnd).trim();
+      if (isDup(val)) continue;
+      const cleanLabel = m[1].replace(/\s*\([^)]*\)/g, '').trim();
+      parts.push(`${cleanLabel}: ${val}`);
+    }
+    return parts.join(' · ');
+  }
+
   function renderGrid() {
     if (activeSection === 'clubs') {
       renderClubsGrid();
@@ -826,15 +885,15 @@
       const title = document.createElement('h2');
       title.className = 'req-title';
       title.textContent = loc.title;
+      const isNonDonation = req.category === 'skills' || req.category === 'other';
       const locLine = document.createElement('div');
       locLine.className = 'req-location';
-      const unitLabel =
-        req.category === 'skills'
-          ? c('members')
-          : req.category === 'family_essentials'
-            ? c('families')
-            : c('students');
-      locLine.textContent = `${loc.location} · ${req.studentsImpacted} ${unitLabel}`;
+      if (isNonDonation) {
+        locLine.textContent = loc.location || '';
+      } else {
+        const unitLabel = req.category === 'family_essentials' ? c('families') : c('students');
+        locLine.textContent = `${loc.location} · ${req.studentsImpacted} ${unitLabel}`;
+      }
       headLeft.append(title, locLine);
 
       const badge = document.createElement('span');
@@ -846,9 +905,16 @@
       needBox.className = 'req-need-box';
       needBox.textContent = loc.need;
 
-      const summary = document.createElement('p');
-      summary.className = 'req-summary';
-      summary.textContent = loc.summary;
+      const cleanedSummary = cleanCardSummary(loc.summary, {
+        title: loc.title,
+        location: loc.location,
+        need: loc.need,
+      });
+      const summary = cleanedSummary ? document.createElement('p') : null;
+      if (summary) {
+        summary.className = 'req-summary';
+        summary.textContent = cleanedSummary;
+      }
 
       const trust = document.createElement('div');
       trust.className = 'req-trust-strip';
@@ -867,18 +933,22 @@
 
       const fp = (req.voucherFingerprint || '').trim();
       const trustedMatch = fp ? trustedVouchersMap.get(fp) : null;
-      const tierBadge = document.createElement('span');
       if (trustedMatch) {
+        const tierBadge = document.createElement('span');
         tierBadge.className = 'trust-tier-badge is-trusted';
         tierBadge.textContent = `${c('tierTrusted')}: ${trustedMatch.name}`;
+        trust.appendChild(tierBadge);
       } else if (fp) {
+        const tierBadge = document.createElement('span');
         tierBadge.className = 'trust-tier-badge is-community';
         tierBadge.textContent = `${c('tierCommunity')}: ${req.vouchedBy}`;
-      } else {
+        trust.appendChild(tierBadge);
+      } else if (!isNonDonation) {
+        const tierBadge = document.createElement('span');
         tierBadge.className = 'trust-tier-badge is-unvouched';
         tierBadge.textContent = c('tierUnvouched');
+        trust.appendChild(tierBadge);
       }
-      trust.appendChild(tierBadge);
 
       const pastCount = fp ? getVoucherDeliveredCount(fp) : 0;
       if (pastCount > 0) {
@@ -902,14 +972,33 @@
         trust.appendChild(cChip);
       }
 
-      if (req.id) {
-        trust.appendChild(createPublicIdChip(req.id, req.category === 'skills' ? 'skills' : 'donation'));
-      }
-
       const actions = document.createElement('div');
       actions.className = 'req-actions';
 
-      if (req.status === 'open' && req.category !== 'skills') {
+      if (isNonDonation) {
+        if (req.status === 'open') {
+          const fulfillLink = document.createElement('a');
+          fulfillLink.className = 'btn btn-primary small-btn';
+          fulfillLink.href =
+            req.liveLink && req.liveLink.includes('#live=')
+              ? req.liveLink
+              : `./index.html?fulfill=${encodeURIComponent(req.id)}`;
+          fulfillLink.textContent = req.category === 'skills' ? c('connectSkillBtn') : c('viewThreadBtn');
+          actions.appendChild(fulfillLink);
+        } else {
+          if (req.liveLink && req.liveLink.includes('#live=')) {
+            const viewThreadLink = document.createElement('a');
+            viewThreadLink.className = 'btn btn-primary small-btn';
+            viewThreadLink.href = req.liveLink;
+            viewThreadLink.textContent = c('viewThreadBtn');
+            actions.appendChild(viewThreadLink);
+          }
+          const statusNote = document.createElement('span');
+          statusNote.className = 'published-time';
+          statusNote.textContent = req.status === 'delivered' ? c('viewDelivered') : c('inTransit');
+          actions.appendChild(statusNote);
+        }
+      } else if (req.status === 'open') {
         const verifyBtn = document.createElement('button');
         verifyBtn.type = 'button';
         verifyBtn.className = 'btn btn-primary small-btn';
@@ -982,7 +1071,10 @@
         )
       );
 
-      card.append(top, needBox, summary, trust, actions);
+      card.append(top, needBox);
+      if (summary) card.appendChild(summary);
+      if (trust.childNodes.length > 0) card.appendChild(trust);
+      card.appendChild(actions);
 
       if (curatorCfg.curatorMode) {
         const cBar = document.createElement('div');
