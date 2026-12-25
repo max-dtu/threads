@@ -1,0 +1,678 @@
+#!/usr/bin/env node
+/**
+ * Zero-dependency real-browser E2E test suite for Threads.
+ * Uses Node's built-in WebSocket + Chrome DevTools Protocol (CDP) against
+ * local headless Chromium/Brave/Chrome, an embedded static app server, and an
+ * embedded in-memory zero-knowledge relay mock (never touches production!).
+ *
+ * Run:
+ *   node tests/e2e.mjs
+ */
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT_DIR = path.resolve(__dirname, '..');
+
+let passed = 0;
+function ok(msg) {
+  console.log(`✓ ${msg}`);
+  passed += 1;
+}
+function fail(msg) {
+  throw new Error(msg);
+}
+
+// ---------- Browser Discovery ----------
+function findPlaywrightShell(baseDir) {
+  if (!fs.existsSync(baseDir)) return '';
+  for (const entry of fs.readdirSync(baseDir)) {
+    if (!entry.startsWith('chromium_headless_shell')) continue;
+    const sub = path.join(baseDir, entry);
+    for (const plat of fs.readdirSync(sub)) {
+      const bin = path.join(sub, plat, 'chrome-headless-shell');
+      if (fs.existsSync(bin)) return bin;
+    }
+  }
+  return '';
+}
+
+function discoverBrowser() {
+  const candidates = [
+    process.env.CHROME_PATH || '',
+    findPlaywrightShell(path.join(os.homedir(), 'Library/Caches/ms-playwright')),
+    findPlaywrightShell(path.join(os.homedir(), '.cache/ms-playwright')),
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Chromium.app/Contents/MacOS/Chromium',
+    '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+  ].filter(Boolean);
+  for (const c of candidates) {
+    if (fs.existsSync(c)) return c;
+  }
+  throw new Error('No headless Chromium/Chrome/Brave binary found. Set CHROME_PATH=/path/to/browser.');
+}
+
+// ---------- Embedded Mock Zero-Knowledge Relay ----------
+function createMockRelay() {
+  const pubkeys = new Map();
+  const dms = new Map();
+  const relays = new Map();
+  const inboxes = new Map();
+  const transfers = new Map();
+
+  const cors = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Write-Token, X-Push-Token',
+  };
+
+  const send = (res, status, obj) => {
+    res.writeHead(status, { 'Content-Type': 'application/json', ...cors });
+    res.end(JSON.stringify(obj));
+  };
+
+  const readJson = (req) =>
+    new Promise((resolve, reject) => {
+      const chunks = [];
+      req.on('data', (c) => chunks.push(c));
+      req.on('end', () => {
+        try {
+          resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'));
+        } catch (err) {
+          reject(err);
+        }
+      });
+      req.on('error', reject);
+    });
+
+  const server = http.createServer(async (req, res) => {
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, cors);
+      res.end();
+      return;
+    }
+    const url = new URL(req.url, 'http://127.0.0.1');
+    const p = url.pathname;
+
+    try {
+      if (p === '/health') return send(res, 200, { ok: true, service: 'mock-relay' });
+      if (p === '/push/vapid-key') return send(res, 200, { configured: false });
+      if (p === '/push/notify') return send(res, 200, { ok: true });
+      if (p === '/call-inbox') return send(res, 200, { ring: null });
+
+      const pubM = p.match(/^\/pubkey\/([a-f0-9-]+)$/i);
+      if (pubM) {
+        const fp = pubM[1].toLowerCase();
+        if (req.method === 'POST') {
+          const body = await readJson(req);
+          pubkeys.set(fp, body.encPublicJwk);
+          return send(res, 200, { ok: true });
+        }
+        const jwk = pubkeys.get(fp);
+        return jwk ? send(res, 200, { exists: true, encPublicJwk: jwk }) : send(res, 404, { exists: false });
+      }
+
+      const dmM = p.match(/^\/dm\/([a-f0-9-]+)$/i);
+      if (dmM) {
+        const fp = dmM[1].toLowerCase();
+        if (req.method === 'POST') {
+          const body = await readJson(req);
+          const list = dms.get(fp) || [];
+          list.push({ id: `dm-${Date.now()}-${list.length}`, envelope: body.envelope });
+          dms.set(fp, list);
+          return send(res, 200, { ok: true });
+        }
+        return send(res, 200, { items: dms.get(fp) || [] });
+      }
+
+      const xferM = p.match(/^\/transfer\/([a-f0-9]{32})$/i);
+      if (xferM) {
+        const id = xferM[1].toLowerCase();
+        if (req.method === 'POST') {
+          const body = await readJson(req);
+          transfers.set(id, { envelope: body.envelope, createdAt: Date.now() });
+          return send(res, 200, { ok: true, expiresIn: 600 });
+        }
+        const rec = transfers.get(id);
+        if (!rec) return send(res, 404, { exists: false, error: 'Transfer expired or already used.' });
+        transfers.delete(id); // burn-after-read
+        return send(res, 200, { exists: true, envelope: rec.envelope });
+      }
+
+      const inboxM = p.match(/^\/inbox\/([a-f0-9]{32,64})$/i);
+      if (inboxM) {
+        const id = inboxM[1].toLowerCase();
+        if (req.method === 'POST') {
+          const body = await readJson(req);
+          const list = inboxes.get(id) || [];
+          list.push({ id: `in-${Date.now()}-${list.length}`, envelope: body.envelope });
+          inboxes.set(id, list);
+          return send(res, 200, { ok: true });
+        }
+        return send(res, 200, { items: inboxes.get(id) || [] });
+      }
+
+      const relayM = p.match(/^\/relay\/([a-f0-9]{32,64})$/i);
+      if (relayM) {
+        const id = relayM[1].toLowerCase();
+        if (req.method === 'POST') {
+          const body = await readJson(req);
+          const existing = relays.get(id);
+          const incomingCount = Number(body.nodeCount) || 0;
+          if (existing && incomingCount < (existing.nodeCount || 0)) {
+            return send(res, 409, { conflict: true, existing });
+          }
+          const rec = {
+            version: existing ? existing.version + 1 : 1,
+            nodeCount: incomingCount,
+            updatedAt: Date.now(),
+            envelope: body.envelope,
+          };
+          relays.set(id, rec);
+          return send(res, 200, { ok: true, version: rec.version, nodeCount: rec.nodeCount });
+        }
+        const rec = relays.get(id);
+        if (!rec) return send(res, 404, { exists: false });
+        const since = Number(url.searchParams.get('since') || '0');
+        if (since && rec.version <= since) return send(res, 200, { unchanged: true, version: rec.version });
+        return send(res, 200, { exists: true, ...rec });
+      }
+
+      if (p.startsWith('/board/')) return send(res, 200, { items: [] });
+      return send(res, 404, { error: 'Not found' });
+    } catch (err) {
+      return send(res, 400, { error: err.message });
+    }
+  });
+
+  return {
+    server,
+    hasTransfer: (id) => transfers.has(String(id || '').toLowerCase()),
+    start: () =>
+      new Promise((resolve) => {
+        server.listen(0, '127.0.0.1', () => {
+          const { port } = server.address();
+          resolve(`http://127.0.0.1:${port}`);
+        });
+      }),
+    close: () => new Promise((resolve) => server.close(resolve)),
+  };
+}
+
+// ---------- Embedded Static App Server ----------
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+};
+
+function createStaticServer(mockRelayUrl) {
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://127.0.0.1');
+    let relPath = decodeURIComponent(url.pathname);
+    if (relPath === '/') relPath = '/index.html';
+    if (relPath === '/config.js') {
+      res.writeHead(200, { 'Content-Type': MIME['.js'], 'Cache-Control': 'no-store' });
+      res.end(`window.ThreadsConfig = { DEFAULT_RELAY_URL: ${JSON.stringify(mockRelayUrl)} };\n`);
+      return;
+    }
+    const safePath = path.normalize(path.join(ROOT_DIR, relPath));
+    if (!safePath.startsWith(ROOT_DIR) || !fs.existsSync(safePath) || fs.statSync(safePath).isDirectory()) {
+      res.writeHead(404);
+      res.end('Not found');
+      return;
+    }
+    const ext = path.extname(safePath).toLowerCase();
+    res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+    fs.createReadStream(safePath).pipe(res);
+  });
+
+  return {
+    server,
+    start: () =>
+      new Promise((resolve) => {
+        server.listen(0, '127.0.0.1', () => {
+          const { port } = server.address();
+          resolve(`http://127.0.0.1:${port}`);
+        });
+      }),
+    close: () => new Promise((resolve) => server.close(resolve)),
+  };
+}
+
+// ---------- Minimal CDP Client (Node 26 built-in WebSocket) ----------
+async function launchBrowser(binPath) {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'threads-e2e-'));
+  const args = [
+    '--headless=new',
+    '--no-sandbox',
+    '--disable-gpu',
+    '--disable-dev-shm-usage',
+    '--disable-extensions',
+    '--remote-debugging-port=0',
+    `--user-data-dir=${userDataDir}`,
+    'about:blank',
+  ];
+  // chrome-headless-shell does not take --headless=new
+  if (path.basename(binPath).includes('headless-shell')) {
+    args.shift();
+  }
+  const proc = spawn(binPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+
+  const wsUrl = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Timed out waiting for DevTools WebSocket URL')), 15000);
+    let stderr = '';
+    const onData = (chunk) => {
+      stderr += chunk.toString();
+      const m = stderr.match(/DevTools listening on (ws:\/\/[^\s]+)/);
+      if (m) {
+        clearTimeout(timer);
+        resolve(m[1]);
+      }
+    };
+    proc.stderr.on('data', onData);
+    proc.stdout.on('data', onData);
+    proc.once('exit', (code) => {
+      clearTimeout(timer);
+      reject(new Error(`Browser exited early (code ${code}): ${stderr.slice(0, 400)}`));
+    });
+  });
+
+  const ws = new WebSocket(wsUrl);
+  await new Promise((resolve, reject) => {
+    ws.addEventListener('open', resolve, { once: true });
+    ws.addEventListener('error', reject, { once: true });
+  });
+
+  let nextId = 1;
+  const pending = new Map();
+  const listeners = new Map();
+
+  ws.addEventListener('message', (ev) => {
+    const msg = JSON.parse(String(ev.data));
+    if (msg.id && pending.has(msg.id)) {
+      const { resolve, reject } = pending.get(msg.id);
+      pending.delete(msg.id);
+      if (msg.error) reject(new Error(msg.error.message || JSON.stringify(msg.error)));
+      else resolve(msg.result);
+      return;
+    }
+    if (msg.method) {
+      const key = `${msg.sessionId || ''}:${msg.method}`;
+      for (const fn of listeners.get(key) || []) fn(msg.params);
+    }
+  });
+
+  const send = (method, params = {}, sessionId = undefined) => {
+    const id = nextId++;
+    const payload = { id, method, params, ...(sessionId ? { sessionId } : {}) };
+    return new Promise((resolve, reject) => {
+      pending.set(id, { resolve, reject });
+      ws.send(JSON.stringify(payload));
+    });
+  };
+
+  const on = (sessionId, method, fn) => {
+    const key = `${sessionId || ''}:${method}`;
+    const arr = listeners.get(key) || [];
+    arr.push(fn);
+    listeners.set(key, arr);
+  };
+
+  const createContext = async (url) => {
+    const { browserContextId } = await send('Target.createBrowserContext');
+    const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId });
+    const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
+    const errors = [];
+
+    await send('Page.enable', {}, sessionId);
+    await send('Runtime.enable', {}, sessionId);
+
+    on(sessionId, 'Page.javascriptDialogOpening', () => {
+      send('Page.handleJavaScriptDialog', { accept: true }, sessionId).catch(() => {});
+    });
+    on(sessionId, 'Runtime.exceptionThrown', (params) => {
+      const desc = params?.exceptionDetails?.exception?.description || params?.exceptionDetails?.text || 'JS error';
+      errors.push(String(desc));
+    });
+
+    await send('Page.navigate', { url }, sessionId);
+
+    const evalJs = async (expression) => {
+      const res = await send(
+        'Runtime.evaluate',
+        { expression, returnByValue: true, awaitPromise: true },
+        sessionId
+      );
+      if (res.exceptionDetails) {
+        const msg = res.exceptionDetails.exception?.description || res.exceptionDetails.text || 'Eval error';
+        throw new Error(msg);
+      }
+      return res.result ? res.result.value : undefined;
+    };
+
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    const waitFor = async (expr, timeoutMs = 10000, label = expr) => {
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline) {
+        const val = await evalJs(expr);
+        if (val) return val;
+        await sleep(120);
+      }
+      throw new Error(`Timed out waiting for: ${label}`);
+    };
+
+    const click = async (selector) => {
+      await waitFor(`Boolean(document.querySelector(${JSON.stringify(selector)}))`, 10000, `element ${selector}`);
+      await evalJs(`document.querySelector(${JSON.stringify(selector)}).click()`);
+    };
+
+    const fill = async (selector, value) => {
+      await waitFor(`Boolean(document.querySelector(${JSON.stringify(selector)}))`, 10000, `input ${selector}`);
+      await evalJs(`(() => {
+        const el = document.querySelector(${JSON.stringify(selector)});
+        el.value = ${JSON.stringify(String(value))};
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`);
+    };
+
+    return {
+      evalJs,
+      waitFor,
+      click,
+      fill,
+      sleep,
+      errors,
+      close: async () => {
+        await send('Target.closeTarget', { targetId }).catch(() => {});
+        await send('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
+      },
+    };
+  };
+
+  return {
+    createContext,
+    close: async () => {
+      try {
+        ws.close();
+      } catch {
+        // ignore
+      }
+      try {
+        proc.kill('SIGTERM');
+      } catch {
+        // ignore
+      }
+      await new Promise((r) => setTimeout(r, 200));
+      try {
+        fs.rmSync(userDataDir, { recursive: true, force: true });
+      } catch {
+        // ignore
+      }
+    },
+  };
+}
+
+// ---------- Main E2E Test Suite ----------
+const browserBin = discoverBrowser();
+const relay = createMockRelay();
+const mockRelayUrl = await relay.start();
+const staticSrv = createStaticServer(mockRelayUrl);
+const appUrl = await staticSrv.start();
+const browser = await launchBrowser(browserBin);
+
+let alice;
+let bob;
+let device3;
+
+try {
+  // 1. Boot & Initial State (Alice)
+  alice = await browser.createContext(appUrl);
+  const aliceFp = await alice.waitFor(
+    `(() => {
+      const t = (document.getElementById('menu-public-id-label')?.textContent || '').trim();
+      return /^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/i.test(t) ? t.toLowerCase() : '';
+    })()`,
+    12000,
+    'Alice Public ID fingerprint'
+  );
+  const initCheck = await alice.evalJs(`({
+    sandbox: document.body.innerText.includes('Sandbox'),
+    badge: document.getElementById('backup-status-badge')?.textContent?.trim(),
+    reminderHidden: Boolean(document.getElementById('backup-reminder-tip')?.hidden),
+  })`);
+  if (!initCheck.sandbox) fail('Sandbox thread did not seed on first boot');
+  if (initCheck.badge !== 'Never') fail(`Expected backup badge "Never", got "${initCheck.badge}"`);
+  if (!initCheck.reminderHidden) fail('Backup reminder should stay hidden when only Sandbox exists');
+  ok(`1. Boot & initial state OK (Alice ID: ${aliceFp})`);
+
+  // 2. Verifiable Thread + Signed Vote Poll + Quorum
+  await alice.click('#new-thread-btn');
+  await alice.waitFor(`!document.getElementById('thread-view').hidden`, 8000, 'thread view open');
+  await alice.click('#put-on-chain-btn');
+  await alice.waitFor(`!document.getElementById('identity-modal').hidden`, 8000, 'identity modal open');
+  await alice.fill('#identity-name-input', 'Alice');
+  await alice.evalJs(`document.getElementById('identity-form').requestSubmit()`);
+  await alice.waitFor(`!document.getElementById('entry-type-bar').hidden`, 10000, 'verifiable entry bar');
+
+  await alice.click('.entry-pill[data-kind="poll"]');
+  await alice.fill('#poll-options-input', 'Friday, Saturday');
+  await alice.fill('#poll-quorum-input', '1');
+  await alice.fill('#message-input', 'When should we meet?');
+  await alice.click('#send-btn');
+  await alice.waitFor(`document.getElementById('messages-list').innerText.includes('When should we meet?')`, 8000, 'poll card rendered');
+  await alice.evalJs(`(() => {
+    const btn = Array.from(document.querySelectorAll('.vote-option-btn')).find((b) => b.textContent.includes('Friday'));
+    if (!btn) throw new Error('Friday vote button not found');
+    btn.click();
+  })()`);
+  await alice.waitFor(
+    `(() => {
+      const txt = document.getElementById('messages-list').innerText;
+      return txt.includes('1 (100%)') && /quorum met/i.test(txt);
+    })()`,
+    8000,
+    'signed vote tally & quorum met'
+  );
+  ok('2. Verifiable thread + signed Vote poll + quorum OK');
+
+  // 3. Fund Tab + Ledger +/- + REF-xxxx Lookup
+  await alice.click('.entry-pill[data-kind="ledger"]');
+  await alice.click('#ledger-dir-in');
+  await alice.fill('#ledger-amount', '250');
+  await alice.fill('#ledger-currency', 'USD');
+  await alice.click('#ledger-ref-gen');
+  const genRef = await alice.evalJs(`document.getElementById('ledger-ref').value`);
+  if (!/^REF-/i.test(genRef)) fail(`Expected generated REF code, got "${genRef}"`);
+  await alice.fill('#message-input', 'Donor A contribution');
+  await alice.click('#send-btn');
+  await alice.waitFor(`document.getElementById('messages-list').innerText.includes('Donor A contribution')`, 8000, 'ledger in rendered');
+
+  await alice.click('#ledger-dir-out');
+  await alice.fill('#ledger-amount', '50');
+  await alice.fill('#ledger-currency', 'USD');
+  await alice.fill('#message-input', 'School supplies');
+  await alice.click('#send-btn');
+  await alice.waitFor(`document.getElementById('messages-list').innerText.includes('School supplies')`, 8000, 'ledger out rendered');
+
+  await alice.click('#tab-ledger');
+  const fundText = await alice.waitFor(
+    `(() => {
+      const t = document.getElementById('media-tab-content')?.innerText || '';
+      return t.includes('250') && t.includes('50') && t.includes('200') ? t : '';
+    })()`,
+    8000,
+    'Fund tab raised/spent/balance totals'
+  );
+  await alice.fill('.fund-lookup-input', genRef);
+  await alice.evalJs(`(() => {
+    const btn = Array.from(document.querySelectorAll('#media-tab-content button')).find((b) => b.textContent.trim() === 'Verify');
+    if (btn) btn.click();
+  })()`);
+  await alice.waitFor(
+    `document.querySelector('.fund-lookup-result')?.textContent?.includes('Found in signed ledger')`,
+    8000,
+    'REF code lookup verification'
+  );
+  if (!fundText.includes('200')) fail('Fund balance 200 missing');
+  ok(`3. Fund tab + Ledger +/- + ${genRef} lookup OK`);
+
+  // 4. 2-Browser E2EE DM + Block / Unblock
+  bob = await browser.createContext(appUrl);
+  const bobFp = await bob.waitFor(
+    `(() => {
+      const t = (document.getElementById('menu-public-id-label')?.textContent || '').trim();
+      return /^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/i.test(t) ? t.toLowerCase() : '';
+    })()`,
+    12000,
+    'Bob Public ID fingerprint'
+  );
+
+  await alice.click('#contacts-tab-btn');
+  await alice.fill('#contact-name-input', 'Bob');
+  await alice.fill('#contact-id-input', bobFp);
+  await alice.evalJs(`document.getElementById('add-contact-form').requestSubmit()`);
+  await alice.waitFor(
+    `document.getElementById('chat-title').textContent.includes('Bob') && !document.getElementById('add-contact-dialog').open`,
+    8000,
+    'Bob contact thread opened'
+  );
+  await alice.click('#tab-messages');
+  await alice.waitFor(`!document.getElementById('composer-wrap').hidden`, 5000, 'Alice composer visible');
+  await alice.fill('#message-input', 'Hello Bob E2EE!');
+  await alice.waitFor(`!document.getElementById('send-btn').disabled`, 5000, 'Alice send button enabled');
+  await alice.click('#send-btn');
+  await alice.waitFor(
+    `document.getElementById('messages-list').innerText.includes('Hello Bob E2EE!')`,
+    8000,
+    'Alice DM bubble rendered'
+  );
+
+  // Wait for Bob to receive decrypted DM
+  await bob.waitFor(
+    `document.getElementById('thread-list')?.innerText?.includes('Hello Bob E2EE!')`,
+    15000,
+    'Bob receives encrypted DM'
+  );
+  await bob.evalJs(`(() => {
+    const items = Array.from(document.querySelectorAll('.thread-item'));
+    const match = items.find((i) => i.innerText.includes('Hello Bob E2EE!')) || items[items.length - 1];
+    match.click();
+  })()`);
+  await bob.waitFor(`document.getElementById('messages-list').innerText.includes('Hello Bob E2EE!')`, 8000, 'Bob opens DM thread');
+
+  // Bob blocks Alice
+  await bob.click('#block-contact-btn');
+  await bob.waitFor(`!document.getElementById('blocked-banner').hidden`, 8000, 'blocked banner shown');
+  const blockedState = await bob.evalJs(`({
+    composerHidden: Boolean(document.getElementById('composer-wrap').hidden),
+    badge: document.getElementById('blocked-count-badge')?.textContent?.trim(),
+  })`);
+  if (!blockedState.composerHidden) fail('Composer should be hidden when contact is blocked');
+  if (blockedState.badge !== '1') fail(`Expected blocked badge "1", got "${blockedState.badge}"`);
+
+  // Alice sends while blocked; Bob must NOT receive it
+  await alice.fill('#message-input', 'Blocked message test');
+  await alice.click('#send-btn');
+  await bob.sleep(4500);
+  const leaked = await bob.evalJs(`document.getElementById('messages-list').innerText.includes('Blocked message test')`);
+  if (leaked) fail('Blocked contact message leaked into Bob UI!');
+
+  // Bob unblocks Alice via More -> Blocked Contacts
+  await bob.click('#blocked-contacts-btn');
+  await bob.waitFor(`document.getElementById('blocked-contacts-dialog').open`, 5000, 'Blocked Contacts dialog');
+  await bob.evalJs(`(() => {
+    const btn = Array.from(document.querySelectorAll('#blocked-contacts-list button')).find((b) => b.textContent.trim() === 'Unblock');
+    if (!btn) throw new Error('Unblock button not found');
+    btn.click();
+  })()`);
+  await bob.click('#blocked-contacts-close-btn');
+  await bob.waitFor(`document.getElementById('blocked-banner').hidden && !document.getElementById('composer-wrap').hidden`, 8000, 'contact unblocked UI restored');
+  await bob.waitFor(
+    `document.getElementById('messages-list').innerText.includes('Blocked message test')`,
+    12000,
+    'message syncs after unblock'
+  );
+  ok(`4. 2-Browser E2EE DM + Block / Unblock OK (Bob ID: ${bobFp})`);
+
+  // 5. Backup Reminder + Single-Use Device Transfer + Burn-After-Read
+  const reminderVisible = await alice.evalJs(`!document.getElementById('backup-reminder-tip').hidden`);
+  if (!reminderVisible) fail('Backup reminder tip should be visible for Alice with real threads');
+
+  await alice.click('[data-action="device-transfer"]');
+  await alice.waitFor(`document.getElementById('device-transfer-dialog').open`, 5000, 'transfer dialog open');
+  await alice.click('#transfer-generate-btn');
+  const transferCode = await alice.waitFor(
+    `(() => {
+      const code = document.getElementById('transfer-code-output')?.value || '';
+      const hasSvg = Boolean(document.querySelector('#transfer-qr-box svg'));
+      return hasSvg && /^[a-f0-9]{32}\\./.test(code) ? code : '';
+    })()`,
+    10000,
+    'transfer QR SVG and code'
+  );
+  const transferId = transferCode.split('.')[0];
+
+  // Opening #transfer= link must prefill WITHOUT burning the transfer
+  device3 = await browser.createContext(`${appUrl}#transfer=${encodeURIComponent(transferCode)}`);
+  await device3.waitFor(
+    `document.getElementById('device-transfer-dialog')?.open && document.getElementById('transfer-receive-input')?.value === ${JSON.stringify(transferCode)}`,
+    12000,
+    'Device 3 prefilled receive dialog'
+  );
+  if (!relay.hasTransfer(transferId)) fail('Transfer was prematurely burned before clicking Transfer & Restore!');
+
+  await device3.click('#transfer-receive-btn');
+  await device3.waitFor(
+    `(document.getElementById('menu-public-id-label')?.textContent || '').trim().toLowerCase() === ${JSON.stringify(aliceFp)}`,
+    12000,
+    'Device 3 restored Alice identity key'
+  );
+  const d3Check = await device3.evalJs(`({
+    hasBob: document.getElementById('thread-list')?.innerText?.includes('Bob'),
+    badge: document.getElementById('backup-status-badge')?.textContent?.trim(),
+    reminderHidden: Boolean(document.getElementById('backup-reminder-tip')?.hidden),
+  })`);
+  if (!d3Check.hasBob) fail('Device 3 did not restore Bob thread');
+  if (d3Check.badge !== 'Just now') fail(`Expected Device 3 backup badge "Just now", got "${d3Check.badge}"`);
+  if (!d3Check.reminderHidden) fail('Device 3 backup reminder should be hidden right after restore');
+
+  const secondRead = await fetch(`${mockRelayUrl}/transfer/${transferId}`);
+  if (secondRead.status !== 404) fail(`Expected HTTP 404 on second transfer read, got ${secondRead.status}`);
+  ok('5. Backup reminder + Device-to-Device transfer + burn-after-read OK');
+
+  // Verify zero uncaught page exceptions across all 3 browser contexts
+  const allErrors = [
+    ...alice.errors.map((e) => `Alice: ${e}`),
+    ...bob.errors.map((e) => `Bob: ${e}`),
+    ...device3.errors.map((e) => `Device3: ${e}`),
+  ];
+  if (allErrors.length > 0) {
+    fail(`Uncaught browser exception(s):\n${allErrors.join('\n')}`);
+  }
+  ok('Zero uncaught page exceptions across all browser contexts');
+
+  console.log(`\nAll ${passed} E2E checks passed!`);
+} finally {
+  if (device3) await device3.close().catch(() => {});
+  if (bob) await bob.close().catch(() => {});
+  if (alice) await alice.close().catch(() => {});
+  await browser.close().catch(() => {});
+  await staticSrv.close().catch(() => {});
+  await relay.close().catch(() => {});
+}

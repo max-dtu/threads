@@ -20,6 +20,8 @@ const JS_FILES = [
   'publish.js',
   'call.js',
   'qr.js',
+  'redact.js',
+  'backup.js',
   'app.js',
   'directory.js',
   'intros.js',
