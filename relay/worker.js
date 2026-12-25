@@ -22,6 +22,8 @@ const RATE_LIMIT_FLAGS_PER_HOUR = 20;
 const RATE_LIMIT_RELAY_PER_HOUR = 240;
 const RATE_LIMIT_INBOX_PER_HOUR = 8;
 const RATE_LIMIT_CALLS_PER_HOUR = 30;
+const TRANSFER_TTL_SECONDS = 600; // 10 minutes
+const RATE_LIMIT_TRANSFERS_PER_HOUR = 12;
 const CALL_TTL_SECONDS = 90;
 const CALL_RING_TTL_SECONDS = 60;
 const PUSH_SUB_TTL_SECONDS = 60 * 60 * 24 * 90; // 90 days
@@ -1155,6 +1157,61 @@ export default {
         }
         return json({ ok: true, state: stateVal });
       }
+      return json({ error: 'Method not allowed' }, 405);
+    }
+
+    const transferMatch = url.pathname.match(/^\/transfer\/([a-f0-9]{32})$/i);
+    if (transferMatch) {
+      const transferId = transferMatch[1].toLowerCase();
+      const xferKey = `xfer:${transferId}`;
+
+      if (request.method === 'POST') {
+        const ipHash = await hashIpShort(request);
+        if (!(await checkRateLimit(env, ipHash, 'transfer', RATE_LIMIT_TRANSFERS_PER_HOUR))) {
+          return json({ error: 'Too many transfers. Please try again later.' }, 429);
+        }
+        const text = await request.text();
+        if (text.length > MAX_BODY_BYTES) {
+          return json({ error: 'Transfer payload too large' }, 413);
+        }
+        let body;
+        try {
+          body = JSON.parse(text);
+        } catch {
+          return json({ error: 'Invalid JSON' }, 400);
+        }
+        if (!body || !body.envelope || !body.envelope.encrypted || !body.envelope.iv || !body.envelope.data) {
+          return json({ error: 'Only encrypted envelopes are accepted' }, 400);
+        }
+        const record = {
+          createdAt: Date.now(),
+          envelope: {
+            encrypted: true,
+            iv: String(body.envelope.iv),
+            data: String(body.envelope.data),
+          },
+        };
+        await env.THREADS_RELAY.put(xferKey, JSON.stringify(record), {
+          expirationTtl: TRANSFER_TTL_SECONDS,
+        });
+        return json({ ok: true, expiresIn: TRANSFER_TTL_SECONDS });
+      }
+
+      if (request.method === 'GET') {
+        const raw = await env.THREADS_RELAY.get(xferKey);
+        if (!raw) {
+          return json({ exists: false, error: 'Transfer expired or already used.' }, 404);
+        }
+        await env.THREADS_RELAY.delete(xferKey);
+        let record;
+        try {
+          record = JSON.parse(raw);
+        } catch {
+          return json({ exists: false, error: 'Corrupt transfer record.' }, 404);
+        }
+        return json({ exists: true, envelope: record.envelope });
+      }
+
       return json({ error: 'Method not allowed' }, 405);
     }
 

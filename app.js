@@ -7,11 +7,14 @@
     'https://threads-zk-relay.xthreads.workers.dev';
   const DEV_FEEDBACK_FALLBACK_FP = 'f715-8b0d-5ca2';
   const DEV_FEEDBACK_NAME = 'Threads Support';
-  const APP_BUILD_VERSION = 'v332';
+  const APP_BUILD_VERSION = 'v333';
   const BACKUP_LAST_AT_KEY = 'threads_last_backup_at_v1';
   const BACKUP_SNOOZE_UNTIL_KEY = 'threads_backup_snooze_until_v1';
   const BACKUP_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
   const BACKUP_STALE_MS = 30 * 24 * 60 * 60 * 1000;
+  let pendingEncryptedBackup = null;
+  let transferCountdownTimer = null;
+  let activeTransferUrl = '';
   const MAX_CAPTURED_JS_ERRORS = 3;
   const recentJsErrors = [];
 
@@ -379,6 +382,39 @@
     backupReminderText: document.getElementById('backup-reminder-text'),
     backupReminderSaveBtn: document.getElementById('backup-reminder-save-btn'),
     backupReminderCloseBtn: document.getElementById('backup-reminder-close-btn'),
+    backupStatusBadge: document.getElementById('backup-status-badge'),
+    backupExportDialog: document.getElementById('backup-export-dialog'),
+    backupExportForm: document.getElementById('backup-export-form'),
+    backupExportPass: document.getElementById('backup-export-pass'),
+    backupExportConfirm: document.getElementById('backup-export-confirm'),
+    backupExportError: document.getElementById('backup-export-error'),
+    backupExportCardBtn: document.getElementById('backup-export-card-btn'),
+    backupExportCancelBtn: document.getElementById('backup-export-cancel-btn'),
+    backupExportSubmitBtn: document.getElementById('backup-export-submit-btn'),
+    backupUnlockDialog: document.getElementById('backup-unlock-dialog'),
+    backupUnlockForm: document.getElementById('backup-unlock-form'),
+    backupUnlockPass: document.getElementById('backup-unlock-pass'),
+    backupUnlockError: document.getElementById('backup-unlock-error'),
+    backupUnlockCancelBtn: document.getElementById('backup-unlock-cancel-btn'),
+    backupUnlockSubmitBtn: document.getElementById('backup-unlock-submit-btn'),
+    deviceTransferDialog: document.getElementById('device-transfer-dialog'),
+    transferTabSend: document.getElementById('transfer-tab-send'),
+    transferTabReceive: document.getElementById('transfer-tab-receive'),
+    transferPanelSend: document.getElementById('transfer-panel-send'),
+    transferPanelReceive: document.getElementById('transfer-panel-receive'),
+    transferIncludeMedia: document.getElementById('transfer-include-media'),
+    transferGenerateBtn: document.getElementById('transfer-generate-btn'),
+    transferSendError: document.getElementById('transfer-send-error'),
+    transferResultBox: document.getElementById('transfer-result-box'),
+    transferQrBox: document.getElementById('transfer-qr-box'),
+    transferCountdownText: document.getElementById('transfer-countdown-text'),
+    transferCodeOutput: document.getElementById('transfer-code-output'),
+    transferCopyLinkBtn: document.getElementById('transfer-copy-link-btn'),
+    transferCopyCodeBtn: document.getElementById('transfer-copy-code-btn'),
+    transferReceiveInput: document.getElementById('transfer-receive-input'),
+    transferReceiveError: document.getElementById('transfer-receive-error'),
+    transferReceiveBtn: document.getElementById('transfer-receive-btn'),
+    deviceTransferCloseBtn: document.getElementById('device-transfer-close-btn'),
     voucherApplyDialog: document.getElementById('voucher-apply-dialog'),
     voucherApplyForm: document.getElementById('voucher-apply-form'),
     vaName: document.getElementById('va-name'),
@@ -988,7 +1024,32 @@
     showToast('Reminder snoozed for 7 days (available anytime in More → Export JSON backup)');
   }
 
+  function formatBackupAge(ts) {
+    if (!ts || ts <= 0) return 'Never';
+    const diff = Date.now() - ts;
+    if (diff < 60 * 60 * 1000) return 'Just now';
+    const days = Math.floor(diff / (24 * 60 * 60 * 1000));
+    if (days <= 0) return 'Today';
+    if (days === 1) return '1d ago';
+    return `${days}d ago`;
+  }
+
   function updateBackupReminder() {
+    let lastBackupAt = 0;
+    let snoozeUntil = 0;
+    try {
+      lastBackupAt = Number(localStorage.getItem(BACKUP_LAST_AT_KEY)) || 0;
+      snoozeUntil = Number(localStorage.getItem(BACKUP_SNOOZE_UNTIL_KEY)) || 0;
+    } catch {
+      // ignore
+    }
+
+    if (el.backupStatusBadge) {
+      el.backupStatusBadge.textContent = formatBackupAge(lastBackupAt);
+      const isWarn = !lastBackupAt || Date.now() - lastBackupAt > BACKUP_STALE_MS;
+      el.backupStatusBadge.classList.toggle('is-warn', isWarn);
+    }
+
     if (!el.backupReminderTip) return;
     const realThreads = (state.threads || []).filter((th) => th && !th.isSandbox);
     const hasImportantActivity = realThreads.some(
@@ -1002,15 +1063,6 @@
     if (!hasImportantActivity) {
       el.backupReminderTip.hidden = true;
       return;
-    }
-
-    let lastBackupAt = 0;
-    let snoozeUntil = 0;
-    try {
-      lastBackupAt = Number(localStorage.getItem(BACKUP_LAST_AT_KEY)) || 0;
-      snoozeUntil = Number(localStorage.getItem(BACKUP_SNOOZE_UNTIL_KEY)) || 0;
-    } catch {
-      // ignore
     }
 
     if (snoozeUntil > Date.now()) {
@@ -8015,6 +8067,26 @@
 
   async function handleRecordHashParam() {
     const hash = window.location.hash || '';
+    if (hash.startsWith('#transfer=')) {
+      const code = hash.slice('#transfer='.length).split('&')[0].trim();
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState({}, '', window.location.pathname + window.location.search);
+      }
+      if (code) openDeviceTransferDialog('receive', decodeURIComponent(code));
+      return;
+    }
+    if (hash.startsWith('#contact=')) {
+      const qs = new URLSearchParams(hash.slice(1));
+      const fp = normalizeFp(qs.get('contact'));
+      const name = String(qs.get('name') || '').trim();
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState({}, '', window.location.pathname + window.location.search);
+      }
+      if (fp && /^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(fp)) {
+        await openOrCreateContactThread(fp, name || fp);
+      }
+      return;
+    }
     const isLive = hash.startsWith('#live=');
     const isRecord = hash.startsWith('#record=');
     if (!isLive && !isRecord) return;
@@ -8560,31 +8632,218 @@
     URL.revokeObjectURL(url);
   }
 
-  async function exportAllData() {
-    showToast('Preparing backup…');
-    try {
-      const identity = await ensureIdentity().catch(() => null);
-      const media = await window.ThreadsStorage.exportAllMediaBase64();
-      const payload = {
-        exportedAt: new Date().toISOString(),
-        app: 'Threads',
-        version: 3,
-        identity: identity ? { ...identity } : null,
-        threads: state.threads,
-        blockedContacts: getBlockedContacts(),
-        media,
-      };
-      const dateStamp = new Date().toISOString().slice(0, 10);
-      downloadFile(
-        `threads-backup-${dateStamp}.json`,
-        JSON.stringify(payload, null, 2),
-        'application/json;charset=utf-8'
-      );
-      markBackupSavedNow();
-      showToast('✓ Backup saved (includes your identity key & threads)');
-    } catch {
-      showToast('Could not export backup');
+  function escapeHtml(s) {
+    return String(s || '').replace(/[&<>"']/g, (ch) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+    })[ch]);
+  }
+
+  async function buildBackupPayload({ includeMedia = true } = {}) {
+    const identity = await ensureIdentity().catch(() => null);
+    const media = includeMedia ? await window.ThreadsStorage.exportAllMediaBase64() : [];
+    return {
+      exportedAt: new Date().toISOString(),
+      app: 'Threads',
+      version: 3,
+      identity: identity ? { ...identity } : null,
+      threads: state.threads,
+      blockedContacts: getBlockedContacts(),
+      media,
+    };
+  }
+
+  async function applyBackupPayload(parsed, { sourceLabel = 'backup' } = {}) {
+    if (!parsed || !Array.isArray(parsed.threads)) {
+      throw new Error('Invalid backup format.');
     }
+    const sanitized = parsed.threads
+      .filter((t) => t && typeof t.title === 'string' && Array.isArray(t.messages))
+      .map((t) => ({
+        ...t,
+        id: typeof t.id === 'string' ? t.id : createId(),
+        title: t.title.slice(0, 60),
+        color: typeof t.color === 'string' ? t.color : COLORS[0],
+        pinned: Boolean(t.pinned),
+        createdAt: Number(t.createdAt) || Date.now(),
+        updatedAt: Number(t.updatedAt) || Date.now(),
+        messages: t.messages
+          .filter((m) => m && (typeof m.text === 'string' || Array.isArray(m.attachments)))
+          .map((m) => ({
+            ...m,
+            id: typeof m.id === 'string' ? m.id : createId(),
+            text: typeof m.text === 'string' ? m.text : '',
+            createdAt: Number(m.createdAt) || Date.now(),
+            ...(m.editedAt ? { editedAt: Number(m.editedAt) } : {}),
+            ...(Array.isArray(m.attachments) ? { attachments: m.attachments } : {}),
+          })),
+      }));
+
+    const hasIdentity = Boolean(
+      parsed.identity &&
+        typeof parsed.identity === 'object' &&
+        typeof parsed.identity.fingerprint === 'string' &&
+        parsed.identity.publicJwk &&
+        parsed.identity.privateJwk
+    );
+
+    if (state.threads.length > 0 || hasIdentity) {
+      const replace = window.confirm(
+        `Restore ${sanitized.length} thread(s)${hasIdentity ? ' and your identity key' : ''} from ${sourceLabel}? This will replace your current local data.`
+      );
+      if (!replace) return false;
+    }
+
+    let restoredIdentity = false;
+    if (hasIdentity) {
+      await window.ThreadsStorage.saveIdentity(parsed.identity);
+      signingIdentity = parsed.identity;
+      pubKeyRegisteredFp = '';
+      registerMyPubKey(signingIdentity);
+      if (el.menuPublicIdLabel) {
+        el.menuPublicIdLabel.textContent = signingIdentity.fingerprint;
+      }
+      restoredIdentity = true;
+    }
+
+    await window.ThreadsStorage.replaceAllMediaFromBase64(parsed.media || []);
+    state.threads = sanitized;
+    if (Array.isArray(parsed.blockedContacts)) {
+      const seenFp = new Set();
+      state.blockedContacts = parsed.blockedContacts
+        .filter((b) => b && (typeof b === 'string' || b.fp))
+        .map((b) => {
+          const fp = normalizeFp(typeof b === 'string' ? b : b.fp);
+          return {
+            fp,
+            name: typeof b === 'string' ? fp : String(b.name || fp).slice(0, 80),
+            blockedAt: typeof b === 'string' ? Date.now() : Number(b.blockedAt) || Date.now(),
+          };
+        })
+        .filter((b) => {
+          if (!b.fp || seenFp.has(b.fp)) return false;
+          seenFp.add(b.fp);
+          return true;
+        });
+    }
+    state.activeThreadId = sanitized[0] ? sanitized[0].id : null;
+    cancelEdit();
+    clearPendingAttachments();
+    await persistState();
+    markBackupSavedNow();
+    restartSyncPolling();
+    render();
+    showToast(`✓ Restored ${sanitized.length} thread(s)${restoredIdentity ? ' & identity key' : ''}`);
+    return true;
+  }
+
+  function openBackupExportDialog() {
+    if (!el.backupExportDialog) {
+      exportAllData();
+      return;
+    }
+    if (el.backupExportPass) el.backupExportPass.value = '';
+    if (el.backupExportConfirm) el.backupExportConfirm.value = '';
+    if (el.backupExportError) {
+      el.backupExportError.hidden = true;
+      el.backupExportError.textContent = '';
+    }
+    el.backupExportDialog.showModal();
+  }
+
+  async function handleBackupExportSubmit(e) {
+    e.preventDefault();
+    const pass = (el.backupExportPass && el.backupExportPass.value) || '';
+    const confirmPass = (el.backupExportConfirm && el.backupExportConfirm.value) || '';
+    if (el.backupExportError) el.backupExportError.hidden = true;
+
+    if (pass || confirmPass) {
+      if (pass.length < 4) {
+        if (el.backupExportError) {
+          el.backupExportError.textContent = 'Passphrase must be at least 4 characters.';
+          el.backupExportError.hidden = false;
+        }
+        return;
+      }
+      if (pass !== confirmPass) {
+        if (el.backupExportError) {
+          el.backupExportError.textContent = 'Passphrases do not match.';
+          el.backupExportError.hidden = false;
+        }
+        return;
+      }
+    }
+
+    if (el.backupExportSubmitBtn) {
+      el.backupExportSubmitBtn.disabled = true;
+      el.backupExportSubmitBtn.textContent = pass ? 'Encrypting…' : 'Preparing…';
+    }
+    try {
+      const payload = await buildBackupPayload({ includeMedia: true });
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      if (pass) {
+        const encrypted = await window.ThreadsCrypto.encryptJSONWithPassphrase(pass, payload);
+        downloadFile(
+          `threads-backup-${dateStamp}.encrypted.json`,
+          JSON.stringify(encrypted, null, 2),
+          'application/json;charset=utf-8'
+        );
+        showToast('✓ Encrypted backup saved (safe for email/cloud)');
+      } else {
+        downloadFile(
+          `threads-backup-${dateStamp}.json`,
+          JSON.stringify(payload, null, 2),
+          'application/json;charset=utf-8'
+        );
+        showToast('✓ Backup saved (keep this file private)');
+      }
+      markBackupSavedNow();
+      if (el.backupExportDialog) el.backupExportDialog.close();
+    } catch {
+      if (el.backupExportError) {
+        el.backupExportError.textContent = 'Could not create backup file.';
+        el.backupExportError.hidden = false;
+      }
+    } finally {
+      if (el.backupExportSubmitBtn) {
+        el.backupExportSubmitBtn.disabled = false;
+        el.backupExportSubmitBtn.textContent = 'Download Backup';
+      }
+    }
+  }
+
+  async function handleBackupUnlockSubmit(e) {
+    e.preventDefault();
+    if (!pendingEncryptedBackup) return;
+    const pass = (el.backupUnlockPass && el.backupUnlockPass.value) || '';
+    if (el.backupUnlockError) el.backupUnlockError.hidden = true;
+    if (el.backupUnlockSubmitBtn) {
+      el.backupUnlockSubmitBtn.disabled = true;
+      el.backupUnlockSubmitBtn.textContent = 'Decrypting…';
+    }
+    try {
+      const decrypted = await window.ThreadsCrypto.decryptJSONWithPassphrase(pass, pendingEncryptedBackup);
+      if (el.backupUnlockDialog) el.backupUnlockDialog.close();
+      pendingEncryptedBackup = null;
+      await applyBackupPayload(decrypted, { sourceLabel: 'encrypted backup' });
+    } catch {
+      if (el.backupUnlockError) {
+        el.backupUnlockError.textContent = 'Wrong passphrase — please try again.';
+        el.backupUnlockError.hidden = false;
+      }
+    } finally {
+      if (el.backupUnlockSubmitBtn) {
+        el.backupUnlockSubmitBtn.disabled = false;
+        el.backupUnlockSubmitBtn.textContent = 'Unlock & Restore';
+      }
+    }
+  }
+
+  async function exportAllData() {
+    openBackupExportDialog();
   }
 
   function importAllData(file) {
@@ -8593,93 +8852,333 @@
     reader.onload = async () => {
       try {
         const parsed = JSON.parse(String(reader.result));
-        if (!parsed || !Array.isArray(parsed.threads)) {
-          throw new Error('Invalid format');
-        }
-        const sanitized = parsed.threads
-          .filter((t) => t && typeof t.title === 'string' && Array.isArray(t.messages))
-          .map((t) => ({
-            ...t,
-            id: typeof t.id === 'string' ? t.id : createId(),
-            title: t.title.slice(0, 60),
-            color: typeof t.color === 'string' ? t.color : COLORS[0],
-            pinned: Boolean(t.pinned),
-            createdAt: Number(t.createdAt) || Date.now(),
-            updatedAt: Number(t.updatedAt) || Date.now(),
-            messages: t.messages
-              .filter((m) => m && (typeof m.text === 'string' || Array.isArray(m.attachments)))
-              .map((m) => ({
-                ...m,
-                id: typeof m.id === 'string' ? m.id : createId(),
-                text: typeof m.text === 'string' ? m.text : '',
-                createdAt: Number(m.createdAt) || Date.now(),
-                ...(m.editedAt ? { editedAt: Number(m.editedAt) } : {}),
-                ...(Array.isArray(m.attachments) ? { attachments: m.attachments } : {}),
-              })),
-          }));
-
-        const hasIdentity = Boolean(
-          parsed.identity &&
-            typeof parsed.identity === 'object' &&
-            typeof parsed.identity.fingerprint === 'string' &&
-            parsed.identity.publicJwk &&
-            parsed.identity.privateJwk
-        );
-
-        if (state.threads.length > 0 || hasIdentity) {
-          const replace = window.confirm(
-            `Import ${sanitized.length} thread(s)${hasIdentity ? ' and restore your identity key' : ''}? This will replace your current local data.`
-          );
-          if (!replace) return;
-        }
-
-        let restoredIdentity = false;
-        if (hasIdentity) {
-          await window.ThreadsStorage.saveIdentity(parsed.identity);
-          signingIdentity = parsed.identity;
-          pubKeyRegisteredFp = '';
-          registerMyPubKey(signingIdentity);
-          if (el.menuPublicIdLabel) {
-            el.menuPublicIdLabel.textContent = signingIdentity.fingerprint;
+        if (parsed && parsed.encrypted && parsed.format === 'threads-backup-encrypted-v1') {
+          pendingEncryptedBackup = parsed;
+          if (el.backupUnlockPass) el.backupUnlockPass.value = '';
+          if (el.backupUnlockError) {
+            el.backupUnlockError.hidden = true;
+            el.backupUnlockError.textContent = '';
           }
-          restoredIdentity = true;
+          if (el.backupUnlockDialog) {
+            el.backupUnlockDialog.showModal();
+            if (el.backupUnlockPass) requestAnimationFrame(() => el.backupUnlockPass.focus());
+          }
+          return;
         }
-
-        await window.ThreadsStorage.replaceAllMediaFromBase64(parsed.media || []);
-        state.threads = sanitized;
-        if (Array.isArray(parsed.blockedContacts)) {
-          const seenFp = new Set();
-          state.blockedContacts = parsed.blockedContacts
-            .filter((b) => b && (typeof b === 'string' || b.fp))
-            .map((b) => {
-              const fp = normalizeFp(typeof b === 'string' ? b : b.fp);
-              return {
-                fp,
-                name: typeof b === 'string' ? fp : String(b.name || fp).slice(0, 80),
-                blockedAt: typeof b === 'string' ? Date.now() : Number(b.blockedAt) || Date.now(),
-              };
-            })
-            .filter((b) => {
-              if (!b.fp || seenFp.has(b.fp)) return false;
-              seenFp.add(b.fp);
-              return true;
-            });
-        }
-        state.activeThreadId = sanitized[0] ? sanitized[0].id : null;
-        cancelEdit();
-        clearPendingAttachments();
-        await persistState();
-        markBackupSavedNow();
-        restartSyncPolling();
-        render();
-        showToast(
-          `Imported ${sanitized.length} thread(s)${restoredIdentity ? ' & identity key' : ''}`
-        );
+        await applyBackupPayload(parsed, { sourceLabel: 'backup' });
       } catch {
         showToast('Invalid backup file');
       }
     };
     reader.readAsText(file);
+  }
+
+  async function openEmergencyKeyCard() {
+    try {
+      const ident = await ensureIdentity();
+      const baseAppUrl = `${window.location.origin}${window.location.pathname}`;
+      const nameParam =
+        ident.nameConfirmed && ident.displayName
+          ? `&name=${encodeURIComponent(ident.displayName)}`
+          : '';
+      const contactUrl = `${baseAppUrl}#contact=${encodeURIComponent(ident.fingerprint)}${nameParam}`;
+      const qrSvg =
+        window.ThreadsQR && typeof window.ThreadsQR.toSvg === 'function'
+          ? window.ThreadsQR.toSvg(contactUrl, { size: 176 })
+          : '';
+      let lastBackupAt = 0;
+      try {
+        lastBackupAt = Number(localStorage.getItem(BACKUP_LAST_AT_KEY)) || 0;
+      } catch {
+        // ignore
+      }
+      const backupLabel = lastBackupAt
+        ? `${new Date(lastBackupAt).toLocaleDateString()} (${formatBackupAge(lastBackupAt)})`
+        : 'Not backed up yet';
+      const threadCount = (state.threads || []).filter((th) => th && !th.isSandbox).length;
+      const issuedDate = new Date().toISOString().slice(0, 10);
+      const displayName = ident.nameConfirmed && ident.displayName ? ident.displayName : '';
+      const role = ident.role || '';
+
+      const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Threads Emergency Key Card — ${escapeHtml(ident.fingerprint)}</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; background: #f8fafc; }
+  .card { max-width: 680px; margin: 0 auto; background: #ffffff; border: 2px solid #0f172a; border-radius: 16px; padding: 28px; }
+  .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; border-bottom: 1px solid #cbd5e1; padding-bottom: 16px; }
+  .brand { font-size: 1.25rem; font-weight: 800; letter-spacing: -0.02em; }
+  .sub { font-size: 0.85rem; color: #475569; margin-top: 2px; }
+  .id-box { margin: 18px 0; padding: 14px 16px; background: #f1f5f9; border-radius: 10px; }
+  .label { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #64748b; }
+  .fp { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1.6rem; font-weight: 800; letter-spacing: 0.04em; margin-top: 4px; }
+  .grid { display: flex; gap: 24px; align-items: center; flex-wrap: wrap; margin: 18px 0; }
+  .qr { background: #ffffff; padding: 10px; border: 1px solid #cbd5e1; border-radius: 10px; line-height: 0; }
+  .meta { flex: 1; min-width: 220px; font-size: 0.9rem; line-height: 1.6; }
+  .meta p { margin: 4px 0; }
+  .steps { margin: 18px 0 0; padding-left: 18px; font-size: 0.88rem; line-height: 1.65; color: #334155; }
+  .notes { margin-top: 18px; border: 1.5px dashed #94a3b8; border-radius: 10px; padding: 12px 14px; min-height: 76px; }
+  .actions { text-align: center; margin-top: 20px; }
+  .print-btn { background: #10b981; color: #fff; border: none; border-radius: 999px; padding: 10px 22px; font-size: 0.92rem; font-weight: 700; cursor: pointer; }
+  @media print {
+    body { padding: 0; background: #fff; }
+    .card { border: 2px solid #0f172a; box-shadow: none; }
+    .actions { display: none; }
+  }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="top">
+      <div>
+        <div class="brand">Threads — Emergency Key Card</div>
+        <div class="sub">Keep this card offline in a safe place. It helps you recover your account &amp; share your Public ID.</div>
+      </div>
+      <div class="sub">Issued: ${escapeHtml(issuedDate)}</div>
+    </div>
+
+    <div class="id-box">
+      <div class="label">Public ID (Fingerprint)</div>
+      <div class="fp">${escapeHtml(ident.fingerprint)}</div>
+      ${displayName ? `<div class="sub" style="margin-top:6px"><strong>${escapeHtml(displayName)}</strong>${role ? ` · ${escapeHtml(role)}` : ''}</div>` : ''}
+    </div>
+
+    <div class="grid">
+      <div class="qr">${qrSvg}</div>
+      <div class="meta">
+        <p><strong>Scan to Contact:</strong> Opens a direct encrypted chat with this Public ID in Threads.</p>
+        <p><strong>Active Threads:</strong> ${threadCount}</p>
+        <p><strong>Last Backup File:</strong> ${escapeHtml(backupLabel)}</p>
+        <p><strong>App URL:</strong> ${escapeHtml(baseAppUrl)}</p>
+      </div>
+    </div>
+
+    <div class="label">Recovery Checklist</div>
+    <ol class="steps">
+      <li>Save your encrypted backup file (<code>More → Export JSON backup</code>) in a safe folder, email, or USB drive.</li>
+      <li>On a new device, open Threads and choose <code>More → Import JSON backup</code> (or use <code>Transfer to Another Device</code>).</li>
+      <li>Enter your backup passphrase below (write it by hand after printing — never leave it in plaintext online).</li>
+    </ol>
+
+    <div class="notes">
+      <div class="label">Backup Passphrase (write by hand — keep offline)</div>
+    </div>
+  </div>
+  <div class="actions">
+    <button class="print-btn" onclick="window.print()">Print / Save as PDF</button>
+  </div>
+</body>
+</html>`;
+
+      const popup = window.open('', '_blank');
+      if (popup && popup.document) {
+        popup.document.open();
+        popup.document.write(html);
+        popup.document.close();
+      } else {
+        downloadFile(
+          `threads-key-card-${ident.fingerprint}.html`,
+          html,
+          'text/html;charset=utf-8'
+        );
+        showToast('Key Card downloaded (popup blocked)');
+      }
+    } catch {
+      showToast('Could not generate Emergency Key Card');
+    }
+  }
+
+  function stopTransferCountdown() {
+    if (transferCountdownTimer) {
+      clearInterval(transferCountdownTimer);
+      transferCountdownTimer = null;
+    }
+  }
+
+  function startTransferCountdown(expiresInSeconds = 600) {
+    stopTransferCountdown();
+    const expiresAt = Date.now() + expiresInSeconds * 1000;
+    const renderTick = () => {
+      if (!el.transferCountdownText) return;
+      const rem = Math.max(0, Math.floor((expiresAt - Date.now()) / 1000));
+      if (rem <= 0) {
+        el.transferCountdownText.textContent = 'Expired — generate a new code';
+        stopTransferCountdown();
+        return;
+      }
+      const m = String(Math.floor(rem / 60)).padStart(2, '0');
+      const s = String(rem % 60).padStart(2, '0');
+      el.transferCountdownText.textContent = `Expires in ${m}:${s} (single-use)`;
+    };
+    renderTick();
+    transferCountdownTimer = setInterval(renderTick, 1000);
+  }
+
+  function switchTransferTab(tab) {
+    const isSend = tab !== 'receive';
+    if (el.transferTabSend) {
+      el.transferTabSend.classList.toggle('is-active', isSend);
+      el.transferTabSend.setAttribute('aria-selected', String(isSend));
+    }
+    if (el.transferTabReceive) {
+      el.transferTabReceive.classList.toggle('is-active', !isSend);
+      el.transferTabReceive.setAttribute('aria-selected', String(!isSend));
+    }
+    if (el.transferPanelSend) el.transferPanelSend.hidden = !isSend;
+    if (el.transferPanelReceive) el.transferPanelReceive.hidden = isSend;
+  }
+
+  function parseTransferCode(raw) {
+    let text = String(raw || '').trim();
+    if (!text) return null;
+    const hashIdx = text.indexOf('#transfer=');
+    if (hashIdx !== -1) {
+      text = text.slice(hashIdx + '#transfer='.length).split('&')[0].trim();
+    }
+    const dotIdx = text.indexOf('.');
+    if (dotIdx <= 0) return null;
+    const transferId = text.slice(0, dotIdx).trim().toLowerCase();
+    const transferKey = text.slice(dotIdx + 1).trim();
+    if (!/^[a-f0-9]{32}$/.test(transferId) || transferKey.length < 20) return null;
+    return { transferId, transferKey };
+  }
+
+  function openDeviceTransferDialog(initialTab = 'send', prefillCode = '') {
+    if (!el.deviceTransferDialog) return;
+    stopTransferCountdown();
+    activeTransferUrl = '';
+    if (el.transferSendError) {
+      el.transferSendError.hidden = true;
+      el.transferSendError.textContent = '';
+    }
+    if (el.transferReceiveError) {
+      el.transferReceiveError.hidden = true;
+      el.transferReceiveError.textContent = '';
+    }
+    if (el.transferResultBox) el.transferResultBox.hidden = true;
+    if (el.transferReceiveInput) el.transferReceiveInput.value = prefillCode || '';
+    switchTransferTab(initialTab);
+    if (!el.deviceTransferDialog.open) {
+      el.deviceTransferDialog.showModal();
+    }
+  }
+
+  async function handleGenerateDeviceTransfer() {
+    if (el.transferSendError) el.transferSendError.hidden = true;
+    const relayUrl = getEffectiveRelayUrl();
+    if (!relayUrl) {
+      if (el.transferSendError) {
+        el.transferSendError.textContent = 'Sync relay is disabled. Enable Live Sync or use Export JSON backup.';
+        el.transferSendError.hidden = false;
+      }
+      return;
+    }
+    if (el.transferGenerateBtn) {
+      el.transferGenerateBtn.disabled = true;
+      el.transferGenerateBtn.textContent = 'Encrypting & uploading…';
+    }
+    try {
+      const includeMedia = Boolean(el.transferIncludeMedia && el.transferIncludeMedia.checked);
+      const payload = await buildBackupPayload({ includeMedia });
+      const transferKey = window.ThreadsCrypto.generateSyncKeyB64Url();
+      const randBytes = window.ThreadsCrypto.generateSyncKeyB64Url();
+      const transferId = (await window.ThreadsCrypto.sha256Hex(`xfer:${Date.now()}:${randBytes}`)).slice(0, 32);
+      const envelope = await window.ThreadsCrypto.encryptJSONWithRawKey(transferKey, payload);
+      const bodyStr = JSON.stringify({ envelope });
+      if (bodyStr.length > 9.5 * 1024 * 1024) {
+        throw new Error('Transfer exceeds 9.5 MB. Uncheck "Include media attachments" or use Export JSON backup.');
+      }
+
+      const res = await fetch(`${relayUrl.replace(/\/+$/, '')}/transfer/${transferId}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: bodyStr,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || `Upload failed (${res.status})`);
+      }
+
+      const transferCode = `${transferId}.${transferKey}`;
+      const baseAppUrl = `${window.location.origin}${window.location.pathname}`;
+      activeTransferUrl = `${baseAppUrl}#transfer=${transferCode}`;
+
+      if (el.transferCodeOutput) el.transferCodeOutput.value = transferCode;
+      if (el.transferQrBox) {
+        el.transferQrBox.innerHTML =
+          window.ThreadsQR && typeof window.ThreadsQR.toSvg === 'function'
+            ? window.ThreadsQR.toSvg(activeTransferUrl, { size: 192 })
+            : '';
+      }
+      if (el.transferResultBox) el.transferResultBox.hidden = false;
+      startTransferCountdown(Number(data.expiresIn) || 600);
+      showToast('✓ One-time transfer ready (expires in 10 min)');
+    } catch (err) {
+      if (el.transferSendError) {
+        el.transferSendError.textContent = (err && err.message) || 'Could not create transfer.';
+        el.transferSendError.hidden = false;
+      }
+    } finally {
+      if (el.transferGenerateBtn) {
+        el.transferGenerateBtn.disabled = false;
+        el.transferGenerateBtn.textContent = 'Generate Transfer QR & Code';
+      }
+    }
+  }
+
+  async function handleReceiveDeviceTransfer() {
+    if (el.transferReceiveError) el.transferReceiveError.hidden = true;
+    const raw = (el.transferReceiveInput && el.transferReceiveInput.value) || '';
+    const parsedCode = parseTransferCode(raw);
+    if (!parsedCode) {
+      if (el.transferReceiveError) {
+        el.transferReceiveError.textContent = 'Invalid transfer code or link.';
+        el.transferReceiveError.hidden = false;
+      }
+      return;
+    }
+    const relayUrl = getEffectiveRelayUrl();
+    if (!relayUrl) {
+      if (el.transferReceiveError) {
+        el.transferReceiveError.textContent = 'Sync relay is disabled.';
+        el.transferReceiveError.hidden = false;
+      }
+      return;
+    }
+    if (el.transferReceiveBtn) {
+      el.transferReceiveBtn.disabled = true;
+      el.transferReceiveBtn.textContent = 'Downloading & decrypting…';
+    }
+    try {
+      const res = await fetch(
+        `${relayUrl.replace(/\/+$/, '')}/transfer/${encodeURIComponent(parsedCode.transferId)}?_=${Date.now()}`,
+        { cache: 'no-store' }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.envelope) {
+        throw new Error(data.error || 'Transfer code expired, invalid, or already used.');
+      }
+      const decrypted = await window.ThreadsCrypto.decryptJSONWithRawKey(
+        parsedCode.transferKey,
+        data.envelope
+      );
+      if (el.deviceTransferDialog) el.deviceTransferDialog.close();
+      await applyBackupPayload(decrypted, { sourceLabel: 'device transfer' });
+    } catch (err) {
+      if (el.transferReceiveError) {
+        el.transferReceiveError.textContent = (err && err.message) || 'Could not restore transfer.';
+        el.transferReceiveError.hidden = false;
+      }
+    } finally {
+      if (el.transferReceiveBtn) {
+        el.transferReceiveBtn.disabled = false;
+        el.transferReceiveBtn.textContent = 'Transfer & Restore';
+      }
+    }
   }
 
   async function clearAllData() {
@@ -9062,10 +9561,64 @@
       el.blockedUnblockBtn.addEventListener('click', () => toggleBlockActiveContact());
     }
     if (el.backupReminderSaveBtn) {
-      el.backupReminderSaveBtn.addEventListener('click', () => exportAllData());
+      el.backupReminderSaveBtn.addEventListener('click', () => openBackupExportDialog());
     }
     if (el.backupReminderCloseBtn) {
       el.backupReminderCloseBtn.addEventListener('click', () => snoozeBackupReminder());
+    }
+    if (el.backupExportForm) {
+      el.backupExportForm.addEventListener('submit', handleBackupExportSubmit);
+    }
+    if (el.backupExportCancelBtn && el.backupExportDialog) {
+      el.backupExportCancelBtn.addEventListener('click', () => el.backupExportDialog.close());
+    }
+    if (el.backupExportCardBtn && el.backupExportDialog) {
+      el.backupExportCardBtn.addEventListener('click', () => {
+        el.backupExportDialog.close();
+        openEmergencyKeyCard();
+      });
+    }
+    if (el.backupUnlockForm) {
+      el.backupUnlockForm.addEventListener('submit', handleBackupUnlockSubmit);
+    }
+    if (el.backupUnlockCancelBtn && el.backupUnlockDialog) {
+      el.backupUnlockCancelBtn.addEventListener('click', () => {
+        pendingEncryptedBackup = null;
+        el.backupUnlockDialog.close();
+      });
+    }
+    if (el.transferTabSend) {
+      el.transferTabSend.addEventListener('click', () => switchTransferTab('send'));
+    }
+    if (el.transferTabReceive) {
+      el.transferTabReceive.addEventListener('click', () => switchTransferTab('receive'));
+    }
+    if (el.transferGenerateBtn) {
+      el.transferGenerateBtn.addEventListener('click', handleGenerateDeviceTransfer);
+    }
+    if (el.transferCopyLinkBtn) {
+      el.transferCopyLinkBtn.addEventListener('click', () => {
+        if (!activeTransferUrl) return;
+        copyMessage(activeTransferUrl);
+        showToast('✓ Transfer link copied!');
+      });
+    }
+    if (el.transferCopyCodeBtn) {
+      el.transferCopyCodeBtn.addEventListener('click', () => {
+        const code = (el.transferCodeOutput && el.transferCodeOutput.value) || '';
+        if (!code) return;
+        copyMessage(code);
+        showToast('✓ Transfer code copied!');
+      });
+    }
+    if (el.transferReceiveBtn) {
+      el.transferReceiveBtn.addEventListener('click', handleReceiveDeviceTransfer);
+    }
+    if (el.deviceTransferCloseBtn && el.deviceTransferDialog) {
+      el.deviceTransferCloseBtn.addEventListener('click', () => el.deviceTransferDialog.close());
+    }
+    if (el.deviceTransferDialog) {
+      el.deviceTransferDialog.addEventListener('close', () => stopTransferCountdown());
     }
     if (el.vouchersCopyInviteBtn && el.vouchersPickerDialog) {
       el.vouchersCopyInviteBtn.addEventListener('click', () => {
@@ -9328,8 +9881,10 @@
         if (!el.modalBackdrop.hidden) renderTemplateGrid();
       }
       if (action === 'toggle-theme') toggleTheme();
-      if (action === 'export-all') exportAllData();
+      if (action === 'export-all') openBackupExportDialog();
       if (action === 'import-all') el.importFileInput.click();
+      if (action === 'print-key-card') openEmergencyKeyCard();
+      if (action === 'device-transfer') openDeviceTransferDialog('send');
       if (action === 'clear-all') clearAllData();
     });
 

@@ -30,7 +30,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=threads" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="styles.css?v=332" />
+  <link rel="stylesheet" href="styles.css?v=333" />
 </head>
 
 <body>
@@ -218,6 +218,7 @@
                 <line x1="12" y1="15" x2="12" y2="3"></line>
               </svg>
               <span data-i18n="menuExportBackup">Export JSON backup</span>
+              <span id="backup-status-badge" class="privacy-badge is-warn" style="margin-inline-start:auto">Never</span>
             </button>
             <button type="button" class="dropdown-item" data-action="import-all" role="menuitem">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -227,6 +228,26 @@
                 <line x1="12" y1="3" x2="12" y2="15"></line>
               </svg>
               <span data-i18n="menuImportBackup">Import JSON backup</span>
+            </button>
+            <button type="button" class="dropdown-item" data-action="print-key-card" role="menuitem">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2" y="4" width="20" height="16" rx="2" ry="2"></rect>
+                <line x1="6" y1="10" x2="10" y2="10"></line>
+                <line x1="6" y1="14" x2="14" y2="14"></line>
+                <rect x="15" y="9" width="3" height="3"></rect>
+              </svg>
+              <span>Emergency Key Card</span>
+            </button>
+            <button type="button" class="dropdown-item" data-action="device-transfer" role="menuitem">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="17 1 21 5 17 9"></polyline>
+                <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+                <polyline points="7 23 3 19 7 15"></polyline>
+                <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+              </svg>
+              <span>Transfer to Another Device</span>
             </button>
             <button type="button" class="dropdown-item danger" data-action="clear-all" role="menuitem">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -1256,6 +1277,106 @@
     </div>
   </dialog>
 
+  <!-- Export Backup Dialog (Optional Passphrase Encryption) -->
+  <dialog id="backup-export-dialog" class="modal native-dialog">
+    <div class="modal-header">
+      <h3>Save Backup</h3>
+      <form method="dialog">
+        <button class="icon-btn small" type="submit" aria-label="Close">✕</button>
+      </form>
+    </div>
+    <form id="backup-export-form" class="modal-body">
+      <p class="modal-desc">Your backup includes your identity key, threads, contacts, and files. Add a passphrase to encrypt it with <strong>AES-256-GCM</strong> so you can safely save it in email or cloud storage.</p>
+      <label class="field-label" for="backup-export-pass">Passphrase (optional, recommended)</label>
+      <input id="backup-export-pass" class="text-input" type="password" autocomplete="new-password"
+        placeholder="Leave blank for unencrypted JSON" />
+      <label class="field-label field-gap" for="backup-export-confirm">Confirm Passphrase</label>
+      <input id="backup-export-confirm" class="text-input" type="password" autocomplete="new-password"
+        placeholder="Re-enter passphrase" />
+      <p id="backup-export-error" class="field-error" hidden></p>
+      <div class="modal-actions feedback-actions">
+        <div class="feedback-actions-left">
+          <button id="backup-export-card-btn" class="btn btn-ghost small-btn" type="button">Emergency Key Card</button>
+        </div>
+        <div class="feedback-actions-right">
+          <button id="backup-export-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
+          <button id="backup-export-submit-btn" class="btn btn-primary" type="submit">Download Backup</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Unlock Encrypted Backup Dialog -->
+  <dialog id="backup-unlock-dialog" class="modal native-dialog">
+    <div class="modal-header">
+      <h3>Unlock Encrypted Backup</h3>
+      <form method="dialog">
+        <button class="icon-btn small" type="submit" aria-label="Close">✕</button>
+      </form>
+    </div>
+    <form id="backup-unlock-form" class="modal-body">
+      <p class="modal-desc">This backup file is encrypted. Enter its passphrase to restore your identity key and threads.</p>
+      <label class="field-label" for="backup-unlock-pass">Backup Passphrase</label>
+      <input id="backup-unlock-pass" class="text-input" type="password" required autocomplete="current-password"
+        placeholder="Enter backup passphrase" />
+      <p id="backup-unlock-error" class="field-error" hidden></p>
+      <div class="modal-actions">
+        <button id="backup-unlock-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
+        <button id="backup-unlock-submit-btn" class="btn btn-primary" type="submit">Unlock &amp; Restore</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Device-to-Device Transfer Dialog -->
+  <dialog id="device-transfer-dialog" class="modal native-dialog">
+    <div class="modal-header">
+      <h3>Transfer to Another Device</h3>
+      <form method="dialog">
+        <button class="icon-btn small" type="submit" aria-label="Close">✕</button>
+      </form>
+    </div>
+    <div class="modal-body">
+      <div class="transfer-tabs" role="tablist" aria-label="Transfer mode">
+        <button id="transfer-tab-send" class="transfer-tab is-active" type="button" role="tab" aria-selected="true">Send from This Device</button>
+        <button id="transfer-tab-receive" class="transfer-tab" type="button" role="tab" aria-selected="false">Receive on This Device</button>
+      </div>
+
+      <div id="transfer-panel-send">
+        <p class="modal-desc">Creates a single-use, end-to-end encrypted transfer (expires in 10 minutes, deleted immediately after download).</p>
+        <label class="feedback-check-row" style="margin-bottom:10px">
+          <input id="transfer-include-media" type="checkbox" checked />
+          <span>Include media attachments</span>
+        </label>
+        <button id="transfer-generate-btn" class="btn btn-primary" type="button" style="width:100%">Generate Transfer QR &amp; Code</button>
+        <p id="transfer-send-error" class="field-error" hidden></p>
+
+        <div id="transfer-result-box" class="transfer-result-box" hidden>
+          <div id="transfer-qr-box" class="transfer-qr-box" aria-label="Transfer QR code"></div>
+          <p id="transfer-countdown-text" class="transfer-countdown">Expires in 10:00</p>
+          <input id="transfer-code-output" class="text-input url-readonly" type="text" readonly translate="no"
+            style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:0.75rem" />
+          <div class="transfer-copy-row">
+            <button id="transfer-copy-link-btn" class="btn btn-ghost small-btn" type="button">Copy Link</button>
+            <button id="transfer-copy-code-btn" class="btn btn-ghost small-btn" type="button">Copy Code</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="transfer-panel-receive" hidden>
+        <p class="modal-desc">Paste the transfer code or link from your other device (or scan its QR code with your phone camera).</p>
+        <label class="field-label" for="transfer-receive-input">Transfer Code or Link</label>
+        <input id="transfer-receive-input" class="text-input" type="text" autocomplete="off" translate="no"
+          placeholder="Paste transfer code or link..." />
+        <p id="transfer-receive-error" class="field-error" hidden></p>
+        <button id="transfer-receive-btn" class="btn btn-primary field-gap" type="button" style="width:100%">Transfer &amp; Restore</button>
+      </div>
+
+      <div class="modal-actions">
+        <button id="device-transfer-close-btn" class="btn btn-ghost" type="button">Done</button>
+      </div>
+    </div>
+  </dialog>
+
   <!-- Apply to Become a Trusted Voucher Dialog -->
   <dialog id="voucher-apply-dialog" class="modal native-dialog">
     <div class="modal-header">
@@ -1467,13 +1588,14 @@
   <script src="config.js?v=196"></script>
   <script src="ui.js?v=308"></script>
   <script src="i18n.js?v=208"></script>
-  <script src="crypto.js?v=292"></script>
+  <script src="crypto.js?v=333"></script>
   <script src="storage.js?v=331"></script>
   <script src="chain.js?v=329"></script>
   <script src="sync.js?v=321"></script>
   <script src="publish.js?v=283"></script>
   <script src="call.js?v=331"></script>
-  <script src="app.js?v=332"></script>
+  <script src="qr.js?v=333"></script>
+  <script src="app.js?v=333"></script>
 </body>
 
 </html>

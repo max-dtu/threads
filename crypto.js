@@ -266,6 +266,29 @@
     return decryptJSON(key, payload);
   }
 
+  async function encryptJSONWithPassphrase(passphrase, obj) {
+    const salt = randomBytes(16);
+    const key = await deriveKey(String(passphrase || ''), salt);
+    const enc = await encryptJSON(key, obj);
+    return {
+      encrypted: true,
+      format: 'threads-backup-encrypted-v1',
+      kdf: 'PBKDF2-SHA256',
+      iterations: ITERATIONS,
+      salt: bytesToBase64(salt),
+      iv: enc.iv,
+      data: enc.data,
+    };
+  }
+
+  async function decryptJSONWithPassphrase(passphrase, payload) {
+    if (!payload || !payload.encrypted || !payload.salt || !payload.iv || !payload.data) {
+      throw new Error('Invalid encrypted backup payload.');
+    }
+    const key = await deriveKey(String(passphrase || ''), base64ToBytes(payload.salt));
+    return decryptJSON(key, { iv: payload.iv, data: payload.data });
+  }
+
   async function generateEncryptionKeyPair() {
     const kp = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey']);
     const encPublicJwk = await crypto.subtle.exportKey('jwk', kp.publicKey);
@@ -353,6 +376,8 @@
     generateSyncKeyB64Url,
     encryptJSONWithRawKey,
     decryptJSONWithRawKey,
+    encryptJSONWithPassphrase,
+    decryptJSONWithPassphrase,
     generateEncryptionKeyPair,
     encryptForPublicKey,
     decryptWithPrivateKey,

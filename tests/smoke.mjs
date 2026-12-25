@@ -19,6 +19,7 @@ const JS_FILES = [
   'sync.js',
   'publish.js',
   'call.js',
+  'qr.js',
   'app.js',
   'directory.js',
   'intros.js',
@@ -333,6 +334,56 @@ try {
   ok('ThreadsChain signed voting & custom polls OK');
 } catch (err) {
   fail(`Signed voting unit check failed: ${err.message}`);
+}
+
+// 5d. Passphrase-encrypted backup & zero-dependency QR generator checks
+try {
+  const bWin = {};
+  new Function('window', fs.readFileSync('crypto.js', 'utf8'))(bWin);
+  new Function('window', fs.readFileSync('qr.js', 'utf8'))(bWin);
+  const { ThreadsCrypto, ThreadsQR } = bWin;
+
+  const secret = { version: 3, identity: { fingerprint: 'abcd-1234-5678' }, threads: [{ title: 'Backup Test' }] };
+  const encPayload = await ThreadsCrypto.encryptJSONWithPassphrase('strong-test-pass', secret);
+  if (!encPayload.encrypted || encPayload.format !== 'threads-backup-encrypted-v1') {
+    throw new Error('Encrypted backup format mismatch');
+  }
+  const decPayload = await ThreadsCrypto.decryptJSONWithPassphrase('strong-test-pass', encPayload);
+  if (decPayload.identity.fingerprint !== 'abcd-1234-5678' || decPayload.threads[0].title !== 'Backup Test') {
+    throw new Error('Encrypted backup round-trip mismatch');
+  }
+  let wrongRejected = false;
+  try {
+    await ThreadsCrypto.decryptJSONWithPassphrase('wrong-pass', encPayload);
+  } catch {
+    wrongRejected = true;
+  }
+  if (!wrongRejected) throw new Error('Encrypted backup accepted wrong passphrase');
+  ok('ThreadsCrypto passphrase backup round-trip & wrong-passphrase rejection OK');
+
+  const contactUrl = 'https://max-dtu.github.io/threads/#contact=abcd-1234-5678&name=Alice';
+  const transferUrl =
+    'https://max-dtu.github.io/threads/#transfer=0123456789abcdef0123456789abcdef.abcdefghijklmnopqrstuvwxyz0123456789-_ABCD';
+  for (const [label, url] of [['contact URL', contactUrl], ['transfer URL', transferUrl]]) {
+    const m = ThreadsQR.encodeMatrix(url);
+    if (m.modules.length !== m.size || m.modules[0].length !== m.size) {
+      throw new Error(`QR matrix not square for ${label}`);
+    }
+    // Check finder corners (0,0), (0,size-1), (size-1,0) are dark
+    if (m.modules[0][0] !== 1 || m.modules[0][m.size - 1] !== 1 || m.modules[m.size - 1][0] !== 1) {
+      throw new Error(`QR finder corners missing for ${label}`);
+    }
+    if (m.modules[1][1] !== 0 || m.modules[3][3] !== 1) {
+      throw new Error(`QR top-left finder pattern invalid for ${label}`);
+    }
+    const svg = ThreadsQR.toSvg(url, { size: 180 });
+    if (!svg.startsWith('<svg ') || !svg.endsWith('</svg>') || !svg.includes('<path d="M')) {
+      throw new Error(`QR SVG output invalid for ${label}`);
+    }
+  }
+  ok('ThreadsQR ISO matrix & SVG generation OK (contact + transfer URLs)');
+} catch (err) {
+  fail(`Backup/QR unit check failed: ${err.message}`);
 }
 
 // 6. Optional live Cloudflare Worker checks
