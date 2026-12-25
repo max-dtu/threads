@@ -7,7 +7,11 @@
     'https://threads-zk-relay.xthreads.workers.dev';
   const DEV_FEEDBACK_FALLBACK_FP = 'f715-8b0d-5ca2';
   const DEV_FEEDBACK_NAME = 'Threads Support';
-  const APP_BUILD_VERSION = 'v331';
+  const APP_BUILD_VERSION = 'v332';
+  const BACKUP_LAST_AT_KEY = 'threads_last_backup_at_v1';
+  const BACKUP_SNOOZE_UNTIL_KEY = 'threads_backup_snooze_until_v1';
+  const BACKUP_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
+  const BACKUP_STALE_MS = 30 * 24 * 60 * 60 * 1000;
   const MAX_CAPTURED_JS_ERRORS = 3;
   const recentJsErrors = [];
 
@@ -371,6 +375,10 @@
     blockedContactsDialog: document.getElementById('blocked-contacts-dialog'),
     blockedContactsList: document.getElementById('blocked-contacts-list'),
     blockedContactsCloseBtn: document.getElementById('blocked-contacts-close-btn'),
+    backupReminderTip: document.getElementById('backup-reminder-tip'),
+    backupReminderText: document.getElementById('backup-reminder-text'),
+    backupReminderSaveBtn: document.getElementById('backup-reminder-save-btn'),
+    backupReminderCloseBtn: document.getElementById('backup-reminder-close-btn'),
     voucherApplyDialog: document.getElementById('voucher-apply-dialog'),
     voucherApplyForm: document.getElementById('voucher-apply-form'),
     vaName: document.getElementById('va-name'),
@@ -959,10 +967,83 @@
     await blockContact(fp, displayName);
   }
 
+  // ---------- Backup Reminder ----------
+  function markBackupSavedNow() {
+    try {
+      localStorage.setItem(BACKUP_LAST_AT_KEY, String(Date.now()));
+      localStorage.removeItem(BACKUP_SNOOZE_UNTIL_KEY);
+    } catch {
+      // ignore
+    }
+    updateBackupReminder();
+  }
+
+  function snoozeBackupReminder() {
+    try {
+      localStorage.setItem(BACKUP_SNOOZE_UNTIL_KEY, String(Date.now() + BACKUP_SNOOZE_MS));
+    } catch {
+      // ignore
+    }
+    if (el.backupReminderTip) el.backupReminderTip.hidden = true;
+    showToast('Reminder snoozed for 7 days (available anytime in More → Export JSON backup)');
+  }
+
+  function updateBackupReminder() {
+    if (!el.backupReminderTip) return;
+    const realThreads = (state.threads || []).filter((th) => th && !th.isSandbox);
+    const hasImportantActivity = realThreads.some(
+      (th) =>
+        (Array.isArray(th.messages) && th.messages.length > 0) ||
+        th.isContact ||
+        th.isGroup ||
+        th.verifiable ||
+        th.listedOnBoard
+    );
+    if (!hasImportantActivity) {
+      el.backupReminderTip.hidden = true;
+      return;
+    }
+
+    let lastBackupAt = 0;
+    let snoozeUntil = 0;
+    try {
+      lastBackupAt = Number(localStorage.getItem(BACKUP_LAST_AT_KEY)) || 0;
+      snoozeUntil = Number(localStorage.getItem(BACKUP_SNOOZE_UNTIL_KEY)) || 0;
+    } catch {
+      // ignore
+    }
+
+    if (snoozeUntil > Date.now()) {
+      el.backupReminderTip.hidden = true;
+      return;
+    }
+
+    if (lastBackupAt > 0) {
+      const latestActivity = realThreads.reduce(
+        (max, th) => Math.max(max, Number(th.updatedAt) || 0),
+        0
+      );
+      if (Date.now() - lastBackupAt <= BACKUP_STALE_MS || latestActivity <= lastBackupAt) {
+        el.backupReminderTip.hidden = true;
+        return;
+      }
+      if (el.backupReminderText) {
+        el.backupReminderText.textContent =
+          'It has been over 30 days since your last backup. Save a fresh copy.';
+      }
+    } else if (el.backupReminderText) {
+      el.backupReminderText.textContent =
+        'Save your backup key so you never lose your ID or chats.';
+    }
+
+    el.backupReminderTip.hidden = false;
+  }
+
   // ---------- Rendering ----------
   function render() {
     updatePrivacyIndicators();
     updateBlockedContactsMenu();
+    updateBackupReminder();
     renderThreadList();
     renderActiveThread();
   }
@@ -8482,11 +8563,13 @@
   async function exportAllData() {
     showToast('Preparing backup…');
     try {
+      const identity = await ensureIdentity().catch(() => null);
       const media = await window.ThreadsStorage.exportAllMediaBase64();
       const payload = {
         exportedAt: new Date().toISOString(),
         app: 'Threads',
-        version: 2,
+        version: 3,
+        identity: identity ? { ...identity } : null,
         threads: state.threads,
         blockedContacts: getBlockedContacts(),
         media,
@@ -8497,7 +8580,8 @@
         JSON.stringify(payload, null, 2),
         'application/json;charset=utf-8'
       );
-      showToast('Local backup exported');
+      markBackupSavedNow();
+      showToast('✓ Backup saved (includes your identity key & threads)');
     } catch {
       showToast('Could not export backup');
     }
@@ -8515,6 +8599,7 @@
         const sanitized = parsed.threads
           .filter((t) => t && typeof t.title === 'string' && Array.isArray(t.messages))
           .map((t) => ({
+            ...t,
             id: typeof t.id === 'string' ? t.id : createId(),
             title: t.title.slice(0, 60),
             color: typeof t.color === 'string' ? t.color : COLORS[0],
@@ -8524,6 +8609,7 @@
             messages: t.messages
               .filter((m) => m && (typeof m.text === 'string' || Array.isArray(m.attachments)))
               .map((m) => ({
+                ...m,
                 id: typeof m.id === 'string' ? m.id : createId(),
                 text: typeof m.text === 'string' ? m.text : '',
                 createdAt: Number(m.createdAt) || Date.now(),
@@ -8532,11 +8618,31 @@
               })),
           }));
 
-        if (state.threads.length > 0) {
+        const hasIdentity = Boolean(
+          parsed.identity &&
+            typeof parsed.identity === 'object' &&
+            typeof parsed.identity.fingerprint === 'string' &&
+            parsed.identity.publicJwk &&
+            parsed.identity.privateJwk
+        );
+
+        if (state.threads.length > 0 || hasIdentity) {
           const replace = window.confirm(
-            `Import ${sanitized.length} thread(s)? This will replace your current local threads.`
+            `Import ${sanitized.length} thread(s)${hasIdentity ? ' and restore your identity key' : ''}? This will replace your current local data.`
           );
           if (!replace) return;
+        }
+
+        let restoredIdentity = false;
+        if (hasIdentity) {
+          await window.ThreadsStorage.saveIdentity(parsed.identity);
+          signingIdentity = parsed.identity;
+          pubKeyRegisteredFp = '';
+          registerMyPubKey(signingIdentity);
+          if (el.menuPublicIdLabel) {
+            el.menuPublicIdLabel.textContent = signingIdentity.fingerprint;
+          }
+          restoredIdentity = true;
         }
 
         await window.ThreadsStorage.replaceAllMediaFromBase64(parsed.media || []);
@@ -8563,8 +8669,12 @@
         cancelEdit();
         clearPendingAttachments();
         await persistState();
+        markBackupSavedNow();
+        restartSyncPolling();
         render();
-        showToast(`Imported ${sanitized.length} thread(s)`);
+        showToast(
+          `Imported ${sanitized.length} thread(s)${restoredIdentity ? ' & identity key' : ''}`
+        );
       } catch {
         showToast('Invalid backup file');
       }
@@ -8588,12 +8698,16 @@
     }
     try {
       localStorage.removeItem('threads_board_local_v1');
+      localStorage.removeItem(BACKUP_LAST_AT_KEY);
+      localStorage.removeItem(BACKUP_SNOOZE_UNTIL_KEY);
     } catch {
       // ignore
     }
 
     revokeRenderedUrls();
     await window.ThreadsStorage.clearAll();
+    signingIdentity = null;
+    pubKeyRegisteredFp = '';
     state = window.ThreadsStorage.defaultState();
     cancelEdit();
     clearPendingAttachments();
@@ -8946,6 +9060,12 @@
     }
     if (el.blockedUnblockBtn) {
       el.blockedUnblockBtn.addEventListener('click', () => toggleBlockActiveContact());
+    }
+    if (el.backupReminderSaveBtn) {
+      el.backupReminderSaveBtn.addEventListener('click', () => exportAllData());
+    }
+    if (el.backupReminderCloseBtn) {
+      el.backupReminderCloseBtn.addEventListener('click', () => snoozeBackupReminder());
     }
     if (el.vouchersCopyInviteBtn && el.vouchersPickerDialog) {
       el.vouchersCopyInviteBtn.addEventListener('click', () => {

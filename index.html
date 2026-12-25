@@ -30,7 +30,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=threads" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="styles.css?v=331" />
+  <link rel="stylesheet" href="styles.css?v=332" />
 </head>
 
 <body>
@@ -244,6 +244,18 @@
         <span id="home-shortcut-tip-text" class="home-shortcut-tip-text"></span>
         <button id="home-shortcut-tip-close" class="home-shortcut-tip-close" type="button" aria-label="Close"
           title="Dismiss">✕</button>
+      </div>
+
+      <div id="backup-reminder-tip" class="backup-reminder-tip" hidden>
+        <div class="backup-reminder-body">
+          <span class="backup-reminder-icon" aria-hidden="true">🔑</span>
+          <span id="backup-reminder-text">Save your backup key so you never lose your ID or chats.</span>
+        </div>
+        <div class="backup-reminder-actions">
+          <button id="backup-reminder-save-btn" class="backup-reminder-save-btn" type="button">Save Backup</button>
+          <button id="backup-reminder-close-btn" class="home-shortcut-tip-close" type="button" aria-label="Remind me later"
+            title="Remind me later">✕</button>
+        </div>
       </div>
 
       <div class="search-wrap">
@@ -1461,7 +1473,7 @@
   <script src="sync.js?v=321"></script>
   <script src="publish.js?v=283"></script>
   <script src="call.js?v=331"></script>
-  <script src="app.js?v=331"></script>
+  <script src="app.js?v=332"></script>
 </body>
 
 </html>
