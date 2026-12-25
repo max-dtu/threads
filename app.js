@@ -7,7 +7,7 @@
     'https://threads-zk-relay.xthreads.workers.dev';
   const DEV_FEEDBACK_FALLBACK_FP = 'f715-8b0d-5ca2';
   const DEV_FEEDBACK_NAME = 'Threads Support';
-  const APP_BUILD_VERSION = 'v334';
+  const APP_BUILD_VERSION = 'v336';
   const MAX_CAPTURED_JS_ERRORS = 3;
   const recentJsErrors = [];
 
@@ -2659,7 +2659,9 @@
               const syncedBrowse = await updateBrowseListingFromRevision(thread, activeMsg.id, ta.value, revCheck.existing);
               renderThreadList();
               renderMessages(thread, { scrollToBottom: false });
-              showToast(syncedBrowse.updated ? '✓ Signed revision saved & Browse card updated' : '✓ Signed revision saved');
+              if (syncedBrowse.published) showToast('✓ Revision saved & published to Browse!');
+              else if (syncedBrowse.updated) showToast('✓ Signed revision saved & Browse card updated');
+              else if (!syncedBrowse.failed) showToast('✓ Signed revision saved');
             });
           }
           card.appendChild(ta);
@@ -3922,7 +3924,9 @@
           renderThreadList();
           renderMessages(thread, { scrollToBottom: false });
           renderSplitEditorPane(thread);
-          showToast(syncedBrowse.updated ? '✓ Signed revision saved & Browse card updated' : '✓ Signed revision saved');
+          if (syncedBrowse.published) showToast('✓ Revision saved & published to Browse!');
+          else if (syncedBrowse.updated) showToast('✓ Signed revision saved & Browse card updated');
+          else if (!syncedBrowse.failed) showToast('✓ Signed revision saved');
         });
       }
       card.appendChild(ta);
@@ -4744,13 +4748,17 @@
     showToast(thread.quorumSize ? `Quorum set to ${thread.quorumSize}` : 'Quorum cleared');
   }
 
-  function isFirstListingNode(thread, nodeId) {
-    if (!thread || !nodeId || !thread.listedOnBoard || !thread.listingId || !thread.listingCategory) return false;
+  function isFirstAnnouncementNode(thread, nodeId) {
+    if (!thread || !nodeId || !thread.listingCategory) return false;
     if (thread.listingCategory === 'intro') return false;
     const firstNode = (thread.messages || []).find(
       (m) => m && m.kind !== 'revision' && m.kind !== 'system' && m.kind !== 'vote'
     );
     return Boolean(firstNode && firstNode.id === nodeId);
+  }
+
+  function isFirstListingNode(thread, nodeId) {
+    return Boolean(thread && thread.listedOnBoard && thread.listingId && isFirstAnnouncementNode(thread, nodeId));
   }
 
   async function checkBrowseListingEditable(thread, nodeId) {
@@ -4789,6 +4797,10 @@
   }
 
   async function updateBrowseListingFromRevision(thread, revisedNodeId, newText, prefetchedExisting = null) {
+    if (thread && !thread.listedOnBoard && !thread.pendingIntroItem && isFirstAnnouncementNode(thread, revisedNodeId)) {
+      const ok = await autoListThreadOnBrowseBoard(thread, newText);
+      return { updated: ok, published: ok, failed: !ok, locked: false };
+    }
     if (!isFirstListingNode(thread, revisedNodeId)) return { updated: false, locked: false };
     const check = prefetchedExisting ? { locked: Boolean(prefetchedExisting.status && prefetchedExisting.status !== 'open'), existing: prefetchedExisting } : await checkBrowseListingEditable(thread, revisedNodeId);
     if (check.locked) return { updated: false, locked: true };
@@ -4889,7 +4901,7 @@
     const relayUrl = getEffectiveRelayUrl();
 
     // Family Introductions are now self-contained in intros.html + intros.js
-    if (cat === 'intro') return;
+    if (cat === 'intro') return false;
 
     const BOARD_KEY = 'threads_board_local_v1';
 
@@ -5020,7 +5032,7 @@
       .trim();
     if (strippedContent.length < 15) {
       showToast('Please fill in more details before posting to Browse.', 4000);
-      return;
+      return false;
     }
 
     // Publish to shared Cloudflare board so other browsers/devices see it immediately
@@ -5038,7 +5050,7 @@
         if (!res.ok) {
           const errData = await res.json().catch(() => null);
           showToast((errData && errData.error) || 'Could not post listing to Browse. Please try again.', 5000);
-          return;
+          return false;
         }
       } catch {
         // localStorage fallback already saved below
@@ -5109,6 +5121,7 @@
     }
 
     restartSyncPolling();
+    return true;
   }
 
   async function handleComposerSubmit(e) {
@@ -5148,11 +5161,13 @@
         await persistState();
         const revisedTargetId = editingMessageId;
         cancelEdit();
-        renderThreadList();
-        renderActiveThread({ scrollToBottom: false });
         if (thread.sync) syncPushThread(thread);
         const syncedBrowse = await updateBrowseListingFromRevision(thread, revisedTargetId, text, revCheck.existing);
-        showToast(syncedBrowse.updated ? '✓ Signed revision saved & Browse card updated' : '✓ Signed revision saved');
+        renderThreadList();
+        renderActiveThread({ scrollToBottom: false });
+        if (syncedBrowse.published) showToast('✓ Revision saved & published to Browse!');
+        else if (syncedBrowse.updated) showToast('✓ Signed revision saved & Browse card updated');
+        else if (!syncedBrowse.failed) showToast('✓ Signed revision saved');
         return;
       }
       const msg = thread.messages.find((m) => m.id === editingMessageId);
