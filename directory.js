@@ -41,7 +41,7 @@
       tabOther: 'Other',
       heroTitle: 'Browse Verified Community Marketplace',
       heroSub:
-        'Support vetted schools & relief funds, book direct online teachers & skill circles, or join a 4–6 person local club—100% transparent.',
+        'Support vetted schools & relief funds, book direct services & handmade goods, or browse local clubs, study groups & community announcements—100% transparent.',
       submitBtn: 'Vet & Add Listing',
       hostClubBtn: 'Host a Club',
       mixed: 'Mixed',
@@ -335,45 +335,12 @@
     el.statusFilters.innerHTML = '';
     el.categoryFilters.innerHTML = '';
 
-    if (activeSection === 'clubs') {
-      for (const val of ['all', 'mixed', 'women_only']) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `entry-pill${clubAudienceFilter === val ? ' is-active' : ''}`;
-        btn.textContent = c(val);
-        btn.addEventListener('click', () => {
-          clubAudienceFilter = val;
-          renderFilters();
-          renderGrid();
-        });
-        el.statusFilters.appendChild(btn);
-      }
-      for (const val of ['all', 'walk', 'purpose', 'cowork', 'language']) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `entry-pill${clubActivityFilter === val ? ' is-active' : ''}`;
-        btn.textContent = c(val);
-        btn.addEventListener('click', () => {
-          clubActivityFilter = val;
-          renderFilters();
-          renderGrid();
-        });
-        el.categoryFilters.appendChild(btn);
-      }
-      return;
-    }
-
-    const reqItems = (dataset.requests || []).filter((r) => {
+    const sectionItems = (dataset.requests || []).filter((r) => {
       if (activeSection === 'all') return true;
       if (activeSection === 'teachers') return r.category === 'skills';
       if (activeSection === 'other') return r.category === 'other';
       return r.category !== 'skills' && r.category !== 'other';
     });
-    const clubItems =
-      activeSection === 'all'
-        ? (circlesData.circles || []).filter((ci) => Boolean(ci)).map((ci) => ({ ...ci, status: ci.status || 'open' }))
-        : [];
-    const sectionItems = [...reqItems, ...clubItems];
     const counts = {
       open: sectionItems.filter((r) => r.status === 'open').length,
       in_progress: sectionItems.filter((r) => r.status === 'in_progress').length,
@@ -798,6 +765,10 @@
       'Exact Need\\s*&\\s*Cost',
       'Fundraising Goal',
       'Local Voucher',
+      'Title\\s*\\/\\s*Topic',
+      'Location(?:\\s*\\([^)]*\\))?',
+      'Details',
+      'How to Reach\\s*\\/\\s*Next Steps',
       'اسم البائع\\s*\\/\\s*المعلم\\s*\\/\\s*التعاونية',
       'الموقع والمنطقة الزمنية',
       'الخدمة أو المنتج(?:\\s*\\([^)]*\\))?',
@@ -806,6 +777,10 @@
       'المدرسة\\s*\\/\\s*الجهة',
       'المدينة والمنطقة',
       'الاحتياج الدقيق والتكلفة',
+      'العنوان\\s*\\/\\s*الموضوع',
+      'الموقع(?:\\s*\\([^)]*\\))?',
+      'التفاصيل',
+      'كيفية التواصل\\s*\\/\\s*الخطوات التالية',
     ];
     const splitRe = new RegExp(`(?:^|[\\n\\s]+)(${labelPatterns.join('|')}):\\s*`, 'gi');
     const matches = [...raw.matchAll(splitRe)];
@@ -844,11 +819,6 @@
   }
 
   function renderGrid() {
-    if (activeSection === 'clubs') {
-      renderClubsGrid();
-      return;
-    }
-
     const flagged = getFlaggedSet();
     const q = searchQuery.trim().toLowerCase();
     const filtered = (dataset.requests || []).filter((req) => {
@@ -864,8 +834,7 @@
     });
 
     el.reqGrid.innerHTML = '';
-    const includeClubs = activeSection === 'all' && (statusFilter === 'all' || statusFilter === 'open');
-    if (filtered.length === 0 && !includeClubs) {
+    if (filtered.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'media-empty';
       empty.textContent = c('noResults');
@@ -1091,14 +1060,6 @@
       }
 
       el.reqGrid.appendChild(card);
-    }
-
-    const clubCount = includeClubs ? renderClubsGrid({ append: true }) : 0;
-    if (filtered.length === 0 && clubCount === 0) {
-      const empty = document.createElement('div');
-      empty.className = 'media-empty';
-      empty.textContent = c('noResults');
-      el.reqGrid.appendChild(empty);
     }
   }
 
@@ -1697,9 +1658,10 @@
     const urlTab = params.get('tab');
     const urlCat = params.get('cat');
     const urlId = (params.get('id') || '').trim();
-    if (urlTab === 'all' || urlTab === 'donations' || urlTab === 'teachers' || urlTab === 'clubs' || urlTab === 'other') {
+    if (urlTab === 'all' || urlTab === 'donations' || urlTab === 'teachers' || urlTab === 'other') {
       activeSection = urlTab;
-    } else if (urlCat === 'other') {
+    } else if (urlTab === 'clubs' || urlCat === 'other') {
+      activeSection = 'other';
       activeSection = 'other';
     } else if (urlCat === 'skills') {
       activeSection = 'teachers';

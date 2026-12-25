@@ -7,7 +7,7 @@
     'https://threads-zk-relay.xthreads.workers.dev';
   const DEV_FEEDBACK_FALLBACK_FP = 'f715-8b0d-5ca2';
   const DEV_FEEDBACK_NAME = 'Threads Support';
-  const APP_BUILD_VERSION = 'v336';
+  const APP_BUILD_VERSION = 'v337';
   const MAX_CAPTURED_JS_ERRORS = 3;
   const recentJsErrors = [];
 
@@ -205,26 +205,11 @@
         '⚠️ تنبيه: هذه الرسالة الأولى فقط هي التي تُنشر في القائمة العامة بعد توثيقها (ويمكن للجميع رؤيتها). أما جميع الرسائل التالية فتبقى سرّية 100% بينك وبين الولي والمنسّق.\n\n--- بطاقة تعارف عائلية (الرسالة #1 = البطاقة العامة) ---\nمُرسل البطاقة (الشخص نفسه / الولي / المنسّق): \nنوع الملف (رجل / امرأة بسرّية): \nالاسم الأول (أو رمز سري للنساء مثل #W-101): \nالمدينة والفئة العمرية: \nالتعليم والعمل: \nالقيم والتوقعات العائلية: \nالاستعداد للانتقال / السفر: \nالولي / الأب / الأم / كبير العائلة (إلزامي للتوقيع المتبادل): \nالمنسّق المجتمعي / الإمام / كبير العائلة الموثّق (إلزامي قبل النشر): ',
     },
     {
-      id: 'club',
-      name: 'Find a Club or Member',
-      nameAr: 'نادٍ محلي أو البحث عن أعضاء',
-      subtitle: 'Start a local club or find members',
-      subtitleAr: 'إنشاء نادٍ محلي أو البحث عن أعضاء',
-      defaultTitle: 'Local Club',
-      color: '#14b8a6',
-      verifiable: true,
-      starterKind: 'decision',
-      starterDraft:
-        'Club / Group Name: \nLocation (City / Neighborhood): \nTopic / Activity (e.g. Reading, Coding, Football, Study Circle): \nSchedule & Seats (e.g. Saturdays 5pm · 4–6 members): \nWho Can Join / Notes: ',
-      starterDraftAr:
-        'اسم النادي / المجموعة: \nالمدينة / الحي: \nالمجال / النشاط (مثلاً قراءة، برمجة، رياضة، حلقة دراسية): \nالموعد وعدد الأعضاء (مثلاً السبت 5 مساءً · 4–6 أعضاء): \nشروط الانضمام / ملاحظات: ',
-    },
-    {
       id: 'other',
       name: 'Other',
-      nameAr: 'إعلان آخر',
-      subtitle: 'General community announcement',
-      subtitleAr: 'إعلان مجتمعي عام',
+      nameAr: 'أخرى',
+      subtitle: 'Clubs, study groups, events & notices',
+      subtitleAr: 'أندية ومجموعات دراسية وفعاليات وإعلانات',
       defaultTitle: 'Community Announcement',
       color: '#64748b',
       verifiable: true,
@@ -9193,18 +9178,11 @@
         subAr: 'تدريس ومهارات ومنتجات يدوية',
       },
       {
-        id: 'club',
-        name: 'Find a Club or Member',
-        nameAr: 'نادٍ محلي أو البحث عن أعضاء',
-        sub: 'Start a local club or find members',
-        subAr: 'إنشاء نادٍ محلي أو البحث عن أعضاء',
-      },
-      {
         id: 'other',
         name: 'Other',
         nameAr: 'أخرى',
-        sub: 'General community announcement',
-        subAr: 'إعلان مجتمعي عام',
+        sub: 'Clubs, study groups, events & notices',
+        subAr: 'أندية ومجموعات دراسية وفعاليات وإعلانات',
       },
     ];
     function renderAnnounceMenu() {
