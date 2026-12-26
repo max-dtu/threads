@@ -30,7 +30,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=threads" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="web/styles.css?v=358" />
+  <link rel="stylesheet" href="web/styles.css?v=359" />
 </head>
 
 <body>
@@ -1962,11 +1962,12 @@ height: 400
     <div class="call-overlay-actions">
       <button id="call-accept-btn" class="call-btn is-accept" type="button" hidden>Accept</button>
       <button id="call-decline-btn" class="call-btn is-end" type="button" hidden>Decline</button>
+      <button id="call-unblock-audio-btn" class="call-btn is-accept" type="button" hidden>🔊 Enable Audio</button>
       <button id="call-mute-btn" class="call-btn is-mute" type="button" aria-pressed="false" hidden>Mute</button>
       <button id="call-hangup-btn" class="call-btn is-end" type="button" hidden>Hang up</button>
     </div>
   </div>
-  <audio id="call-remote-audio" autoplay playsinline hidden></audio>
+  <audio id="call-remote-audio" class="sr-only-audio" autoplay playsinline></audio>
 
   <!-- Subtle toast notification -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
@@ -1981,7 +1982,7 @@ height: 400
   <script src="core/chain.js?v=347"></script>
   <script src="core/sync.js?v=357"></script>
   <script src="core/publish.js?v=347"></script>
-  <script src="web/call.js?v=347"></script>
+  <script src="web/call.js?v=359"></script>
   <script src="core/qr.js?v=356"></script>
   <script src="web/qr-card.js?v=356"></script>
   <script src="web/redact.js?v=347"></script>
@@ -1998,7 +1999,7 @@ height: 400
   <script src="core/engine.js?v=357"></script>
   <script src="web/slash-menu.js?v=358"></script>
   <script src="web/discover-modal.js?v=357"></script>
-  <script src="web/app.js?v=358"></script>
+  <script src="web/app.js?v=359"></script>
 </body>
 
 </html>

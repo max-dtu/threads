@@ -16,9 +16,14 @@
   let statusEl = null;
   let acceptBtn = null;
   let declineBtn = null;
+  let unblockAudioBtn = null;
   let muteBtn = null;
   let hangupBtn = null;
   let remoteAudioEl = null;
+  let audioPlayBlocked = false;
+
+  const SILENT_WAV_DATA_URI =
+    'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
   let callState = 'idle'; // idle | outgoing | incoming | connecting | active
   let currentThread = null;
@@ -188,6 +193,55 @@
     nudgeTimers = [];
   }
 
+  function primeRemoteAudio() {
+    if (!remoteAudioEl) return;
+    try {
+      remoteAudioEl.muted = false;
+      remoteAudioEl.volume = 1;
+      remoteAudioEl.playsInline = true;
+      if (!remoteAudioEl.srcObject) {
+        remoteAudioEl.src = SILENT_WAV_DATA_URI;
+        const p = remoteAudioEl.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => {
+            if (!remoteAudioEl.srcObject) {
+              remoteAudioEl.pause();
+              remoteAudioEl.removeAttribute('src');
+            }
+          }).catch(() => {});
+        }
+      }
+    } catch {
+      // ignore if blocked
+    }
+  }
+
+  function attemptPlayRemoteAudio() {
+    if (!remoteAudioEl || !remoteAudioEl.srcObject) return;
+    try {
+      remoteAudioEl.muted = false;
+      remoteAudioEl.volume = 1;
+      remoteAudioEl.playsInline = true;
+      const p = remoteAudioEl.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          if (audioPlayBlocked) {
+            audioPlayBlocked = false;
+            updateOverlay();
+          }
+        }).catch(() => {
+          if (callState === 'connecting' || callState === 'active') {
+            audioPlayBlocked = true;
+            updateOverlay();
+          }
+        });
+      }
+    } catch {
+      audioPlayBlocked = true;
+      updateOverlay();
+    }
+  }
+
   function getCallViewState() {
     if (callState === 'idle') {
       return {
@@ -197,6 +251,7 @@
         statusText: '',
         showAccept: false,
         showDecline: false,
+        showUnblockAudio: false,
         showMute: false,
         isMuted,
         showHangup: false,
@@ -219,6 +274,7 @@
       statusText,
       showAccept: callState === 'incoming',
       showDecline: callState === 'incoming',
+      showUnblockAudio: Boolean(audioPlayBlocked && (callState === 'connecting' || callState === 'active')),
       showMute: callState === 'outgoing' || callState === 'connecting' || callState === 'active',
       isMuted,
       showHangup: callState !== 'incoming',
@@ -240,6 +296,7 @@
     if (statusEl) statusEl.textContent = vs.statusText;
     if (acceptBtn) acceptBtn.hidden = !vs.showAccept;
     if (declineBtn) declineBtn.hidden = !vs.showDecline;
+    if (unblockAudioBtn) unblockAudioBtn.hidden = !vs.showUnblockAudio;
     if (muteBtn) {
       muteBtn.hidden = !vs.showMute;
       muteBtn.setAttribute('aria-pressed', vs.isMuted ? 'true' : 'false');
@@ -297,9 +354,16 @@
   function createPeer() {
     const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
     pc.ontrack = (ev) => {
-      if (remoteAudioEl && ev.streams && ev.streams[0]) {
-        remoteAudioEl.srcObject = ev.streams[0];
-        remoteAudioEl.play().catch(() => {});
+      const stream =
+        (ev.streams && ev.streams[0]) ||
+        (ev.track ? new MediaStream([ev.track]) : null);
+      if (remoteAudioEl && stream) {
+        remoteAudioEl.removeAttribute('src');
+        remoteAudioEl.srcObject = stream;
+        attemptPlayRemoteAudio();
+      }
+      if (ev.track && typeof ev.track.addEventListener === 'function') {
+        ev.track.addEventListener('unmute', attemptPlayRemoteAudio);
       }
       if (callState === 'connecting' || callState === 'outgoing') {
         enterActiveState();
@@ -307,8 +371,9 @@
     };
     pc.onconnectionstatechange = () => {
       const s = pc.connectionState;
-      if (s === 'connected' && callState !== 'active') {
-        enterActiveState();
+      if (s === 'connected') {
+        attemptPlayRemoteAudio();
+        if (callState !== 'active') enterActiveState();
       } else if (s === 'failed' || s === 'closed') {
         if (callState !== 'idle') {
           hangupCall({ silent: true, reason: s === 'failed' ? 'Connection failed' : 'Call ended' });
@@ -327,6 +392,9 @@
   function enterActiveState() {
     if (callState === 'active') return;
     stopRingtone();
+    if (ringCtx && ringCtx.state === 'running') {
+      ringCtx.suspend().catch(() => {});
+    }
     if (timeoutTimer) {
       clearTimeout(timeoutTimer);
       timeoutTimer = null;
@@ -407,8 +475,15 @@
       localStream = null;
     }
     if (remoteAudioEl) {
+      try {
+        remoteAudioEl.pause();
+      } catch {
+        // ignore
+      }
       remoteAudioEl.srcObject = null;
+      remoteAudioEl.removeAttribute('src');
     }
+    audioPlayBlocked = false;
     isMuted = false;
     pendingOfferSdp = '';
     connectedAt = 0;
@@ -486,8 +561,10 @@
       return;
     }
 
-    // Request mic synchronously inside the click handler before any await
-    // so Safari/WebKit keeps the user-gesture token alive.
+    // Request mic and prime remote audio synchronously inside the click handler
+    // before any await so Safari/WebKit keeps the user-gesture token alive.
+    unlockAudioContext();
+    primeRemoteAudio();
     const micPromise = requestMic();
 
     let ident;
@@ -641,8 +718,10 @@
     const chId = currentChannelId;
     const writeTok = currentWriteToken;
 
-    // Request mic synchronously before stopping ringtone/updating UI
+    // Request mic and prime remote audio synchronously before stopping ringtone/updating UI
     // so Safari/WebKit preserves the user-gesture token.
+    unlockAudioContext();
+    primeRemoteAudio();
     const micPromise = requestMic();
 
     stopRingtone();
@@ -965,12 +1044,14 @@
     statusEl = document.getElementById('call-status-text');
     acceptBtn = document.getElementById('call-accept-btn');
     declineBtn = document.getElementById('call-decline-btn');
+    unblockAudioBtn = document.getElementById('call-unblock-audio-btn');
     muteBtn = document.getElementById('call-mute-btn');
     hangupBtn = document.getElementById('call-hangup-btn');
     remoteAudioEl = document.getElementById('call-remote-audio');
 
     if (acceptBtn) acceptBtn.addEventListener('click', acceptIncomingCall);
     if (declineBtn) declineBtn.addEventListener('click', declineIncomingCall);
+    if (unblockAudioBtn) unblockAudioBtn.addEventListener('click', attemptPlayRemoteAudio);
     if (muteBtn) muteBtn.addEventListener('click', toggleMute);
     if (hangupBtn) hangupBtn.addEventListener('click', () => hangupCall());
 
