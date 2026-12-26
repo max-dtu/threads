@@ -1105,6 +1105,85 @@ try {
   );
   ok('13. Slash Menu, Upgraded Whiteboard (Arrow/Text/Re-edit), Save as Template & Broadcast Channel OK');
 
+  // 14. Snapchat Features: Photo Markup + QR Share Card PNG + View-Once & Disappearing Messages
+  // 14a. QR Share Card PNG for Alice's Public ID and Broadcast Channel
+  await alice.click('#data-menu-btn');
+  await alice.waitFor(`!document.getElementById('data-menu').hidden`, 5000, 'data menu open for QR card');
+  await alice.click('#my-qr-card-btn');
+  await alice.waitFor(`!document.getElementById('qr-card-modal').hidden`, 5000, 'QR card modal open');
+  const myQrMeta = await alice.evalJs(`(() => {
+    const c = document.getElementById('qr-card-canvas');
+    return { w: c.width, h: c.height, png: c.toDataURL('image/png').length };
+  })()`);
+  if (myQrMeta.w !== 720 || myQrMeta.h !== 900 || myQrMeta.png < 1000) {
+    fail(`Invalid My QR card canvas: ${JSON.stringify(myQrMeta)}`);
+  }
+  await alice.click('#qr-card-close-btn');
+  await alice.waitFor(`document.getElementById('qr-card-modal').hidden`, 5000, 'QR card modal closed');
+
+  // Broadcast Channel QR Card from owner banner
+  await alice.click('#readonly-qr-btn');
+  await alice.waitFor(`!document.getElementById('qr-card-modal').hidden && document.getElementById('qr-card-modal-title').textContent.includes('Channel QR')`, 8000, 'Broadcast Channel QR card open');
+  await alice.click('#qr-card-close-btn');
+
+  // 14b. Switch to Sandbox -> Photo Markup -> View-Once -> Disappearing Timer
+  await alice.evalJs(`(() => {
+    const row = Array.from(document.querySelectorAll('.thread-item')).find((el) => el.textContent.includes('Sandbox'));
+    if (!row) throw new Error('Sandbox not found for Test 14');
+    row.click();
+  })()`);
+  await alice.waitFor(`document.getElementById('chat-title').textContent.includes('Sandbox')`, 5000, 'Sandbox selected');
+
+  // Attach synthetic PNG via cameraFileInput -> Markup button -> draw stroke -> Apply Markup
+  await alice.evalJs(`(async () => {
+    const c = document.createElement('canvas');
+    c.width = 240; c.height = 160;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#0ea5e9'; ctx.fillRect(0, 0, 240, 160);
+    const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+    const f = new File([blob], 'photo.png', { type: 'image/png' });
+    const dt = new DataTransfer(); dt.items.add(f);
+    const inp = document.getElementById('camera-file-input');
+    inp.files = dt.files;
+    inp.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await alice.waitFor(`Boolean(document.querySelector('.pending-chip-markup'))`, 5000, 'Markup button on photo chip');
+  await alice.click('.pending-chip-markup');
+  await alice.waitFor(`!document.getElementById('drawing-modal').hidden && document.getElementById('drawing-modal-title').textContent.includes('Markup Photo')`, 5000, 'Markup Photo modal open');
+  await alice.evalJs(`(() => {
+    const c = document.getElementById('drawing-canvas');
+    const r = c.getBoundingClientRect();
+    c.dispatchEvent(new PointerEvent('pointerdown', { clientX: r.left + r.width * 0.2, clientY: r.top + r.height * 0.2, button: 0, pointerId: 4, pointerType: 'mouse', bubbles: true }));
+    c.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + r.width * 0.7, clientY: r.top + r.height * 0.7, button: 0, pointerId: 4, pointerType: 'mouse', bubbles: true }));
+    c.dispatchEvent(new PointerEvent('pointerup', { clientX: r.left + r.width * 0.7, clientY: r.top + r.height * 0.7, button: 0, pointerId: 4, pointerType: 'mouse', bubbles: true }));
+  })()`);
+  await alice.click('#drawing-insert-btn');
+  await alice.waitFor(`document.getElementById('drawing-modal').hidden && document.getElementById('pending-attachments').innerText.includes('markup-')`, 5000, 'markup PNG applied');
+  await alice.evalJs(`document.querySelector('.pending-chip-remove')?.click()`);
+
+  // View-Once text message -> hidden until tapped -> opened -> cleared on close
+  await alice.click('#view-once-btn');
+  await alice.waitFor(`document.getElementById('view-once-btn').getAttribute('aria-pressed') === 'true'`, 3000, 'view-once active');
+  await alice.fill('#message-input', 'Top secret code 9944');
+  await alice.click('#send-btn');
+  await alice.waitFor(`Boolean(document.querySelector('.view-once-pill.is-sealed'))`, 5000, 'view-once sealed pill rendered');
+  const voLeaked = await alice.evalJs(`document.getElementById('messages-list').innerText.includes('9944')`);
+  if (voLeaked) fail('View-once plaintext leaked into message list before opening');
+  await alice.click('.view-once-pill.is-sealed');
+  await alice.waitFor(`!document.getElementById('view-once-modal').hidden && document.getElementById('view-once-body').innerText.includes('9944')`, 5000, 'view-once modal opened');
+  await alice.click('#view-once-done-btn');
+  await alice.waitFor(`document.getElementById('view-once-modal').hidden && Boolean(document.querySelector('.view-once-pill.is-opened'))`, 5000, 'view-once cleared pill rendered');
+
+  // Disappearing timer toggle -> 24h -> timer badge on new message
+  await alice.click('#thread-menu-btn');
+  await alice.waitFor(`!document.getElementById('thread-menu').hidden`, 5000, 'thread menu open for timer');
+  await alice.click('#disappear-timer-btn');
+  await alice.waitFor(`document.getElementById('disappear-timer-label').textContent.includes('24h')`, 5000, 'disappearing timer set to 24h');
+  await alice.fill('#message-input', 'Temp 24h note');
+  await alice.click('#send-btn');
+  await alice.waitFor(`document.getElementById('messages-list').innerText.includes('Temp 24h note') && Boolean(document.querySelector('.msg-timer-badge'))`, 5000, 'disappearing timer badge rendered');
+  ok('14. Photo Markup, QR Share Card PNG, View-Once & Disappearing Messages OK');
+
   // Verify zero uncaught page exceptions across all 4 browser contexts
   const allErrors = [
     ...alice.errors.map((e) => `Alice: ${e}`),

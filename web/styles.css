@@ -6349,3 +6349,79 @@ body.embed-fullscreen-open {
   background: rgba(239, 68, 68, 0.9);
   color: #fff;
 }
+
+/* QR Share Card Modal */
+.modal.modal-qr-card {
+  max-width: 420px;
+}
+
+.qr-card-modal-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.qr-card-canvas {
+  width: 100%;
+  max-width: 300px;
+  height: auto;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-md, 0 12px 30px rgba(0, 0, 0, 0.3));
+}
+
+.qr-card-hint {
+  text-align: center;
+  margin: 0;
+}
+
+/* View-Once & Disappearing Messages */
+.view-once-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.view-once-pill.is-sealed {
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.14);
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.view-once-pill.is-sealed:hover {
+  background: rgba(16, 185, 129, 0.24);
+}
+
+.view-once-pill.is-opened {
+  border: 1px dashed var(--border);
+  background: transparent;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.view-once-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 60vh;
+  overflow: auto;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+}
+
+.view-once-body img {
+  max-width: 100%;
+  border-radius: 8px;
+}
+
+.msg-timer-badge {
+  opacity: 0.78;
+}

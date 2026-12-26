@@ -391,6 +391,14 @@
     row.dataset.messageId = msg.id;
 
     // Single "⋮" (More) popover menu per node
+    const eph =
+      window.ThreadsDomain && window.ThreadsDomain.parseEphemeralMeta
+        ? window.ThreadsDomain.parseEphemeralMeta(msg)
+        : { viewOnce: false, expiresAt: 0, cleanText: msg.text || '' };
+    const voCleared = Boolean(
+      msg.viewOnceCleared ||
+      (Array.isArray(thread.openedViewOnceIds) && thread.openedViewOnceIds.includes(msg.id))
+    );
     const isStarred = starredSet.has(msg.id);
     const actionsWrap = document.createElement('div');
     actionsWrap.className = 'message-actions';
@@ -426,9 +434,9 @@
     addItem(isStarred ? '☆ Unstar' : '★ Star', () => {
       if (actions.onToggleStar) actions.onToggleStar(thread, msg.id);
     });
-    if (msg.text) {
+    if (!eph.viewOnce && msg.text) {
       addItem('Copy', () => {
-        if (actions.onCopy) actions.onCopy(msg.text);
+        if (actions.onCopy) actions.onCopy(eph.cleanText || msg.text);
       });
       addItem('Share (.html)', () => {
         if (actions.onShareNode) actions.onShareNode(thread, msg);
@@ -498,39 +506,57 @@
       bubble.appendChild(badge);
     }
 
-    if (Array.isArray(msg.attachments) && msg.attachments.length > 0) {
-      const inlineText = String(msg.text || '');
-      const nonInlineAtts = msg.attachments.filter(
-        (att) => !att.inline && !inlineText.includes(`(media:${att.id})`)
-      );
-      if (nonInlineAtts.length > 0) {
-        const attWrap = document.createElement('div');
-        attWrap.className = 'message-attachments';
-        for (const att of nonInlineAtts) {
-          attWrap.appendChild(
-            createAttachmentElement(att, {
-              renderedObjectUrls,
-              onOpenLightbox: actions.onOpenLightbox,
-              onEditDrawing:
-                actions.onEditDrawing && !(thread.sync && thread.sync.readOnly)
-                  ? (targetAtt) => actions.onEditDrawing(msg, targetAtt)
-                  : null,
-            })
-          );
-        }
-        bubble.appendChild(attWrap);
+    if (eph.viewOnce) {
+      const voBtn = document.createElement(voCleared ? 'div' : 'button');
+      if (!voCleared) voBtn.type = 'button';
+      voBtn.className = voCleared ? 'view-once-pill is-opened' : 'view-once-pill is-sealed';
+      const hasAtt = Array.isArray(msg.attachments) && msg.attachments.length > 0;
+      voBtn.textContent = voCleared
+        ? '👁 Opened · View-once message cleared'
+        : hasAtt
+          ? '👁 View-once photo · Tap to open'
+          : '👁 View once · Tap to open';
+      if (!voCleared) {
+        voBtn.addEventListener('click', () => {
+          if (actions.onOpenViewOnce) actions.onOpenViewOnce(thread, msg, eph);
+        });
       }
-    }
+      bubble.appendChild(voBtn);
+    } else {
+      if (Array.isArray(msg.attachments) && msg.attachments.length > 0) {
+        const inlineText = String(eph.cleanText || msg.text || '');
+        const nonInlineAtts = msg.attachments.filter(
+          (att) => !att.inline && !inlineText.includes(`(media:${att.id})`)
+        );
+        if (nonInlineAtts.length > 0) {
+          const attWrap = document.createElement('div');
+          attWrap.className = 'message-attachments';
+          for (const att of nonInlineAtts) {
+            attWrap.appendChild(
+              createAttachmentElement(att, {
+                renderedObjectUrls,
+                onOpenLightbox: actions.onOpenLightbox,
+                onEditDrawing:
+                  actions.onEditDrawing && !(thread.sync && thread.sync.readOnly)
+                    ? (targetAtt) => actions.onEditDrawing(msg, targetAtt)
+                    : null,
+              })
+            );
+          }
+          bubble.appendChild(attWrap);
+        }
+      }
 
-    const renderedText =
-      msg.kind === 'poll' && window.ThreadsChain && window.ThreadsChain.parsePollConfig
-        ? window.ThreadsChain.parsePollConfig(msg.text || '').promptText
-        : msg.text;
-    if (renderedText) {
-      const textEl = document.createElement('div');
-      textEl.className = 'message-text';
-      window.ThreadsUI.renderMarkdown(textEl, renderedText);
-      bubble.appendChild(textEl);
+      const renderedText =
+        msg.kind === 'poll' && window.ThreadsChain && window.ThreadsChain.parsePollConfig
+          ? window.ThreadsChain.parsePollConfig(eph.cleanText || '').promptText
+          : eph.cleanText;
+      if (renderedText) {
+        const textEl = document.createElement('div');
+        textEl.className = 'message-text';
+        window.ThreadsUI.renderMarkdown(textEl, renderedText);
+        bubble.appendChild(textEl);
+      }
     }
 
     if (
@@ -544,6 +570,15 @@
 
     const meta = document.createElement('div');
     meta.className = 'message-meta';
+    if (eph.expiresAt > 0 || Number(thread.disappearAfterMs) > 0) {
+      const timerBadge = document.createElement('span');
+      timerBadge.className = 'msg-timer-badge';
+      timerBadge.title = eph.expiresAt > 0
+        ? `Expires ${formatTime(eph.expiresAt)}`
+        : 'Disappearing message';
+      timerBadge.textContent = '⏱';
+      meta.appendChild(timerBadge);
+    }
     if (isStarred) {
       const starBadge = document.createElement('span');
       starBadge.className = 'msg-star-badge';
@@ -634,7 +669,13 @@
         : thread.messages;
     const starredSet = new Set(Array.isArray(thread.starredIds) ? thread.starredIds : []);
     const tagNeedle = activeTagFilter ? activeTagFilter.toLowerCase() : '';
+    const nowMs = Date.now();
+    const isExpiredFn =
+      window.ThreadsDomain && window.ThreadsDomain.isMessageExpired
+        ? window.ThreadsDomain.isMessageExpired
+        : () => false;
     const renderList = displayMessages.filter((m) => {
+      if (isExpiredFn(m, thread, nowMs)) return false;
       if (filterStarredOnly && starredSet.size > 0 && !starredSet.has(m.id)) return false;
       if (tagNeedle && !String(m.text || '').toLowerCase().includes(tagNeedle)) return false;
       return true;

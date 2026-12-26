@@ -5,9 +5,13 @@
   // Supports Pen, Line, Arrow, Rect, Circle, Text, Eraser, non-destructive Math Grid,
   // Undo/Clear, and re-editable vector stroke JSON stored alongside exported PNGs.
 
-  const CANVAS_W = 960;
-  const CANVAS_H = 540;
+  const DEFAULT_CANVAS_W = 960;
+  const DEFAULT_CANVAS_H = 540;
   const GRID_STEP = 30;
+
+  let canvasW = DEFAULT_CANVAS_W;
+  let canvasH = DEFAULT_CANVAS_H;
+  let bgImage = null;
 
   let hooks = null;
   let modal = null;
@@ -36,10 +40,24 @@
   let pendingTextPos = null;
   let activeOnSave = null;
 
+  function resizeCanvases(w, h) {
+    canvasW = Math.max(1, Math.round(w));
+    canvasH = Math.max(1, Math.round(h));
+    if (canvas) {
+      canvas.width = canvasW;
+      canvas.height = canvasH;
+      canvas.style.aspectRatio = `${canvasW} / ${canvasH}`;
+    }
+    if (inkCanvas) {
+      inkCanvas.width = canvasW;
+      inkCanvas.height = canvasH;
+    }
+  }
+
   function getPoint(ev) {
     const rect = canvas.getBoundingClientRect();
-    const scaleX = rect.width > 0 ? CANVAS_W / rect.width : 1;
-    const scaleY = rect.height > 0 ? CANVAS_H / rect.height : 1;
+    const scaleX = rect.width > 0 ? canvasW / rect.width : 1;
+    const scaleY = rect.height > 0 ? canvasH / rect.height : 1;
     return [(ev.clientX - rect.left) * scaleX, (ev.clientY - rect.top) * scaleY];
   }
 
@@ -124,35 +142,38 @@
   function redraw() {
     if (!ctx || !inkCtx) return;
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+    ctx.fillRect(0, 0, canvasW, canvasH);
+    if (bgImage) {
+      ctx.drawImage(bgImage, 0, 0, canvasW, canvasH);
+    }
 
     if (showGrid) {
       ctx.save();
       ctx.strokeStyle = '#e5e7eb';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      for (let x = GRID_STEP; x < CANVAS_W; x += GRID_STEP) {
+      for (let x = GRID_STEP; x < canvasW; x += GRID_STEP) {
         ctx.moveTo(x, 0);
-        ctx.lineTo(x, CANVAS_H);
+        ctx.lineTo(x, canvasH);
       }
-      for (let y = GRID_STEP; y < CANVAS_H; y += GRID_STEP) {
+      for (let y = GRID_STEP; y < canvasH; y += GRID_STEP) {
         ctx.moveTo(0, y);
-        ctx.lineTo(CANVAS_W, y);
+        ctx.lineTo(canvasW, y);
       }
       ctx.stroke();
 
       ctx.strokeStyle = '#cbd5e1';
       ctx.lineWidth = 1.75;
       ctx.beginPath();
-      ctx.moveTo(CANVAS_W / 2, 0);
-      ctx.lineTo(CANVAS_W / 2, CANVAS_H);
-      ctx.moveTo(0, CANVAS_H / 2);
-      ctx.lineTo(CANVAS_W, CANVAS_H / 2);
+      ctx.moveTo(canvasW / 2, 0);
+      ctx.lineTo(canvasW / 2, canvasH);
+      ctx.moveTo(0, canvasH / 2);
+      ctx.lineTo(canvasW, canvasH / 2);
       ctx.stroke();
       ctx.restore();
     }
 
-    inkCtx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+    inkCtx.clearRect(0, 0, canvasW, canvasH);
     for (const s of strokes) drawStroke(inkCtx, s);
     if (activeStroke) drawStroke(inkCtx, activeStroke);
     ctx.drawImage(inkCanvas, 0, 0);
@@ -181,8 +202,8 @@
   function openTextInputAt(x, y) {
     if (!textInput) return;
     pendingTextPos = { x, y };
-    const leftPct = Math.min(82, Math.max(1, (x / CANVAS_W) * 100));
-    const topPct = Math.min(88, Math.max(2, (y / CANVAS_H) * 100));
+    const leftPct = Math.min(82, Math.max(1, (x / canvasW) * 100));
+    const topPct = Math.min(88, Math.max(2, (y / canvasH) * 100));
     textInput.style.left = `${leftPct}%`;
     textInput.style.top = `${topPct}%`;
     textInput.style.color = color;
@@ -237,26 +258,63 @@
     }
     hideTextInput({ commit: false });
     activeOnSave = typeof options.onSave === 'function' ? options.onSave : null;
+    bgImage = null;
     const init = options.initialData;
     if (init && typeof init === 'object') {
+      resizeCanvases(DEFAULT_CANVAS_W, DEFAULT_CANVAS_H);
       strokes = cloneStrokes(init.strokes);
       setGrid(Boolean(init.showGrid));
     } else {
+      resizeCanvases(DEFAULT_CANVAS_W, DEFAULT_CANVAS_H);
       strokes = [];
       setGrid(false);
     }
     activeStroke = null;
     setTool('pen');
-    setColor('#111827');
+    setColor(options.backgroundImageUrl ? '#ef4444' : '#111827');
     if (sizeInput) {
       sizeInput.value = '4';
       size = 4;
     }
     if (modalTitleEl) {
-      modalTitleEl.textContent = options.title || (init ? 'Edit Drawing' : 'Insert Drawing / Math Whiteboard');
+      modalTitleEl.textContent =
+        options.title ||
+        (options.backgroundImageUrl
+          ? 'Markup Photo'
+          : init
+            ? 'Edit Drawing'
+            : 'Insert Drawing / Math Whiteboard');
     }
     if (insertBtn) {
-      insertBtn.textContent = options.submitLabel || (init ? 'Save Drawing' : 'Insert Drawing');
+      insertBtn.textContent =
+        options.submitLabel ||
+        (options.backgroundImageUrl
+          ? 'Apply Markup'
+          : init
+            ? 'Save Drawing'
+            : 'Insert Drawing');
+    }
+    if (options.backgroundImageUrl) {
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 1200;
+        let w = img.naturalWidth || img.width || DEFAULT_CANVAS_W;
+        let h = img.naturalHeight || img.height || DEFAULT_CANVAS_H;
+        if (w > maxDim || h > maxDim) {
+          const scale = maxDim / Math.max(w, h);
+          w = Math.round(w * scale);
+          h = Math.round(h * scale);
+        }
+        bgImage = img;
+        resizeCanvases(w, h);
+        modal.hidden = false;
+        redraw();
+      };
+      img.onerror = () => {
+        if (hooks && hooks.showToast) hooks.showToast('Could not load photo for markup');
+      };
+      img.src = options.backgroundImageUrl;
+      return;
     }
     modal.hidden = false;
     redraw();
@@ -266,6 +324,7 @@
     if (!modal) return;
     hideTextInput({ commit: false });
     modal.hidden = true;
+    bgImage = null;
     activeStroke = null;
     activeOnSave = null;
   }
@@ -329,17 +388,24 @@
   function handleInsert() {
     if (!canvas || !hooks) return;
     if (pendingTextPos) hideTextInput({ commit: true });
-    if (strokes.length === 0 && !showGrid) {
+    if (bgImage && strokes.length === 0) {
+      if (hooks.showToast) hooks.showToast('Draw or add text first');
+      return;
+    }
+    if (!bgImage && strokes.length === 0 && !showGrid) {
       if (hooks.showToast) hooks.showToast('Draw something first');
       return;
     }
     redraw();
     const savedOnSave = activeOnSave;
-    const drawingData = {
-      version: 1,
-      showGrid,
-      strokes: cloneStrokes(strokes),
-    };
+    const isPhotoMarkup = Boolean(bgImage);
+    const drawingData = isPhotoMarkup
+      ? null
+      : {
+        version: 1,
+        showGrid,
+        strokes: cloneStrokes(strokes),
+      };
     if (insertBtn) insertBtn.disabled = true;
     canvas.toBlob(async (blob) => {
       if (insertBtn) insertBtn.disabled = false;
@@ -348,8 +414,9 @@
         return;
       }
       const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-      const file = new File([blob], `drawing-${stamp}.png`, { type: 'image/png' });
-      file._drawingData = drawingData;
+      const prefix = isPhotoMarkup ? 'markup' : 'drawing';
+      const file = new File([blob], `${prefix}-${stamp}.png`, { type: 'image/png' });
+      if (drawingData) file._drawingData = drawingData;
       if (savedOnSave) {
         try {
           await savedOnSave(file, drawingData);
@@ -372,13 +439,10 @@
     modalTitleEl = document.getElementById('drawing-modal-title');
     canvas = document.getElementById('drawing-canvas');
     if (!canvas) return;
-    canvas.width = CANVAS_W;
-    canvas.height = CANVAS_H;
     ctx = canvas.getContext('2d');
     inkCanvas = document.createElement('canvas');
-    inkCanvas.width = CANVAS_W;
-    inkCanvas.height = CANVAS_H;
     inkCtx = inkCanvas.getContext('2d');
+    resizeCanvases(DEFAULT_CANVAS_W, DEFAULT_CANVAS_H);
 
     textInput = document.getElementById('drawing-text-input');
     sizeInput = document.getElementById('drawing-size');

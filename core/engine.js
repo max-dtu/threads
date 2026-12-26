@@ -486,7 +486,7 @@
     // ---------- Messages, Voting & Stars ----------
     async function sendMessage(
       threadId,
-      { text = '', attachmentEntries = [], kind = 'message', ledger = null } = {}
+      { text = '', attachmentEntries = [], kind = 'message', ledger = null, viewOnce = false, expiresAt = 0 } = {}
     ) {
       const { createId, parseLabeledField } = D();
       const thread = getThread(threadId);
@@ -521,8 +521,23 @@
         savedMeta.push(entry.meta);
       }
 
+      const nowTs = Date.now();
+      const targetExpiresAt =
+        Number(expiresAt) > 0
+          ? Number(expiresAt)
+          : Number(thread.disappearAfterMs) > 0 && kind === 'message'
+            ? nowTs + Number(thread.disappearAfterMs)
+            : 0;
+      const isViewOnce = Boolean(viewOnce) && (!kind || kind === 'message');
       let message = null;
       if (thread.verifiable) {
+        let signedText = String(text || '');
+        if (targetExpiresAt > 0 && !/^\[expires:\d+\]/im.test(signedText)) {
+          signedText = `[expires:${targetExpiresAt}]\n${signedText}`;
+        }
+        if (isViewOnce && !/^\[view-once\]/im.test(signedText)) {
+          signedText = `[view-once]\n${signedText}`;
+        }
         let identity = await ensureIdentity();
         if (!identity.nameConfirmed && (!identity.displayName || identity.displayName === 'Me')) {
           const extractedName = parseLabeledField(text, [
@@ -542,7 +557,7 @@
         message = await window.ThreadsChain.createSignedNode({
           thread,
           identity,
-          text,
+          text: signedText,
           attachments: savedMeta,
           kind: kind || 'message',
           ledger: ledger || null,
@@ -553,11 +568,13 @@
         thread.participated = true;
         thread.joinedAsViewer = false;
       } else {
-        const now = Date.now();
+        const now = nowTs;
         message = {
           id: createId(),
           text,
           createdAt: now,
+          ...(isViewOnce ? { viewOnce: true } : {}),
+          ...(targetExpiresAt > 0 ? { expiresAt: targetExpiresAt } : {}),
           ...(savedMeta.length > 0 ? { attachments: savedMeta } : {}),
         };
         thread.messages.push(message);
@@ -1268,6 +1285,45 @@
       return { thread: res.thread, action: res.action, addedCount: res.addedCount || 0 };
     }
 
+    async function pruneExpiredLocalMessages(threadId, nowMs = Date.now()) {
+      const thread = getThread(threadId);
+      if (!thread || !Array.isArray(thread.messages) || thread.messages.length === 0) {
+        return { removedCount: 0 };
+      }
+      const { isMessageExpired } = D();
+      let removedCount = 0;
+      if (thread.verifiable) {
+        // Keep hash-chained nodes intact for verification, only drop local media blobs
+        for (const msg of thread.messages) {
+          if (!isMessageExpired(msg, thread, nowMs)) continue;
+          if (Array.isArray(msg.attachments) && msg.attachments.length > 0 && storage && storage.deleteMedia) {
+            for (const att of msg.attachments) {
+              try { await storage.deleteMedia(att.id); } catch { /* ignore */ }
+            }
+          }
+        }
+        return { removedCount: 0 };
+      }
+      const kept = [];
+      for (const msg of thread.messages) {
+        if (isMessageExpired(msg, thread, nowMs)) {
+          removedCount += 1;
+          if (Array.isArray(msg.attachments) && storage && storage.deleteMedia) {
+            for (const att of msg.attachments) {
+              try { await storage.deleteMedia(att.id); } catch { /* ignore */ }
+            }
+          }
+        } else {
+          kept.push(msg);
+        }
+      }
+      if (removedCount > 0) {
+        thread.messages = kept;
+        await persistState();
+      }
+      return { removedCount };
+    }
+
     return {
       getState,
       setState,
@@ -1295,6 +1351,7 @@
       removeGroupMember,
       leaveGroup,
       sendMessage,
+      pruneExpiredLocalMessages,
       castVote,
       setQuorum,
       deleteMessage,

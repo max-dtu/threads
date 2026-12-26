@@ -153,6 +153,30 @@
             });
           });
           chip.append(info, editDrawBtn, blurBtn, removeBtn);
+        } else if (window.ThreadsDrawing) {
+          const markupBtn = document.createElement('button');
+          markupBtn.type = 'button';
+          markupBtn.className = 'pending-chip-blur pending-chip-markup';
+          markupBtn.textContent = 'Markup';
+          markupBtn.title = 'Draw arrows or text on photo';
+          markupBtn.addEventListener('click', () => {
+            window.ThreadsDrawing.open({
+              backgroundImageUrl: item.previewUrl,
+              title: 'Markup Photo',
+              submitLabel: 'Apply Markup',
+              onSave: (nextFile) => {
+                if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+                item.file = nextFile;
+                item.name = nextFile.name;
+                item.size = nextFile.size;
+                item.previewUrl = URL.createObjectURL(nextFile);
+                item.drawingData = null;
+                renderPendingAttachments();
+                hooks.updateSendButton();
+              },
+            });
+          });
+          chip.append(info, markupBtn, blurBtn, removeBtn);
         } else {
           chip.append(info, blurBtn, removeBtn);
         }

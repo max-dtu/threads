@@ -117,6 +117,15 @@
           els.readonlyActionBtn.onclick = null;
         }
       }
+      if (els.readonlyQrBtn) {
+        if (isBroadcastOwner && actions.onOpenBroadcastQr) {
+          els.readonlyQrBtn.hidden = false;
+          els.readonlyQrBtn.onclick = () => actions.onOpenBroadcastQr(thread);
+        } else {
+          els.readonlyQrBtn.hidden = true;
+          els.readonlyQrBtn.onclick = null;
+        }
+      }
     }
 
     // Donor / Family Inbox

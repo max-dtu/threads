@@ -67,6 +67,10 @@
     [8, 194, 24, 2, 97, 0, 0, [6, 24, 42]],
     [9, 232, 30, 2, 116, 0, 0, [6, 26, 46]],
     [10, 274, 18, 2, 68, 2, 69, [6, 28, 50]],
+    [11, 324, 20, 4, 81, 0, 0, [6, 30, 54]],
+    [12, 370, 24, 2, 92, 2, 93, [6, 32, 58]],
+    [13, 428, 26, 4, 107, 0, 0, [6, 34, 62]],
+    [14, 461, 30, 3, 115, 1, 116, [6, 26, 46, 66]],
   ];
 
   // 15-bit BCH format info for ECC-L (01) and masks 0..7, pre-XORed with 0x5412
@@ -101,7 +105,7 @@
       const maxBytes = Math.floor((dataCw * 8 - 4 - countBits) / 8);
       if (byteLen <= maxBytes) return VERSIONS_L[v];
     }
-    throw new Error('QR payload too large (max 271 UTF-8 bytes).');
+    throw new Error('QR payload too large (max 458 UTF-8 bytes).');
   }
 
   function encodeDataCodewords(bytes, spec) {

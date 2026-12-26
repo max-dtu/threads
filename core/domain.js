@@ -87,10 +87,61 @@
     return date.toLocaleDateString([], opts);
   }
 
+  function parseEphemeralMeta(msg) {
+    if (!msg || typeof msg !== 'object') {
+      return { viewOnce: false, expiresAt: 0, cleanText: '' };
+    }
+    let viewOnce = Boolean(msg.viewOnce);
+    let expiresAt = Number(msg.expiresAt) || 0;
+    let raw = String(msg.text || '');
+    while (raw) {
+      const voMatch = raw.match(/^\[view-once\](?:\r?\n|$)/i);
+      if (voMatch) {
+        viewOnce = true;
+        raw = raw.slice(voMatch[0].length);
+        continue;
+      }
+      const expMatch = raw.match(/^\[expires:(\d+)\](?:\r?\n|$)/i);
+      if (expMatch) {
+        const ts = Number(expMatch[1]) || 0;
+        if (ts > 0 && (!expiresAt || ts < expiresAt)) expiresAt = ts;
+        raw = raw.slice(expMatch[0].length);
+        continue;
+      }
+      break;
+    }
+    return { viewOnce, expiresAt, cleanText: raw };
+  }
+
+  function isMessageExpired(msg, thread, nowMs = Date.now()) {
+    if (!msg || typeof msg !== 'object') return false;
+    const kind = msg.kind || 'message';
+    if (kind === 'system' || kind === 'cosign' || kind === 'vote' || kind === 'revision') return false;
+    const meta = parseEphemeralMeta(msg);
+    if (meta.expiresAt > 0 && nowMs >= meta.expiresAt) return true;
+    const timerMs = Number(thread && thread.disappearAfterMs) || 0;
+    if (timerMs > 0 && msg.createdAt && nowMs - Number(msg.createdAt) >= timerMs) return true;
+    return false;
+  }
+
+  function formatDisappearLabel(ms) {
+    const n = Number(ms) || 0;
+    if (n <= 0) return 'Off';
+    const hour = 3600 * 1000;
+    const day = 24 * hour;
+    if (n === day) return '24h';
+    if (n % day === 0) return `${n / day}d`;
+    if (n % hour === 0) return `${n / hour}h`;
+    const mins = Math.max(1, Math.round(n / 60000));
+    return `${mins}m`;
+  }
+
   function getMessagePreviewText(msg) {
     if (!msg) return 'No messages yet';
-    if (msg.text && msg.text.trim()) {
-      return msg.text.replace(/\s+/g, ' ');
+    const eph = parseEphemeralMeta(msg);
+    if (eph.viewOnce) return '👁 View-once message';
+    if (eph.cleanText && eph.cleanText.trim()) {
+      return eph.cleanText.replace(/\s+/g, ' ');
     }
     const atts = msg.attachments || [];
     if (atts.length === 0) return 'Empty message';
@@ -1175,6 +1226,9 @@
     sanitizeBlockedContacts,
     sanitizeCustomTemplates,
     buildCustomTemplateFromThread,
+    parseEphemeralMeta,
+    isMessageExpired,
+    formatDisappearLabel,
     parseUserAgentSummary,
     getDeviceSummary,
     extractVoucherFingerprints,

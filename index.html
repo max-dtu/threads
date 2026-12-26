@@ -30,7 +30,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=threads" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="web/styles.css?v=355" />
+  <link rel="stylesheet" href="web/styles.css?v=356" />
 </head>
 
 <body>
@@ -172,6 +172,17 @@
                 <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
               </svg>
               <span id="menu-public-id-label" translate="no" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace">…</span>
+            </button>
+            <button id="my-qr-card-btn" type="button" class="dropdown-item" data-action="open-my-qr-card" role="menuitem">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="7" height="7"></rect>
+                <rect x="14" y="3" width="7" height="7"></rect>
+                <rect x="3" y="14" width="7" height="7"></rect>
+                <path d="M14 14h3v3h-3z"></path>
+                <path d="M17 17h4v4h-4z"></path>
+              </svg>
+              <span>My QR Share Card</span>
             </button>
             <button id="quick-lock-btn" type="button" class="dropdown-item" data-action="lock-now" role="menuitem"
               hidden>
@@ -480,6 +491,14 @@
                   </svg>
                   <span id="mute-thread-label">Mute notifications</span>
                 </button>
+                <button id="disappear-timer-btn" type="button" class="dropdown-item" data-action="cycle-disappear-timer" role="menuitem">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9"></circle>
+                    <polyline points="12 7 12 12 15 15"></polyline>
+                  </svg>
+                  <span id="disappear-timer-label">Disappearing: Off</span>
+                </button>
                 <button type="button" class="dropdown-item" data-action="rename-thread" role="menuitem">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                     stroke-linecap="round" stroke-linejoin="round">
@@ -498,6 +517,17 @@
                     <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
                   </svg>
                   Share Subscribe Link
+                </button>
+                <button id="channel-qr-btn" type="button" class="dropdown-item" data-action="open-broadcast-qr" role="menuitem" hidden>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="7" height="7"></rect>
+                    <rect x="14" y="3" width="7" height="7"></rect>
+                    <rect x="3" y="14" width="7" height="7"></rect>
+                    <path d="M14 14h3v3h-3z"></path>
+                    <path d="M17 17h4v4h-4z"></path>
+                  </svg>
+                  Channel QR Card
                 </button>
                 <button id="save-template-btn" type="button" class="dropdown-item" data-action="save-template" role="menuitem">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -605,6 +635,7 @@
             <span id="readonly-banner-text">🔒 Read-only public record — messages you send here go privately to the
               creator's Donor Inbox (keeping the public chain clean &amp; spam-free).</span>
             <button id="readonly-action-btn" class="btn btn-primary small-btn" type="button" hidden></button>
+            <button id="readonly-qr-btn" class="btn btn-ghost small-btn" type="button" hidden>QR Card</button>
           </div>
           <div id="blocked-banner" class="blocked-banner" hidden>
             <span id="blocked-banner-text">You blocked this contact. Messages and calls from them are ignored.</span>
@@ -788,6 +819,14 @@
                         <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"></path>
                         <path d="M2 2l7.586 7.586"></path>
                         <circle cx="11" cy="11" r="2"></circle>
+                      </svg>
+                    </button>
+                    <button id="view-once-btn" class="composer-tool-btn" type="button" aria-pressed="false"
+                      aria-label="Send as View-Once" title="Send as View-Once (clears after opening)">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                        <text x="12" y="15.5" text-anchor="middle" font-size="10" font-weight="700" fill="currentColor" stroke="none">1</text>
                       </svg>
                     </button>
                     <button id="composer-expand-btn" class="composer-tool-btn" type="button" aria-pressed="false"
@@ -1728,6 +1767,46 @@ height: 400
     </div>
   </div>
 
+  <!-- Shareable QR Card PNG Modal -->
+  <div id="qr-card-modal" class="modal-backdrop" hidden>
+    <div class="modal modal-qr-card" role="dialog" aria-modal="true" aria-labelledby="qr-card-modal-title">
+      <div class="modal-header">
+        <h3 id="qr-card-modal-title">QR Share Card</h3>
+        <button id="qr-card-close-btn" class="icon-btn small" type="button" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body qr-card-modal-body">
+        <canvas id="qr-card-canvas" class="qr-card-canvas" width="720" height="900" aria-label="Shareable QR card"></canvas>
+        <p id="qr-card-hint" class="modal-desc qr-card-hint">Print it, post it, or let someone scan it with their phone camera.</p>
+        <div class="modal-actions">
+          <button id="qr-card-copy-btn" class="btn btn-ghost" type="button">Copy Link</button>
+          <button id="qr-card-download-btn" class="btn btn-primary" type="button">Download PNG</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ephemeral View-Once Viewer Modal -->
+  <div id="view-once-modal" class="modal-backdrop" hidden>
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="view-once-modal-title">
+      <div class="modal-header">
+        <h3 id="view-once-modal-title">👁 View-Once Message</h3>
+      </div>
+      <div class="modal-body">
+        <div id="view-once-body" class="view-once-body"></div>
+        <p class="modal-desc" style="margin-top:12px;margin-bottom:0">This message clears as soon as you close it. (Note: screenshots are still possible on this device.)</p>
+        <div class="modal-actions">
+          <button id="view-once-done-btn" class="btn btn-primary" type="button">Close &amp; Clear</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Zero-Knowledge Live Sync Relay Modal -->
   <div id="sync-modal" class="modal-backdrop" hidden>
     <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="sync-modal-title">
@@ -1803,7 +1882,7 @@ height: 400
   <script src="core/config.js?v=347"></script>
   <script src="web/ui.js?v=354"></script>
   <script src="web/i18n.js?v=347"></script>
-  <script src="core/domain.js?v=355"></script>
+  <script src="core/domain.js?v=356"></script>
   <script src="core/mini-apps.js?v=352"></script>
   <script src="core/crypto.js?v=347"></script>
   <script src="web/storage.js?v=347"></script>
@@ -1811,21 +1890,22 @@ height: 400
   <script src="core/sync.js?v=347"></script>
   <script src="core/publish.js?v=347"></script>
   <script src="web/call.js?v=347"></script>
-  <script src="core/qr.js?v=347"></script>
+  <script src="core/qr.js?v=356"></script>
+  <script src="web/qr-card.js?v=356"></script>
   <script src="web/redact.js?v=347"></script>
-  <script src="web/drawing-modal.js?v=355"></script>
+  <script src="web/drawing-modal.js?v=356"></script>
   <script src="web/backup.js?v=347"></script>
   <script src="web/fund.js?v=347"></script>
-  <script src="web/message-view.js?v=355"></script>
-  <script src="web/chain-view.js?v=355"></script>
+  <script src="web/message-view.js?v=356"></script>
+  <script src="web/chain-view.js?v=356"></script>
   <script src="web/pwa-banners.js?v=348"></script>
   <script src="web/support-controller.js?v=348"></script>
-  <script src="web/media-controller.js?v=355"></script>
+  <script src="web/media-controller.js?v=356"></script>
   <script src="web/split-editor.js?v=348"></script>
   <script src="web/publish-controller.js?v=348"></script>
-  <script src="core/engine.js?v=355"></script>
+  <script src="core/engine.js?v=356"></script>
   <script src="web/slash-menu.js?v=355"></script>
-  <script src="web/app.js?v=355"></script>
+  <script src="web/app.js?v=356"></script>
 </body>
 
 </html>

@@ -22,6 +22,7 @@ const JS_FILES = [
   'core/publish.js',
   'web/call.js',
   'core/qr.js',
+  'web/qr-card.js',
   'web/redact.js',
   'web/drawing-modal.js',
   'web/backup.js',
@@ -434,7 +435,8 @@ try {
   const contactUrl = 'https://max-dtu.github.io/threads/#contact=abcd-1234-5678&name=Alice';
   const transferUrl =
     'https://max-dtu.github.io/threads/#transfer=0123456789abcdef0123456789abcdef.abcdefghijklmnopqrstuvwxyz0123456789-_ABCD';
-  for (const [label, url] of [['contact URL', contactUrl], ['transfer URL', transferUrl]]) {
+  const longBroadcastUrl = `https://max-dtu.github.io/threads/#live=${'A'.repeat(275)}`;
+  for (const [label, url] of [['contact URL', contactUrl], ['transfer URL', transferUrl], ['long broadcast URL (V11-V14)', longBroadcastUrl]]) {
     const m = ThreadsQR.encodeMatrix(url);
     if (m.modules.length !== m.size || m.modules[0].length !== m.size) {
       throw new Error(`QR matrix not square for ${label}`);
@@ -755,6 +757,31 @@ try {
   ]);
   if (sanTpls.length !== 1 || sanTpls[0].seedMessages.length !== 2) {
     throw new Error('sanitizeCustomTemplates failed');
+  }
+
+  // Ephemeral View-Once & Disappearing helpers
+  const voMeta = D.parseEphemeralMeta({ text: '[view-once]\nSecret 1234' });
+  if (!voMeta.viewOnce || voMeta.cleanText !== 'Secret 1234') {
+    throw new Error('parseEphemeralMeta view-once failed');
+  }
+  const expMeta = D.parseEphemeralMeta({ text: '[expires:5000]\nTemp note' });
+  if (expMeta.expiresAt !== 5000 || expMeta.cleanText !== 'Temp note') {
+    throw new Error('parseEphemeralMeta expires failed');
+  }
+  if (!D.isMessageExpired({ kind: 'message', text: '[expires:100]\nhi', createdAt: 50 }, {}, 200)) {
+    throw new Error('isMessageExpired failed for explicit expiresAt');
+  }
+  if (!D.isMessageExpired({ kind: 'message', text: 'hi', createdAt: 100 }, { disappearAfterMs: 500 }, 700)) {
+    throw new Error('isMessageExpired failed for thread disappearAfterMs');
+  }
+  if (D.isMessageExpired({ kind: 'message', text: 'hi', createdAt: 100 }, { disappearAfterMs: 500 }, 400)) {
+    throw new Error('isMessageExpired false positive');
+  }
+  if (D.formatDisappearLabel(0) !== 'Off' || D.formatDisappearLabel(86400000) !== '24h' || D.formatDisappearLabel(604800000) !== '7d') {
+    throw new Error('formatDisappearLabel failed');
+  }
+  if (!D.getMessagePreviewText({ text: '[view-once]\nTop secret' }).includes('View-once')) {
+    throw new Error('getMessagePreviewText leaked view-once plaintext');
   }
   const termOut = D.formatMessageForTerminal('Check:\n```embed\nhttps://example.com\n```\n```app\n<!-- title: Calc -->\n<p>1</p>\n```');
   if (!termOut.includes('[Embed: example.com') || !termOut.includes('[Mini-App: Calc')) {
