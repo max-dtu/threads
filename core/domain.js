@@ -1043,22 +1043,32 @@
     let embedUrl = u.href;
 
     // Auto-convert YouTube / Vimeo share links to privacy-friendly embed URLs
+    let provider = null;
+    let isShort = false;
+    let videoId = null;
     const ytMatch =
       /(?:^|\.)youtube\.com$/i.test(u.hostname)
         ? u.pathname === '/watch'
           ? u.searchParams.get('v')
-          : (u.pathname.match(/^\/(?:embed|shorts)\/([a-zA-Z0-9_-]{6,20})/) || [])[1]
+          : (u.pathname.match(/^\/(?:embed|shorts|live)\/([a-zA-Z0-9_-]{6,20})/) || [])[1]
         : /(?:^|\.)youtu\.be$/i.test(u.hostname)
           ? (u.pathname.match(/^\/([a-zA-Z0-9_-]{6,20})/) || [])[1]
           : null;
     if (ytMatch && /^[a-zA-Z0-9_-]{6,20}$/.test(ytMatch)) {
+      provider = 'youtube';
+      isShort = /(?:^|\.)youtube\.com$/i.test(u.hostname) && /^\/shorts\//i.test(u.pathname);
+      videoId = ytMatch;
       embedUrl = `https://www.youtube-nocookie.com/embed/${ytMatch}`;
     } else if (/^(?:www\.)?vimeo\.com$/i.test(u.hostname)) {
       const vm = u.pathname.match(/^\/(\d+)/);
-      if (vm) embedUrl = `https://player.vimeo.com/video/${vm[1]}`;
+      if (vm) {
+        provider = 'vimeo';
+        videoId = vm[1];
+        embedUrl = `https://player.vimeo.com/video/${vm[1]}`;
+      }
     }
 
-    return { embedUrl, openUrl: u.href, host };
+    return { embedUrl, openUrl: u.href, host, provider, isShort, videoId };
   }
 
   function parseEmbedBlock(rawText, defaultTitle = '') {
@@ -1068,7 +1078,7 @@
       .filter(Boolean);
     let url = '';
     let title = String(defaultTitle || '').trim();
-    let height = 380;
+    let height = null;
 
     for (const line of lines) {
       const urlKv = line.match(/^url\s*:\s*(.+)$/i);
@@ -1088,12 +1098,62 @@
 
     const norm = normalizeEmbedUrl(url);
     if (!norm) return null;
+    const defaultLabel = norm.isShort
+      ? 'YouTube Short'
+      : norm.provider === 'youtube'
+        ? 'YouTube Video'
+        : norm.provider === 'vimeo'
+          ? 'Vimeo Video'
+          : norm.host;
     return {
       embedUrl: norm.embedUrl,
       openUrl: norm.openUrl,
       host: norm.host,
-      title: title || norm.host,
-      height,
+      provider: norm.provider,
+      isShort: norm.isShort,
+      title: title || defaultLabel,
+      height: height !== null ? height : (norm.isShort ? 460 : 380),
+    };
+  }
+
+  function classifyBareLink(rawUrl) {
+    const norm = normalizeEmbedUrl(rawUrl);
+    if (!norm) return null;
+    if (norm.provider === 'youtube' || norm.provider === 'vimeo') {
+      return {
+        kind: 'video',
+        embedUrl: norm.embedUrl,
+        openUrl: norm.openUrl,
+        host: norm.host,
+        provider: norm.provider,
+        isShort: norm.isShort,
+        title: norm.isShort ? 'YouTube Short' : norm.provider === 'youtube' ? 'YouTube Video' : 'Vimeo Video',
+        height: norm.isShort ? 460 : 340,
+      };
+    }
+    let cleanPath = '';
+    try {
+      const u = new URL(norm.openUrl);
+      cleanPath = decodeURIComponent(u.pathname || '').replace(/\/+$/, '');
+    } catch {
+      cleanPath = '';
+    }
+    const segs = cleanPath.split('/').filter(Boolean);
+    const lastSeg = segs.length > 0 ? segs[segs.length - 1] : '';
+    const readableTitle = lastSeg
+      ? lastSeg.replace(/[-_]+/g, ' ').replace(/\.(html?|php|aspx?)$/i, '').trim()
+      : '';
+    const title = readableTitle
+      ? (readableTitle.length > 60 ? `${readableTitle.slice(0, 57).trim()}…` : readableTitle)
+      : norm.host;
+    const subRaw = cleanPath && cleanPath !== '/' ? `${norm.host}${cleanPath}` : norm.host;
+    const subtitle = subRaw.length > 64 ? `${subRaw.slice(0, 61).trim()}…` : subRaw;
+    return {
+      kind: 'link',
+      openUrl: norm.openUrl,
+      host: norm.host,
+      title,
+      subtitle,
     };
   }
 
@@ -1494,6 +1554,7 @@
     buildRevisedListingPayload,
     normalizeEmbedUrl,
     parseEmbedBlock,
+    classifyBareLink,
     parseMiniAppBlock,
     buildCodeCellSrcdoc,
     classifyMediaByNameOrMime,

@@ -6948,3 +6948,61 @@ body.embed-fullscreen-open {
   color: var(--text-muted);
   margin-top: 2px;
 }
+
+/* Compact Link Preview Cards (Option A: zero-request, private) */
+.md-link-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0;
+  padding: 9px 12px;
+  max-width: 440px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  text-decoration: none;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.md-link-card:hover {
+  border-color: var(--accent);
+  text-decoration: none;
+}
+
+.md-link-card-icon {
+  font-size: 1.05rem;
+  flex-shrink: 0;
+}
+
+.md-link-card-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  gap: 2px;
+}
+
+.md-link-card-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.md-link-card-sub {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.md-link-card-open {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--accent);
+  flex-shrink: 0;
+}

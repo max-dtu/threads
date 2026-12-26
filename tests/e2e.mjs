@@ -971,7 +971,22 @@ try {
   // Close Website Embed -> iframe unmounts
   await alice.click('.md-embed-card.is-web .md-embed-btn.is-primary');
   await alice.waitFor(`!document.querySelector('.md-embed-card.is-web iframe.md-embed-frame')`, 5000, 'web embed iframe unmounted');
-  ok('11. Click-to-load Website Embed & Sandboxed Offline Mini-App OK');
+
+  // Bare YouTube Short -> click-to-play card with strict-origin-when-cross-origin (fixes Error 153)
+  // Bare website link -> compact private link card (no broken iframe)
+  await alice.fill('#message-input', 'https://youtube.com/shorts/rXM6_AiisB4\n\nhttps://tafsir.app');
+  await alice.click('#send-btn');
+  await alice.waitFor(`Boolean(document.querySelector('.md-embed-card.is-video')) && Boolean(document.querySelector('a.md-link-card[href="https://tafsir.app/"]'))`, 5000, 'bare YouTube Short & link card rendered');
+  await alice.click('.md-embed-card.is-video .md-embed-run-btn');
+  await alice.waitFor(`Boolean(document.querySelector('.md-embed-card.is-video iframe.md-embed-frame'))`, 5000, 'YouTube Short iframe mounted');
+  const ytMeta = await alice.evalJs(`(() => {
+    const f = document.querySelector('.md-embed-card.is-video iframe.md-embed-frame');
+    return { src: f.getAttribute('src'), ref: f.getAttribute('referrerpolicy') };
+  })()`);
+  if (ytMeta.src !== 'https://www.youtube-nocookie.com/embed/rXM6_AiisB4') fail(`Unexpected YT src: ${ytMeta.src}`);
+  if (ytMeta.ref !== 'strict-origin-when-cross-origin') fail(`Expected strict-origin-when-cross-origin for YT, got "${ytMeta.ref}"`);
+  await alice.click('.md-embed-card.is-video .md-embed-btn.is-primary');
+  ok('11. Click-to-load Website Embed, Bare Video/Link Cards (YT Error 153 fix) & Mini-App OK');
 
   // 12. Seeded Sandbox Showcase Mini-Apps + Insert Drawing / Math Whiteboard Modal
   await alice.evalJs(`(() => {

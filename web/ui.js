@@ -579,8 +579,16 @@
     };
 
     const buildWebsiteEmbedCard = (parsed) => {
+      const isYouTube =
+        parsed.provider === 'youtube' ||
+        /^https:\/\/(?:www\.)?youtube(?:-nocookie)?\.com\/embed\//i.test(String(parsed.embedUrl || ''));
+      const isVideo =
+        isYouTube ||
+        parsed.provider === 'vimeo' ||
+        /^https:\/\/player\.vimeo\.com\/video\//i.test(String(parsed.embedUrl || ''));
+
       const card = document.createElement('div');
-      card.className = 'md-embed-card is-web';
+      card.className = isVideo ? 'md-embed-card is-web is-video' : 'md-embed-card is-web';
       card.dataset.embedUrl = parsed.embedUrl;
 
       const head = document.createElement('div');
@@ -590,11 +598,11 @@
       meta.className = 'md-embed-meta';
       const titleEl = document.createElement('div');
       titleEl.className = 'md-embed-title';
-      titleEl.textContent = `🌐 ${parsed.title}`;
+      titleEl.textContent = `${isVideo ? '▶' : '🌐'} ${parsed.title}`;
       const hostEl = document.createElement('div');
       hostEl.className = 'md-embed-host';
       hostEl.setAttribute('translate', 'no');
-      hostEl.textContent = `${parsed.host} · External site`;
+      hostEl.textContent = isVideo ? `${parsed.host} · Click to play` : `${parsed.host} · External site`;
       meta.append(titleEl, hostEl);
 
       const actions = document.createElement('div');
@@ -625,11 +633,12 @@
       openLink.rel = 'noopener noreferrer';
       openLink.textContent = 'Open ↗';
 
+      const loadLabel = isVideo ? '▶ Play' : '▶ Load';
       const toggleBtn = document.createElement('button');
       toggleBtn.type = 'button';
       toggleBtn.className = 'md-embed-btn is-primary md-embed-run-btn';
-      toggleBtn.textContent = '▶ Load';
-      toggleBtn.title = 'External site — clicking Load connects to this site';
+      toggleBtn.textContent = loadLabel;
+      toggleBtn.title = isVideo ? 'Click to play video' : 'External site — clicking Load connects to this site';
 
       actions.append(expandBtn, openLink, toggleBtn);
       head.append(meta, actions);
@@ -647,7 +656,12 @@
           iframe.src = parsed.embedUrl;
           iframe.title = parsed.title;
           iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups');
-          iframe.setAttribute('referrerpolicy', 'no-referrer');
+          // YouTube rejects no-referrer embeds with Error 153; send origin only.
+          iframe.setAttribute('referrerpolicy', isYouTube ? 'strict-origin-when-cross-origin' : 'no-referrer');
+          if (isYouTube || isVideo) {
+            iframe.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share');
+            iframe.setAttribute('allowfullscreen', '');
+          }
           iframe.setAttribute('loading', 'lazy');
           iframe.style.height = `${parsed.height}px`;
           body.hidden = false;
@@ -657,7 +671,7 @@
         } else {
           setExpanded(false);
           expandBtn.hidden = true;
-          toggleBtn.textContent = '▶ Load';
+          toggleBtn.textContent = loadLabel;
           body.hidden = true;
           body.replaceChildren();
         }
@@ -665,6 +679,93 @@
 
       toggleBtn.addEventListener('click', () => setLoaded(!loaded));
       card.append(head, body);
+      return card;
+    };
+
+    const classifyBareLinkFallback = (rawUrl) => {
+      try {
+        const u = new URL(rawUrl);
+        if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+        const host = u.hostname.replace(/^www\./i, '');
+        const ytMatch =
+          /(?:^|\.)youtube\.com$/i.test(u.hostname)
+            ? u.pathname === '/watch'
+              ? u.searchParams.get('v')
+              : (u.pathname.match(/^\/(?:embed|shorts|live)\/([a-zA-Z0-9_-]{6,20})/) || [])[1]
+            : /(?:^|\.)youtu\.be$/i.test(u.hostname)
+              ? (u.pathname.match(/^\/([a-zA-Z0-9_-]{6,20})/) || [])[1]
+              : null;
+        if (ytMatch && /^[a-zA-Z0-9_-]{6,20}$/.test(ytMatch)) {
+          const isShort = /(?:^|\.)youtube\.com$/i.test(u.hostname) && /^\/shorts\//i.test(u.pathname);
+          return {
+            kind: 'video',
+            embedUrl: `https://www.youtube-nocookie.com/embed/${ytMatch}`,
+            openUrl: u.href,
+            host,
+            provider: 'youtube',
+            isShort,
+            title: isShort ? 'YouTube Short' : 'YouTube Video',
+            height: isShort ? 460 : 340,
+          };
+        }
+        if (/^(?:www\.)?vimeo\.com$/i.test(u.hostname)) {
+          const vm = u.pathname.match(/^\/(\d+)/);
+          if (vm) {
+            return {
+              kind: 'video',
+              embedUrl: `https://player.vimeo.com/video/${vm[1]}`,
+              openUrl: u.href,
+              host,
+              provider: 'vimeo',
+              isShort: false,
+              title: 'Vimeo Video',
+              height: 340,
+            };
+          }
+        }
+        const cleanPath = decodeURIComponent(u.pathname || '').replace(/\/+$/, '');
+        const segs = cleanPath.split('/').filter(Boolean);
+        const last = segs.length > 0 ? segs[segs.length - 1].replace(/[-_]+/g, ' ').trim() : '';
+        return {
+          kind: 'link',
+          openUrl: u.href,
+          host,
+          title: last || host,
+          subtitle: cleanPath && cleanPath !== '/' ? `${host}${cleanPath}` : host,
+        };
+      } catch {
+        return null;
+      }
+    };
+
+    const buildLinkCard = (info) => {
+      const card = document.createElement('a');
+      card.className = 'md-link-card';
+      card.href = info.openUrl;
+      card.target = '_blank';
+      card.rel = 'noopener noreferrer';
+
+      const icon = document.createElement('span');
+      icon.className = 'md-link-card-icon';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = '🌐';
+
+      const body = document.createElement('span');
+      body.className = 'md-link-card-body';
+      const titleEl = document.createElement('span');
+      titleEl.className = 'md-link-card-title';
+      titleEl.textContent = info.title || info.host;
+      const subEl = document.createElement('span');
+      subEl.className = 'md-link-card-sub';
+      subEl.setAttribute('translate', 'no');
+      subEl.textContent = info.subtitle || info.host;
+      body.append(titleEl, subEl);
+
+      const openEl = document.createElement('span');
+      openEl.className = 'md-link-card-open';
+      openEl.textContent = 'Open ↗';
+
+      card.append(icon, body, openEl);
       return card;
     };
 
@@ -1074,6 +1175,20 @@
               : buildEmbedFallback(url, customTitle);
           if (parsedEmbed) {
             container.appendChild(buildWebsiteEmbedCard(parsedEmbed));
+            prevWasText = false;
+            continue;
+          }
+        }
+        const bareUrlMatch = trimmed.match(/^(https?:\/\/[^\s<>"']+)$/);
+        if (bareUrlMatch) {
+          listEl = null; listTag = ''; bqEl = null;
+          const url = bareUrlMatch[1];
+          const info =
+            typeof window !== 'undefined' && window.ThreadsDomain && window.ThreadsDomain.classifyBareLink
+              ? window.ThreadsDomain.classifyBareLink(url)
+              : classifyBareLinkFallback(url);
+          if (info) {
+            container.appendChild(info.kind === 'video' ? buildWebsiteEmbedCard(info) : buildLinkCard(info));
             prevWasText = false;
             continue;
           }

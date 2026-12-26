@@ -337,6 +337,23 @@ try {
   if (!codeOut || !codeOut.hidden) throw new Error('Code cell output should start hidden');
   if (codeNodes.some((n) => n.tag === 'iframe')) throw new Error('Code cell must not auto-mount iframe before Run click');
 
+  // Test bare YouTube Short video card (Error 153 fix: strict-origin-when-cross-origin) & bare link card
+  const linkRoot = mkNode('div');
+  renderMarkdown(linkRoot, 'https://youtube.com/shorts/rXM6_AiisB4\n\nhttps://tafsir.app');
+  const linkNodes = walkNodes(linkRoot);
+  const ytCard = linkNodes.find((n) => String(n.className || '').includes('md-embed-card is-web is-video'));
+  if (!ytCard) throw new Error('Bare YouTube Short did not render video embed card');
+  if (linkNodes.some((n) => n.tag === 'iframe')) throw new Error('Bare YouTube Short must not auto-load iframe before Play click');
+  const ytPlayBtn = walkNodes(ytCard).find((n) => String(n.className || '').includes('md-embed-run-btn'));
+  if (!ytPlayBtn) throw new Error('YouTube Short Play button missing');
+  ytPlayBtn.listeners.click();
+  const ytIframe = walkNodes(ytCard).find((n) => n.tag === 'iframe');
+  if (!ytIframe || ytIframe.attrs.referrerpolicy !== 'strict-origin-when-cross-origin') {
+    throw new Error(`YouTube iframe must use strict-origin-when-cross-origin, got ${ytIframe && ytIframe.attrs.referrerpolicy}`);
+  }
+  const siteCard = linkNodes.find((n) => n.tag === 'a' && String(n.className || '').includes('md-link-card'));
+  if (!siteCard) throw new Error('Bare URL did not render compact link card');
+
   ok('ThreadsUI.renderMarkdown (MD, TeX MathML, Quiz, Embeds, Mini-Apps, Inline Media, Code Cells, XSS) OK');
 } catch (err) {
   fail(`renderMarkdown unit check failed: ${err.message}`);
@@ -722,7 +739,21 @@ try {
 
   // Sandboxed website embeds & offline mini-apps parsers
   const yt = D.normalizeEmbedUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
-  if (!yt || yt.embedUrl !== 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ') throw new Error('YouTube embed normalize failed');
+  if (!yt || yt.embedUrl !== 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ' || yt.provider !== 'youtube' || yt.isShort !== false) {
+    throw new Error('YouTube embed normalize failed');
+  }
+  const ytShort = D.normalizeEmbedUrl('https://youtube.com/shorts/rXM6_AiisB4');
+  if (!ytShort || ytShort.embedUrl !== 'https://www.youtube-nocookie.com/embed/rXM6_AiisB4' || !ytShort.isShort || ytShort.provider !== 'youtube') {
+    throw new Error('YouTube Short normalize failed');
+  }
+  const bareYt = D.classifyBareLink('https://youtube.com/shorts/rXM6_AiisB4');
+  if (!bareYt || bareYt.kind !== 'video' || bareYt.title !== 'YouTube Short' || bareYt.height !== 460) {
+    throw new Error('classifyBareLink YouTube Short failed');
+  }
+  const bareSite = D.classifyBareLink('https://tafsir.app/al-fatiha/1');
+  if (!bareSite || bareSite.kind !== 'link' || bareSite.host !== 'tafsir.app' || !bareSite.subtitle.includes('tafsir.app/al-fatiha/1')) {
+    throw new Error('classifyBareLink site failed');
+  }
   const vm = D.normalizeEmbedUrl('https://vimeo.com/12345678');
   if (!vm || vm.embedUrl !== 'https://player.vimeo.com/video/12345678') throw new Error('Vimeo embed normalize failed');
   if (D.normalizeEmbedUrl('javascript:alert(1)') !== null || D.normalizeEmbedUrl('data:text/html,<script>') !== null) {
