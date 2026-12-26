@@ -1098,6 +1098,24 @@ try {
   await alice.waitFor(`document.getElementById('pending-attachments').hidden`, 5000, 'no top chip clutter in expanded composer');
   await alice.waitFor(`!document.getElementById('composer-inline-media-bar').hidden && document.querySelector('#composer-inline-media-bar .inline-media-edit-btn').textContent.includes('Edit / Blur')`, 5000, 'expanded composer inline bar shows Edit / Blur for pasted photo');
 
+  // Expanded composer inline drafts survive page reload (thumbnail + Edit Drawing vector data)
+  await alice.evalJs(`new Promise((r) => setTimeout(r, 850))`);
+  await alice.evalJs(`location.reload()`);
+  await alice.waitFor(`Boolean(document.getElementById('message-input')) && document.getElementById('message-input').value.includes('![drawing-') && document.getElementById('message-input').value.includes('![pasted.png|240x160 (1.50:1)](media:')`, 8000, 'expanded composer draft text restored after reload');
+  await alice.click('#composer-expand-btn');
+  await alice.waitFor(`document.getElementById('thread-view').classList.contains('composer-expanded')`, 5000, 'composer re-expanded after reload');
+  await alice.evalJs(`(() => {
+    const ta = document.getElementById('message-input');
+    const idx = ta.value.indexOf('![drawing-') + 2;
+    ta.setSelectionRange(idx, idx);
+    ta.dispatchEvent(new Event('click', { bubbles: true }));
+  })()`);
+  await alice.waitFor(`!document.getElementById('composer-inline-media-bar').hidden && Boolean(document.querySelector('#composer-inline-media-bar .inline-media-bar-thumb')?.getAttribute('src'))`, 5000, 'reloaded expanded draft inline media bar shows thumbnail');
+  await alice.click('#composer-inline-media-bar .inline-media-edit-btn');
+  await alice.waitFor(`!document.getElementById('drawing-modal').hidden && document.getElementById('drawing-modal-title').textContent.includes('Edit Drawing')`, 5000, 'Edit Drawing vector data survived page reload');
+  await alice.click('#drawing-close-btn');
+  await alice.waitFor(`document.getElementById('drawing-modal').hidden`, 5000, 'drawing modal closed after reload check');
+
   await alice.click('#send-btn');
   await alice.waitFor(`!document.getElementById('thread-view').classList.contains('composer-expanded')`, 5000, 'composer auto-collapsed after send');
   await alice.waitFor(`Boolean(document.querySelector('#messages-list .md-inline-media-wrap .attachment-edit-drawing-btn'))`, 5000, 'rendered inline drawing has Edit button');

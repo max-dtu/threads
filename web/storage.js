@@ -178,6 +178,7 @@
       activeThreadId: null,
       threads: [],
       drafts: {},
+      draftMedia: {},
       blockedContacts: [],
     };
   }
@@ -205,6 +206,7 @@
       activeThreadId: raw.activeThreadId || null,
       threads: raw.threads,
       drafts: raw.drafts && typeof raw.drafts === 'object' ? raw.drafts : {},
+      draftMedia: raw.draftMedia && typeof raw.draftMedia === 'object' ? raw.draftMedia : {},
       blockedContacts: sanitizeBlockedContacts(raw.blockedContacts),
     };
   }

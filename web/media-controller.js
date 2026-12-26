@@ -89,6 +89,30 @@
     return item;
   }
 
+  function restorePendingInlineItem(meta, blob) {
+    if (!meta || !meta.id || !blob) return null;
+    const existing = pendingAttachments.find((p) => p && p.id === meta.id);
+    if (existing) return existing;
+    const kind = meta.kind || 'image';
+    const mime = meta.mime || blob.type || 'image/png';
+    const name = meta.name || 'image.png';
+    const file = typeof File !== 'undefined' ? new File([blob], name, { type: mime }) : blob;
+    const item = {
+      id: meta.id,
+      file,
+      name,
+      mime,
+      size: meta.size || blob.size || 0,
+      kind,
+      inline: true,
+      previewUrl: kind === 'image' ? URL.createObjectURL(blob) : null,
+      drawingData: meta.drawingData || null,
+    };
+    pendingAttachments.push(item);
+    if (hooks && hooks.updateSendButton) hooks.updateSendButton();
+    return item;
+  }
+
   function openPendingImageEditor(item) {
     if (!item || !window.ThreadsDrawing) return;
     if (item.drawingData) {
@@ -476,6 +500,7 @@
     getPendingAttachments,
     addPendingFiles,
     addPendingInlineFile,
+    restorePendingInlineItem,
     openPendingImageEditor,
     openPendingImageBlur,
     renderPendingAttachments,

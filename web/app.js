@@ -7,7 +7,7 @@
     'https://threads-zk-relay.xthreads.workers.dev';
   const DEV_FEEDBACK_FALLBACK_FP = 'f715-8b0d-5ca2';
   const DEV_FEEDBACK_NAME = 'Threads Support';
-  const APP_BUILD_VERSION = 'v366';
+  const APP_BUILD_VERSION = 'v367';
   const isFeature = (name) =>
     !(window.ThreadsConfig && typeof window.ThreadsConfig.isFeatureEnabled === 'function')
       ? true
@@ -1554,6 +1554,46 @@
     return Boolean(el.threadView && el.threadView.classList.contains('composer-expanded'));
   }
 
+  async function persistDraftInlineItem(threadId, item) {
+    if (!threadId || !item || !item.id || !item.file || !window.ThreadsStorage) return;
+    const meta = {
+      id: item.id,
+      name: item.name || 'image.png',
+      mime: item.mime || 'image/png',
+      size: item.size || item.file.size || 0,
+      kind: item.kind || 'image',
+      inline: true,
+      ...(item.drawingData ? { drawingData: item.drawingData } : {}),
+    };
+    await window.ThreadsStorage.saveMedia(meta, item.file);
+    if (!state.draftMedia || typeof state.draftMedia !== 'object') state.draftMedia = {};
+    const list = Array.isArray(state.draftMedia[threadId]) ? [...state.draftMedia[threadId]] : [];
+    const idx = list.findIndex((m) => m && m.id === meta.id);
+    if (idx >= 0) list[idx] = meta;
+    else list.push(meta);
+    state.draftMedia[threadId] = list;
+    await persistState();
+  }
+
+  async function hydrateDraftMedia(threadId) {
+    if (!threadId || !state.draftMedia || !Array.isArray(state.draftMedia[threadId])) return;
+    const list = state.draftMedia[threadId];
+    if (list.length === 0 || !window.ThreadsStorage || !window.ThreadsMediaController) return;
+    let restoredAny = false;
+    for (const meta of list) {
+      if (!meta || !meta.id) continue;
+      const blob = await window.ThreadsStorage.getMediaBlob(meta.id);
+      if (blob) {
+        window.ThreadsMediaController.restorePendingInlineItem(meta, blob);
+        restoredAny = true;
+      }
+    }
+    if (restoredAny && state.activeThreadId === threadId) {
+      renderComposerPreview();
+      updateComposerInlineMediaBar();
+    }
+  }
+
   function updateComposerInlineMediaBar() {
     if (!el.composerInlineMediaBar) return;
     if (!isComposerExpanded() || !el.messageInput || !window.ThreadsDomain.extractMediaIdAtCursor) {
@@ -1567,18 +1607,22 @@
       el.composerInlineMediaBar.replaceChildren();
       return;
     }
+    const thread = getActiveThread();
     const pendingList = window.ThreadsMediaController ? window.ThreadsMediaController.getPendingAttachments() : [];
     const pendingItem = pendingList.find((p) => p && p.id === mediaId && p.kind === 'image') || null;
     let editMsg = null;
     let editAtt = null;
+    let draftMeta = null;
     if (!pendingItem && editingMessageId) {
-      const thread = getActiveThread();
       editMsg = thread && thread.messages ? thread.messages.find((m) => m.id === editingMessageId) : null;
       editAtt = editMsg && Array.isArray(editMsg.attachments)
         ? editMsg.attachments.find((a) => a && a.id === mediaId && a.kind === 'image')
         : null;
+    } else if (!pendingItem && thread && state.draftMedia && Array.isArray(state.draftMedia[thread.id])) {
+      draftMeta = state.draftMedia[thread.id].find((m) => m && m.id === mediaId && (m.kind || 'image') === 'image') || null;
+      if (draftMeta) hydrateDraftMedia(thread.id);
     }
-    const target = pendingItem || editAtt;
+    const target = pendingItem || editAtt || draftMeta;
     if (!target) {
       el.composerInlineMediaBar.hidden = true;
       el.composerInlineMediaBar.replaceChildren();
@@ -1586,15 +1630,28 @@
     }
 
     el.composerInlineMediaBar.replaceChildren();
+    const reqId = `${Date.now()}-${Math.random()}`;
+    el.composerInlineMediaBar.dataset.reqId = reqId;
     const info = document.createElement('div');
     info.className = 'inline-media-bar-info';
+    const thumb = document.createElement('img');
+    thumb.className = 'inline-media-bar-thumb';
+    thumb.alt = target.name || 'Image';
     if (pendingItem && pendingItem.previewUrl) {
-      const thumb = document.createElement('img');
-      thumb.className = 'inline-media-bar-thumb';
       thumb.src = pendingItem.previewUrl;
-      thumb.alt = target.name || 'Image';
-      info.appendChild(thumb);
+    } else {
+      thumb.hidden = true;
+      if (typeof window.__threadsResolveMedia === 'function') {
+        Promise.resolve(window.__threadsResolveMedia(target.id))
+          .then((resolved) => {
+            if (!resolved || el.composerInlineMediaBar.dataset.reqId !== reqId) return;
+            thumb.src = resolved;
+            thumb.hidden = false;
+          })
+          .catch(() => {});
+      }
     }
+    info.appendChild(thumb);
     const label = document.createElement('span');
     label.className = 'inline-media-bar-label';
     label.textContent = target.name || 'Image';
@@ -1675,6 +1732,7 @@
       }
       const item = window.ThreadsMediaController.addPendingInlineFile(file);
       if (!item) continue;
+      if (!editingMessageId) await persistDraftInlineItem(thread.id, item);
       let dimTag = '';
       try {
         const bmp = typeof createImageBitmap === 'function' ? await createImageBitmap(file) : null;
@@ -1733,9 +1791,11 @@
       return;
     }
     window.ThreadsDrawing.open({
-      onSave: (file, drawingData) => {
+      onSave: async (file, drawingData) => {
         const item = window.ThreadsMediaController.addPendingInlineFile(file, drawingData);
         if (!item) return;
+        const thread = getActiveThread();
+        if (thread && !editingMessageId) await persistDraftInlineItem(thread.id, item);
         const cur = el.messageInput.value || '';
         const selStart = typeof el.messageInput.selectionStart === 'number' ? el.messageInput.selectionStart : cur.length;
         const selEnd = typeof el.messageInput.selectionEnd === 'number' ? el.messageInput.selectionEnd : cur.length;
@@ -1819,6 +1879,7 @@
     resizeComposer();
     updateSendButton();
     renderComposerPreview();
+    if (id) hydrateDraftMedia(id);
   }
 
   function saveComposerDraft() {
@@ -1826,13 +1887,31 @@
     const val = el.messageInput.value || '';
     if (!state.drafts) state.drafts = {};
     const prev = state.drafts[draftThreadId] || '';
+    let changed = false;
     if (val.trim()) {
-      if (prev === val) return;
-      state.drafts[draftThreadId] = val;
+      if (prev !== val) {
+        state.drafts[draftThreadId] = val;
+        changed = true;
+      }
+      if (state.draftMedia && Array.isArray(state.draftMedia[draftThreadId])) {
+        const filtered = state.draftMedia[draftThreadId].filter((m) => m && val.includes(`(media:${m.id})`));
+        if (filtered.length !== state.draftMedia[draftThreadId].length) {
+          if (filtered.length > 0) state.draftMedia[draftThreadId] = filtered;
+          else delete state.draftMedia[draftThreadId];
+          changed = true;
+        }
+      }
     } else {
-      if (!prev) return;
-      delete state.drafts[draftThreadId];
+      if (prev) {
+        delete state.drafts[draftThreadId];
+        changed = true;
+      }
+      if (state.draftMedia && state.draftMedia[draftThreadId]) {
+        delete state.draftMedia[draftThreadId];
+        changed = true;
+      }
     }
+    if (!changed) return;
     clearTimeout(draftSaveTimer);
     draftSaveTimer = setTimeout(() => persistState(), 700);
   }
@@ -2878,6 +2957,7 @@
 
     el.messageInput.value = '';
     if (state.drafts) delete state.drafts[thread.id];
+    if (state.draftMedia) delete state.draftMedia[thread.id];
     if (isLedger) {
       el.ledgerAmount.value = '';
       el.ledgerRef.value = '';
@@ -2929,6 +3009,7 @@
     resizeComposer();
     updateSendButton();
     renderComposerPreview();
+    if (draftThreadId) hydrateDraftMedia(draftThreadId);
   }
 
   async function deleteMessage(messageId) {
@@ -5643,7 +5724,10 @@
       getActiveThreadTab: () => activeThreadTab,
       setActiveThreadTab,
       updateSendButton,
-      onPendingMediaUpdated: () => {
+      onPendingMediaUpdated: (item) => {
+        if (item && item.inline && !editingMessageId && state.activeThreadId) {
+          persistDraftInlineItem(state.activeThreadId, item).catch(() => {});
+        }
         renderComposerPreview();
         updateComposerInlineMediaBar();
       },
