@@ -7,7 +7,7 @@
     'https://threads-zk-relay.xthreads.workers.dev';
   const DEV_FEEDBACK_FALLBACK_FP = 'f715-8b0d-5ca2';
   const DEV_FEEDBACK_NAME = 'Threads Support';
-  const APP_BUILD_VERSION = 'v344';
+  const APP_BUILD_VERSION = 'v345';
   const MAX_CAPTURED_JS_ERRORS = 3;
   const recentJsErrors = [];
 
@@ -242,7 +242,6 @@
   let publishConfig = null;
   let syncConfig = null;
   let syncPollTimer = null;
-  let syncInFlight = false;
   let publishMode = 'public'; // 'public' | 'private'
   let composerKind = 'message'; // 'message' | 'ledger' | 'decision'
   let ledgerDirection = 'in'; // 'in' | 'out'
@@ -625,12 +624,8 @@
     isFirstListingNode,
   } = window.ThreadsDomain;
 
-  async function persistState() {
-    try {
-      await window.ThreadsStorage.saveState(state);
-    } catch {
-      showToast('Could not save locally (storage restricted or locked).');
-    }
+  function persistState() {
+    return engine.persistState();
   }
 
   function revokeRenderedUrls() {
@@ -668,6 +663,86 @@
 
   // ---------- Formatting Helpers ----------
   const showToast = window.ThreadsUI.createToaster(el.toast);
+
+  const engine = window.ThreadsEngine.createEngine({
+    storage: window.ThreadsStorage,
+    getState: () => state,
+    setState: (next) => {
+      state = next;
+    },
+    getIdentity: () => signingIdentity,
+    setIdentity: (next) => {
+      signingIdentity = next;
+    },
+    getRelayUrl: () => getEffectiveRelayUrl(),
+    getColors: () => COLORS,
+    seenDmStore: {
+      get: () => {
+        try {
+          const parsed = JSON.parse(localStorage.getItem('threads_dm_seen_v1') || '[]');
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
+      },
+      set: (ids) => {
+        try {
+          localStorage.setItem('threads_dm_seen_v1', JSON.stringify(ids));
+        } catch {
+          // ignore
+        }
+      },
+    },
+    isThreadVisible: (threadId) =>
+      threadId === state.activeThreadId &&
+      document.visibilityState === 'visible' &&
+      el.app.getAttribute('data-view') === 'chat',
+    onPeerMessage: (targetFp, thread) => {
+      if (window.ThreadsCall && typeof window.ThreadsCall.notifyPeerMessage === 'function') {
+        window.ThreadsCall.notifyPeerMessage(targetFp, thread);
+      }
+    },
+    onPollCalls: () => {
+      if (window.ThreadsCall) window.ThreadsCall.pollIncomingCalls();
+    },
+    onEvent: (ev) => {
+      if (!ev || !ev.type) return;
+      if (ev.type === 'storageError') {
+        showToast(ev.message);
+      } else if (ev.type === 'rekeyUpdated') {
+        if (ev.thread && state.activeThreadId === ev.thread.id) {
+          renderActiveThread({ scrollToBottom: true });
+        }
+        showToast(`🔐 Group "${(ev.thread && ev.thread.title) || 'Group'}" encryption key updated`, 4000);
+      } else if (ev.type === 'incomingDm' && ev.thread) {
+        showToast(
+          ev.isGroup
+            ? `👥 Added to group "${ev.thread.title}"`
+            : `💬 New message from ${(ev.thread.contactMeta && ev.thread.contactMeta.name) || 'Contact'}`,
+          4500
+        );
+      } else if (ev.type === 'introListed') {
+        showToast(`✓ Profile verified & listed by ${ev.coordinatorName}!`, 5000);
+      } else if (ev.type === 'syncComplete') {
+        if (ev.anyChanged) {
+          updateDocumentTitleUnread();
+          renderThreadList();
+          if (ev.activeUpdated) {
+            renderActiveThread({ scrollToBottom: true });
+          }
+        }
+        for (const r of ev.replies || []) {
+          if (!r.isOpenAndVisible) {
+            notifyIncomingReply(r.thread, r.addedMsgs);
+          } else {
+            showToast(`New verified ${r.addedCount === 1 ? 'reply' : 'replies'} synced!`);
+          }
+        }
+      } else if (ev.type === 'syncError' && !ev.silent) {
+        showToast(ev.message || 'Live sync pull failed');
+      }
+    },
+  });
 
   function updatePrivacyIndicators() {
     const encrypted = window.ThreadsStorage.isEncryptionEnabled();
@@ -770,39 +845,27 @@
   }
 
   async function blockContact(fp, name) {
-    const norm = normalizeFp(fp);
-    if (!norm) return;
-    const list = getBlockedContacts();
-    const label = String(name || norm).slice(0, 80);
-    if (!list.some((b) => b && normalizeFp(b.fp) === norm)) {
-      list.push({ fp: norm, name: label, blockedAt: Date.now() });
-    }
-    await persistState();
+    const res = await engine.blockContact(fp, name);
+    if (!res) return;
     updateBlockedContactsMenu();
     renderThreadList();
     const active = getActiveThread();
-    if (active && getThreadContactFp(active) === norm) {
+    if (active && getThreadContactFp(active) === res.fp) {
       renderActiveThread();
     }
-    showToast(`🚫 Blocked ${label}`);
+    showToast(`🚫 Blocked ${res.name}`);
   }
 
   async function unblockContact(fp) {
-    const norm = normalizeFp(fp);
-    if (!norm) return;
-    const list = getBlockedContacts();
-    const existing = list.find((b) => b && normalizeFp(b.fp) === norm);
-    const label = (existing && existing.name) || norm;
-    state.blockedContacts = list.filter((b) => b && normalizeFp(b.fp) !== norm);
-    await persistState();
+    const res = await engine.unblockContact(fp);
+    if (!res) return;
     updateBlockedContactsMenu();
     renderThreadList();
     const active = getActiveThread();
-    if (active && getThreadContactFp(active) === norm) {
+    if (active && getThreadContactFp(active) === res.fp) {
       renderActiveThread();
     }
-    syncPullAllSyncedThreads({ silent: true });
-    showToast(`✓ Unblocked ${label}`);
+    showToast(`✓ Unblocked ${res.name}`);
   }
 
   async function toggleBlockActiveContact() {
@@ -955,74 +1018,14 @@
     );
     if (!confirmed) return;
 
-    const ident = await ensureIdentity();
-    const myFp = normalizeFp(ident.fingerprint);
-    if (!thread.ownerFp) {
-      thread.ownerFp = getThreadOwnerFp(thread) || myFp;
-    }
-
-    const removed = new Set(
-      (Array.isArray(thread.removedMemberFps) ? thread.removedMemberFps : []).map(normalizeFp).filter(Boolean)
-    );
-    removed.add(normTarget);
-    thread.removedMemberFps = Array.from(removed);
-
-    const remainingFps = collectThreadMembers(thread, myFp)
-      .map((m) => m.fp)
-      .filter((fp) => fp !== myFp && fp !== normTarget);
-    thread.groupMemberFps = remainingFps;
-    thread.deliveredMemberFps = [];
-
-    if (thread.verifiable) {
-      const node = await window.ThreadsChain.createSignedNode({
-        thread,
-        identity: ident,
-        text: `🚫 ${label} (${normTarget}) was removed and the group encryption key was rotated.`,
-        attachments: [],
-        kind: 'system',
-        ledger: null,
-        id: createId(),
-      });
-      thread.messages.push(node);
-      thread.updatedAt = node.createdAt;
-    }
-
-    const relayUrl = getEffectiveRelayUrl();
-    if (thread.sync && relayUrl && window.ThreadsSync) {
-      const newSyncKey = window.ThreadsCrypto.generateSyncKeyB64Url();
-      const newWriteToken = window.ThreadsCrypto.generateSyncKeyB64Url();
-      const newChannelId = await window.ThreadsCrypto.sha256Hex(
-        `threads-zk-channel-v1:${thread.id}:${newSyncKey}:${Date.now()}`
-      );
-      thread.sync = {
-        relayUrl,
-        channelId: newChannelId,
-        syncKey: newSyncKey,
-        writeToken: newWriteToken,
-        readOnly: false,
-        lastVersion: 0,
-      };
-      try {
-        await window.ThreadsSync.pushThread(thread);
-      } catch {
-        // will retry on next sync
-      }
-    }
-
-    thread.contactInvitePending = remainingFps.length > 0;
-    thread.rekeyPending = remainingFps.length > 0;
-    await persistState();
-
-    if (remainingFps.length > 0) {
-      await deliverContactInvite(thread);
-    }
-
-    await renderCollabMembers(thread);
+    const res = await engine.removeGroupMember(thread.id, targetFp, displayName);
+    if (!res) return;
+    await renderCollabMembers(res.thread);
     renderThreadList();
-    if (state.activeThreadId === thread.id) {
+    if (state.activeThreadId === res.thread.id) {
       renderActiveThread({ scrollToBottom: true });
     }
-    showToast(`✓ Removed ${label} & rotated group encryption key`);
+    showToast(`✓ Removed ${res.label} & rotated group encryption key`);
   }
 
   async function leaveGroupThread(thread) {
@@ -1032,51 +1035,15 @@
     );
     if (!confirmed) return;
 
-    const isWritable = !(thread.sync && thread.sync.readOnly) && !(thread.verifiable && thread.sealed);
-    if (isWritable && thread.verifiable) {
-      try {
-        const ident = await ensureIdentity();
-        const myFp = normalizeFp(ident.fingerprint);
-        const myName = (ident.nameConfirmed && ident.displayName) || myFp;
-        const node = await window.ThreadsChain.createSignedNode({
-          thread,
-          identity: ident,
-          text: `👋 ${myName} (${myFp}) left the group.`,
-          attachments: [],
-          kind: 'system',
-          ledger: null,
-          id: createId(),
-        });
-        thread.messages.push(node);
-        thread.updatedAt = node.createdAt;
-        if (thread.sync && window.ThreadsSync) {
-          await window.ThreadsSync.pushThread(thread).catch(() => {});
-        }
-      } catch {
-        // still allow leaving locally even if offline
-      }
-    }
-
     if (el.collabDialog && el.collabDialog.open) {
       el.collabDialog.close();
     }
-
-    const mediaIds = [];
-    for (const m of thread.messages || []) {
-      for (const a of m.attachments || []) {
-        mediaIds.push(a.id);
-      }
-    }
-    await window.ThreadsStorage.deleteMediaBatch(mediaIds);
-
-    state.threads = state.threads.filter((t) => t.id !== thread.id);
-    const next = getSortedFilteredThreads()[0];
-    state.activeThreadId = next ? next.id : null;
+    const res = await engine.leaveGroup(thread.id);
+    if (!res) return;
     cancelEdit();
     clearPendingAttachments();
-    await persistState();
     render();
-    showToast(`✓ Left "${thread.title}"`);
+    showToast(`✓ Left "${res.leftTitle}"`);
   }
 
   async function openCollabDialog() {
@@ -1089,25 +1056,11 @@
   }
 
   async function prepareThreadForCollab(thread, mode) {
-    const ident = await ensureIdentity();
-    if (!thread.verifiable) {
-      await window.ThreadsChain.sealThreadToChain(thread, ident);
-    }
-    if (!thread.ownerFp) {
-      const firstFp = thread.messages[0] && thread.messages[0].author && thread.messages[0].author.fingerprint;
-      thread.ownerFp = String(firstFp || ident.fingerprint || '').toLowerCase();
-    }
-    thread.collabMode = mode === 'append' ? 'append' : 'edit';
-    thread.isGroup = true;
-    const relayUrl = getEffectiveRelayUrl();
-    if (relayUrl && window.ThreadsSync) {
-      await window.ThreadsSync.ensureThreadSyncMeta(thread, relayUrl);
-      await window.ThreadsSync.pushThread(thread);
-    }
-    await persistState();
+    if (!thread) return null;
+    const updated = await engine.prepareThreadForCollab(thread.id, mode);
     restartSyncPolling();
     render();
-    return thread;
+    return updated;
   }
 
   function openAddContactDialog() {
@@ -1140,42 +1093,8 @@
   }
 
   async function createInviteGroupThread(name, memberFps) {
-    const now = Date.now();
-    const ident = await ensureIdentity();
-    const thread = {
-      id: createId(),
-      title: name,
-      color: COLORS[state.threads.length % COLORS.length],
-      pinned: false,
-      verifiable: true,
-      isContact: false,
-      isGroup: true,
-      ownerFp: String((ident && ident.fingerprint) || '').toLowerCase(),
-      groupMemberFps: memberFps,
-      deliveredMemberFps: [],
-      removedMemberFps: [],
-      contactInvitePending: memberFps.length > 0,
-      createdAt: now,
-      updatedAt: now,
-      messages: [],
-      anchors: [],
-    };
-    thread.genesisHash = await window.ThreadsChain.computeGenesisHash(thread);
-    const relayUrl = getEffectiveRelayUrl();
-    if (relayUrl && window.ThreadsSync) {
-      await window.ThreadsSync.ensureThreadSyncMeta(thread, relayUrl);
-      try {
-        await window.ThreadsSync.pushThread(thread);
-      } catch {
-        // will retry on next sync
-      }
-    }
-    state.threads.unshift(thread);
-    await persistState();
+    const thread = await engine.createGroup(name, memberFps);
     restartSyncPolling();
-    if (memberFps.length > 0) {
-      deliverContactInvite(thread).catch(() => { });
-    }
     return thread;
   }
 
@@ -2405,78 +2324,37 @@
     }
   }
 
-  function renameActiveThread(newTitle, newColor) {
+  async function renameActiveThread(newTitle, newColor) {
     const thread = getActiveThread();
     if (!thread) return;
-    if (thread.isContact) {
-      thread.contactMeta = { ...(thread.contactMeta || {}), name: newTitle.trim() };
-    } else {
-      thread.title = newTitle.trim();
-      thread.autoTitle = false;
-    }
-    thread.color = newColor || thread.color;
-    persistState();
+    await engine.renameThread(thread.id, { title: newTitle, color: newColor });
     render();
     showToast('Thread updated');
   }
 
-  function togglePinActiveThread() {
+  async function togglePinActiveThread() {
     const thread = getActiveThread();
     if (!thread) return;
-    thread.pinned = !thread.pinned;
-    persistState();
+    const res = await engine.togglePinThread(thread.id);
+    if (!res) return;
     render();
-    showToast(thread.pinned ? 'Thread pinned' : 'Thread unpinned');
+    showToast(res.pinned ? 'Thread pinned' : 'Thread unpinned');
   }
 
   async function openOrCreateContactThread(targetFp, targetName = 'Contact', { prefill = '' } = {}) {
-    const normFp = String(targetFp || '').trim().toLowerCase();
-    if (!/^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(normFp)) {
-      showToast('Invalid Public ID.');
+    const res = await engine.openOrCreateContact(targetFp, targetName);
+    if (res.error || !res.thread) {
+      if (res.error) showToast(res.error);
       return null;
     }
-    const ident = await ensureIdentity();
-    if (ident && String(ident.fingerprint || '').toLowerCase() === normFp) {
-      showToast('That is your own device Public ID.');
-      return null;
-    }
-    let contactThread = (state.threads || []).find(
-      (th) =>
-        th &&
-        th.isContact &&
-        !th.isGroup &&
-        th.contactMeta &&
-        String(th.contactMeta.publicId || '').trim().toLowerCase() === normFp
-    );
-    if (!contactThread) {
-      const now = Date.now();
-      const safeName = String(targetName || normFp).trim().slice(0, 60) || normFp;
-      contactThread = {
-        id: createId(),
-        title: safeName,
-        color: COLORS[state.threads.length % COLORS.length],
-        pinned: false,
-        verifiable: true,
-        isContact: true,
-        contactInvitePending: true,
-        contactMeta: { name: safeName, publicId: normFp },
-        createdAt: now,
-        updatedAt: now,
-        messages: [],
-        anchors: [],
-      };
-      contactThread.genesisHash = await window.ThreadsChain.computeGenesisHash(contactThread);
-      state.threads.unshift(contactThread);
-      await persistState();
-    }
-    selectThread(contactThread.id);
+    selectThread(res.thread.id);
     if (prefill && el.messageInput && !el.messageInput.value.trim()) {
       el.messageInput.value = prefill;
       resizeComposer();
       updateSendButton();
       requestAnimationFrame(() => el.messageInput.focus());
     }
-    return contactThread;
+    return res.thread;
   }
 
   async function openVouchersPickerDialog(thread) {
@@ -2719,20 +2597,9 @@
       await unlistBrowseListing(thread, { skipConfirm: true });
     }
 
-    const mediaIds = [];
-    for (const m of thread.messages) {
-      for (const a of m.attachments || []) {
-        mediaIds.push(a.id);
-      }
-    }
-    await window.ThreadsStorage.deleteMediaBatch(mediaIds);
-
-    state.threads = state.threads.filter((t) => t.id !== thread.id);
-    const next = getSortedFilteredThreads()[0];
-    state.activeThreadId = next ? next.id : null;
+    await engine.deleteThread(thread.id);
     cancelEdit();
     clearPendingAttachments();
-    await persistState();
     render();
     showToast('Thread deleted');
   }
@@ -2787,102 +2654,34 @@
   async function sendMessageWithAttachments(text, attachmentEntries, options = {}) {
     const thread = getActiveThread();
     if (!thread) return;
-    if (isThreadBlocked(thread)) {
+    let res;
+    try {
+      res = await engine.sendMessage(thread.id, {
+        text,
+        attachmentEntries,
+        kind: options.kind || 'message',
+        ledger: options.ledger || null,
+      });
+    } catch (err) {
+      showToast((err && err.message) || 'Could not send inquiry');
+      return;
+    }
+    if (!res) return;
+    if (res.blocked) {
       showToast('Unblock this contact first to send messages.');
       return;
     }
-
-    // Read-only public thread viewers route messages to the creator's private Donor Inbox
-    // so trolls can never bloat the immutable public hash chain!
-    if (thread.verifiable && thread.sync && thread.sync.readOnly) {
-      const cleanText = String(text || '').trim();
-      if (!cleanText) return;
-      const identity = await ensureIdentity();
-      try {
-        await window.ThreadsSync.sendInboxInquiry(thread, {
-          senderName: identity.displayName || 'Donor',
-          senderFp: identity.fingerprint || '',
-          text: cleanText,
-          createdAt: Date.now(),
-        });
-        thread.participated = true;
-        thread.joinedAsViewer = false;
-        await persistState();
-        renderThreadList();
-        showToast('✓ Sent privately to the creator\'s Donor Inbox (public chain stays clean)!', 5000);
-      } catch (err) {
-        showToast((err && err.message) || 'Could not send inquiry');
-      }
+    if (res.empty) return;
+    if (res.routedToInbox) {
+      renderThreadList();
+      showToast('✓ Sent privately to the creator\'s Donor Inbox (public chain stays clean)!', 5000);
       return;
     }
+    splitNewDraft = false;
+    splitNodeId = res.message ? res.message.id : null;
 
-    const savedMeta = [];
-    for (const entry of attachmentEntries) {
-      if (thread.verifiable) {
-        entry.meta.sha256 = await window.ThreadsCrypto.sha256BlobHex(entry.blob);
-      }
-      await window.ThreadsStorage.saveMedia(entry.meta, entry.blob);
-      savedMeta.push(entry.meta);
-    }
-
-    if (thread.verifiable) {
-      const identity = await ensureIdentity();
-      if (!identity.nameConfirmed && (!identity.displayName || identity.displayName === 'Me')) {
-        const extractedName = parseLabeledField(text, [
-          /^School\s*\/\s*Organization[^:]*:\s*(.+)$/i,
-          /^Seller\s*\/\s*Teacher[^:]*:\s*(.+)$/i,
-          /^Circle\s*\/\s*Cooperative[^:]*:\s*(.+)$/i,
-          /^(?:Your\s+)?Name[^:]*:\s*(.+)$/i,
-        ]);
-        if (extractedName) {
-          identity.displayName = extractedName.slice(0, 40);
-          identity.nameConfirmed = true;
-          signingIdentity = identity;
-          await window.ThreadsStorage.saveIdentity(signingIdentity);
-        }
-      }
-      const node = await window.ThreadsChain.createSignedNode({
-        thread,
-        identity,
-        text,
-        attachments: savedMeta,
-        kind: options.kind || 'message',
-        ledger: options.ledger || null,
-        id: createId(),
-      });
-      thread.messages.push(node);
-      splitNewDraft = false;
-      splitNodeId = node.id;
-      thread.updatedAt = node.createdAt;
-      thread.participated = true;
-      thread.joinedAsViewer = false;
-    } else {
-      const now = Date.now();
-      const newMsg = {
-        id: createId(),
-        text,
-        createdAt: now,
-        ...(savedMeta.length > 0 ? { attachments: savedMeta } : {}),
-      };
-      thread.messages.push(newMsg);
-      splitNewDraft = false;
-      splitNodeId = newMsg.id;
-      if (thread.autoTitle) {
-        const firstLine = (text || '').split(/\r?\n/)[0].trim();
-        if (firstLine) {
-          thread.title = firstLine.length > 42 ? `${firstLine.slice(0, 42).trim()}…` : firstLine;
-          thread.autoTitle = false;
-        }
-      }
-      thread.updatedAt = now;
-    }
-    await persistState();
-    if (thread.verifiable && thread.listingCategory && !thread.listedOnBoard && !thread.pendingIntroItem) {
+    if (res.needsAutoList) {
       await autoListThreadOnBrowseBoard(thread, text);
-    } else if ((thread.isContact || thread.isGroup) && thread.contactInvitePending) {
-      await deliverContactInvite(thread);
-    } else if (thread.verifiable && thread.sync) {
-      syncPushThread(thread);
     }
 
     // Auto-update the thread's live GitHub Pages webpage whenever a new node is appended
@@ -2926,27 +2725,12 @@
   }
 
   async function castSignedVote(thread, motionId, choice) {
-    if (!thread || !thread.verifiable || thread.sealed || (thread.sync && thread.sync.readOnly)) return;
-    const cleanChoice = String(choice || '').trim().slice(0, 60);
-    if (!cleanChoice) return;
+    if (!thread) return;
     try {
-      const ident = await ensureIdentity();
-      const node = await window.ThreadsChain.createSignedNode({
-        thread,
-        identity: ident,
-        kind: 'vote',
-        text: `VOTE:${cleanChoice}`,
-        revises: motionId,
-        attachments: [],
-        ledger: null,
-        id: createId(),
-      });
-      thread.messages.push(node);
-      thread.updatedAt = node.createdAt;
-      await persistState();
-      if (thread.sync && !thread.sync.readOnly) syncPushThread(thread);
-      renderMessages(thread, { scrollToBottom: false });
-      showToast(`✓ Signed vote recorded: ${cleanChoice}`);
+      const res = await engine.castVote(thread.id, motionId, choice);
+      if (!res) return;
+      renderMessages(res.thread, { scrollToBottom: false });
+      showToast(`✓ Signed vote recorded: ${res.choice}`);
     } catch (err) {
       showToast((err && err.message) || 'Could not record vote.');
     }
@@ -2959,16 +2743,10 @@
       thread.quorumSize ? String(thread.quorumSize) : ''
     );
     if (raw === null) return;
-    const n = parseInt(raw.trim(), 10);
-    if (Number.isFinite(n) && n > 0) {
-      thread.quorumSize = n;
-    } else {
-      delete thread.quorumSize;
-    }
-    await persistState();
-    if (thread.sync && !thread.sync.readOnly) syncPushThread(thread);
-    renderMessages(thread, { scrollToBottom: false });
-    showToast(thread.quorumSize ? `Quorum set to ${thread.quorumSize}` : 'Quorum cleared');
+    const res = await engine.setQuorum(thread.id, parseInt(raw.trim(), 10));
+    if (!res) return;
+    renderMessages(res.thread, { scrollToBottom: false });
+    showToast(res.quorumSize ? `Quorum set to ${res.quorumSize}` : 'Quorum cleared');
   }
 
   async function checkBrowseListingEditable(thread, nodeId) {
@@ -3414,19 +3192,9 @@
     if (!window.confirm('Delete this message? This cannot be undone.')) return;
     if (editingMessageId === messageId) cancelEdit();
 
-    const target = thread.messages.find((m) => m.id === messageId);
-    if (target && Array.isArray(target.attachments)) {
-      await window.ThreadsStorage.deleteMediaBatch(target.attachments.map((a) => a.id));
-    }
-
-    thread.messages = thread.messages.filter((m) => m.id !== messageId);
-    if (Array.isArray(thread.starredIds)) {
-      thread.starredIds = thread.starredIds.filter((id) => id !== messageId);
-      if (thread.starredIds.length === 0) filterStarredOnly = false;
-    }
-    const last = thread.messages[thread.messages.length - 1];
-    thread.updatedAt = last ? last.createdAt : thread.createdAt;
-    await persistState();
+    const res = await engine.deleteMessage(thread.id, messageId);
+    if (!res) return;
+    if (res.emptyStars) filterStarredOnly = false;
     renderThreadList();
     renderActiveThread({ scrollToBottom: false });
     showToast('Message deleted');
@@ -3434,24 +3202,15 @@
 
   async function toggleStarMessage(thread, msgId) {
     if (!thread || !msgId) return;
-    const list = Array.isArray(thread.starredIds) ? thread.starredIds : [];
-    const idx = list.indexOf(msgId);
-    let starred = false;
-    if (idx === -1) {
-      list.push(msgId);
-      starred = true;
-    } else {
-      list.splice(idx, 1);
-    }
-    thread.starredIds = list;
-    if (list.length === 0) filterStarredOnly = false;
-    await persistState();
+    const res = await engine.toggleStarMessage(thread.id, msgId);
+    if (!res) return;
+    if (res.count === 0) filterStarredOnly = false;
     if (el.filterStarredBtn) {
-      el.filterStarredBtn.hidden = list.length === 0;
+      el.filterStarredBtn.hidden = res.count === 0;
       el.filterStarredBtn.setAttribute('aria-pressed', filterStarredOnly ? 'true' : 'false');
     }
-    renderMessages(thread, { scrollToBottom: false });
-    showToast(starred ? '★ Node starred' : 'Star removed');
+    renderMessages(res.thread, { scrollToBottom: false });
+    showToast(res.starred ? '★ Node starred' : 'Star removed');
   }
 
   async function copyMessage(text) {
@@ -3958,50 +3717,12 @@
   }
 
   // ---------- Signing Identity & Verifiable Chain ----------
-  let pubKeyRegisteredFp = '';
-
   function registerMyPubKey(ident) {
-    if (!ident || !ident.fingerprint || !ident.encPublicJwk) return;
-    const fp = ident.fingerprint.toLowerCase();
-    if (pubKeyRegisteredFp === fp) return;
-    const relayUrl = getEffectiveRelayUrl();
-    if (!relayUrl) return;
-    pubKeyRegisteredFp = fp;
-    fetch(`${relayUrl.replace(/\/+$/, '')}/pubkey/${encodeURIComponent(fp)}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ encPublicJwk: ident.encPublicJwk }),
-    }).catch(() => {
-      pubKeyRegisteredFp = '';
-    });
+    return engine.registerMyPubKey(ident);
   }
 
-  async function ensureIdentity() {
-    let changed = false;
-    if (!signingIdentity) {
-      const saved = await window.ThreadsStorage.getIdentity();
-      if (saved) {
-        signingIdentity = saved;
-      } else {
-        signingIdentity = await window.ThreadsCrypto.generateSigningIdentity('');
-        signingIdentity.displayName = signingIdentity.fingerprint;
-        changed = true;
-      }
-    }
-    if (!signingIdentity.nameConfirmed && (!signingIdentity.displayName || signingIdentity.displayName === 'Me')) {
-      signingIdentity = { ...signingIdentity, displayName: signingIdentity.fingerprint };
-      changed = true;
-    }
-    if (!signingIdentity.encPublicJwk || !signingIdentity.encPrivateJwk) {
-      const kp = await window.ThreadsCrypto.generateEncryptionKeyPair();
-      signingIdentity = { ...signingIdentity, ...kp };
-      changed = true;
-    }
-    if (changed) {
-      await window.ThreadsStorage.saveIdentity(signingIdentity);
-    }
-    registerMyPubKey(signingIdentity);
-    return signingIdentity;
+  function ensureIdentity() {
+    return engine.ensureIdentity();
   }
 
   async function requireNamedIdentity(onReady) {
@@ -5019,14 +4740,14 @@
   async function toggleMuteActiveThread() {
     const thread = getActiveThread();
     if (!thread) return;
-    thread.muted = !thread.muted;
-    await persistState();
+    const res = await engine.toggleMuteThread(thread.id);
+    if (!res) return;
     syncMutedChannelsToPushCache();
     updateDocumentTitleUnread();
     renderThreadList();
     renderActiveThread();
     showToast(
-      thread.muted
+      res.muted
         ? '🔕 Notifications muted for this thread'
         : '🔔 Notifications unmuted for this thread'
     );
@@ -5078,276 +4799,12 @@
     }
   }
 
-  async function deliverContactInvite(thread) {
-    if (!thread) return false;
-    const rawTargets =
-      Array.isArray(thread.supportDeviceFps) && thread.supportDeviceFps.length > 0
-        ? thread.supportDeviceFps
-        : thread.isGroup
-          ? (Array.isArray(thread.groupMemberFps) ? thread.groupMemberFps : [])
-          : (thread.isContact && thread.contactMeta && thread.contactMeta.publicId ? [thread.contactMeta.publicId] : []);
-    const delivered = new Set(Array.isArray(thread.deliveredMemberFps) ? thread.deliveredMemberFps : []);
-    const validAll = Array.from(
-      new Set(
-        rawTargets
-          .join(',')
-          .toLowerCase()
-          .match(/[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}/g) || []
-      )
-    );
-    const targets = validAll.filter((fp) => !delivered.has(fp));
-    if (targets.length === 0) {
-      thread.contactInvitePending = false;
-      return false;
-    }
-    const relayUrl = getEffectiveRelayUrl();
-    if (!relayUrl || !window.ThreadsSync || !window.ThreadsCrypto.encryptForPublicKey) return false;
-
-    try {
-      const ident = await ensureIdentity();
-      if (!thread.verifiable) {
-        thread.verifiable = true;
-        if (!thread.genesisHash) thread.genesisHash = await window.ThreadsChain.computeGenesisHash(thread);
-        thread.anchors = thread.anchors || [];
-      }
-      await window.ThreadsSync.ensureThreadSyncMeta(thread, relayUrl);
-      if (!thread.sync.lastVersion) {
-        try {
-          await window.ThreadsSync.pushThread(thread);
-        } catch {
-          // Do not block /pubkey + /dm delivery if initial push hits a transient error/429
-        }
-        await persistState();
-      }
-
-      let sentCount = 0;
-      for (const targetFp of targets) {
-        try {
-          const pkRes = await fetch(`${relayUrl.replace(/\/+$/, '')}/pubkey/${encodeURIComponent(targetFp)}`, {
-            cache: 'no-store',
-          });
-          if (!pkRes.ok) continue;
-          const pkData = await pkRes.json();
-          if (!pkData || !pkData.encPublicJwk) continue;
-
-          if (!thread.sync.lastVersion) {
-            try {
-              await window.ThreadsSync.pushThread(thread);
-            } catch {
-              // continue sending invite envelope so peer gets the channel details
-            }
-          }
-
-          const envelope = await window.ThreadsCrypto.encryptForPublicKey(pkData.encPublicJwk, {
-            relayUrl: thread.sync.relayUrl,
-            channelId: thread.sync.channelId,
-            syncKey: thread.sync.syncKey,
-            writeToken: thread.sync.writeToken,
-            senderName: ident.displayName || ident.fingerprint || 'Contact',
-            senderFp: ident.fingerprint,
-            threadId: thread.id,
-            isGroup: Boolean(thread.isGroup),
-            ...(thread.rekeyPending ? { rekey: true } : {}),
-            ...(thread.collabMode ? { collabMode: thread.collabMode } : {}),
-            ...(thread.ownerFp ? { ownerFp: thread.ownerFp } : {}),
-          });
-          const dmRes = await fetch(`${relayUrl.replace(/\/+$/, '')}/dm/${encodeURIComponent(targetFp)}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ envelope }),
-          });
-          if (dmRes.ok) {
-            delivered.add(targetFp);
-            sentCount += 1;
-            if (window.ThreadsCall && typeof window.ThreadsCall.notifyPeerMessage === 'function') {
-              window.ThreadsCall.notifyPeerMessage(targetFp, thread);
-            }
-          }
-        } catch {
-          // retry remaining targets on next poll
-        }
-      }
-      thread.deliveredMemberFps = Array.from(delivered);
-      thread.contactInvitePending = validAll.some((fp) => !delivered.has(fp));
-      if (!thread.contactInvitePending) thread.rekeyPending = false;
-      await persistState();
-      return sentCount > 0;
-    } catch {
-      return false;
-    }
+  function deliverContactInvite(thread) {
+    return engine.deliverContactInvite(thread);
   }
 
-  async function pollIncomingDms() {
-    const relayUrl = getEffectiveRelayUrl();
-    if (!relayUrl || !window.ThreadsSync || !window.ThreadsCrypto.decryptWithPrivateKey) return false;
-    let ident;
-    try {
-      ident = await ensureIdentity();
-    } catch {
-      return false;
-    }
-    if (!ident || !ident.fingerprint || !ident.encPrivateJwk) return false;
-
-    const myFp = ident.fingerprint.toLowerCase();
-    const SEEN_KEY = 'threads_dm_seen_v1';
-    let seen = [];
-    try {
-      seen = JSON.parse(localStorage.getItem(SEEN_KEY) || '[]');
-      if (!Array.isArray(seen)) seen = [];
-    } catch {
-      seen = [];
-    }
-    const seenSet = new Set(seen);
-
-    let items = [];
-    try {
-      const res = await fetch(`${relayUrl.replace(/\/+$/, '')}/dm/${encodeURIComponent(myFp)}?_=${Date.now()}`, {
-        cache: 'no-store',
-      });
-      if (!res.ok) return false;
-      const data = await res.json();
-      items = Array.isArray(data && data.items) ? data.items : [];
-    } catch {
-      return false;
-    }
-
-    let addedAny = false;
-    for (const item of items) {
-      if (!item || !item.id || seenSet.has(item.id) || !item.envelope) continue;
-      seenSet.add(item.id);
-      try {
-        const payload = await window.ThreadsCrypto.decryptWithPrivateKey(ident.encPrivateJwk, item.envelope);
-        if (!payload || !payload.channelId || !payload.syncKey) continue;
-        const senderFp = normalizeFp(payload.senderFp);
-        if (senderFp && isContactBlocked(senderFp)) continue;
-        const already = state.threads.find(
-          (th) => th && (th.id === payload.threadId || (th.sync && th.sync.channelId === payload.channelId))
-        );
-        if (already) {
-          if (payload.rekey === true) {
-            const expectedOwner = getThreadOwnerFp(already);
-            if (!senderFp || (expectedOwner && senderFp !== expectedOwner)) continue;
-            already.sync = {
-              relayUrl: payload.relayUrl || relayUrl,
-              channelId: payload.channelId,
-              syncKey: payload.syncKey,
-              writeToken: payload.writeToken || '',
-              readOnly: false,
-              lastVersion: 0,
-            };
-            if (payload.ownerFp && !already.ownerFp) {
-              already.ownerFp = normalizeFp(payload.ownerFp);
-            }
-            const pullRes = await window.ThreadsSync.pullThread(already);
-            if (pullRes && pullRes.bundle && pullRes.bundle.thread) {
-              const mergedCheck = await window.ThreadsChain.validateIncomingSignedThread(
-                pullRes.bundle,
-                state.threads
-              );
-              await saveIncomingBundleMedia(pullRes.bundle.media || []);
-              const nextThread = mergedCheck.thread || already;
-              nextThread.sync = {
-                ...already.sync,
-                lastVersion: pullRes.version || 0,
-              };
-              if (Array.isArray(pullRes.bundle.thread.removedMemberFps)) {
-                nextThread.removedMemberFps = pullRes.bundle.thread.removedMemberFps;
-              }
-              if (Array.isArray(pullRes.bundle.thread.groupMemberFps)) {
-                nextThread.groupMemberFps = pullRes.bundle.thread.groupMemberFps;
-              }
-              if (already.muted) nextThread.muted = true;
-              state.threads = state.threads.map((t) => (t.id === nextThread.id ? nextThread : t));
-              if (state.activeThreadId === nextThread.id) {
-                renderActiveThread({ scrollToBottom: true });
-              }
-            }
-            addedAny = true;
-            showToast(`🔐 Group "${already.title}" encryption key updated`, 4000);
-          }
-          continue;
-        }
-        if (payload.rekey === true) continue;
-
-        const pullRes = await window.ThreadsSync.pullThread({
-          verifiable: true,
-          sync: {
-            relayUrl: payload.relayUrl || relayUrl,
-            channelId: payload.channelId,
-            syncKey: payload.syncKey,
-            writeToken: payload.writeToken || '',
-            lastVersion: 0,
-          },
-        });
-        if (!pullRes || !pullRes.bundle || !pullRes.bundle.thread) continue;
-        const validated = await window.ThreadsChain.validateIncomingSignedThread(pullRes.bundle, state.threads);
-        await saveIncomingBundleMedia(pullRes.bundle.media || []);
-        const incoming = validated.thread;
-        if (payload.isGroup) {
-          incoming.isGroup = true;
-          incoming.isContact = false;
-        } else {
-          incoming.isContact = true;
-          incoming.contactMeta = {
-            name: senderFp || 'Unknown Contact',
-            publicId: senderFp,
-          };
-        }
-        if (payload.collabMode === 'append' || payload.collabMode === 'edit') {
-          incoming.collabMode = payload.collabMode;
-        }
-        if (payload.ownerFp) {
-          incoming.ownerFp = String(payload.ownerFp).toLowerCase();
-        }
-        incoming.sync = {
-          relayUrl: payload.relayUrl || relayUrl,
-          channelId: payload.channelId,
-          syncKey: payload.syncKey,
-          writeToken: payload.writeToken || '',
-          readOnly: false,
-          lastVersion: pullRes.version || 0,
-        };
-        incoming.unreadCount = (incoming.messages || []).length || 1;
-        if (!payload.isGroup && senderFp) {
-          const stubIdx = state.threads.findIndex(
-            (th) =>
-              th &&
-              th.isContact &&
-              !th.sync &&
-              (!th.messages || th.messages.length === 0) &&
-              th.contactMeta &&
-              String(th.contactMeta.publicId || '').toLowerCase() === senderFp
-          );
-          if (stubIdx !== -1) {
-            const stub = state.threads[stubIdx];
-            if (stub.contactMeta && stub.contactMeta.name) {
-              incoming.contactMeta.name = stub.contactMeta.name;
-            }
-            if (state.activeThreadId === stub.id) {
-              state.activeThreadId = incoming.id;
-            }
-            state.threads.splice(stubIdx, 1);
-          }
-        }
-        state.threads.unshift(incoming);
-        addedAny = true;
-        showToast(
-          payload.isGroup
-            ? `👥 Added to group "${incoming.title}"`
-            : `💬 New message from ${incoming.contactMeta.name}`,
-          4500
-        );
-      } catch {
-        // ignore undecryptable envelopes
-      }
-    }
-
-    try {
-      localStorage.setItem(SEEN_KEY, JSON.stringify(Array.from(seenSet).slice(-100)));
-    } catch {
-      // ignore
-    }
-    return addedAny;
+  function pollIncomingDms() {
+    return engine.pollIncomingDms();
   }
 
   function restartSyncPolling() {
@@ -5359,198 +4816,16 @@
     }, 3500);
   }
 
-  async function saveIncomingBundleMedia(mediaList) {
-    for (const item of mediaList || []) {
-      if (!item || !item.id || !item.base64) continue;
-      const exists = await window.ThreadsStorage.getMediaBlob(item.id);
-      if (exists) continue;
-      const bytes = window.ThreadsCrypto.base64ToBytes(item.base64);
-      const blob = new Blob([bytes], { type: item.mime || 'application/octet-stream' });
-      await window.ThreadsStorage.saveMedia(item, blob);
-    }
+  function saveIncomingBundleMedia(mediaList) {
+    return engine.saveIncomingBundleMedia(mediaList);
   }
 
-  async function syncPushThread(thread) {
-    if (!thread || !thread.verifiable || !thread.sync || !window.ThreadsSync) return;
-    try {
-      const res = await window.ThreadsSync.pushThread(thread);
-      if (res && res.conflict) {
-        await syncPullAllSyncedThreads({ silent: false });
-      } else if (res && res.ok) {
-        await persistState();
-      }
-    } catch {
-      // Non-fatal if offline; local copy is always safely persisted in IndexedDB
-    }
+  function syncPushThread(thread) {
+    return engine.syncPushThread(thread);
   }
 
-  async function syncPullAllSyncedThreads({ silent = true } = {}) {
-    if (syncInFlight || !window.ThreadsSync) return;
-    const syncedThreads = (state.threads || [])
-      .filter((th) => th.verifiable && th.sync && !isThreadBlocked(th))
-      .sort((a, b) => (a.id === state.activeThreadId ? -1 : b.id === state.activeThreadId ? 1 : 0));
-    const pendingContacts = (state.threads || []).filter(
-      (th) =>
-        (th.isContact || th.isGroup) &&
-        th.contactInvitePending &&
-        !isThreadBlocked(th) &&
-        (th.isGroup || (th.messages || []).length > 0)
-    );
-
-    syncInFlight = true;
-    try {
-      let anyChanged = false;
-      let activeUpdated = false;
-
-      for (const pc of pendingContacts) {
-        const ok = await deliverContactInvite(pc);
-        if (ok) anyChanged = true;
-      }
-
-      if (await pollIncomingDms()) {
-        anyChanged = true;
-      }
-
-      if (window.ThreadsCall) {
-        window.ThreadsCall.pollIncomingCalls();
-      }
-
-      for (const thread of syncedThreads) {
-        try {
-          // Check if an awaiting intro profile was approved & published by the Trusted Coordinator
-          // (Coordinator only received a one-shot snapshot, never the private thread's syncKey)
-          if (
-            thread.listingCategory === 'intro' &&
-            thread.pendingIntroItem &&
-            !thread.listedOnBoard &&
-            thread.listingId &&
-            thread.sync &&
-            thread.sync.relayUrl
-          ) {
-            try {
-              const bRes = await fetch(
-                `${thread.sync.relayUrl.replace(/\/+$/, '')}/board/intros?_=${Date.now()}`,
-                { cache: 'no-store' }
-              );
-              if (bRes.ok) {
-                const bData = await bRes.json();
-                const match = Array.isArray(bData.items)
-                  ? bData.items.find((it) => it && it.id === thread.listingId && it.coordinatorConfirmed)
-                  : null;
-                if (match) {
-                  thread.introMeta = {
-                    ...(thread.introMeta || {}),
-                    coordinatorConfirmed: true,
-                    coordinatorName: match.coordinatorName || 'Trusted Coordinator',
-                    coordinatorFingerprint: match.coordinatorFingerprint || '',
-                  };
-                  thread.listedOnBoard = true;
-                  thread.listedAt = match.postedAt || Date.now();
-                  delete thread.pendingIntroItem;
-                  anyChanged = true;
-                  if (thread.id === state.activeThreadId) activeUpdated = true;
-                  showToast(`✓ Profile verified & listed by ${thread.introMeta.coordinatorName}!`, 5000);
-                }
-              }
-            } catch {
-              // ignore offline
-            }
-          }
-
-          // Creator pulls private encrypted donor inquiries (separate from public chain)
-          if (!thread.sync.readOnly && thread.sync.writeToken && window.ThreadsSync.pullInboxInquiries) {
-            try {
-              const rawInboxItems = await window.ThreadsSync.pullInboxInquiries(thread);
-              const inboxItems = rawInboxItems.filter(
-                (item) => !(item && item.senderFp && isContactBlocked(item.senderFp))
-              );
-              const prevLen = Array.isArray(thread.donorInbox) ? thread.donorInbox.length : 0;
-              if (inboxItems.length !== prevLen) {
-                thread.donorInbox = inboxItems;
-                anyChanged = true;
-                if (thread.id === state.activeThreadId) activeUpdated = true;
-                if (inboxItems.length > prevLen && thread.id !== state.activeThreadId) {
-                  thread.unreadCount = (Number(thread.unreadCount) || 0) + (inboxItems.length - prevLen);
-                }
-              }
-            } catch {
-              // ignore inbox poll error
-            }
-          }
-
-          const res = await window.ThreadsSync.pullThread(thread);
-          if (!res || !res.changed || !res.bundle) continue;
-
-          const mergedCheck = await window.ThreadsChain.validateIncomingSignedThread(
-            res.bundle,
-            state.threads
-          );
-          await saveIncomingBundleMedia(res.bundle.media || []);
-
-          if (mergedCheck.action === 'merge') {
-            const isOpenAndVisible =
-              thread.id === state.activeThreadId &&
-              document.visibilityState === 'visible' &&
-              el.app.getAttribute('data-view') === 'chat';
-
-            const prevUnread = Number(thread.unreadCount) || 0;
-            const nextUnread =
-              isOpenAndVisible || mergedCheck.addedCount <= 0
-                ? prevUnread
-                : prevUnread + mergedCheck.addedCount;
-
-            mergedCheck.thread.unreadCount = nextUnread;
-            if (thread.muted) mergedCheck.thread.muted = true;
-            if (res.bundle.thread && res.bundle.thread.introMeta) {
-              mergedCheck.thread.introMeta = {
-                ...(mergedCheck.thread.introMeta || {}),
-                ...res.bundle.thread.introMeta,
-              };
-              if (res.bundle.thread.listedOnBoard) {
-                mergedCheck.thread.listedOnBoard = true;
-                delete mergedCheck.thread.pendingIntroItem;
-              }
-            }
-            mergedCheck.thread.sync = {
-              ...thread.sync,
-              lastVersion: res.version || thread.sync.lastVersion,
-            };
-
-            state.threads = state.threads.map((t) =>
-              t.id === mergedCheck.thread.id ? mergedCheck.thread : t
-            );
-            anyChanged = true;
-            if (thread.id === state.activeThreadId) activeUpdated = true;
-
-            if (mergedCheck.addedCount > 0 && !mergedCheck.thread.muted) {
-              const addedMsgs = mergedCheck.thread.messages.slice(-mergedCheck.addedCount);
-              if (!isOpenAndVisible) {
-                notifyIncomingReply(mergedCheck.thread, addedMsgs);
-              } else {
-                showToast(
-                  `New verified ${mergedCheck.addedCount === 1 ? 'reply' : 'replies'} synced!`
-                );
-              }
-            }
-          }
-        } catch {
-          // Isolate per-thread sync errors so one stale thread never blocks live chats
-        }
-      }
-
-      if (anyChanged) {
-        await persistState();
-        updateDocumentTitleUnread();
-        renderThreadList();
-        if (activeUpdated) {
-          renderActiveThread({ scrollToBottom: true });
-        }
-      }
-    } catch (err) {
-      if (!silent) showToast(err.message || 'Live sync pull failed');
-    } finally {
-      syncInFlight = false;
-    }
+  function syncPullAllSyncedThreads(opts = { silent: true }) {
+    return engine.syncPullAll(opts);
   }
 
   function getEffectiveRelayUrl() {
@@ -6195,7 +5470,7 @@
     revokeRenderedUrls();
     await window.ThreadsStorage.clearAll();
     signingIdentity = null;
-    pubKeyRegisteredFp = '';
+    engine.resetPubKeyRegistration();
     state = window.ThreadsStorage.defaultState();
     cancelEdit();
     clearPendingAttachments();
@@ -6618,7 +5893,7 @@
         ensureIdentity,
         setIdentity: (ident) => {
           signingIdentity = ident;
-          pubKeyRegisteredFp = '';
+          engine.resetPubKeyRegistration();
           registerMyPubKey(ident);
           if (el.menuPublicIdLabel) {
             el.menuPublicIdLabel.textContent = ident.fingerprint;

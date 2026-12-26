@@ -28,6 +28,7 @@ const JS_FILES = [
   'chain-view.js',
   'board-logic.js',
   'intros-logic.js',
+  'engine.js',
   'app.js',
   'directory.js',
   'intros.js',
@@ -687,6 +688,7 @@ try {
     'domain.js',
     'board-logic.js',
     'intros-logic.js',
+    'engine.js',
   ];
   const FORBIDDEN_UI_RE = /\bdocument\.|\.innerHTML\b|\bcreateElement\b|\bshowModal\b|\bwindow\.confirm\b|\bwindow\.prompt\b/g;
   const leaks = [];
@@ -702,6 +704,160 @@ try {
   } else {
     ok(`Logic-Purity Guardrail OK (${PURE_LOGIC_FILES.length} pure logic modules, 0 DOM leaks)`);
   }
+}
+
+// 5h. Headless 2-Party Node ThreadsEngine E2E (zero DOM, zero browser, in-memory relay)
+try {
+  const pubkeys = new Map();
+  const dms = new Map();
+  const channels = new Map();
+  const RELAY = 'https://mock-relay.local';
+
+  const mockJsonRes = (data, status = 200) => ({
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => JSON.parse(JSON.stringify(data)),
+  });
+
+  const mockFetch = async (urlStr, opts = {}) => {
+    const u = new URL(urlStr);
+    const method = (opts.method || 'GET').toUpperCase();
+    const body = opts.body ? JSON.parse(opts.body) : null;
+
+    if (u.pathname.startsWith('/pubkey/')) {
+      const fp = decodeURIComponent(u.pathname.slice('/pubkey/'.length)).toLowerCase();
+      if (method === 'POST') {
+        pubkeys.set(fp, { encPublicJwk: body.encPublicJwk });
+        return mockJsonRes({ ok: true });
+      }
+      if (!pubkeys.has(fp)) return mockJsonRes({ error: 'Not found' }, 404);
+      return mockJsonRes(pubkeys.get(fp));
+    }
+
+    if (u.pathname.startsWith('/dm/')) {
+      const fp = decodeURIComponent(u.pathname.slice('/dm/'.length)).toLowerCase();
+      if (method === 'POST') {
+        const list = dms.get(fp) || [];
+        list.push({ id: `dm-${list.length + 1}`, envelope: body.envelope });
+        dms.set(fp, list);
+        return mockJsonRes({ ok: true });
+      }
+      return mockJsonRes({ items: dms.get(fp) || [] });
+    }
+
+    if (u.pathname.startsWith('/relay/')) {
+      const ch = decodeURIComponent(u.pathname.slice('/relay/'.length));
+      if (method === 'POST') {
+        const cur = channels.get(ch);
+        const version = cur ? cur.version + 1 : 1;
+        channels.set(ch, { version, envelope: body.envelope, writeTokenHash: body.writeTokenHash });
+        return mockJsonRes({ ok: true, version });
+      }
+      if (!channels.has(ch)) return mockJsonRes({ error: 'Not found' }, 404);
+      const cur = channels.get(ch);
+      const since = Number(u.searchParams.get('since') || 0);
+      if (since >= cur.version) return mockJsonRes({ unchanged: true, version: cur.version });
+      return mockJsonRes({ version: cur.version, envelope: cur.envelope });
+    }
+
+    return mockJsonRes({ error: `Unhandled route ${u.pathname}` }, 404);
+  };
+
+  function createHeadlessClient() {
+    const win = {};
+    const media = new Map();
+    let savedIdentity = null;
+    const storage = {
+      saveState: async () => {},
+      getIdentity: async () => savedIdentity,
+      saveIdentity: async (id) => { savedIdentity = id; },
+      saveMedia: async (meta, blob) => { media.set(meta.id, blob); },
+      getMediaBlob: async (id) => media.get(id) || null,
+      deleteMediaBatch: async (ids) => { (ids || []).forEach((id) => media.delete(id)); },
+    };
+    win.ThreadsStorage = storage;
+
+    new Function('window', fs.readFileSync('crypto.js', 'utf8'))(win);
+    new Function('window', fs.readFileSync('chain.js', 'utf8'))(win);
+    new Function('window', 'fetch', fs.readFileSync('sync.js', 'utf8'))(win, mockFetch);
+    new Function('window', fs.readFileSync('domain.js', 'utf8'))(win);
+    new Function('window', 'fetch', fs.readFileSync('engine.js', 'utf8'))(win, mockFetch);
+
+    const events = [];
+    const engine = win.ThreadsEngine.createEngine({
+      storage,
+      relayUrl: RELAY,
+      fetchFn: mockFetch,
+      onEvent: (ev) => events.push(ev),
+    });
+    return { win, engine, events };
+  }
+
+  const alice = createHeadlessClient();
+  const bob = createHeadlessClient();
+
+  const aliceId = await alice.engine.ensureIdentity();
+  const bobId = await bob.engine.ensureIdentity();
+  // Wait one microtask tick for fire-and-forget /pubkey POSTs
+  await new Promise((r) => setTimeout(r, 15));
+  if (aliceId.fingerprint === bobId.fingerprint) throw new Error('Duplicate generated fingerprints');
+  if (!pubkeys.has(aliceId.fingerprint.toLowerCase()) || !pubkeys.has(bobId.fingerprint.toLowerCase())) {
+    throw new Error('Pubkeys were not registered on mock relay');
+  }
+
+  // 1-on-1 E2EE DM: Alice -> Bob
+  const dmRes = await alice.engine.openOrCreateContact(bobId.fingerprint, 'Bob');
+  if (!dmRes.thread) throw new Error(`openOrCreateContact failed: ${dmRes.error}`);
+  await alice.engine.sendMessage(dmRes.thread.id, { text: 'Hello headless terminal!' });
+  await bob.engine.syncPullAll();
+  const bobDm = bob.engine.getState().threads.find((t) => t.isContact);
+  if (!bobDm || !bobDm.messages.some((m) => m.text === 'Hello headless terminal!')) {
+    throw new Error('Bob did not receive headless E2EE DM');
+  }
+
+  // Block / Unblock enforcement
+  await bob.engine.blockContact(aliceId.fingerprint, 'Alice');
+  await alice.engine.sendMessage(dmRes.thread.id, { text: 'Blocked in terminal' });
+  await bob.engine.syncPullAll();
+  const bobDmBlocked = bob.engine.getThread(bobDm.id);
+  if (bobDmBlocked.messages.some((m) => m.text === 'Blocked in terminal')) {
+    throw new Error('Blocked message leaked in headless engine');
+  }
+  await bob.engine.unblockContact(aliceId.fingerprint);
+  await new Promise((r) => setTimeout(r, 40));
+  await bob.engine.syncPullAll();
+  const bobDmUnblocked = bob.engine.getThread(bobDm.id);
+  if (!bobDmUnblocked.messages.some((m) => m.text === 'Blocked in terminal')) {
+    throw new Error('Message did not sync after headless unblock');
+  }
+
+  // Group + Signed Vote Poll + Leave Group
+  const grp = await alice.engine.createGroup('CLI Council', [bobId.fingerprint]);
+  await new Promise((r) => setTimeout(r, 30));
+  const pollMsg = await alice.engine.sendMessage(grp.id, { kind: 'poll', text: 'Adopt terminal mode?' });
+  await alice.engine.castVote(grp.id, pollMsg.message.id, 'Yes');
+  await bob.engine.syncPullAll();
+  const bobGrp = bob.engine.getState().threads.find((t) => t.id === grp.id);
+  if (!bobGrp || !bobGrp.messages.some((m) => m.kind === 'poll' && m.text === 'Adopt terminal mode?')) {
+    throw new Error('Bob did not receive headless group poll');
+  }
+  await bob.engine.leaveGroup(bobGrp.id);
+  if (bob.engine.getThread(bobGrp.id)) throw new Error('Bob still has group locally after leaveGroup');
+  await alice.engine.syncPullAll();
+  const aliceGrpAfter = alice.engine.getThread(grp.id);
+  const aliceMembers = alice.win.ThreadsDomain.collectThreadMembers(
+    alice.engine.getState().threads,
+    aliceGrpAfter,
+    aliceId.fingerprint,
+    aliceId
+  );
+  if (aliceMembers.some((m) => m.fp === bobId.fingerprint.toLowerCase())) {
+    throw new Error('Bob still in Alice group roster after headless leaveGroup');
+  }
+
+  ok('ThreadsEngine headless 2-party Node E2E OK (DM, block/unblock, group poll/vote, leave)');
+} catch (err) {
+  fail(`ThreadsEngine headless E2E failed: ${err.message}`);
 }
 
 // 6. Optional live Cloudflare Worker checks
