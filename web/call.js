@@ -617,7 +617,14 @@
       for (const track of localStream.getTracks()) {
         peerConnection.addTrack(track, localStream);
       }
-      const offer = await peerConnection.createOffer({ offerToReceiveAudio: true });
+      if (typeof peerConnection.getTransceivers === 'function') {
+        for (const tr of peerConnection.getTransceivers()) {
+          if (tr.receiver && tr.receiver.track && tr.receiver.track.kind === 'audio') {
+            tr.direction = 'sendrecv';
+          }
+        }
+      }
+      const offer = await peerConnection.createOffer();
       await peerConnection.setLocalDescription(offer);
       await waitForIceGathering(peerConnection, ICE_WAIT_MS);
 
@@ -731,10 +738,20 @@
     try {
       localStream = await micPromise;
       peerConnection = createPeer();
+      // Unified Plan WebRTC: setRemoteDescription(offer) MUST run BEFORE addTrack()
+      // so the local mic attaches to the offered m=audio transceiver (sendrecv),
+      // instead of creating a second unnegotiated transceiver.
+      await peerConnection.setRemoteDescription({ type: 'offer', sdp: pendingOfferSdp });
       for (const track of localStream.getTracks()) {
         peerConnection.addTrack(track, localStream);
       }
-      await peerConnection.setRemoteDescription({ type: 'offer', sdp: pendingOfferSdp });
+      if (typeof peerConnection.getTransceivers === 'function') {
+        for (const tr of peerConnection.getTransceivers()) {
+          if (tr.receiver && tr.receiver.track && tr.receiver.track.kind === 'audio') {
+            tr.direction = 'sendrecv';
+          }
+        }
+      }
       const answer = await peerConnection.createAnswer();
       await peerConnection.setLocalDescription(answer);
       await waitForIceGathering(peerConnection, ICE_WAIT_MS);

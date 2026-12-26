@@ -1281,6 +1281,36 @@ try {
   await alice.waitFor(`document.getElementById('drawing-modal').hidden && document.querySelector('#split-editor-pane .docs-inline-editor').value.includes('![drawing-')`, 5000, 'drawing inserted inline into split editor');
   ok('16. Desktop Split Editor "/" Slash Menu (/table & /draw inline) OK');
 
+  // 17. WebRTC Unified Plan Bidirectional Audio SDP Check (sendrecv on both sides)
+  const sdpCheck = await alice.evalJs(`(async () => {
+    const ac1 = new AudioContext();
+    const ac2 = new AudioContext();
+    const t1 = ac1.createMediaStreamDestination().stream.getAudioTracks()[0];
+    const t2 = ac2.createMediaStreamDestination().stream.getAudioTracks()[0];
+    const pc1 = new RTCPeerConnection();
+    const pc2 = new RTCPeerConnection();
+    pc1.addTrack(t1);
+    const offer = await pc1.createOffer();
+    await pc1.setLocalDescription(offer);
+    await pc2.setRemoteDescription(offer);
+    pc2.addTrack(t2);
+    for (const tr of pc2.getTransceivers()) {
+      if (tr.receiver?.track?.kind === 'audio') tr.direction = 'sendrecv';
+    }
+    const answer = await pc2.createAnswer();
+    pc1.close(); pc2.close(); ac1.close(); ac2.close();
+    return {
+      offerSendRecv: offer.sdp.includes('a=sendrecv'),
+      answerSendRecv: answer.sdp.includes('a=sendrecv'),
+      answerRecvOnly: answer.sdp.includes('a=recvonly'),
+      mAudioCount: (answer.sdp.match(/^m=audio /gm) || []).length,
+    };
+  })()`);
+  if (!sdpCheck.offerSendRecv || !sdpCheck.answerSendRecv || sdpCheck.answerRecvOnly || sdpCheck.mAudioCount !== 1) {
+    fail(`WebRTC SDP not cleanly bidirectional: ${JSON.stringify(sdpCheck)}`);
+  }
+  ok('17. WebRTC Unified Plan Bidirectional Audio SDP (single sendrecv m=audio) OK');
+
   // Verify zero uncaught page exceptions across all 4 browser contexts
   const allErrors = [
     ...alice.errors.map((e) => `Alice: ${e}`),
