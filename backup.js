@@ -15,25 +15,7 @@
   let transferCountdownTimer = null;
   let activeTransferUrl = '';
 
-  function escapeHtml(s) {
-    return String(s || '').replace(/[&<>"']/g, (ch) => ({
-      '&': '&amp;',
-      '<': '&lt;',
-      '>': '&gt;',
-      '"': '&quot;',
-      "'": '&#39;',
-    })[ch]);
-  }
-
-  function formatBackupAge(ts) {
-    if (!ts || ts <= 0) return 'Never';
-    const diff = Date.now() - ts;
-    if (diff < 60 * 60 * 1000) return 'Just now';
-    const days = Math.floor(diff / (24 * 60 * 60 * 1000));
-    if (days <= 0) return 'Today';
-    if (days === 1) return '1d ago';
-    return `${days}d ago`;
-  }
+  const { escapeHtml, formatBackupAge, parseTransferCode } = window.ThreadsDomain;
 
   function clearBackupMeta() {
     try {
@@ -76,51 +58,27 @@
       // ignore
     }
 
+    const state = hooks ? hooks.getState() : null;
+    const rem = window.ThreadsDomain.computeBackupReminderState({
+      threads: (state && state.threads) || [],
+      lastBackupAt,
+      snoozeUntil,
+      staleMs: BACKUP_STALE_MS,
+    });
+
     if (els.statusBadge) {
-      els.statusBadge.textContent = formatBackupAge(lastBackupAt);
-      const isWarn = !lastBackupAt || Date.now() - lastBackupAt > BACKUP_STALE_MS;
-      els.statusBadge.classList.toggle('is-warn', isWarn);
+      els.statusBadge.textContent = rem.badgeText;
+      els.statusBadge.classList.toggle('is-warn', rem.isWarn);
     }
 
     if (!els.reminderTip || !hooks) return;
-    const state = hooks.getState();
-    const realThreads = ((state && state.threads) || []).filter((th) => th && !th.isSandbox);
-    const hasImportantActivity = realThreads.some(
-      (th) =>
-        (Array.isArray(th.messages) && th.messages.length > 0) ||
-        th.isContact ||
-        th.isGroup ||
-        th.verifiable ||
-        th.listedOnBoard
-    );
-    if (!hasImportantActivity) {
+    if (!rem.showReminder) {
       els.reminderTip.hidden = true;
       return;
     }
-
-    if (snoozeUntil > Date.now()) {
-      els.reminderTip.hidden = true;
-      return;
+    if (els.reminderText) {
+      els.reminderText.textContent = rem.reminderMessage;
     }
-
-    if (lastBackupAt > 0) {
-      const latestActivity = realThreads.reduce(
-        (max, th) => Math.max(max, Number(th.updatedAt) || 0),
-        0
-      );
-      if (Date.now() - lastBackupAt <= BACKUP_STALE_MS || latestActivity <= lastBackupAt) {
-        els.reminderTip.hidden = true;
-        return;
-      }
-      if (els.reminderText) {
-        els.reminderText.textContent =
-          'It has been over 30 days since your last backup. Save a fresh copy.';
-      }
-    } else if (els.reminderText) {
-      els.reminderText.textContent =
-        'Save your backup key so you never lose your ID or chats.';
-    }
-
     els.reminderTip.hidden = false;
   }
 
@@ -207,27 +165,7 @@
 
     const state = hooks.getState();
     const colors = hooks.getColors();
-    const sanitized = parsed.threads
-      .filter((t) => t && typeof t.title === 'string' && Array.isArray(t.messages))
-      .map((t) => ({
-        ...t,
-        id: typeof t.id === 'string' ? t.id : hooks.createId(),
-        title: t.title.slice(0, 60),
-        color: typeof t.color === 'string' ? t.color : colors[0],
-        pinned: Boolean(t.pinned),
-        createdAt: Number(t.createdAt) || Date.now(),
-        updatedAt: Number(t.updatedAt) || Date.now(),
-        messages: t.messages
-          .filter((m) => m && (typeof m.text === 'string' || Array.isArray(m.attachments)))
-          .map((m) => ({
-            ...m,
-            id: typeof m.id === 'string' ? m.id : hooks.createId(),
-            text: typeof m.text === 'string' ? m.text : '',
-            createdAt: Number(m.createdAt) || Date.now(),
-            ...(m.editedAt ? { editedAt: Number(m.editedAt) } : {}),
-            ...(Array.isArray(m.attachments) ? { attachments: m.attachments } : {}),
-          })),
-      }));
+    const sanitized = window.ThreadsDomain.sanitizeBackupThreads(parsed.threads, colors[0], hooks.createId);
 
     if (state.threads.length > 0 || hasIdentity) {
       const replace = window.confirm(
@@ -245,23 +183,9 @@
 
     await window.ThreadsStorage.replaceAllMediaFromBase64(parsed.media || []);
     state.threads = sanitized;
-    if (Array.isArray(parsed.blockedContacts)) {
-      const seenFp = new Set();
-      state.blockedContacts = parsed.blockedContacts
-        .filter((b) => b && (typeof b === 'string' || b.fp))
-        .map((b) => {
-          const fp = hooks.normalizeFp(typeof b === 'string' ? b : b.fp);
-          return {
-            fp,
-            name: typeof b === 'string' ? fp : String(b.name || fp).slice(0, 80),
-            blockedAt: typeof b === 'string' ? Date.now() : Number(b.blockedAt) || Date.now(),
-          };
-        })
-        .filter((b) => {
-          if (!b.fp || seenFp.has(b.fp)) return false;
-          seenFp.add(b.fp);
-          return true;
-        });
+    const sanitizedBlocked = window.ThreadsDomain.sanitizeBlockedContacts(parsed.blockedContacts);
+    if (sanitizedBlocked !== null) {
+      state.blockedContacts = sanitizedBlocked;
     }
     state.activeThreadId = sanitized[0] ? sanitized[0].id : null;
     hooks.cancelEdit();
@@ -558,21 +482,6 @@
     }
     if (els.transferPanelSend) els.transferPanelSend.hidden = !isSend;
     if (els.transferPanelReceive) els.transferPanelReceive.hidden = isSend;
-  }
-
-  function parseTransferCode(raw) {
-    let text = String(raw || '').trim();
-    if (!text) return null;
-    const hashIdx = text.indexOf('#transfer=');
-    if (hashIdx !== -1) {
-      text = text.slice(hashIdx + '#transfer='.length).split('&')[0].trim();
-    }
-    const dotIdx = text.indexOf('.');
-    if (dotIdx <= 0) return null;
-    const transferId = text.slice(0, dotIdx).trim().toLowerCase();
-    const transferKey = text.slice(dotIdx + 1).trim();
-    if (!/^[a-f0-9]{32}$/.test(transferId) || transferKey.length < 20) return null;
-    return { transferId, transferKey };
   }
 
   function openDeviceTransferDialog(initialTab = 'send', prefillCode = '') {

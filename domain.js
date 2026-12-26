@@ -500,6 +500,469 @@
     return changed;
   }
 
+  // ---------- Fund / Ledger View-Model Logic ----------
+  function formatFundNum(num) {
+    const n = Number(num) || 0;
+    return n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  }
+
+  function findLedgerEntryByRef(ledgerEntries, refCode) {
+    const clean = String(refCode || '').trim().toUpperCase();
+    if (!clean) return null;
+    const list = Array.isArray(ledgerEntries) ? ledgerEntries : [];
+    return (
+      list.find(
+        (m) => m && m.ledger && String(m.ledger.ref || '').trim().toUpperCase() === clean
+      ) || null
+    );
+  }
+
+  function filterLedgerEntries(ledgerEntries, filterKey = 'all') {
+    const list = Array.isArray(ledgerEntries) ? ledgerEntries : [];
+    return list
+      .slice()
+      .reverse()
+      .filter((m) => {
+        if (!m || !m.ledger) return false;
+        if (filterKey === 'in') return m.ledger.direction !== 'out';
+        if (filterKey === 'out') return m.ledger.direction === 'out';
+        if (filterKey === 'receipts') {
+          return Array.isArray(m.attachments) && m.attachments.some((a) => a && a.kind === 'image');
+        }
+        return true;
+      });
+  }
+
+  function computeFundViewModel(thread, summary, { filter = 'all', highlightRef = '' } = {}) {
+    const safeSummary = Array.isArray(summary) ? summary : [];
+    const isWritable = Boolean(
+      thread && !(thread.sync && thread.sync.readOnly) && !(thread.verifiable && thread.sealed)
+    );
+    const ledgerEntries = ((thread && thread.messages) || []).filter(
+      (m) => m && m.kind === 'ledger' && m.ledger
+    );
+    const goalCur = String(
+      (thread && thread.fundGoal && thread.fundGoal.currency) ||
+        (safeSummary[0] && safeSummary[0].currency) ||
+        'USD'
+    ).toUpperCase();
+    const goalAmt = Number(thread && thread.fundGoal && thread.fundGoal.amount) || 0;
+    const primary = safeSummary.find((s) => s.currency === goalCur) || {
+      currency: goalCur,
+      totalIn: 0,
+      totalOut: 0,
+      balance: 0,
+      count: 0,
+    };
+    const pct = goalAmt > 0 ? Math.min(100, Math.round((primary.totalIn / goalAmt) * 100)) : 0;
+    const cleanHighlightRef = String(highlightRef || '').trim().toUpperCase();
+    const lookupMatch = cleanHighlightRef
+      ? findLedgerEntryByRef(ledgerEntries, cleanHighlightRef)
+      : null;
+    const filtered = filterLedgerEntries(ledgerEntries, filter);
+    return {
+      isWritable,
+      ledgerEntries,
+      goalCur,
+      goalAmt,
+      primary,
+      pct,
+      filtered,
+      lookupMatch,
+      cleanHighlightRef,
+    };
+  }
+
+  // ---------- Backup & Transfer Logic ----------
+  function escapeHtml(s) {
+    return String(s || '').replace(/[&<>"']/g, (ch) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+    })[ch]);
+  }
+
+  function formatBackupAge(ts, nowMs = Date.now()) {
+    if (!ts || ts <= 0) return 'Never';
+    const diff = nowMs - ts;
+    if (diff < 60 * 60 * 1000) return 'Just now';
+    const days = Math.floor(diff / (24 * 60 * 60 * 1000));
+    if (days <= 0) return 'Today';
+    if (days === 1) return '1d ago';
+    return `${days}d ago`;
+  }
+
+  function computeBackupReminderState({
+    threads,
+    lastBackupAt = 0,
+    snoozeUntil = 0,
+    nowMs = Date.now(),
+    staleMs = 30 * 24 * 60 * 60 * 1000,
+  } = {}) {
+    const badgeText = formatBackupAge(lastBackupAt, nowMs);
+    const isWarn = !lastBackupAt || nowMs - lastBackupAt > staleMs;
+    const realThreads = (Array.isArray(threads) ? threads : []).filter((th) => th && !th.isSandbox);
+    const hasImportantActivity = realThreads.some(
+      (th) =>
+        (Array.isArray(th.messages) && th.messages.length > 0) ||
+        th.isContact ||
+        th.isGroup ||
+        th.verifiable ||
+        th.listedOnBoard
+    );
+    if (!hasImportantActivity || snoozeUntil > nowMs) {
+      return { badgeText, isWarn, showReminder: false, reminderMessage: '' };
+    }
+    if (lastBackupAt > 0) {
+      const latestActivity = realThreads.reduce(
+        (max, th) => Math.max(max, Number(th.updatedAt) || 0),
+        0
+      );
+      if (nowMs - lastBackupAt <= staleMs || latestActivity <= lastBackupAt) {
+        return { badgeText, isWarn, showReminder: false, reminderMessage: '' };
+      }
+      return {
+        badgeText,
+        isWarn,
+        showReminder: true,
+        reminderMessage: 'It has been over 30 days since your last backup. Save a fresh copy.',
+      };
+    }
+    return {
+      badgeText,
+      isWarn,
+      showReminder: true,
+      reminderMessage: 'Save your backup key so you never lose your ID or chats.',
+    };
+  }
+
+  function parseTransferCode(raw) {
+    let text = String(raw || '').trim();
+    if (!text) return null;
+    const hashIdx = text.indexOf('#transfer=');
+    if (hashIdx !== -1) {
+      text = text.slice(hashIdx + '#transfer='.length).split('&')[0].trim();
+    }
+    const dotIdx = text.indexOf('.');
+    if (dotIdx <= 0) return null;
+    const transferId = text.slice(0, dotIdx).trim().toLowerCase();
+    const transferKey = text.slice(dotIdx + 1).trim();
+    if (!/^[a-f0-9]{32}$/.test(transferId) || transferKey.length < 20) return null;
+    return { transferId, transferKey };
+  }
+
+  function sanitizeBackupThreads(rawThreads, defaultColor = '#10b981', idFn = createId, nowMs = Date.now()) {
+    const list = Array.isArray(rawThreads) ? rawThreads : [];
+    return list
+      .filter((t) => t && typeof t.title === 'string' && Array.isArray(t.messages))
+      .map((t) => ({
+        ...t,
+        id: typeof t.id === 'string' ? t.id : idFn(),
+        title: t.title.slice(0, 60),
+        color: typeof t.color === 'string' ? t.color : defaultColor,
+        pinned: Boolean(t.pinned),
+        createdAt: Number(t.createdAt) || nowMs,
+        updatedAt: Number(t.updatedAt) || nowMs,
+        messages: t.messages
+          .filter((m) => m && (typeof m.text === 'string' || Array.isArray(m.attachments)))
+          .map((m) => ({
+            ...m,
+            id: typeof m.id === 'string' ? m.id : idFn(),
+            text: typeof m.text === 'string' ? m.text : '',
+            createdAt: Number(m.createdAt) || nowMs,
+            ...(m.editedAt ? { editedAt: Number(m.editedAt) } : {}),
+            ...(Array.isArray(m.attachments) ? { attachments: m.attachments } : {}),
+          })),
+      }));
+  }
+
+  function sanitizeBlockedContacts(rawList, nowMs = Date.now()) {
+    if (!Array.isArray(rawList)) return null;
+    const seenFp = new Set();
+    return rawList
+      .filter((b) => b && (typeof b === 'string' || b.fp))
+      .map((b) => {
+        const fp = normalizeFp(typeof b === 'string' ? b : b.fp);
+        return {
+          fp,
+          name: typeof b === 'string' ? fp : String(b.name || fp).slice(0, 80),
+          blockedAt: typeof b === 'string' ? nowMs : Number(b.blockedAt) || nowMs,
+        };
+      })
+      .filter((b) => {
+        if (!b.fp || seenFp.has(b.fp)) return false;
+        seenFp.add(b.fp);
+        return true;
+      });
+  }
+
+  // ---------- Device Summary & Support Helpers ----------
+  function parseUserAgentSummary(uaString, { isBrave = false, hints = null } = {}) {
+    const ua = String(uaString || '');
+    const browser = /SamsungBrowser/i.test(ua)
+      ? 'Samsung Internet'
+      : /OPR|Opera/i.test(ua)
+        ? 'Opera'
+        : /DuckDuckGo/i.test(ua)
+          ? 'DuckDuckGo'
+          : /EdgA?|EdgiOS|Edge/i.test(ua)
+            ? 'Edge'
+            : /Firefox|FxiOS/i.test(ua)
+              ? 'Firefox'
+              : isBrave
+                ? 'Brave'
+                : /Chrome|CriOS/i.test(ua)
+                  ? 'Chrome'
+                  : /Safari/i.test(ua)
+                    ? 'Safari'
+                    : 'Browser';
+
+    let model = '';
+    let platform = '';
+    let osVersion = '';
+    if (hints && typeof hints === 'object') {
+      if (hints.model) model = String(hints.model).trim();
+      if (hints.platform) platform = String(hints.platform).trim();
+      if (hints.platformVersion) osVersion = String(hints.platformVersion).trim().replace(/\.0+$/, '');
+    }
+    if (!model) {
+      const androidMatch = ua.match(/Android[^;]*;\s*([^;)]+?)(?:\s+Build\/|\))/i);
+      if (androidMatch && androidMatch[1] && androidMatch[1].trim() !== 'K') {
+        model = androidMatch[1].trim();
+      } else if (/iPhone/i.test(ua)) {
+        model = 'iPhone';
+      } else if (/iPad/i.test(ua)) {
+        model = 'iPad';
+      } else if (/Macintosh/i.test(ua)) {
+        model = 'Mac';
+      } else if (/Windows/i.test(ua)) {
+        model = 'Windows PC';
+      } else if (/Android/i.test(ua)) {
+        model = 'Android Phone';
+      } else {
+        model = 'Unknown Device';
+      }
+    }
+    if (!platform) {
+      platform = /Android/i.test(ua)
+        ? 'Android'
+        : /iPhone|iPad|iPod/i.test(ua)
+          ? 'iOS'
+          : /Macintosh/i.test(ua)
+            ? 'macOS'
+            : /Windows/i.test(ua)
+              ? 'Windows'
+              : 'Web';
+    }
+    if (!osVersion) {
+      const aVer = ua.match(/Android\s+([0-9.]+)/i);
+      const iVer = ua.match(/OS\s+([0-9_]+)\s+like Mac OS X/i);
+      const mVer = ua.match(/Mac OS X\s+([0-9_]+)/i);
+      const wVer = ua.match(/Windows NT\s+([0-9.]+)/i);
+      if (aVer) osVersion = aVer[1];
+      else if (iVer) osVersion = iVer[1].replace(/_/g, '.');
+      else if (mVer) osVersion = mVer[1].replace(/_/g, '.');
+      else if (wVer) osVersion = wVer[1];
+    }
+    const osLabel = osVersion ? `${platform} ${osVersion}` : platform;
+    return { model, os: osLabel, browser, label: `${model} · ${osLabel} · ${browser}` };
+  }
+
+  async function getDeviceSummary(navObj) {
+    const nav = navObj || (typeof navigator !== 'undefined' ? navigator : null);
+    const ua = (nav && nav.userAgent) || '';
+    const isBrave = Boolean(nav && nav.brave && typeof nav.brave.isBrave === 'function');
+    let hints = null;
+    if (nav && nav.userAgentData && typeof nav.userAgentData.getHighEntropyValues === 'function') {
+      try {
+        hints = await nav.userAgentData.getHighEntropyValues(['model', 'platform', 'platformVersion']);
+      } catch {
+        hints = null;
+      }
+    }
+    return parseUserAgentSummary(ua, { isBrave, hints });
+  }
+
+  function extractVoucherFingerprints(voucher) {
+    if (!voucher || typeof voucher !== 'object') return [];
+    const rawList = Array.isArray(voucher.devices)
+      ? voucher.devices.map((d) => d && d.fingerprint).filter(Boolean)
+      : Array.isArray(voucher.fingerprints)
+        ? voucher.fingerprints
+        : voucher.fingerprint
+          ? [voucher.fingerprint]
+          : [];
+    return Array.from(
+      new Set(
+        rawList
+          .map((fp) => normalizeFp(fp))
+          .filter((fp) => /^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(fp))
+      )
+    );
+  }
+
+  function formatFeedbackText({ kind = 'bug', userText = '', includeDiag = true, diagText = '' } = {}) {
+    const label = kind === 'feature' ? 'Feature Request' : 'Bug Report';
+    const body = String(userText || '').trim();
+    return `[${label}]\n${body}${includeDiag && diagText ? `\n\n--- Technical Debug Info ---\n${diagText}` : ''}`;
+  }
+
+  // ---------- Browse Listing Validation & Payload Builders ----------
+  function hasMinimumListingContent(firstText, minLen = 15) {
+    const strippedContent = String(firstText || '')
+      .split('\n')
+      .map((line) => {
+        const tr = line.trim();
+        if (!tr || /^---.*---$/.test(tr)) return '';
+        const ci = tr.indexOf(':');
+        return ci > 0 && ci < 70 ? tr.slice(ci + 1).trim() : tr;
+      })
+      .filter(Boolean)
+      .join(' ')
+      .trim();
+    return strippedContent.length >= minLen;
+  }
+
+  function buildBrowseListingPayload({
+    thread,
+    firstText,
+    identity,
+    locationOverride = '',
+    devGithub = '',
+    liveLink = '',
+    deleteTokenHash = '',
+    today = new Date().toISOString().slice(0, 10),
+  }) {
+    const cat = thread.listingCategory || 'equipment';
+    const { nameVal, locVal, needVal, priceVal, voucherVal, socialVideoUrl, villageGroupUrl } =
+      parseBrowseListingFields(firstText, thread.title, locationOverride);
+    const needLine = priceVal ? `${needVal} · ${priceVal}` : needVal;
+    const isClub = cat === 'club';
+    const id = thread.listingId || `${thread.id.slice(0, 8)}-${Date.now().toString(36).slice(-4)}`;
+
+    if (isClub) {
+      return {
+        id,
+        status: 'open',
+        category: 'club',
+        seatsTaken: 1,
+        seatsMax: 6,
+        hostName: identity.displayName || nameVal,
+        hostFingerprint: identity.fingerprint || '',
+        deleteTokenHash,
+        ...(devGithub ? { isDevTest: true, devGithub } : {}),
+        ...(liveLink ? { liveLink } : {}),
+        createdAt: today,
+        en: {
+          title: nameVal,
+          location: locVal,
+          summary: String(firstText || '').slice(0, 380),
+        },
+        ar: {
+          title: nameVal,
+          location: locVal,
+          summary: String(firstText || '').slice(0, 380),
+        },
+      };
+    }
+
+    return {
+      id,
+      status: 'open',
+      category: cat,
+      studentsImpacted: 1,
+      timestamped: (thread.anchors || []).length > 0,
+      vouchedBy: voucherVal,
+      voucherFingerprint: '',
+      requesterName: identity.displayName || nameVal,
+      requesterFingerprint: identity.fingerprint || '',
+      deleteTokenHash,
+      ...(socialVideoUrl ? { socialVideoUrl } : {}),
+      ...(villageGroupUrl ? { villageGroupUrl } : {}),
+      ...(cat === 'family_essentials' ? { anonymousFamily: true } : {}),
+      ...(devGithub ? { isDevTest: true, devGithub } : {}),
+      tipHash: (thread.messages[thread.messages.length - 1] && thread.messages[thread.messages.length - 1].nodeHash) || '',
+      ...(liveLink ? { liveLink } : {}),
+      createdAt: today,
+      en: {
+        title: nameVal,
+        location: locVal,
+        need: needLine,
+        summary: String(firstText || '').slice(0, 380),
+      },
+      ar: {
+        title: nameVal,
+        location: locVal,
+        need: needLine,
+        summary: String(firstText || '').slice(0, 380),
+      },
+      milestones: [
+        {
+          date: today,
+          labelEn: `Signed by ${identity.displayName || nameVal} & added to Browse`,
+        },
+      ],
+    };
+  }
+
+  function buildRevisedListingPayload({
+    thread,
+    existing = {},
+    newText,
+    identity,
+    liveLink = '',
+    deleteTokenHash = '',
+    today = new Date().toISOString().slice(0, 10),
+  }) {
+    const cat = thread.listingCategory;
+    const isClub = cat === 'club';
+    const { nameVal, locVal, needVal, priceVal, voucherVal, socialVideoUrl, villageGroupUrl } =
+      parseBrowseListingFields(newText, thread.title);
+    const needLine = priceVal ? `${needVal} · ${priceVal}` : needVal;
+
+    if (isClub) {
+      return {
+        ...existing,
+        id: thread.listingId,
+        status: 'open',
+        category: 'club',
+        seatsTaken: existing.seatsTaken || 1,
+        seatsMax: existing.seatsMax || 6,
+        hostName: existing.hostName || identity.displayName || nameVal,
+        hostFingerprint: existing.hostFingerprint || identity.fingerprint || '',
+        ...(deleteTokenHash ? { deleteTokenHash } : {}),
+        ...(liveLink ? { liveLink } : {}),
+        createdAt: existing.createdAt || today,
+        en: { title: nameVal, location: locVal, summary: String(newText || '').slice(0, 380) },
+        ar: { title: nameVal, location: locVal, summary: String(newText || '').slice(0, 380) },
+      };
+    }
+
+    return {
+      ...existing,
+      id: thread.listingId,
+      status: 'open',
+      category: cat,
+      vouched: Boolean(existing.vouched),
+      vouchedBy: existing.vouched ? existing.vouchedBy : voucherVal,
+      requesterName: existing.requesterName || identity.displayName || nameVal,
+      requesterFingerprint: existing.requesterFingerprint || identity.fingerprint || '',
+      ...(deleteTokenHash ? { deleteTokenHash } : {}),
+      ...(socialVideoUrl ? { socialVideoUrl } : {}),
+      ...(villageGroupUrl ? { villageGroupUrl } : {}),
+      tipHash:
+        (thread.messages[thread.messages.length - 1] && thread.messages[thread.messages.length - 1].nodeHash) ||
+        existing.tipHash ||
+        '',
+      ...(liveLink ? { liveLink } : {}),
+      createdAt: existing.createdAt || today,
+      en: { title: nameVal, location: locVal, need: needLine, summary: String(newText || '').slice(0, 380) },
+      ar: { title: nameVal, location: locVal, need: needLine, summary: String(newText || '').slice(0, 380) },
+    };
+  }
+
   window.ThreadsDomain = {
     createId,
     formatBytes,
@@ -531,5 +994,22 @@
     isFirstListingNode,
     matchTrustedVoucher,
     removeAttachmentFromMessage,
+    formatFundNum,
+    findLedgerEntryByRef,
+    filterLedgerEntries,
+    computeFundViewModel,
+    escapeHtml,
+    formatBackupAge,
+    computeBackupReminderState,
+    parseTransferCode,
+    sanitizeBackupThreads,
+    sanitizeBlockedContacts,
+    parseUserAgentSummary,
+    getDeviceSummary,
+    extractVoucherFingerprints,
+    formatFeedbackText,
+    hasMinimumListingContent,
+    buildBrowseListingPayload,
+    buildRevisedListingPayload,
   };
 })();

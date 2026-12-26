@@ -177,12 +177,7 @@
   };
   let deferredInstallPrompt = null;
 
-  function createId() {
-    if (window.crypto && typeof window.crypto.randomUUID === 'function') {
-      return window.crypto.randomUUID();
-    }
-    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-  }
+  const { createId, getDeviceSummary } = window.ThreadsDomain;
 
   function detectLang() {
     try {
@@ -202,13 +197,7 @@
   const showToast = window.ThreadsUI.createToaster(el.toast);
 
   function loadMyThreads() {
-    try {
-      const raw = localStorage.getItem(MY_THREADS_KEY);
-      const parsed = raw ? JSON.parse(raw) : [];
-      myThreads = Array.isArray(parsed) ? parsed : [];
-    } catch {
-      myThreads = [];
-    }
+    myThreads = window.ThreadsIntrosLogic.loadMyThreadsFromStorage(localStorage, MY_THREADS_KEY);
   }
 
   function saveMyThreads() {
@@ -258,82 +247,6 @@
   function updateMyTabCount() {
     const count = myThreads.length;
     el.tabMy.textContent = count > 0 ? `${c('tabMy')} (${count})` : c('tabMy');
-  }
-
-  async function getDeviceSummary() {
-    const ua = navigator.userAgent || '';
-    const browser = /SamsungBrowser/i.test(ua)
-      ? 'Samsung Internet'
-      : /OPR|Opera/i.test(ua)
-        ? 'Opera'
-        : /DuckDuckGo/i.test(ua)
-          ? 'DuckDuckGo'
-          : /EdgA?|EdgiOS|Edge/i.test(ua)
-            ? 'Edge'
-            : /Firefox|FxiOS/i.test(ua)
-              ? 'Firefox'
-              : (navigator.brave && typeof navigator.brave.isBrave === 'function')
-                ? 'Brave'
-                : /Chrome|CriOS/i.test(ua)
-                  ? 'Chrome'
-                  : /Safari/i.test(ua)
-                    ? 'Safari'
-                    : 'Browser';
-
-    let model = '';
-    let platform = '';
-    let osVersion = '';
-    if (navigator.userAgentData && typeof navigator.userAgentData.getHighEntropyValues === 'function') {
-      try {
-        const hints = await navigator.userAgentData.getHighEntropyValues(['model', 'platform', 'platformVersion']);
-        if (hints && hints.model) model = String(hints.model).trim();
-        if (hints && hints.platform) platform = String(hints.platform).trim();
-        if (hints && hints.platformVersion) osVersion = String(hints.platformVersion).trim().replace(/\.0+$/, '');
-      } catch {
-        // ignore
-      }
-    }
-    if (!model) {
-      const androidMatch = ua.match(/Android[^;]*;\s*([^;)]+?)(?:\s+Build\/|\))/i);
-      if (androidMatch && androidMatch[1] && androidMatch[1].trim() !== 'K') {
-        model = androidMatch[1].trim();
-      } else if (/iPhone/i.test(ua)) {
-        model = 'iPhone';
-      } else if (/iPad/i.test(ua)) {
-        model = 'iPad';
-      } else if (/Macintosh/i.test(ua)) {
-        model = 'Mac';
-      } else if (/Windows/i.test(ua)) {
-        model = 'Windows PC';
-      } else if (/Android/i.test(ua)) {
-        model = 'Android Phone';
-      } else {
-        model = 'Unknown Device';
-      }
-    }
-    if (!platform) {
-      platform = /Android/i.test(ua)
-        ? 'Android'
-        : /iPhone|iPad|iPod/i.test(ua)
-          ? 'iOS'
-          : /Macintosh/i.test(ua)
-            ? 'macOS'
-            : /Windows/i.test(ua)
-              ? 'Windows'
-              : 'Web';
-    }
-    if (!osVersion) {
-      const aVer = ua.match(/Android\s+([0-9.]+)/i);
-      const iVer = ua.match(/OS\s+([0-9_]+)\s+like Mac OS X/i);
-      const mVer = ua.match(/Mac OS X\s+([0-9_]+)/i);
-      const wVer = ua.match(/Windows NT\s+([0-9.]+)/i);
-      if (aVer) osVersion = aVer[1];
-      else if (iVer) osVersion = iVer[1].replace(/_/g, '.');
-      else if (mVer) osVersion = mVer[1].replace(/_/g, '.');
-      else if (wVer) osVersion = wVer[1];
-    }
-    const osLabel = osVersion ? `${platform} ${osVersion}` : platform;
-    return { model, os: osLabel, browser, label: `${model} · ${osLabel} · ${browser}` };
   }
 
   async function loadStoredIdentity() {
@@ -399,22 +312,8 @@
   }
 
   async function findTrustedVoucher(fp) {
-    const norm = String(fp || '').trim().toUpperCase();
-    if (!norm) return null;
     const list = await loadTrustedVouchers();
-    return (
-      list.find((v) => {
-        if (!v) return false;
-        const fps = Array.isArray(v.devices)
-          ? v.devices.map((d) => d && d.fingerprint).filter(Boolean)
-          : Array.isArray(v.fingerprints)
-            ? v.fingerprints
-            : v.fingerprint
-              ? [v.fingerprint]
-              : [];
-        return fps.some((f) => String(f || '').trim().toUpperCase() === norm);
-      }) || null
-    );
+    return window.ThreadsDomain.matchTrustedVoucher(list, fp);
   }
 
   function switchView(view, { pushHash = true } = {}) {
@@ -545,11 +444,7 @@
   }
 
   function getProfileCountryCode(p) {
-    if (p && p.countryCode) return String(p.countryCode).trim().toUpperCase();
-    if (p && p.country) return String(p.country).trim().toUpperCase();
-    const loc = (p && (p[lang] || p.en) && (p[lang] || p.en).location) || '';
-    const parts = loc.split(/[,،-]/).map((s) => s.trim()).filter(Boolean);
-    return (parts.length > 1 ? parts[parts.length - 1] : parts[0] || '').toUpperCase();
+    return window.ThreadsIntrosLogic.getProfileCountryCode(p, lang);
   }
 
   function renderFilters() {
@@ -568,17 +463,7 @@
     }
 
     if (el.countryFilter) {
-      const codes = new Set();
-      for (const p of dataset.profiles || []) {
-        if (!p || !p.waliConfirmed || !p.waliFingerprint || !p.coordinatorConfirmed || !p.coordinatorFingerprint) {
-          continue;
-        }
-        const code = getProfileCountryCode(p);
-        if (code) codes.add(code);
-      }
-      const sorted = Array.from(codes)
-        .map((code) => ({ code, label: getCountryName(code, lang) }))
-        .sort((a, b) => a.label.localeCompare(b.label, lang === 'ar' ? 'ar' : 'en'));
+      const sorted = window.ThreadsIntrosLogic.getAvailableCountries(dataset.profiles, lang, getCountryName);
       el.countryFilter.innerHTML = '';
       const allOpt = document.createElement('option');
       allOpt.value = 'all';
@@ -598,15 +483,7 @@
         el.cityFilter.hidden = true;
         cityFilter = 'all';
       } else {
-        const cities = new Set();
-        for (const p of dataset.profiles || []) {
-          if (!p || !p.waliConfirmed || !p.waliFingerprint || !p.coordinatorConfirmed || !p.coordinatorFingerprint) {
-            continue;
-          }
-          if (getProfileCountryCode(p) !== countryFilter) continue;
-          if (p.city) cities.add(String(p.city).trim());
-        }
-        const sortedCities = Array.from(cities).sort((a, b) => a.localeCompare(b));
+        const sortedCities = window.ThreadsIntrosLogic.getAvailableCities(dataset.profiles, countryFilter, lang);
         el.cityFilter.innerHTML = '';
         const allOpt = document.createElement('option');
         allOpt.value = 'all';
@@ -625,20 +502,13 @@
   }
 
   function renderGrid() {
-    const q = searchQuery.trim().toLowerCase();
-    const list = (dataset.profiles || []).filter((p) => {
-      if (!p || !p.waliConfirmed || !p.waliFingerprint) return false;
-      if (!p.coordinatorConfirmed || !p.coordinatorFingerprint) return false;
-      if (genderFilter !== 'all' && (p.gender || 'men') !== genderFilter) return false;
-      const pCode = getProfileCountryCode(p);
-      if (countryFilter !== 'all' && pCode !== countryFilter) return false;
-      if (cityFilter !== 'all' && String(p.city || '').trim().toLowerCase() !== cityFilter) return false;
-      if (!q) return true;
-      const loc = p[lang] || p.en;
-      const cnEn = getCountryName(pCode, 'en');
-      const cnAr = getCountryName(pCode, 'ar');
-      const hay = `${loc.name} ${p.city || ''} ${p.country || ''} ${cnEn} ${cnAr} ${loc.location} ${loc.origin} ${loc.profession} ${loc.summary} ${p.vouchedBy || ''}`.toLowerCase();
-      return hay.includes(q);
+    const list = window.ThreadsIntrosLogic.filterIntroProfiles(dataset.profiles, {
+      genderFilter,
+      countryFilter,
+      cityFilter,
+      searchQuery,
+      lang,
+      getCountryNameFn: getCountryName,
     });
 
     el.grid.innerHTML = '';
@@ -1324,7 +1194,13 @@
 
     try {
       const bundle = isLive
-        ? await window.ThreadsSync.joinFromLiveLink(encoded)
+        ? await window.ThreadsSync.joinFromLiveLink(encoded, (isRetry) =>
+            window.prompt(
+              isRetry
+                ? 'Incorrect password. Enter the group password to unlock this thread:'
+                : 'This invite-only thread is password-protected. Enter the group password:'
+            )
+          )
         : await window.ThreadsChain.decodeThreadFromLink(encoded);
       const res = await window.ThreadsChain.validateIncomingSignedThread(bundle, myThreads);
       const t = res.thread;
@@ -1672,17 +1548,7 @@
   }
 
   async function fetchRemoteProfiles() {
-    let remoteProfiles = null;
-    try {
-      const rRes = await fetch(`${DEFAULT_RELAY_URL}/board/intros?_=${Date.now()}`, { cache: 'no-store' });
-      if (rRes.ok) {
-        const rData = await rRes.json();
-        if (Array.isArray(rData.items)) remoteProfiles = rData.items;
-      }
-    } catch {
-      remoteProfiles = null;
-    }
-
+    const remoteProfiles = await window.ThreadsIntrosLogic.fetchRemoteProfiles(DEFAULT_RELAY_URL);
     if (remoteProfiles !== null) {
       dataset = { version: 1, profiles: remoteProfiles };
       try {

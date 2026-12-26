@@ -7,7 +7,7 @@
     'https://threads-zk-relay.xthreads.workers.dev';
   const DEV_FEEDBACK_FALLBACK_FP = 'f715-8b0d-5ca2';
   const DEV_FEEDBACK_NAME = 'Threads Support';
-  const APP_BUILD_VERSION = 'v343';
+  const APP_BUILD_VERSION = 'v344';
   const MAX_CAPTURED_JS_ERRORS = 3;
   const recentJsErrors = [];
 
@@ -3021,11 +3021,8 @@
     const relayUrl = getEffectiveRelayUrl();
     const BOARD_KEY = 'threads_board_local_v1';
     const existing = check.existing || {};
-    const { nameVal, locVal, needVal, priceVal, voucherVal, socialVideoUrl, villageGroupUrl } =
-      parseBrowseListingFields(newText, thread.title);
-    const needLine = priceVal ? `${needVal} · ${priceVal}` : needVal;
+    const { nameVal } = parseBrowseListingFields(newText, thread.title);
     const identity = await ensureIdentity();
-    const today = new Date().toISOString().slice(0, 10);
     const deleteTokenHash =
       existing.deleteTokenHash ||
       (thread.deleteToken ? await window.ThreadsCrypto.sha256Hex(thread.deleteToken) : '');
@@ -3036,43 +3033,14 @@
       liveLink = window.ThreadsSync.createLiveActionLink(baseAppUrl, thread, { includeWrite: false }) || '';
     }
 
-    const updatedListing = isClub
-      ? {
-        ...existing,
-        id: thread.listingId,
-        status: 'open',
-        category: 'club',
-        seatsTaken: existing.seatsTaken || 1,
-        seatsMax: existing.seatsMax || 6,
-        hostName: existing.hostName || identity.displayName || nameVal,
-        hostFingerprint: existing.hostFingerprint || identity.fingerprint || '',
-        ...(deleteTokenHash ? { deleteTokenHash } : {}),
-        ...(liveLink ? { liveLink } : {}),
-        createdAt: existing.createdAt || today,
-        en: { title: nameVal, location: locVal, summary: newText.slice(0, 380) },
-        ar: { title: nameVal, location: locVal, summary: newText.slice(0, 380) },
-      }
-      : {
-        ...existing,
-        id: thread.listingId,
-        status: 'open',
-        category: cat,
-        vouched: Boolean(existing.vouched),
-        vouchedBy: existing.vouched ? existing.vouchedBy : voucherVal,
-        requesterName: existing.requesterName || identity.displayName || nameVal,
-        requesterFingerprint: existing.requesterFingerprint || identity.fingerprint || '',
-        ...(deleteTokenHash ? { deleteTokenHash } : {}),
-        ...(socialVideoUrl ? { socialVideoUrl } : {}),
-        ...(villageGroupUrl ? { villageGroupUrl } : {}),
-        tipHash:
-          (thread.messages[thread.messages.length - 1] && thread.messages[thread.messages.length - 1].nodeHash) ||
-          existing.tipHash ||
-          '',
-        ...(liveLink ? { liveLink } : {}),
-        createdAt: existing.createdAt || today,
-        en: { title: nameVal, location: locVal, need: needLine, summary: newText.slice(0, 380) },
-        ar: { title: nameVal, location: locVal, need: needLine, summary: newText.slice(0, 380) },
-      };
+    const updatedListing = window.ThreadsDomain.buildRevisedListingPayload({
+      thread,
+      existing,
+      newText,
+      identity,
+      liveLink,
+      deleteTokenHash,
+    });
 
     if (relayUrl) {
       try {
@@ -3159,88 +3127,23 @@
 
     const identity = await ensureIdentity();
     const devGithub = getActiveDevGithub();
-    const today = new Date().toISOString().slice(0, 10);
-    const needLine = priceVal ? `${needVal} · ${priceVal}` : needVal;
     const deleteToken = window.ThreadsCrypto.generateSyncKeyB64Url();
     const deleteTokenHash = await window.ThreadsCrypto.sha256Hex(deleteToken);
     thread.deleteToken = deleteToken;
 
     const isClub = cat === 'club';
-    const listing = isClub
-      ? {
-        id: thread.listingId || `${thread.id.slice(0, 8)}-${Date.now().toString(36).slice(-4)}`,
-        status: 'open',
-        category: 'club',
-        seatsTaken: 1,
-        seatsMax: 6,
-        hostName: identity.displayName || nameVal,
-        hostFingerprint: identity.fingerprint || '',
-        deleteTokenHash,
-        ...(devGithub ? { isDevTest: true, devGithub } : {}),
-        ...(liveLink ? { liveLink } : {}),
-        createdAt: today,
-        en: {
-          title: nameVal,
-          location: locVal,
-          summary: firstText.slice(0, 380),
-        },
-        ar: {
-          title: nameVal,
-          location: locVal,
-          summary: firstText.slice(0, 380),
-        },
-      }
-      : {
-        id: thread.listingId || `${thread.id.slice(0, 8)}-${Date.now().toString(36).slice(-4)}`,
-        status: 'open',
-        category: cat,
-        studentsImpacted: 1,
-        timestamped: (thread.anchors || []).length > 0,
-        vouchedBy: voucherVal,
-        voucherFingerprint: '',
-        requesterName: identity.displayName || nameVal,
-        requesterFingerprint: identity.fingerprint || '',
-        deleteTokenHash,
-        ...(socialVideoUrl ? { socialVideoUrl } : {}),
-        ...(villageGroupUrl ? { villageGroupUrl } : {}),
-        ...(cat === 'family_essentials' ? { anonymousFamily: true } : {}),
-        ...(devGithub ? { isDevTest: true, devGithub } : {}),
-        tipHash: (thread.messages[thread.messages.length - 1] && thread.messages[thread.messages.length - 1].nodeHash) || '',
-        ...(liveLink ? { liveLink } : {}),
-        createdAt: today,
-        en: {
-          title: nameVal,
-          location: locVal,
-          need: needLine,
-          summary: firstText.slice(0, 380),
-        },
-        ar: {
-          title: nameVal,
-          location: locVal,
-          need: needLine,
-          summary: firstText.slice(0, 380),
-        },
-        milestones: [
-          {
-            date: today,
-            labelEn: `Signed by ${identity.displayName || nameVal} & added to Browse`,
-          },
-        ],
-      };
+    const listing = window.ThreadsDomain.buildBrowseListingPayload({
+      thread,
+      firstText,
+      identity,
+      locationOverride,
+      devGithub,
+      liveLink,
+      deleteTokenHash,
+    });
 
     // Minimum real content check (reject blank/unfilled templates before publishing)
-    const strippedContent = String(firstText || '')
-      .split('\n')
-      .map((line) => {
-        const tr = line.trim();
-        if (!tr || /^---.*---$/.test(tr)) return '';
-        const ci = tr.indexOf(':');
-        return ci > 0 && ci < 70 ? tr.slice(ci + 1).trim() : tr;
-      })
-      .filter(Boolean)
-      .join(' ')
-      .trim();
-    if (strippedContent.length < 15) {
+    if (!window.ThreadsDomain.hasMinimumListingContent(firstText, 15)) {
       showToast('Please fill in more details before posting to Browse.', 4000);
       return false;
     }
@@ -3598,81 +3501,7 @@
     }
   }
 
-  async function getDeviceSummary() {
-    const ua = navigator.userAgent || '';
-    const browser = /SamsungBrowser/i.test(ua)
-      ? 'Samsung Internet'
-      : /OPR|Opera/i.test(ua)
-        ? 'Opera'
-        : /DuckDuckGo/i.test(ua)
-          ? 'DuckDuckGo'
-          : /EdgA?|EdgiOS|Edge/i.test(ua)
-            ? 'Edge'
-            : /Firefox|FxiOS/i.test(ua)
-              ? 'Firefox'
-              : navigator.brave && typeof navigator.brave.isBrave === 'function'
-                ? 'Brave'
-                : /Chrome|CriOS/i.test(ua)
-                  ? 'Chrome'
-                  : /Safari/i.test(ua)
-                    ? 'Safari'
-                    : 'Browser';
-
-    let model = '';
-    let platform = '';
-    let osVersion = '';
-    if (navigator.userAgentData && typeof navigator.userAgentData.getHighEntropyValues === 'function') {
-      try {
-        const hints = await navigator.userAgentData.getHighEntropyValues(['model', 'platform', 'platformVersion']);
-        if (hints && hints.model) model = String(hints.model).trim();
-        if (hints && hints.platform) platform = String(hints.platform).trim();
-        if (hints && hints.platformVersion) osVersion = String(hints.platformVersion).trim().replace(/\.0+$/, '');
-      } catch {
-        // ignore
-      }
-    }
-    if (!model) {
-      const androidMatch = ua.match(/Android[^;]*;\s*([^;)]+?)(?:\s+Build\/|\))/i);
-      if (androidMatch && androidMatch[1] && androidMatch[1].trim() !== 'K') {
-        model = androidMatch[1].trim();
-      } else if (/iPhone/i.test(ua)) {
-        model = 'iPhone';
-      } else if (/iPad/i.test(ua)) {
-        model = 'iPad';
-      } else if (/Macintosh/i.test(ua)) {
-        model = 'Mac';
-      } else if (/Windows/i.test(ua)) {
-        model = 'Windows PC';
-      } else if (/Android/i.test(ua)) {
-        model = 'Android Phone';
-      } else {
-        model = 'Unknown Device';
-      }
-    }
-    if (!platform) {
-      platform = /Android/i.test(ua)
-        ? 'Android'
-        : /iPhone|iPad|iPod/i.test(ua)
-          ? 'iOS'
-          : /Macintosh/i.test(ua)
-            ? 'macOS'
-            : /Windows/i.test(ua)
-              ? 'Windows'
-              : 'Web';
-    }
-    if (!osVersion) {
-      const aVer = ua.match(/Android\s+([0-9.]+)/i);
-      const iVer = ua.match(/OS\s+([0-9_]+)\s+like Mac OS X/i);
-      const mVer = ua.match(/Mac OS X\s+([0-9_]+)/i);
-      const wVer = ua.match(/Windows NT\s+([0-9.]+)/i);
-      if (aVer) osVersion = aVer[1];
-      else if (iVer) osVersion = iVer[1].replace(/_/g, '.');
-      else if (mVer) osVersion = mVer[1].replace(/_/g, '.');
-      else if (wVer) osVersion = wVer[1];
-    }
-    const osLabel = osVersion ? `${platform} ${osVersion}` : platform;
-    return { model, os: osLabel, browser };
-  }
+  const { getDeviceSummary } = window.ThreadsDomain;
 
   async function buildDebugDiagnostics() {
     const dev = await getDeviceSummary().catch(() => ({ model: 'Unknown', os: 'Unknown', browser: 'Unknown' }));
@@ -3748,10 +3577,12 @@
   }
 
   function formatFeedbackPayload(diagText) {
-    const kind = el.feedbackKindSelect && el.feedbackKindSelect.value === 'feature' ? 'Feature Request' : 'Bug Report';
-    const userText = ((el.feedbackTextInput && el.feedbackTextInput.value) || '').trim();
-    const includeDiag = el.feedbackIncludeDiag ? el.feedbackIncludeDiag.checked : true;
-    return `[${kind}]\n${userText}${includeDiag && diagText ? `\n\n--- Technical Debug Info ---\n${diagText}` : ''}`;
+    return window.ThreadsDomain.formatFeedbackText({
+      kind: el.feedbackKindSelect && el.feedbackKindSelect.value === 'feature' ? 'feature' : 'bug',
+      userText: (el.feedbackTextInput && el.feedbackTextInput.value) || '',
+      includeDiag: el.feedbackIncludeDiag ? el.feedbackIncludeDiag.checked : true,
+      diagText,
+    });
   }
 
   async function openFeedbackDialog() {
@@ -3773,20 +3604,7 @@
         const data = await res.json();
         const first = Array.isArray(data && data.vouchers) ? data.vouchers[0] : null;
         if (first) {
-          const rawList = Array.isArray(first.devices)
-            ? first.devices.map((d) => d && d.fingerprint).filter(Boolean)
-            : Array.isArray(first.fingerprints)
-              ? first.fingerprints
-              : first.fingerprint
-                ? [first.fingerprint]
-                : [];
-          const valid = Array.from(
-            new Set(
-              rawList
-                .map((fp) => String(fp || '').trim().toLowerCase())
-                .filter((fp) => /^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(fp))
-            )
-          );
+          const valid = window.ThreadsDomain.extractVoucherFingerprints(first);
           if (valid.length > 0) return valid;
         }
       }
@@ -4258,375 +4076,96 @@
   }
 
   function syncChainBarVisibility() {
-    if (!el.chainBar) return;
-    const hasVisible =
-      (el.vouchBanner && !el.vouchBanner.hidden) ||
-      (el.readonlyBanner && !el.readonlyBanner.hidden) ||
-      (el.blockedBanner && !el.blockedBanner.hidden) ||
-      (el.donorInboxBox && !el.donorInboxBox.hidden) ||
-      (el.ledgerSummaryBar && !el.ledgerSummaryBar.hidden) ||
-      (el.techDetailsBox && !el.techDetailsBox.hidden);
-    el.chainBar.hidden = !hasVisible;
+    window.ThreadsChainView.syncChainBarVisibility(el);
+  }
+
+  async function confirmDonationClaim(thread, item, confirmBtn) {
+    if (confirmBtn) confirmBtn.disabled = true;
+    const claimRef = String(item.ref || '').trim().toUpperCase();
+    const claimCur = String(item.currency || 'USD').toUpperCase();
+    try {
+      const ident = await ensureIdentity();
+      const entryText = `Confirmed donation from ${item.senderName || 'Donor'} via ${item.method || 'Transfer'}${item.note ? `\n${item.note}` : ''}`;
+      const node = await window.ThreadsChain.createSignedNode({
+        thread,
+        identity: ident,
+        text: entryText,
+        attachments: [],
+        kind: 'ledger',
+        ledger: {
+          direction: 'in',
+          amount: Number(item.amount),
+          currency: claimCur,
+          ref: claimRef || window.ThreadsChain.generateRefCode(),
+        },
+        id: createId(),
+      });
+      thread.messages.push(node);
+      thread.updatedAt = node.createdAt;
+      await persistState();
+      if (thread.sync && !thread.sync.readOnly) syncPushThread(thread);
+      renderActiveThread({ scrollToBottom: true });
+      showToast(`✓ Confirmed +${formatFundNum(item.amount)} ${claimCur} (${claimRef})`);
+    } catch (err) {
+      if (confirmBtn) confirmBtn.disabled = false;
+      showToast((err && err.message) || 'Could not confirm donation.');
+    }
   }
 
   function updateChainBar(thread) {
     const blocked = isThreadBlocked(thread);
-    if (el.blockedBanner) el.blockedBanner.hidden = !blocked;
-    if (!thread || !thread.verifiable) {
-      if (el.vouchBanner) el.vouchBanner.hidden = true;
-      if (el.readonlyBanner) el.readonlyBanner.hidden = true;
-      if (el.donorInboxBox) el.donorInboxBox.hidden = true;
-      if (el.ledgerSummaryBar) el.ledgerSummaryBar.hidden = true;
-      if (el.techDetailsBox) el.techDetailsBox.hidden = true;
-      if (el.threadChainMenuGroup) el.threadChainMenuGroup.hidden = true;
-      syncChainBarVisibility();
-      return;
-    }
-    if (el.threadChainMenuGroup) el.threadChainMenuGroup.hidden = false;
-    el.chainStatusPill.classList.remove('is-broken');
-    el.chainStatusPill.textContent = 'Verifying…';
-    el.chainMetaText.textContent = '';
-
-    if (el.vouchBanner) {
-      if (thread.waliInvited && !thread.waliConfirmedByMe) {
-        el.vouchBanner.hidden = false;
-        el.vouchBannerText.textContent =
-          '👨‍👩‍👧 You were invited for mutual family sign-off (Person ↔ Wali / Parent). Review this profile and tap "Confirm & Sign".';
-        el.vouchBannerBtn.textContent = '✓ Confirm & Sign';
-      } else if (thread.vouchInvited && !thread.vouchedByMe) {
-        el.vouchBanner.hidden = false;
-        const isIntroVouch = thread.listingCategory === 'intro';
-        el.vouchBannerText.textContent = isIntroVouch
-          ? '🛡️ Coordinator Verification Snapshot — Only Profile Card #1 & Family sign-off are shown (private messages between the 2 parties are never shared with you). Tap "Verify & List Profile" to approve.'
-          : 'You were invited to vouch for this listing. Review the thread and tap "Vouch & Sign Off" to verify it on Browse.';
-        el.vouchBannerBtn.textContent = isIntroVouch ? '✓ Verify & List Profile' : '✓ Vouch & Sign Off';
-      } else if (thread.signInvited && !thread.signedByMe) {
-        el.vouchBanner.hidden = false;
-        el.vouchBannerText.textContent =
-          '📝 You were invited to review & sign this contract. Review the terms and tap "Sign Agreement" to add your signature.';
-        el.vouchBannerBtn.textContent = '✓ Sign Agreement';
-      } else {
-        el.vouchBanner.hidden = true;
-      }
-    }
-
-    const isReadOnly = Boolean(thread.sync && thread.sync.readOnly);
-    const isPublicListing = Boolean(thread.listedOnBoard || thread.listingCategory);
-    const isIntroListing = thread.listingCategory === 'intro';
-    if (el.inviteVoucherBtn) {
-      const introNeedsCoordinator =
-        isIntroListing &&
-        thread.introMeta &&
-        thread.introMeta.waliConfirmed &&
-        !thread.introMeta.coordinatorConfirmed;
-      el.inviteVoucherBtn.textContent = isIntroListing
-        ? introNeedsCoordinator
-          ? 'Invite Coordinator to Vouch'
-          : 'Invite Wali / Family'
-        : isPublicListing
-          ? 'Invite Voucher'
-          : 'Invite to Sign';
-      el.inviteVoucherBtn.hidden = isReadOnly;
-    }
-
-    if (el.cosignBtn) el.cosignBtn.hidden = false;
-    if (el.challengeBtn) el.challengeBtn.hidden = isReadOnly;
-    if (el.readonlyBanner) {
-      el.readonlyBanner.hidden = !isReadOnly;
-      if (isReadOnly && el.readonlyBannerText) {
-        el.readonlyBannerText.textContent =
-          '🔒 Read-only public record — messages you send here go privately to the creator\'s Donor Inbox (keeping the public chain clean & spam-free).';
-      }
-    }
-
-    if (el.donorInboxBox && el.donorInboxList && el.donorInboxSummary) {
-      const inbox = !isReadOnly && Array.isArray(thread.donorInbox)
+    const isReadOnly = Boolean(thread && thread.sync && thread.sync.readOnly);
+    const inbox =
+      thread && thread.verifiable && !isReadOnly && Array.isArray(thread.donorInbox)
         ? thread.donorInbox.filter((item) => !(item && item.senderFp && isContactBlocked(item.senderFp)))
         : [];
-      if (inbox.length > 0) {
-        el.donorInboxBox.hidden = false;
-        el.donorInboxSummary.textContent = isIntroListing
-          ? `📥 Incoming Family Inquiries (${inbox.length})`
-          : `📥 Incoming Donor Inquiries (${inbox.length})`;
-        el.donorInboxList.innerHTML = '';
-        for (const item of inbox) {
-          const row = document.createElement('div');
-          row.className = 'donor-inbox-item';
-          const hdr = document.createElement('div');
-          hdr.className = 'donor-inbox-meta';
-          hdr.textContent = `${item.senderName || 'Donor'}${item.senderFp ? ` (${item.senderFp})` : ''} · ${formatTime(item.receivedAt || item.createdAt)}`;
-          const body = document.createElement('div');
-          body.className = 'donor-inbox-text';
-          body.textContent = item.text;
-          row.append(hdr, body);
+    const ledger =
+      thread && thread.verifiable ? window.ThreadsChain.computeLedgerSummary(thread) : [];
 
-          const isClaim = item.kind === 'donation_claim' && Number(item.amount) > 0;
-          const claimRef = isClaim ? String(item.ref || '').trim().toUpperCase() : '';
-          const claimCur = isClaim ? String(item.currency || 'USD').toUpperCase() : 'USD';
-          if (isClaim) {
-            const pill = document.createElement('div');
-            pill.className = 'donor-claim-pill';
-            pill.setAttribute('translate', 'no');
-            pill.textContent = `💰 Claimed: +${formatFundNum(item.amount)} ${claimCur}${claimRef ? ` · ${claimRef}` : ''} (${item.method || 'Transfer'})`;
-            row.appendChild(pill);
-          }
+    window.ThreadsChainView.renderChainBar({
+      els: el,
+      thread,
+      blocked,
+      inbox,
+      ledger,
+      formatTime,
+      formatFundNum,
+      actions: {
+        onConfirmDonationClaim: confirmDonationClaim,
+        onReplyPrivately: (th, item) =>
+          openOrCreateContactThread(item.senderFp, item.senderName || 'Donor', {
+            prefill: `Re: ${getThreadDisplayTitle(th)}\n`,
+          }),
+        onExportCsv: (th) =>
+          window.ThreadsUI.exportLedgerCsv(getThreadDisplayTitle(th), th.messages || []),
+        onAdvanceListingStatus: advanceBrowseListingStatus,
+        onOpenVouchersPicker: openVouchersPickerDialog,
+        onUnlistBrowseListing: unlistBrowseListing,
+        onInviteVoucher: handleInviteVoucher,
+      },
+    });
 
-          const actionsDiv = document.createElement('div');
-          actionsDiv.className = 'donor-inbox-actions';
-
-          if (isClaim) {
-            const alreadyLogged = claimRef
-              ? (thread.messages || []).some(
-                  (m) => m && m.kind === 'ledger' && m.ledger && String(m.ledger.ref || '').trim().toUpperCase() === claimRef
-                )
-              : false;
-            if (alreadyLogged) {
-              const badge = document.createElement('span');
-              badge.className = 'donor-claim-confirmed';
-              badge.textContent = '✓ Logged in Ledger';
-              actionsDiv.appendChild(badge);
-            } else {
-              const confirmBtn = document.createElement('button');
-              confirmBtn.type = 'button';
-              confirmBtn.className = 'btn btn-primary small-btn';
-              confirmBtn.textContent = '✓ Confirm & Sign into Ledger';
-              confirmBtn.addEventListener('click', async () => {
-                confirmBtn.disabled = true;
-                try {
-                  const ident = await ensureIdentity();
-                  const entryText = `Confirmed donation from ${item.senderName || 'Donor'} via ${item.method || 'Transfer'}${item.note ? `\n${item.note}` : ''}`;
-                  const node = await window.ThreadsChain.createSignedNode({
-                    thread,
-                    identity: ident,
-                    text: entryText,
-                    attachments: [],
-                    kind: 'ledger',
-                    ledger: {
-                      direction: 'in',
-                      amount: Number(item.amount),
-                      currency: claimCur,
-                      ref: claimRef || window.ThreadsChain.generateRefCode(),
-                    },
-                    id: createId(),
-                  });
-                  thread.messages.push(node);
-                  thread.updatedAt = node.createdAt;
-                  await persistState();
-                  if (thread.sync && !thread.sync.readOnly) syncPushThread(thread);
-                  renderActiveThread({ scrollToBottom: true });
-                  showToast(`✓ Confirmed +${formatFundNum(item.amount)} ${claimCur} (${claimRef})`);
-                } catch (err) {
-                  confirmBtn.disabled = false;
-                  showToast((err && err.message) || 'Could not confirm donation.');
-                }
-              });
-              actionsDiv.appendChild(confirmBtn);
-            }
-          }
-
-          if (item.senderFp && /^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/i.test(String(item.senderFp).trim())) {
-            const replyBtn = document.createElement('button');
-            replyBtn.type = 'button';
-            replyBtn.className = 'btn btn-ghost small-btn';
-            replyBtn.textContent = 'Reply Privately';
-            replyBtn.addEventListener('click', () => {
-              openOrCreateContactThread(item.senderFp, item.senderName || 'Donor', {
-                prefill: `Re: ${getThreadDisplayTitle(thread)}\n`,
-              });
-            });
-            actionsDiv.appendChild(replyBtn);
-          }
-
-          if (actionsDiv.childNodes.length > 0) row.appendChild(actionsDiv);
-          el.donorInboxList.appendChild(row);
-        }
-      } else {
-        el.donorInboxBox.hidden = true;
-      }
-    }
-
-    // Render Ledger Summary Bar
-    const ledger = window.ThreadsChain.computeLedgerSummary(thread);
-    el.ledgerSummaryBar.innerHTML = '';
-    if (ledger.length > 0) {
-      el.ledgerSummaryBar.hidden = false;
-      for (const l of ledger) {
-        const item = document.createElement('span');
-        item.className = 'ledger-sum-item';
-        const inEl = document.createElement('span');
-        inEl.className = 'ledger-in-text';
-        inEl.textContent = `In: +${l.totalIn.toFixed(2)} ${l.currency}`;
-        const outEl = document.createElement('span');
-        outEl.className = 'ledger-out-text';
-        outEl.textContent = `Out: -${l.totalOut.toFixed(2)} ${l.currency}`;
-        const balEl = document.createElement('span');
-        balEl.textContent = `Bal: ${l.balance.toFixed(2)} ${l.currency}`;
-        item.append(inEl, outEl, balEl);
-        el.ledgerSummaryBar.appendChild(item);
-      }
-      const csvBtn = document.createElement('button');
-      csvBtn.type = 'button';
-      csvBtn.className = 'btn btn-ghost small-btn';
-      csvBtn.textContent = 'Export CSV';
-      csvBtn.title = 'Download verified ledger entries as CSV';
-      csvBtn.addEventListener('click', () => {
-        window.ThreadsUI.exportLedgerCsv(getThreadDisplayTitle(thread), thread.messages || []);
-      });
-      el.ledgerSummaryBar.appendChild(csvBtn);
-    } else {
-      el.ledgerSummaryBar.hidden = true;
-    }
-
-    // Show Status progression + Voucher finder + Unlist controls for the creator of a live Browse listing
-    if (thread.listedOnBoard && thread.deleteToken && !isReadOnly && thread.listingCategory !== 'intro') {
-      el.ledgerSummaryBar.hidden = false;
-      const st = thread.listingStatus || 'open';
-      const hasCosign = (thread.messages || []).some((m) => m && m.kind === 'cosign');
-
-      const stPill = document.createElement('span');
-      stPill.className = `listing-status-pill is-${st}`;
-      stPill.textContent = st === 'delivered' ? '✓ Delivered' : st === 'in_progress' ? '◐ In Progress' : '● Open';
-      el.ledgerSummaryBar.appendChild(stPill);
-
-      if (st === 'open') {
-        const inProgBtn = document.createElement('button');
-        inProgBtn.type = 'button';
-        inProgBtn.className = 'btn btn-ghost small-btn';
-        inProgBtn.textContent = 'Mark In Progress';
-        inProgBtn.addEventListener('click', () => advanceBrowseListingStatus(thread, 'in_progress'));
-        el.ledgerSummaryBar.appendChild(inProgBtn);
-
-        if (!hasCosign) {
-          const findVoucherBtn = document.createElement('button');
-          findVoucherBtn.type = 'button';
-          findVoucherBtn.className = 'btn btn-ghost small-btn';
-          findVoucherBtn.textContent = 'Find a Voucher';
-          findVoucherBtn.addEventListener('click', () => openVouchersPickerDialog(thread));
-          el.ledgerSummaryBar.appendChild(findVoucherBtn);
-        }
-
-        const unlistBtn = document.createElement('button');
-        unlistBtn.type = 'button';
-        unlistBtn.className = 'btn btn-ghost small-btn';
-        unlistBtn.style.color = 'var(--danger)';
-        unlistBtn.textContent = 'Unlist from Browse';
-        unlistBtn.title =
-          'Only open listings can be unlisted — In Progress or Delivered donations stay public for audit transparency';
-        unlistBtn.addEventListener('click', () => unlistBrowseListing(thread));
-        el.ledgerSummaryBar.appendChild(unlistBtn);
-      } else if (st === 'in_progress') {
-        const delBtn = document.createElement('button');
-        delBtn.type = 'button';
-        delBtn.className = 'btn btn-primary small-btn';
-        delBtn.textContent = '✓ Mark Delivered';
-        delBtn.addEventListener('click', () => advanceBrowseListingStatus(thread, 'delivered'));
-        el.ledgerSummaryBar.appendChild(delBtn);
-      }
-    }
-
-    syncChainBarVisibility();
-
-    // Simple, non-tech 2-button bar for Family Introductions: Send to Wali to Sign + Send to Voucher to Sign
-    if (thread.listingCategory === 'intro' && thread.introMeta && !thread.coordinatorSnapshotOnly) {
-      el.ledgerSummaryBar.hidden = false;
-
-      if (thread.introMeta.waliConfirmed) {
-        const waliChip = document.createElement('span');
-        waliChip.className = 'trust-tier-badge is-trusted';
-        waliChip.textContent = `✓ Wali signed: ${thread.introMeta.waliName}`;
-        el.ledgerSummaryBar.appendChild(waliChip);
-      } else {
-        const waliBtn = document.createElement('button');
-        waliBtn.type = 'button';
-        waliBtn.className = 'intro-step-btn';
-        waliBtn.textContent = 'Send to Wali to Sign';
-        waliBtn.addEventListener('click', () => handleInviteVoucher('wali'));
-        el.ledgerSummaryBar.appendChild(waliBtn);
-      }
-
-      if (thread.introMeta.coordinatorConfirmed) {
-        const coordChip = document.createElement('span');
-        coordChip.className = 'trust-tier-badge is-trusted';
-        coordChip.textContent = `✓ Voucher signed: ${thread.introMeta.coordinatorName}`;
-        el.ledgerSummaryBar.appendChild(coordChip);
-      } else {
-        const vouchBtn = document.createElement('button');
-        vouchBtn.type = 'button';
-        vouchBtn.className = 'intro-step-btn';
-        vouchBtn.textContent = 'Send to Voucher to Sign';
-        vouchBtn.addEventListener('click', () => handleInviteVoucher('voucher'));
-        el.ledgerSummaryBar.appendChild(vouchBtn);
-      }
-    }
+    if (!thread || !thread.verifiable) return;
 
     const threadIdAtCall = thread.id;
     window.ThreadsChain.verifyThreadChain(thread)
       .then((res) => {
         const current = getActiveThread();
         if (!current || current.id !== threadIdAtCall) return;
-        if (res.valid) {
-          const lastMsg = thread.messages[thread.messages.length - 1];
-          const waitingForProof = lastMsg && lastMsg.kind === 'challenge';
-          el.chainStatusPill.classList.remove('is-broken', 'is-waiting');
-          if (waitingForProof) {
-            el.chainStatusPill.classList.add('is-waiting');
-            el.chainStatusPill.textContent = t('waitingProof');
-          } else {
-            el.chainStatusPill.textContent = t('verifiedOk');
-          }
-
-          const introsPill = document.getElementById('intros-verified-pill');
-          if (introsPill) {
-            introsPill.hidden = false;
-            introsPill.classList.remove('is-broken');
-            introsPill.textContent = el.chainStatusPill.textContent;
-          }
-
-          const anchors = thread.anchors || [];
-          const btcAnchors = anchors.filter((a) => a.status === 'bitcoin_anchored');
-          const anchorNote = btcAnchors.length
-            ? ` · Bitcoin (${btcAnchors.length})`
-            : anchors.length
-              ? ` · Local timestamp`
-              : '';
-          const liveNote = thread.sync ? ' · Live E2EE Sync' : '';
-          el.chainMetaText.textContent = `SHA-256: ${res.tipHash.slice(0, 14)}… · ${res.checkedNodes}${anchorNote}${liveNote}`;
-
-          // Render Participants strip inside Technical Details (toggled by clicking ✓ Verified)
-          el.participantsStrip.innerHTML = '';
-          if (res.participants.length > 0) {
-            el.participantsStrip.hidden = false;
-            for (const p of res.participants) {
-              const chip = document.createElement('span');
-              chip.className = 'participant-chip';
-              chip.title = `Verification ID: ${p.fingerprint}`;
-              const strong = document.createElement('strong');
-              strong.textContent = p.role ? `${p.name} (${p.role})` : p.name;
-              const cnt = document.createTextNode(` · ${p.count}`);
-              chip.append(strong, cnt);
-              el.participantsStrip.appendChild(chip);
-            }
-          } else {
-            el.participantsStrip.hidden = true;
-          }
-        } else {
-          el.chainStatusPill.classList.remove('is-waiting');
-          el.chainStatusPill.classList.add('is-broken');
-          el.chainStatusPill.textContent = '⚠ Warning — Record was altered';
-          const introsPill = document.getElementById('intros-verified-pill');
-          if (introsPill) {
-            introsPill.hidden = false;
-            introsPill.classList.add('is-broken');
-            introsPill.textContent = el.chainStatusPill.textContent;
-          }
-          el.chainMetaText.textContent = res.reason || 'Integrity check failed';
-          el.participantsStrip.hidden = true;
-        }
-        el.chainDetailsRow.hidden = el.ledgerSummaryBar.hidden;
+        window.ThreadsChainView.renderChainVerificationResult({
+          els: el,
+          thread,
+          res,
+          waitingProofLabel: t('waitingProof'),
+          verifiedOkLabel: t('verifiedOk'),
+        });
       })
       .catch(() => {
-        el.chainStatusPill.classList.add('is-broken');
-        el.chainStatusPill.textContent = 'Verification Error';
+        window.ThreadsChainView.renderChainVerificationResult({
+          els: el,
+          thread,
+          error: true,
+        });
       });
   }
 
@@ -6108,7 +5647,13 @@
 
     try {
       const bundle = isLive
-        ? await window.ThreadsSync.joinFromLiveLink(encoded)
+        ? await window.ThreadsSync.joinFromLiveLink(encoded, (isRetry) =>
+            window.prompt(
+              isRetry
+                ? 'Incorrect password. Enter the group password to unlock this thread:'
+                : 'This invite-only thread is password-protected. Enter the group password:'
+            )
+          )
         : await window.ThreadsChain.decodeThreadFromLink(encoded);
       const res = await window.ThreadsChain.validateIncomingSignedThread(bundle, state.threads);
       await saveIncomingBundleMedia(bundle.media || []);

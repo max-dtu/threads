@@ -188,37 +188,64 @@
     nudgeTimers = [];
   }
 
+  function getCallViewState() {
+    if (callState === 'idle') {
+      return {
+        visible: false,
+        callState: 'idle',
+        peerLabel: '',
+        statusText: '',
+        showAccept: false,
+        showDecline: false,
+        showMute: false,
+        isMuted,
+        showHangup: false,
+      };
+    }
+    const peerLabel =
+      (currentThread && currentThread.contactMeta && currentThread.contactMeta.name) ||
+      (currentThread && currentThread.title) ||
+      'Contact';
+    let statusText = '';
+    if (callState === 'outgoing') statusText = 'Ringing…';
+    else if (callState === 'incoming') statusText = 'Incoming audio call';
+    else if (callState === 'connecting') statusText = 'Connecting…';
+    else if (callState === 'active') statusText = formatDuration(Date.now() - connectedAt);
+
+    return {
+      visible: true,
+      callState,
+      peerLabel,
+      statusText,
+      showAccept: callState === 'incoming',
+      showDecline: callState === 'incoming',
+      showMute: callState === 'outgoing' || callState === 'connecting' || callState === 'active',
+      isMuted,
+      showHangup: callState !== 'incoming',
+    };
+  }
+
   function updateOverlay() {
     if (!overlayEl) return;
-    if (callState === 'idle') {
+    const vs = getCallViewState();
+    if (!vs.visible) {
       overlayEl.hidden = true;
       overlayEl.removeAttribute('data-state');
       return;
     }
     overlayEl.hidden = false;
-    overlayEl.setAttribute('data-state', callState);
+    overlayEl.setAttribute('data-state', vs.callState);
 
-    const peerLabel =
-      (currentThread && currentThread.contactMeta && currentThread.contactMeta.name) ||
-      (currentThread && currentThread.title) ||
-      'Contact';
-    if (peerNameEl) peerNameEl.textContent = peerLabel;
-
-    if (statusEl) {
-      if (callState === 'outgoing') statusEl.textContent = 'Ringing…';
-      else if (callState === 'incoming') statusEl.textContent = 'Incoming audio call';
-      else if (callState === 'connecting') statusEl.textContent = 'Connecting…';
-      else if (callState === 'active') statusEl.textContent = formatDuration(Date.now() - connectedAt);
-    }
-
-    if (acceptBtn) acceptBtn.hidden = callState !== 'incoming';
-    if (declineBtn) declineBtn.hidden = callState !== 'incoming';
+    if (peerNameEl) peerNameEl.textContent = vs.peerLabel;
+    if (statusEl) statusEl.textContent = vs.statusText;
+    if (acceptBtn) acceptBtn.hidden = !vs.showAccept;
+    if (declineBtn) declineBtn.hidden = !vs.showDecline;
     if (muteBtn) {
-      muteBtn.hidden = callState !== 'outgoing' && callState !== 'connecting' && callState !== 'active';
-      muteBtn.setAttribute('aria-pressed', isMuted ? 'true' : 'false');
-      muteBtn.textContent = isMuted ? 'Unmute' : 'Mute';
+      muteBtn.hidden = !vs.showMute;
+      muteBtn.setAttribute('aria-pressed', vs.isMuted ? 'true' : 'false');
+      muteBtn.textContent = vs.isMuted ? 'Unmute' : 'Mute';
     }
-    if (hangupBtn) hangupBtn.hidden = callState === 'incoming';
+    if (hangupBtn) hangupBtn.hidden = !vs.showHangup;
   }
 
   function waitForIceGathering(pc, timeoutMs = ICE_WAIT_MS) {
@@ -960,6 +987,7 @@
 
   window.ThreadsCall = {
     init,
+    getCallViewState,
     startCall,
     pollIncomingCalls,
     acceptIncomingCall,

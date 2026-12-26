@@ -9,8 +9,7 @@
   let fundClaimFormOpen = false;
 
   function formatNum(num) {
-    const n = Number(num) || 0;
-    return n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+    return window.ThreadsDomain.formatFundNum(num);
   }
 
   function resetState() {
@@ -26,22 +25,20 @@
     if (!container) return;
 
     const summary = window.ThreadsChain.computeLedgerSummary(thread);
-    const isWritable = !(thread.sync && thread.sync.readOnly) && !(thread.verifiable && thread.sealed);
-    const ledgerEntries = (thread.messages || []).filter((m) => m && m.kind === 'ledger' && m.ledger);
-    const goalCur = String(
-      (thread.fundGoal && thread.fundGoal.currency) ||
-        (summary[0] && summary[0].currency) ||
-        'USD'
-    ).toUpperCase();
-    const goalAmt = Number(thread.fundGoal && thread.fundGoal.amount) || 0;
-    const primary = summary.find((s) => s.currency === goalCur) || {
-      currency: goalCur,
-      totalIn: 0,
-      totalOut: 0,
-      balance: 0,
-      count: 0,
-    };
-    const pct = goalAmt > 0 ? Math.min(100, Math.round((primary.totalIn / goalAmt) * 100)) : 0;
+    const {
+      isWritable,
+      ledgerEntries,
+      goalCur,
+      goalAmt,
+      primary,
+      pct,
+      filtered,
+      lookupMatch,
+      cleanHighlightRef,
+    } = window.ThreadsDomain.computeFundViewModel(thread, summary, {
+      filter: fundTabFilter,
+      highlightRef: fundTabHighlightRef,
+    });
 
     const wrap = document.createElement('div');
     wrap.className = 'fund-tab-wrap';
@@ -372,9 +369,9 @@
         lookupRes.hidden = true;
         return;
       }
-      const match = ledgerEntries.find(
-        (m) => String(m.ledger.ref || '').trim().toUpperCase() === clean
-      );
+      const match = clean === cleanHighlightRef
+        ? lookupMatch
+        : window.ThreadsDomain.findLedgerEntryByRef(ledgerEntries, clean);
       lookupRes.hidden = false;
       if (match) {
         const sign = match.ledger.direction === 'out' ? '−' : '+';
@@ -425,18 +422,6 @@
     wrap.appendChild(filterRow);
 
     // Ledger Entries List (newest first)
-    const filtered = ledgerEntries
-      .slice()
-      .reverse()
-      .filter((m) => {
-        if (fundTabFilter === 'in') return m.ledger.direction !== 'out';
-        if (fundTabFilter === 'out') return m.ledger.direction === 'out';
-        if (fundTabFilter === 'receipts') {
-          return Array.isArray(m.attachments) && m.attachments.some((a) => a && a.kind === 'image');
-        }
-        return true;
-      });
-
     if (filtered.length === 0) {
       container.appendChild(wrap);
       const empty = document.createElement('div');

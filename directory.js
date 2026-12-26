@@ -308,15 +308,12 @@
 
   function renderStats() {
     if (!el.dirStats) return;
-    const list = dataset.requests || [];
-    const openCount = list.filter((r) => r.status === 'open').length;
-    const progCount = list.filter((r) => r.status === 'in_progress').length;
-    const delCount = list.filter((r) => r.status === 'delivered').length;
+    const stats = window.ThreadsBoardLogic.computeBoardStats(dataset.requests);
     el.dirStats.innerHTML = '';
     for (const [label, num] of [
-      [c('open'), openCount],
-      [c('in_progress'), progCount],
-      [c('delivered'), delCount],
+      [c('open'), stats.open],
+      [c('in_progress'), stats.in_progress],
+      [c('delivered'), stats.delivered],
     ]) {
       const pill = document.createElement('span');
       pill.className = 'stat-pill';
@@ -331,16 +328,12 @@
     el.statusFilters.innerHTML = '';
     el.categoryFilters.innerHTML = '';
 
-    const sectionItems = (dataset.requests || []).filter((r) => {
-      if (activeSection === 'all') return true;
-      if (activeSection === 'teachers') return r.category === 'skills';
-      if (activeSection === 'other') return r.category === 'other';
-      return r.category !== 'skills' && r.category !== 'other';
-    });
+    const sectionItems = window.ThreadsBoardLogic.filterSectionRequests(dataset.requests, activeSection);
+    const sectionStats = window.ThreadsBoardLogic.computeBoardStats(sectionItems);
     const counts = {
-      open: sectionItems.filter((r) => r.status === 'open').length,
-      in_progress: sectionItems.filter((r) => r.status === 'in_progress').length,
-      delivered: sectionItems.filter((r) => r.status === 'delivered').length,
+      open: sectionStats.open,
+      in_progress: sectionStats.in_progress,
+      delivered: sectionStats.delivered,
       all: sectionItems.length,
     };
 
@@ -373,32 +366,13 @@
     }
   }
 
-  function mergeById(...lists) {
-    const seen = new Set();
-    const merged = [];
-    for (const list of lists) {
-      if (!Array.isArray(list)) continue;
-      for (const item of list) {
-        if (!item || !item.id || seen.has(item.id)) continue;
-        seen.add(item.id);
-        merged.push(item);
-      }
-    }
-    return merged;
-  }
+  const {
+    mergeById,
+    cleanCardSummary,
+  } = window.ThreadsBoardLogic;
 
-  async function publishBoardItemRemote(item) {
-    if (!item || !item.id) return false;
-    try {
-      const res = await fetch(`${DEFAULT_RELAY_URL}/board/requests`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ item }),
-      });
-      return res.ok;
-    } catch {
-      return false;
-    }
+  function publishBoardItemRemote(item) {
+    return window.ThreadsBoardLogic.publishBoardItemRemote(DEFAULT_RELAY_URL, item);
   }
 
   async function persistBoard(commitMessage, changedItem = null) {
@@ -439,15 +413,7 @@
     }
     const today = new Date().toISOString().slice(0, 10);
     req.milestones = req.milestones || [];
-    req.milestones.push({
-      date: today,
-      labelEn:
-        nextStatus === 'delivered'
-          ? 'Marked Delivered & Verified by curator'
-          : nextStatus === 'in_progress'
-            ? `Claimed & In Progress${req.claimedBy ? ` (${req.claimedBy})` : ''}`
-            : 'Re-opened on board',
-    });
+    req.milestones.push(window.ThreadsBoardLogic.buildStatusMilestone(nextStatus, req.claimedBy, today));
     await persistBoard(`Update status for ${req.id} -> ${nextStatus}`);
   }
 
@@ -464,39 +430,16 @@
   async function flagBoardItem(kind, itemId, btnEl = null) {
     if (!window.confirm(c('reportConfirm'))) return;
     if (btnEl) btnEl.disabled = true;
-    let voucherMod = false;
-    let hiddenGlobally = false;
-    let ok = false;
-    try {
-      const payloadBody = { id: itemId };
-      if (window.ThreadsStorage && window.ThreadsCrypto) {
-        const ident = await window.ThreadsStorage.getIdentity().catch(() => null);
-        if (ident && ident.privateJwk && ident.publicJwk && ident.fingerprint) {
-          const ts = Date.now();
-          const sigPayload = `threads-flag-v1:${kind}:${itemId}:${ts}`;
-          const signature = await window.ThreadsCrypto.signHash(ident.privateJwk, sigPayload);
-          payloadBody.voucher = {
-            fingerprint: ident.fingerprint,
-            publicJwk: ident.publicJwk,
-            ts,
-            signature,
-          };
-        }
-      }
-      const res = await fetch(`${DEFAULT_RELAY_URL}/board/${kind}/flag`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payloadBody),
-      });
-      if (res.ok) {
-        ok = true;
-        const data = await res.json().catch(() => null);
-        if (data && data.voucherMod) voucherMod = true;
-        if (data && data.hidden) hiddenGlobally = true;
-      }
-    } catch {
-      ok = false;
+    let identity = null;
+    if (window.ThreadsStorage) {
+      identity = await window.ThreadsStorage.getIdentity().catch(() => null);
     }
+    const { ok, voucherMod, hiddenGlobally } = await window.ThreadsBoardLogic.submitBoardFlagRemote({
+      relayUrl: DEFAULT_RELAY_URL,
+      kind,
+      itemId,
+      identity,
+    });
     if (!ok) {
       if (btnEl) btnEl.disabled = false;
       showToast('Could not send report. Please try again.');
@@ -527,14 +470,7 @@
   }
 
   function resolveDevInfo(item, fp) {
-    const cleanFp = (fp || '').trim();
-    if (cleanFp && developersMap.has(cleanFp)) {
-      return developersMap.get(cleanFp);
-    }
-    if (item && item.isDevTest) {
-      return { github: item.devGithub || 'developer', name: '' };
-    }
-    return null;
+    return window.ThreadsBoardLogic.resolveDevInfo(developersMap, item, fp);
   }
 
   function createDevTestBadge(devInfo, fp) {
@@ -559,15 +495,7 @@
   }
 
   function getVoucherDeliveredCount(fp) {
-    const clean = (fp || '').trim();
-    if (!clean) return 0;
-    let count = 0;
-    for (const r of dataset.requests || []) {
-      if (r && r.status === 'delivered' && (r.voucherFingerprint || '').trim() === clean) {
-        count += 1;
-      }
-    }
-    return count;
+    return window.ThreadsBoardLogic.getVoucherDeliveredCount(dataset.requests, fp);
   }
 
   function formatTrackRecord(count) {
@@ -575,89 +503,14 @@
     return c('pastDeliveriesMany').replace('{n}', String(count));
   }
 
-  function cleanCardSummary(rawText, { title = '', location = '', need = '' } = {}) {
-    const raw = String(rawText || '').trim();
-    if (!raw) return '';
-
-    const labelPatterns = [
-      'Seller\\s*\\/\\s*Teacher\\s*\\/\\s*Cooperative Name',
-      'Location\\s*&\\s*Timezone',
-      'Service or Product Offered(?:\\s*\\([^)]*\\))?',
-      'Price\\s*&\\s*Availability\\s*\\/\\s*Delivery',
-      'Local Voucher\\s*\\/\\s*Community Reference',
-      'Contact\\s*\\/\\s*Delivery Notes',
-      'School\\s*\\/\\s*Organization(?:\\s*Name)?',
-      'City\\s*&\\s*Region',
-      'Students\\s*\\/\\s*Families Helped',
-      'Exact Need\\s*&\\s*Cost',
-      'Fundraising Goal',
-      'Local Voucher',
-      'Title\\s*\\/\\s*Topic',
-      'Location(?:\\s*\\([^)]*\\))?',
-      'Details',
-      'How to Reach\\s*\\/\\s*Next Steps',
-      'اسم البائع\\s*\\/\\s*المعلم\\s*\\/\\s*التعاونية',
-      'الموقع والمنطقة الزمنية',
-      'الخدمة أو المنتج(?:\\s*\\([^)]*\\))?',
-      'السعر والتوفر\\s*\\/\\s*التسليم',
-      'الضامن المحلي\\s*\\/\\s*مرجع المجتمع',
-      'المدرسة\\s*\\/\\s*الجهة',
-      'المدينة والمنطقة',
-      'الاحتياج الدقيق والتكلفة',
-      'العنوان\\s*\\/\\s*الموضوع',
-      'الموقع(?:\\s*\\([^)]*\\))?',
-      'التفاصيل',
-      'كيفية التواصل\\s*\\/\\s*الخطوات التالية',
-    ];
-    const splitRe = new RegExp(`(?:^|[\\n\\s]+)(${labelPatterns.join('|')}):\\s*`, 'gi');
-    const matches = [...raw.matchAll(splitRe)];
-    if (matches.length === 0) return raw;
-
-    const norm = (s) => String(s || '').trim().toLowerCase();
-    const nTitle = norm(title);
-    const nLoc = norm(location);
-    const nNeed = norm(need);
-    const needParts = nNeed
-      .split(/[·•,|/]+/)
-      .map((p) => p.trim())
-      .filter(Boolean);
-
-    const isDup = (val) => {
-      const nv = norm(val);
-      if (!nv) return true;
-      if (nTitle && nv === nTitle) return true;
-      if (nLoc && nv === nLoc) return true;
-      if (nNeed && nv === nNeed) return true;
-      if (needParts.includes(nv)) return true;
-      return false;
-    };
-
-    const parts = [];
-    for (let i = 0; i < matches.length; i += 1) {
-      const m = matches[i];
-      const valStart = m.index + m[0].length;
-      const valEnd = i + 1 < matches.length ? matches[i + 1].index : raw.length;
-      const val = raw.slice(valStart, valEnd).trim();
-      if (isDup(val)) continue;
-      const cleanLabel = m[1].replace(/\s*\([^)]*\)/g, '').trim();
-      parts.push(`${cleanLabel}: ${val}`);
-    }
-    return parts.join(' · ');
-  }
-
   function renderGrid() {
     const flagged = getFlaggedSet();
-    const q = searchQuery.trim().toLowerCase();
-    const filtered = (dataset.requests || []).filter((req) => {
-      if (activeSection === 'teachers' && req.category !== 'skills') return false;
-      if (activeSection === 'other' && req.category !== 'other') return false;
-      if (activeSection === 'donations' && (req.category === 'skills' || req.category === 'other')) return false;
-      if (statusFilter !== 'all' && req.status !== statusFilter) return false;
-      if (activeSection === 'donations' && categoryFilter !== 'all' && req.category !== categoryFilter) return false;
-      if (!q) return true;
-      const loc = req[lang] || req.en;
-      const hay = `${req.id} ${loc.title} ${loc.location} ${loc.need} ${loc.summary} ${req.vouchedBy || ''}`.toLowerCase();
-      return hay.includes(q);
+    const filtered = window.ThreadsBoardLogic.filterBoardRequests(dataset.requests, {
+      activeSection,
+      statusFilter,
+      categoryFilter,
+      searchQuery,
+      lang,
     });
 
     el.reqGrid.innerHTML = '';

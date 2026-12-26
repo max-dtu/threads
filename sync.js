@@ -244,15 +244,11 @@
       const iv = fromB64Url(parsed.iv);
       const ek = fromB64Url(parsed.ek);
       let attempt = 0;
+      if (typeof requestPassword !== 'function') {
+        throw new Error('Password prompt handler is required for password-protected links.');
+      }
       while (!syncKey) {
-        const pw =
-          typeof requestPassword === 'function'
-            ? await requestPassword(attempt > 0)
-            : window.prompt(
-                attempt > 0
-                  ? 'Incorrect password. Enter the group password to unlock this thread:'
-                  : 'This invite-only thread is password-protected. Enter the group password:'
-              );
+        const pw = await requestPassword(attempt > 0);
         if (pw === null) {
           throw new Error('Password entry cancelled.');
         }

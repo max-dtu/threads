@@ -25,6 +25,9 @@ const JS_FILES = [
   'backup.js',
   'fund.js',
   'message-view.js',
+  'chain-view.js',
+  'board-logic.js',
+  'intros-logic.js',
   'app.js',
   'directory.js',
   'intros.js',
@@ -549,9 +552,156 @@ try {
   if (D.matchTrustedVoucher(vouchers, '7788-99AA-BBCC')?.legalName !== 'V3') throw new Error('matchTrustedVoucher legacy fingerprint failed');
   if (D.matchTrustedVoucher(vouchers, '0000-0000-0000') !== null) throw new Error('matchTrustedVoucher false positive');
 
+  // Fund / Ledger view model
+  const fundThread = {
+    verifiable: true,
+    fundGoal: { amount: 1000, currency: 'USD' },
+    messages: [
+      { id: 'l1', index: 1, kind: 'ledger', ledger: { direction: 'in', amount: 400, currency: 'USD', ref: 'REF-1111' }, attachments: [] },
+      { id: 'l2', index: 2, kind: 'ledger', ledger: { direction: 'out', amount: 100, currency: 'USD', ref: '' }, attachments: [{ kind: 'image', id: 'r1' }] },
+    ],
+  };
+  const fvm = D.computeFundViewModel(fundThread, [{ currency: 'USD', totalIn: 400, totalOut: 100, balance: 300, count: 2 }], { filter: 'receipts', highlightRef: 'ref-1111' });
+  if (fvm.pct !== 40 || !fvm.lookupMatch || fvm.lookupMatch.id !== 'l1' || fvm.filtered.length !== 1 || fvm.filtered[0].id !== 'l2') {
+    throw new Error('computeFundViewModel failed');
+  }
+
+  // Backup & Transfer logic
+  const nowMs = 100 * 24 * 60 * 60 * 1000;
+  if (D.formatBackupAge(0, nowMs) !== 'Never') throw new Error('formatBackupAge Never failed');
+  if (D.formatBackupAge(nowMs - 5 * 60 * 1000, nowMs) !== 'Just now') throw new Error('formatBackupAge Just now failed');
+  if (D.formatBackupAge(nowMs - 2 * 24 * 60 * 60 * 1000, nowMs) !== '2d ago') throw new Error('formatBackupAge 2d ago failed');
+  const rem = D.computeBackupReminderState({ threads: [{ id: 'x', messages: [{ text: 'hi' }], updatedAt: nowMs }], lastBackupAt: 0, nowMs });
+  if (!rem.showReminder || !rem.isWarn) throw new Error('computeBackupReminderState failed');
+  const remSandbox = D.computeBackupReminderState({ threads: [{ id: 'sb', isSandbox: true, messages: [{ text: 'hi' }] }], lastBackupAt: 0, nowMs });
+  if (remSandbox.showReminder) throw new Error('computeBackupReminderState showed for sandbox only');
+  const tc = D.parseTransferCode('https://example.com/#transfer=0123456789abcdef0123456789abcdef.abcdefghijklmnopqrstuvwxyz');
+  if (!tc || tc.transferId !== '0123456789abcdef0123456789abcdef') throw new Error('parseTransferCode failed');
+  if (D.parseTransferCode('bad-code') !== null) throw new Error('parseTransferCode false positive');
+  const sanThreads = D.sanitizeBackupThreads([{ title: 'T', messages: [{ text: 'ok' }, null] }], '#000', () => 'gen-1', 123);
+  if (sanThreads.length !== 1 || sanThreads[0].messages.length !== 1 || sanThreads[0].id !== 'gen-1') throw new Error('sanitizeBackupThreads failed');
+  const sanBlk = D.sanitizeBlockedContacts(['AAAA-BBBB-CCCC', { fp: 'aaaa-bbbb-cccc', name: 'Dup' }, { fp: '1111-2222-3333', name: 'Two' }], 999);
+  if (sanBlk.length !== 2 || sanBlk[0].fp !== 'aaaa-bbbb-cccc') throw new Error('sanitizeBlockedContacts failed');
+
+  // Device UA parser & support helpers
+  const uaParsed = D.parseUserAgentSummary('Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) Safari/604.1');
+  if (uaParsed.model !== 'iPhone' || uaParsed.os !== 'iOS 18.2' || uaParsed.browser !== 'Safari') {
+    throw new Error('parseUserAgentSummary failed');
+  }
+  const vFpsDevices = D.extractVoucherFingerprints({ devices: [{ fingerprint: 'AABB-1122-3344' }, { fingerprint: 'bad' }, { fingerprint: 'aabb-1122-3344' }] });
+  const vFpsLegacy = D.extractVoucherFingerprints({ fingerprints: ['1111-2222-3333', 'AABB-1122-3344', 'bad'] });
+  const vFpsSingle = D.extractVoucherFingerprints({ fingerprint: 'CCDD-5566-7788' });
+  if (vFpsDevices.join(',') !== 'aabb-1122-3344' || vFpsLegacy.join(',') !== '1111-2222-3333,aabb-1122-3344' || vFpsSingle.join(',') !== 'ccdd-5566-7788') {
+    throw new Error('extractVoucherFingerprints failed');
+  }
+  const fbTxt = D.formatFeedbackText({ kind: 'feature', userText: 'Darker mode', includeDiag: true, diagText: 'v344' });
+  if (!fbTxt.startsWith('[Feature Request]') || !fbTxt.includes('v344')) throw new Error('formatFeedbackText failed');
+
+  // Browse listing content check & payload builders
+  if (D.hasMinimumListingContent('Title: \nDetails: short', 15)) throw new Error('hasMinimumListingContent accepted too short');
+  if (!D.hasMinimumListingContent('Title: School Heaters\nDetails: Need 10 heaters in Aleppo', 15)) throw new Error('hasMinimumListingContent rejected valid');
+  const builtPayload = D.buildBrowseListingPayload({
+    thread: { id: 'abcd1234-xyz', title: 'Heaters', listingCategory: 'equipment', messages: [{ nodeHash: 'h1' }], anchors: [] },
+    firstText: 'School / Organization: Al-Noor\nCity / Area: Aleppo\nEquipment Requested: 10 Heaters',
+    identity: { displayName: 'Ahmad', fingerprint: '1111-2222-3333' },
+    today: '2026-12-26',
+  });
+  if (builtPayload.en.title !== 'Al-Noor' || builtPayload.en.location !== 'Aleppo' || builtPayload.tipHash !== 'h1') {
+    throw new Error('buildBrowseListingPayload failed');
+  }
+  const revPayload = D.buildRevisedListingPayload({
+    thread: { id: 'abcd1234-xyz', listingId: 'L1', title: 'Heaters', listingCategory: 'equipment', messages: [{ nodeHash: 'h2' }] },
+    existing: { vouched: true, vouchedBy: 'Imam', createdAt: '2026-12-01' },
+    newText: 'School / Organization: Al-Noor Updated\nCity / Area: Idlib',
+    identity: { displayName: 'Ahmad', fingerprint: '1111-2222-3333' },
+    today: '2026-12-26',
+  });
+  if (!revPayload.vouched || revPayload.vouchedBy !== 'Imam' || revPayload.en.title !== 'Al-Noor Updated' || revPayload.tipHash !== 'h2') {
+    throw new Error('buildRevisedListingPayload failed');
+  }
+
   ok('ThreadsDomain headless logic checks OK (zero DOM required)');
 } catch (err) {
   fail(`ThreadsDomain unit check failed: ${err.message}`);
+}
+
+// 5f. Pure headless ThreadsBoardLogic & ThreadsIntrosLogic checks (zero DOM required)
+try {
+  const bWin = {};
+  new Function('window', fs.readFileSync('board-logic.js', 'utf8'))(bWin);
+  const B = bWin.ThreadsBoardLogic;
+  if (!B) throw new Error('window.ThreadsBoardLogic missing');
+
+  const merged = B.mergeById([{ id: 'a' }, { id: 'b' }], [{ id: 'b' }, { id: 'c' }]);
+  if (merged.map((x) => x.id).join(',') !== 'a,b,c') throw new Error('mergeById failed');
+  const reqs = [
+    { id: 'r1', category: 'equipment', status: 'open', voucherFingerprint: 'fp-1', en: { title: 'Books', location: 'Aleppo', need: 'Books', summary: 's' } },
+    { id: 'r2', category: 'skills', status: 'delivered', voucherFingerprint: 'fp-1', en: { title: 'Tutor', location: 'Homs', need: 'Arabic', summary: 'online' } },
+    { id: 'r3', category: 'other', status: 'in_progress', voucherFingerprint: 'fp-2', en: { title: 'Club', location: 'Idlib', need: 'Meetup', summary: 'sat' } },
+  ];
+  const st = B.computeBoardStats(reqs);
+  if (st.open !== 1 || st.in_progress !== 1 || st.delivered !== 1) throw new Error('computeBoardStats failed');
+  if (B.filterBoardRequests(reqs, { activeSection: 'teachers' }).map((x) => x.id).join(',') !== 'r2') throw new Error('filterBoardRequests teachers failed');
+  if (B.filterBoardRequests(reqs, { activeSection: 'other' }).map((x) => x.id).join(',') !== 'r3') throw new Error('filterBoardRequests other failed');
+  if (B.filterBoardRequests(reqs, { activeSection: 'donations' }).map((x) => x.id).join(',') !== 'r1') throw new Error('filterBoardRequests donations failed');
+  if (B.getVoucherDeliveredCount(reqs, 'fp-1') !== 1) throw new Error('getVoucherDeliveredCount failed');
+  const cleaned = B.cleanCardSummary('Title / Topic: Books Location: Aleppo Details: 20 math books', { title: 'Books', location: 'Aleppo', need: '' });
+  if (cleaned !== 'Details: 20 math books') throw new Error(`cleanCardSummary unexpected: ${cleaned}`);
+  const devMap = new Map([['fp-dev', { github: 'alice', name: 'Alice' }]]);
+  if (B.resolveDevInfo(devMap, {}, 'fp-dev')?.github !== 'alice') throw new Error('resolveDevInfo failed');
+  if (B.buildStatusMilestone('delivered', '', '2026-12-26').date !== '2026-12-26') throw new Error('buildStatusMilestone failed');
+
+  const iWin = {};
+  new Function('window', fs.readFileSync('intros-logic.js', 'utf8'))(iWin);
+  const I = iWin.ThreadsIntrosLogic;
+  if (!I) throw new Error('window.ThreadsIntrosLogic missing');
+
+  const profiles = [
+    { id: 'p1', gender: 'men', countryCode: 'SY', city: 'Aleppo', waliConfirmed: true, waliFingerprint: 'w1', coordinatorConfirmed: true, coordinatorFingerprint: 'c1', en: { name: 'Karim', location: 'Aleppo, SY' } },
+    { id: 'p2', gender: 'women', countryCode: 'DE', city: 'Berlin', waliConfirmed: true, waliFingerprint: 'w2', coordinatorConfirmed: false, coordinatorFingerprint: '', en: { name: 'Unverified', location: 'Berlin, DE' } },
+    { id: 'p3', gender: 'women', countryCode: 'SY', city: 'Damascus', waliConfirmed: true, waliFingerprint: 'w3', coordinatorConfirmed: true, coordinatorFingerprint: 'c3', en: { name: 'Sara', location: 'Damascus, SY' } },
+  ];
+  if (!I.isVerifiedIntroProfile(profiles[0]) || I.isVerifiedIntroProfile(profiles[1])) throw new Error('isVerifiedIntroProfile failed');
+  const countries = I.getAvailableCountries(profiles, 'en', (code) => code);
+  if (countries.length !== 1 || countries[0].code !== 'SY') throw new Error('getAvailableCountries failed');
+  const cities = I.getAvailableCities(profiles, 'SY', 'en');
+  if (cities.join(',') !== 'Aleppo,Damascus') throw new Error('getAvailableCities failed');
+  const filteredIntros = I.filterIntroProfiles(profiles, { genderFilter: 'women', countryFilter: 'SY', cityFilter: 'damascus', lang: 'en', getCountryNameFn: (c) => c });
+  if (filteredIntros.length !== 1 || filteredIntros[0].id !== 'p3') throw new Error('filterIntroProfiles failed');
+
+  ok('ThreadsBoardLogic & ThreadsIntrosLogic headless checks OK (zero DOM required)');
+} catch (err) {
+  fail(`Board/Intros logic check failed: ${err.message}`);
+}
+
+// 5g. Codebase-Wide Logic-Purity Guardrail (0 DOM / UI calls in pure logic modules)
+{
+  const PURE_LOGIC_FILES = [
+    'config.js',
+    'locations.js',
+    'crypto.js',
+    'storage.js',
+    'chain.js',
+    'sync.js',
+    'qr.js',
+    'domain.js',
+    'board-logic.js',
+    'intros-logic.js',
+  ];
+  const FORBIDDEN_UI_RE = /\bdocument\.|\.innerHTML\b|\bcreateElement\b|\bshowModal\b|\bwindow\.confirm\b|\bwindow\.prompt\b/g;
+  const leaks = [];
+  for (const file of PURE_LOGIC_FILES) {
+    const src = fs.readFileSync(file, 'utf8');
+    const hits = src.match(FORBIDDEN_UI_RE);
+    if (hits && hits.length > 0) {
+      leaks.push(`${file} (${hits.join(', ')})`);
+    }
+  }
+  if (leaks.length > 0) {
+    fail(`DOM/UI leak detected in pure logic module(s): ${leaks.join('; ')}`);
+  } else {
+    ok(`Logic-Purity Guardrail OK (${PURE_LOGIC_FILES.length} pure logic modules, 0 DOM leaks)`);
+  }
 }
 
 // 6. Optional live Cloudflare Worker checks
