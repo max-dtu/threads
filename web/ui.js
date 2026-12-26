@@ -430,12 +430,20 @@
 
       const expandBtn = document.createElement('button');
       expandBtn.type = 'button';
-      expandBtn.className = 'md-embed-btn';
+      expandBtn.className = 'md-embed-btn md-embed-expand-btn';
       expandBtn.hidden = true;
-      expandBtn.textContent = 'Expand';
+      expandBtn.setAttribute('aria-pressed', 'false');
+      expandBtn.textContent = '⤢ Full Screen';
+      const setExpanded = (on) => {
+        card.classList.toggle('is-expanded', on);
+        expandBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        expandBtn.textContent = on ? '✕ Exit Full' : '⤢ Full Screen';
+        if (document && document.body && document.body.classList && typeof document.querySelector === 'function') {
+          document.body.classList.toggle('embed-fullscreen-open', Boolean(document.querySelector('.md-embed-card.is-expanded')));
+        }
+      };
       expandBtn.addEventListener('click', () => {
-        const expanded = card.classList.toggle('is-expanded');
-        expandBtn.textContent = expanded ? 'Shrink' : 'Expand';
+        setExpanded(!card.classList.contains('is-expanded'));
       });
 
       const openLink = document.createElement('a');
@@ -475,8 +483,7 @@
           toggleBtn.textContent = 'Close';
           expandBtn.hidden = false;
         } else {
-          card.classList.remove('is-expanded');
-          expandBtn.textContent = 'Expand';
+          setExpanded(false);
           expandBtn.hidden = true;
           toggleBtn.textContent = '▶ Load';
           body.hidden = true;
@@ -529,12 +536,20 @@
 
       const expandBtn = document.createElement('button');
       expandBtn.type = 'button';
-      expandBtn.className = 'md-embed-btn';
+      expandBtn.className = 'md-embed-btn md-embed-expand-btn';
       expandBtn.hidden = true;
-      expandBtn.textContent = 'Expand';
+      expandBtn.setAttribute('aria-pressed', 'false');
+      expandBtn.textContent = '⤢ Full Screen';
+      const setExpanded = (on) => {
+        card.classList.toggle('is-expanded', on);
+        expandBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        expandBtn.textContent = on ? '✕ Exit Full' : '⤢ Full Screen';
+        if (document && document.body && document.body.classList && typeof document.querySelector === 'function') {
+          document.body.classList.toggle('embed-fullscreen-open', Boolean(document.querySelector('.md-embed-card.is-expanded')));
+        }
+      };
       expandBtn.addEventListener('click', () => {
-        const expanded = card.classList.toggle('is-expanded');
-        expandBtn.textContent = expanded ? 'Shrink' : 'Expand';
+        setExpanded(!card.classList.contains('is-expanded'));
       });
 
       const toggleBtn = document.createElement('button');
@@ -568,8 +583,7 @@
           toggleBtn.textContent = '■ Stop';
           expandBtn.hidden = false;
         } else {
-          card.classList.remove('is-expanded');
-          expandBtn.textContent = 'Expand';
+          setExpanded(false);
           expandBtn.hidden = true;
           toggleBtn.textContent = '▶ Run';
           body.hidden = true;

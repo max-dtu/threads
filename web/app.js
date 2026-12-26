@@ -7,7 +7,7 @@
     'https://threads-zk-relay.xthreads.workers.dev';
   const DEV_FEEDBACK_FALLBACK_FP = 'f715-8b0d-5ca2';
   const DEV_FEEDBACK_NAME = 'Threads Support';
-  const APP_BUILD_VERSION = 'v353';
+  const APP_BUILD_VERSION = 'v354';
   const MAX_CAPTURED_JS_ERRORS = 3;
   const recentJsErrors = [];
 
@@ -5264,8 +5264,11 @@
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        const expandedEmbed = document.querySelector('.md-embed-card.is-expanded .md-embed-expand-btn');
         if (!el.lightbox.hidden) {
           closeLightbox();
+        } else if (expandedEmbed) {
+          expandedEmbed.click();
         } else if (!el.modalBackdrop.hidden) {
           closeModal();
         } else if (!el.securityModal.hidden) {

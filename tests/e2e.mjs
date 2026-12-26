@@ -964,6 +964,19 @@ try {
   await alice.waitFor(`Boolean(document.querySelector('.md-embed-card.is-app iframe.md-embed-frame'))`, 5000, 'Sandbox flashcards iframe mounted');
   const sbSandbox = await alice.evalJs(`document.querySelector('.md-embed-card.is-app iframe.md-embed-frame').getAttribute('sandbox')`);
   if (sbSandbox !== 'allow-scripts') fail(`Expected Sandbox mini-app sandbox="allow-scripts", got "${sbSandbox}"`);
+  // Expand to full-screen app overlay and verify it fills the viewport
+  await alice.click('.md-embed-card.is-app .md-embed-expand-btn');
+  const fullMeta = await alice.evalJs(`(() => {
+    const card = document.querySelector('.md-embed-card.is-expanded');
+    if (!card) return null;
+    const r = card.getBoundingClientRect();
+    return { w: r.width, h: r.height, iw: window.innerWidth, ih: window.innerHeight };
+  })()`);
+  if (!fullMeta || Math.abs(fullMeta.w - fullMeta.iw) > 2 || Math.abs(fullMeta.h - fullMeta.ih) > 2) {
+    fail(`Expanded mini-app did not fill viewport: ${JSON.stringify(fullMeta)}`);
+  }
+  await alice.click('.md-embed-card.is-expanded .md-embed-expand-btn');
+  await alice.waitFor(`!document.querySelector('.md-embed-card.is-expanded')`, 5000, 'mini-app exited full-screen');
   await alice.click('.md-embed-card.is-app .md-embed-btn.is-primary');
 
   // Insert Drawing modal -> toggle Math Grid -> draw stroke -> attach PNG
