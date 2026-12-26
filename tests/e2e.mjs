@@ -1042,6 +1042,22 @@ try {
   await alice.evalJs(`document.getElementById('message-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`);
   await alice.waitFor(`document.getElementById('slash-menu').hidden && document.getElementById('message-input').value.includes('| Column A |')`, 5000, 'slash menu inserted table');
 
+  // 13a-expanded. Slash Menu remains visible inside viewport when composer is expanded
+  await alice.click('#composer-expand-btn');
+  await alice.waitFor(`document.getElementById('thread-view').classList.contains('composer-expanded')`, 5000, 'composer expanded');
+  await alice.fill('#message-input', '/check');
+  await alice.evalJs(`document.getElementById('message-input').dispatchEvent(new Event('input', { bubbles: true }))`);
+  await alice.waitFor(`(() => {
+    const m = document.getElementById('slash-menu');
+    if (!m || m.hidden || !m.innerText.includes('/checklist')) return false;
+    const r = m.getBoundingClientRect();
+    return r.top >= 0 && r.bottom <= window.innerHeight && r.height > 20;
+  })()`, 5000, 'expanded composer slash menu visible in viewport');
+  await alice.evalJs(`document.getElementById('message-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`);
+  await alice.waitFor(`document.getElementById('slash-menu').hidden && document.getElementById('message-input').value.includes('- [ ] First task')`, 5000, 'expanded composer slash menu inserted checklist');
+  await alice.click('#composer-expand-btn');
+  await alice.waitFor(`!document.getElementById('thread-view').classList.contains('composer-expanded')`, 5000, 'composer collapsed');
+
   // 13b. Open Whiteboard via /draw, use Arrow + Text tools, send, and re-edit posted drawing
   await alice.fill('#message-input', '/draw');
   await alice.evalJs(`document.getElementById('message-input').dispatchEvent(new Event('input', { bubbles: true }))`);
