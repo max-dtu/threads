@@ -5,7 +5,6 @@
   const LANG_KEY = 'threads_lang_v1';
   const CURATOR_KEY = 'threads_curator_v1';
   const LOCAL_BOARD_KEY = 'threads_board_local_v1';
-  const LOCAL_CIRCLES_KEY = 'threads_circles_local_v1';
   const FLAGGED_KEY = 'threads_flagged_ids_v1';
   const DEFAULT_RELAY_URL =
     (window.ThreadsConfig && window.ThreadsConfig.DEFAULT_RELAY_URL) ||
@@ -131,14 +130,11 @@
   };
 
   let lang = 'en';
-  let activeSection = 'all'; // 'all' | 'donations' | 'teachers' | 'clubs' | 'other'
+  let activeSection = 'all'; // 'all' | 'donations' | 'teachers' | 'other'
   let statusFilter = 'open';
   let categoryFilter = 'all';
-  let clubAudienceFilter = 'all';
-  let clubActivityFilter = 'all';
   let searchQuery = '';
   let dataset = { version: 1, isDemo: false, requests: [] };
-  let circlesData = { version: 1, isDemo: true, circles: [] };
   let trustedVouchersMap = new Map();
   let developersMap = new Map();
   let curatorCfg = loadCuratorConfig();
@@ -514,11 +510,7 @@
       // ignore
     }
     if (voucherMod || hiddenGlobally) {
-      if (kind === 'circles') {
-        circlesData.circles = (circlesData.circles || []).filter((x) => x && x.id !== itemId);
-      } else {
-        dataset.requests = (dataset.requests || []).filter((x) => x && x.id !== itemId);
-      }
+      dataset.requests = (dataset.requests || []).filter((x) => x && x.id !== itemId);
       renderStats();
       renderFilters();
       renderGrid();
@@ -581,171 +573,6 @@
   function formatTrackRecord(count) {
     if (count === 1) return c('pastDeliveryOne');
     return c('pastDeliveriesMany').replace('{n}', String(count));
-  }
-
-  function createPublicIdChip(itemId, kind = 'donation') {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'public-id-chip';
-    const prefix =
-      kind === 'skills' ? 'service/sell' : kind === 'club' ? 'club' : kind === 'other' ? 'other' : 'donation';
-    btn.title = `${c('listingIdLabel')}: ${itemId}`;
-    btn.textContent = `${prefix} ${itemId}`;
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(itemId).then(() => showToast(`${c('copiedIdToast')}: ${itemId}`)).catch(() => { });
-      }
-    });
-    return btn;
-  }
-
-  function renderClubsGrid({ append = false } = {}) {
-    const flagged = getFlaggedSet();
-    const q = searchQuery.trim().toLowerCase();
-    const list = (circlesData.circles || []).filter((item) => {
-      if (!append) {
-        if (clubAudienceFilter !== 'all' && item.audience !== clubAudienceFilter) return false;
-        if (clubActivityFilter !== 'all' && item.activity !== clubActivityFilter) return false;
-      }
-      if (!q) return true;
-      const loc = item[lang] || item.en;
-      const hay = `${item.id} ${loc.title || ''} ${loc.city || loc.location || ''} ${loc.venue || ''} ${loc.summary || ''} ${item.vouchedBy || ''}`.toLowerCase();
-      return hay.includes(q);
-    });
-
-    if (!append) {
-      el.reqGrid.innerHTML = '';
-      if (list.length === 0) {
-        const empty = document.createElement('div');
-        empty.className = 'media-empty';
-        empty.textContent = c('noResults');
-        el.reqGrid.appendChild(empty);
-        return 0;
-      }
-    }
-
-    for (const item of list) {
-      const loc = item[lang] || item.en;
-      const left = Math.max(0, (item.seatsMax || 5) - (item.seatsTaken || 0));
-      const pct = Math.min(100, Math.round(((item.seatsTaken || 0) / (item.seatsMax || 5)) * 100));
-
-      const card = document.createElement('article');
-      card.className = 'req-card';
-
-      const top = document.createElement('div');
-      top.className = 'req-card-top';
-      const head = document.createElement('div');
-      const title = document.createElement('h2');
-      title.className = 'req-title';
-      title.textContent = loc.title;
-      const city = document.createElement('div');
-      city.className = 'req-location';
-      city.textContent = `${loc.city} · ${loc.schedule}`;
-      head.append(title, city);
-      const badge = document.createElement('span');
-      badge.className = 'status-badge open';
-      badge.textContent = c('platonic');
-      top.append(head, badge);
-
-      const venueBox = document.createElement('div');
-      venueBox.className = 'req-need-box';
-      venueBox.textContent = loc.venue;
-
-      const summary = document.createElement('p');
-      summary.className = 'req-summary';
-      summary.textContent = loc.summary;
-
-      const ice = document.createElement('div');
-      ice.className = 'icebreaker-box';
-      ice.textContent = `${c('icebreaker')}: ${loc.icebreaker}`;
-
-      const trust = document.createElement('div');
-      trust.className = 'req-trust-strip';
-      const vChip = document.createElement('span');
-      vChip.className = 'participant-chip';
-      vChip.textContent = `✓ ${c('vouchedBy')}: ${item.vouchedBy}`;
-      trust.appendChild(vChip);
-      const crewChip = document.createElement('span');
-      crewChip.className = 'participant-chip';
-      crewChip.textContent = c('miniCrew');
-      trust.appendChild(crewChip);
-      if (item.audience === 'women_only') {
-        const wb = document.createElement('span');
-        wb.className = 'badge-women';
-        wb.textContent = c('women_only');
-        trust.appendChild(wb);
-      }
-
-      const clubDev = resolveDevInfo(item, item.hostFingerprint);
-      if (clubDev) {
-        trust.appendChild(createDevTestBadge(clubDev, item.hostFingerprint));
-      }
-
-      const seatWrap = document.createElement('div');
-      seatWrap.className = 'seat-wrap';
-      const seatRow = document.createElement('div');
-      seatRow.className = 'seat-label-row';
-      const sL = document.createElement('span');
-      sL.textContent = `${item.seatsTaken} / ${item.seatsMax} ${c('seatsFilled')}`;
-      const sR = document.createElement('span');
-      sR.textContent = left === 0 ? c('full') : `${left} ${left === 1 ? c('spotLeft') : c('spotsLeft')}`;
-      seatRow.append(sL, sR);
-      const track = document.createElement('div');
-      track.className = 'seat-track';
-      const fill = document.createElement('div');
-      fill.className = 'seat-fill';
-      fill.style.width = `${pct}%`;
-      track.appendChild(fill);
-      seatWrap.append(seatRow, track);
-
-      const actions = document.createElement('div');
-      actions.className = 'req-actions';
-      if (left > 0) {
-        const joinLink = document.createElement('a');
-        joinLink.className = 'btn btn-primary small-btn';
-        joinLink.textContent = c('takeSeat');
-        joinLink.href =
-          item.liveLink && item.liveLink.includes('#live=')
-            ? item.liveLink
-            : `./index.html?circle=${encodeURIComponent(item.id)}`;
-        actions.appendChild(joinLink);
-      } else {
-        const fullNote = document.createElement('span');
-        fullNote.className = 'published-time';
-        fullNote.textContent = c('full');
-        actions.appendChild(fullNote);
-      }
-
-      actions.append(
-        h(
-          'button',
-          {
-            type: 'button',
-            className: 'btn btn-ghost small-btn',
-            style: 'border:1px solid var(--border)',
-            onclick: () => copyBrowseListingLink('clubs', item),
-          },
-          'Copy'
-        ),
-        h(
-          'button',
-          {
-            type: 'button',
-            className: 'flag-link-btn',
-            title: flagged.has(item.id) ? 'Report sent' : c('reportBtn'),
-            disabled: flagged.has(item.id),
-            style: flagged.has(item.id) ? 'opacity:0.6;cursor:default' : '',
-            onclick: (ev) => flagBoardItem('circles', item.id, ev.currentTarget),
-          },
-          flagged.has(item.id) ? 'Report sent' : `⚑ ${c('reportBtn')}`
-        )
-      );
-
-      card.append(top, venueBox, summary, ice, trust, seatWrap, actions);
-      el.reqGrid.appendChild(card);
-    }
-    return list.length;
   }
 
   function cleanCardSummary(rawText, { title = '', location = '', need = '' } = {}) {
@@ -1604,56 +1431,6 @@
       };
     }
 
-    let staticCircles = { version: 1, isDemo: false, circles: [] };
-    try {
-      const cRes = await fetch('./circles.json', { cache: 'no-store' });
-      if (cRes.ok) staticCircles = await cRes.json();
-    } catch {
-      // ignore
-    }
-
-    let remoteCircles = null;
-    try {
-      const rcRes = await fetch(`${DEFAULT_RELAY_URL}/board/circles`, { cache: 'no-store' });
-      if (rcRes.ok) {
-        const rcData = await rcRes.json();
-        if (Array.isArray(rcData.items)) remoteCircles = rcData.items;
-      }
-    } catch {
-      remoteCircles = null;
-    }
-
-    if (remoteCircles !== null) {
-      circlesData = {
-        version: 1,
-        isDemo: false,
-        circles: mergeById(remoteCircles, staticCircles.circles || []),
-      };
-      try {
-        localStorage.setItem(LOCAL_CIRCLES_KEY, JSON.stringify(circlesData));
-      } catch {
-        // ignore
-      }
-    } else {
-      let localCircles = [];
-      try {
-        const rawC = localStorage.getItem(LOCAL_CIRCLES_KEY);
-        if (rawC) {
-          const parsedC = JSON.parse(rawC);
-          if (parsedC && Array.isArray(parsedC.circles)) {
-            localCircles = parsedC.circles.filter((x) => x && !REMOVED_DEMO_IDS.has(x.id));
-          }
-        }
-      } catch {
-        // ignore
-      }
-      circlesData = {
-        version: 1,
-        isDemo: false,
-        circles: mergeById(localCircles, staticCircles.circles || []),
-      };
-    }
-
     const params = new URLSearchParams(window.location.search);
     const urlTab = params.get('tab');
     const urlCat = params.get('cat');
@@ -1661,7 +1438,6 @@
     if (urlTab === 'all' || urlTab === 'donations' || urlTab === 'teachers' || urlTab === 'other') {
       activeSection = urlTab;
     } else if (urlTab === 'clubs' || urlCat === 'other') {
-      activeSection = 'other';
       activeSection = 'other';
     } else if (urlCat === 'skills') {
       activeSection = 'teachers';

@@ -22,6 +22,7 @@ const JS_FILES = [
   'qr.js',
   'redact.js',
   'backup.js',
+  'fund.js',
   'app.js',
   'directory.js',
   'intros.js',

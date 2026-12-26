@@ -656,6 +656,125 @@ try {
   if (secondRead.status !== 404) fail(`Expected HTTP 404 on second transfer read, got ${secondRead.status}`);
   ok('5. Backup reminder + Device-to-Device transfer + burn-after-read OK');
 
+  // 6. Encrypted Backup Export + Passphrase Unlock (wrong then right passphrase)
+  await device3.click('[data-action="export-all"]');
+  await device3.waitFor(`document.getElementById('backup-export-dialog').open`, 5000, 'export dialog open');
+  await device3.fill('#backup-export-pass', 'secret123');
+  await device3.fill('#backup-export-confirm', 'mismatch');
+  await device3.evalJs(`document.getElementById('backup-export-form').requestSubmit()`);
+  await device3.waitFor(
+    `document.getElementById('backup-export-error')?.textContent?.includes('do not match')`,
+    5000,
+    'passphrase mismatch error'
+  );
+
+  // Intercept Blob download to capture encrypted backup JSON text
+  await device3.evalJs(`(() => {
+    window.__capturedBlobs = [];
+    const orig = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = (blob) => {
+      blob.text().then((txt) => window.__capturedBlobs.push(txt));
+      return orig(blob);
+    };
+  })()`);
+  await device3.fill('#backup-export-confirm', 'secret123');
+  await device3.evalJs(`document.getElementById('backup-export-form').requestSubmit()`);
+  const encBackupText = await device3.waitFor(
+    `window.__capturedBlobs.length > 0 && !document.getElementById('backup-export-dialog').open ? window.__capturedBlobs[window.__capturedBlobs.length - 1] : ''`,
+    10000,
+    'encrypted backup JSON captured'
+  );
+  const encMeta = JSON.parse(encBackupText);
+  if (!encMeta.encrypted || encMeta.format !== 'threads-backup-encrypted-v1') {
+    fail('Captured backup file is not encrypted format');
+  }
+
+  // Feed encrypted backup into #import-file-input
+  await device3.evalJs(`(() => {
+    const file = new File([${JSON.stringify(encBackupText)}], 'backup.encrypted.json', { type: 'application/json' });
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    const inp = document.getElementById('import-file-input');
+    inp.files = dt.files;
+    inp.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await device3.waitFor(`document.getElementById('backup-unlock-dialog').open`, 8000, 'unlock dialog open');
+  await device3.fill('#backup-unlock-pass', 'wrongpass');
+  await device3.evalJs(`document.getElementById('backup-unlock-form').requestSubmit()`);
+  await device3.waitFor(
+    `document.getElementById('backup-unlock-error')?.textContent?.includes('Wrong passphrase')`,
+    8000,
+    'wrong passphrase rejected'
+  );
+  await device3.fill('#backup-unlock-pass', 'secret123');
+  await device3.evalJs(`document.getElementById('backup-unlock-form').requestSubmit()`);
+  await device3.waitFor(
+    `!document.getElementById('backup-unlock-dialog').open && (document.getElementById('menu-public-id-label')?.textContent || '').trim().toLowerCase() === ${JSON.stringify(aliceFp)}`,
+    10000,
+    'encrypted backup unlocked & restored'
+  );
+  ok('6. Encrypted backup export + passphrase mismatch/wrong/right unlock OK');
+
+  // 7. Erase All Local Data Modal (Backup Key Only, Backup All, Erase, Key-Only Restore)
+  await device3.evalJs(`window.__capturedBlobs = [];`);
+  await device3.click('[data-action="clear-all"]');
+  await device3.waitFor(`document.getElementById('erase-data-dialog').open`, 5000, 'erase modal open');
+
+  await device3.click('#erase-backup-key-btn');
+  await device3.waitFor(
+    `document.getElementById('erase-backup-status')?.textContent?.includes('Identity key backup saved') && window.__capturedBlobs.length >= 1`,
+    8000,
+    'key-only backup saved'
+  );
+  const keyOnlyText = await device3.evalJs(`window.__capturedBlobs[0]`);
+  const keyOnlyObj = JSON.parse(keyOnlyText);
+  if (!keyOnlyObj.identityOnly || String(keyOnlyObj.identity?.fingerprint || '').toLowerCase() !== aliceFp) {
+    fail('Key-only backup payload invalid');
+  }
+
+  await device3.click('#erase-backup-all-btn');
+  await device3.waitFor(
+    `document.getElementById('erase-backup-status')?.textContent?.includes('Full backup saved') && window.__capturedBlobs.length >= 2`,
+    8000,
+    'full backup saved from erase modal'
+  );
+
+  await device3.click('#erase-confirm-btn');
+  await device3.waitFor(
+    `!document.getElementById('erase-data-dialog').open && document.getElementById('backup-status-badge')?.textContent?.trim() === 'Never' && !document.getElementById('thread-list')?.innerText?.includes('Bob')`,
+    10000,
+    'all local data erased'
+  );
+
+  // Create a fresh thread on erased Device 3, then restore Alice's key-only backup
+  await device3.click('#new-thread-btn');
+  await device3.waitFor(`!document.getElementById('thread-view').hidden`, 8000, 'fresh thread created after erase');
+  await device3.fill('#message-input', 'Keep this thread after key restore');
+  await device3.waitFor(`!document.getElementById('send-btn').disabled`, 5000, 'send enabled');
+  await device3.click('#send-btn');
+  await device3.waitFor(
+    `document.getElementById('messages-list')?.innerText?.includes('Keep this thread after key restore')`,
+    8000,
+    'fresh message saved'
+  );
+
+  await device3.evalJs(`(() => {
+    const file = new File([${JSON.stringify(keyOnlyText)}], 'threads-key.json', { type: 'application/json' });
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    const inp = document.getElementById('import-file-input');
+    inp.files = dt.files;
+    inp.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await device3.waitFor(
+    `(document.getElementById('menu-public-id-label')?.textContent || '').trim().toLowerCase() === ${JSON.stringify(aliceFp)}`,
+    10000,
+    'key-only backup restored Alice fingerprint'
+  );
+  const keptThread = await device3.evalJs(`document.getElementById('messages-list')?.innerText?.includes('Keep this thread after key restore')`);
+  if (!keptThread) fail('Key-only restore wiped existing local thread!');
+  ok('7. Erase modal (Backup Key Only + Backup All + Erase) & non-destructive key restore OK');
+
   // Verify zero uncaught page exceptions across all 3 browser contexts
   const allErrors = [
     ...alice.errors.map((e) => `Alice: ${e}`),

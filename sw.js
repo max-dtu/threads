@@ -1,4 +1,4 @@
-const CACHE_NAME = 'threads-pwa-v338';
+const CACHE_NAME = 'threads-pwa-v339';
 const PUSH_META_CACHE = 'threads-push-meta';
 const ASSETS = [
   './',
@@ -20,6 +20,7 @@ const ASSETS = [
   './qr.js',
   './redact.js',
   './backup.js',
+  './fund.js',
   './app.js',
   './directory.js',
   './intros.js',
