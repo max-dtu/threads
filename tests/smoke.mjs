@@ -813,6 +813,22 @@ try {
   if (!teaser.includes('Daily English') || !teaser.includes('#live=xyz') || teaser.includes('expires:')) {
     throw new Error('buildBroadcastPostShareText failed');
   }
+
+  // Opus SDP voice quality tuner
+  const rawSdp = [
+    'v=0',
+    'm=audio 9 UDP/TLS/RTP/SAVPF 111',
+    'a=rtpmap:111 opus/48000/2',
+    'a=fmtp:111 minptime=10;useinbandfec=1',
+  ].join('\r\n');
+  const tunedSdp = D.optimizeAudioSdp(rawSdp);
+  const tunedAgain = D.optimizeAudioSdp(tunedSdp);
+  for (const param of ['minptime=10', 'useinbandfec=1', 'usedtx=1', 'stereo=0', 'sprop-stereo=0', 'maxaveragebitrate=32000']) {
+    if (!tunedSdp.includes(param)) throw new Error(`optimizeAudioSdp missing ${param}`);
+  }
+  if (tunedSdp !== tunedAgain) throw new Error('optimizeAudioSdp is not idempotent');
+  const pcmuSdp = 'v=0\r\nm=audio 9 RTP/AVP 0\r\na=rtpmap:0 PCMU/8000';
+  if (D.optimizeAudioSdp(pcmuSdp) !== pcmuSdp) throw new Error('optimizeAudioSdp mutated non-Opus SDP');
   const termOut = D.formatMessageForTerminal('Check:\n```embed\nhttps://example.com\n```\n```app\n<!-- title: Calc -->\n<p>1</p>\n```');
   if (!termOut.includes('[Embed: example.com') || !termOut.includes('[Mini-App: Calc')) {
     throw new Error(`formatMessageForTerminal failed: ${termOut}`);

@@ -1278,6 +1278,43 @@
     return parts.join('\n\n');
   }
 
+  function optimizeAudioSdp(sdp) {
+    const raw = String(sdp || '');
+    if (!raw) return raw;
+    const match = raw.match(/a=rtpmap:(\d+)\s+opus\/48000(?:\/2)?/i);
+    if (!match) return raw;
+    const pt = match[1];
+    const desired = {
+      useinbandfec: '1',
+      usedtx: '1',
+      stereo: '0',
+      'sprop-stereo': '0',
+      maxaveragebitrate: '32000',
+    };
+    const eol = raw.includes('\r\n') ? '\r\n' : '\n';
+    const fmtpRe = new RegExp(`^a=fmtp:${pt}\\s+(.+)$`, 'mi');
+    const existing = raw.match(fmtpRe);
+    if (existing) {
+      const map = new Map();
+      for (const part of existing[1].split(';')) {
+        const kv = part.trim();
+        if (!kv) continue;
+        const eq = kv.indexOf('=');
+        if (eq > 0) map.set(kv.slice(0, eq).trim().toLowerCase(), kv.slice(eq + 1).trim());
+        else map.set(kv.toLowerCase(), '');
+      }
+      for (const [k, v] of Object.entries(desired)) {
+        map.set(k, v);
+      }
+      const nextParams = Array.from(map.entries())
+        .map(([k, v]) => (v === '' ? k : `${k}=${v}`))
+        .join(';');
+      return raw.replace(fmtpRe, `a=fmtp:${pt} ${nextParams}`);
+    }
+    const fmtpLine = `a=fmtp:${pt} ${Object.entries(desired).map(([k, v]) => `${k}=${v}`).join(';')}`;
+    return raw.replace(new RegExp(`(a=rtpmap:${pt}\\s+opus\\/48000(?:\\/2)?)`, 'i'), `$1${eol}${fmtpLine}`);
+  }
+
   window.ThreadsDomain = {
     createId,
     formatBytes,
@@ -1324,6 +1361,7 @@
     parseEphemeralMeta,
     isMessageExpired,
     formatDisappearLabel,
+    optimizeAudioSdp,
     REACTION_EMOJIS,
     CHANNEL_TOPICS,
     buildDiscoverChannelListing,

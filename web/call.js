@@ -1,14 +1,28 @@
 (() => {
   'use strict';
 
-  const ICE_SERVERS = [
+  const DEFAULT_ICE_SERVERS = [
     { urls: 'stun:stun.cloudflare.com:3478' },
     { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun.nextcloud.com:443' },
   ];
   const PUSH_META_CACHE = 'threads-push-meta';
   const RING_TIMEOUT_MS = 40000;
   const STALE_RING_MS = 55000;
-  const ICE_WAIT_MS = 2500;
+  const ICE_WAIT_MS = 4500;
+  const CONNECTING_TIMEOUT_MS = 18000;
+  const DISCONNECT_GRACE_MS = 8000;
+
+  function getIceServers() {
+    const custom =
+      typeof window !== 'undefined' &&
+      window.ThreadsConfig &&
+      Array.isArray(window.ThreadsConfig.ICE_SERVERS)
+        ? window.ThreadsConfig.ICE_SERVERS
+        : [];
+    return custom.length > 0 ? [...DEFAULT_ICE_SERVERS, ...custom] : DEFAULT_ICE_SERVERS;
+  }
 
   let hooks = null;
   let overlayEl = null;
@@ -35,12 +49,20 @@
   let pendingOfferSdp = '';
   let peerConnection = null;
   let localStream = null;
+  let remoteStream = null;
   let isMuted = false;
   let connectedAt = 0;
+  let isReconnecting = false;
+  let qualityLabel = '';
+  let noAudioHint = false;
+  let wakeLock = null;
 
   let pollTimer = null;
   let durationTimer = null;
+  let statsTimer = null;
   let timeoutTimer = null;
+  let connectingTimer = null;
+  let disconnectTimer = null;
   let nudgeTimers = [];
   let ringCtx = null;
   let ringInterval = null;
@@ -176,6 +198,31 @@
     }
   }
 
+  async function acquireWakeLock() {
+    try {
+      if (wakeLock || !navigator.wakeLock || typeof navigator.wakeLock.request !== 'function') return;
+      wakeLock = await navigator.wakeLock.request('screen');
+      if (wakeLock && typeof wakeLock.addEventListener === 'function') {
+        wakeLock.addEventListener('release', () => {
+          wakeLock = null;
+        });
+      }
+    } catch {
+      // Wake Lock unsupported or denied
+    }
+  }
+
+  function releaseWakeLock() {
+    if (!wakeLock) return;
+    const wl = wakeLock;
+    wakeLock = null;
+    try {
+      wl.release().catch(() => {});
+    } catch {
+      // ignore
+    }
+  }
+
   function clearTimers() {
     if (pollTimer) {
       clearInterval(pollTimer);
@@ -185,9 +232,21 @@
       clearInterval(durationTimer);
       durationTimer = null;
     }
+    if (statsTimer) {
+      clearInterval(statsTimer);
+      statsTimer = null;
+    }
     if (timeoutTimer) {
       clearTimeout(timeoutTimer);
       timeoutTimer = null;
+    }
+    if (connectingTimer) {
+      clearTimeout(connectingTimer);
+      connectingTimer = null;
+    }
+    if (disconnectTimer) {
+      clearTimeout(disconnectTimer);
+      disconnectTimer = null;
     }
     for (const t of nudgeTimers) clearTimeout(t);
     nudgeTimers = [];
@@ -217,7 +276,12 @@
   }
 
   function attemptPlayRemoteAudio() {
-    if (!remoteAudioEl || !remoteAudioEl.srcObject) return;
+    if (!remoteAudioEl) return;
+    if (!remoteAudioEl.srcObject && remoteStream) {
+      remoteAudioEl.removeAttribute('src');
+      remoteAudioEl.srcObject = remoteStream;
+    }
+    if (!remoteAudioEl.srcObject) return;
     try {
       remoteAudioEl.muted = false;
       remoteAudioEl.volume = 1;
@@ -265,7 +329,12 @@
     if (callState === 'outgoing') statusText = 'Ringing…';
     else if (callState === 'incoming') statusText = 'Incoming audio call';
     else if (callState === 'connecting') statusText = 'Connecting…';
-    else if (callState === 'active') statusText = formatDuration(Date.now() - connectedAt);
+    else if (callState === 'active') {
+      if (isReconnecting) statusText = 'Reconnecting…';
+      else if (noAudioHint) statusText = `${formatDuration(Date.now() - connectedAt)} · No audio received`;
+      else if (qualityLabel) statusText = `${formatDuration(Date.now() - connectedAt)} · ${qualityLabel}`;
+      else statusText = formatDuration(Date.now() - connectedAt);
+    }
 
     return {
       visible: true,
@@ -309,19 +378,52 @@
     if (pc.iceGatheringState === 'complete') return Promise.resolve();
     return new Promise((resolve) => {
       let done = false;
+      let srflxTimer = null;
       const finish = () => {
         if (done) return;
         done = true;
         clearTimeout(timer);
+        if (srflxTimer) clearTimeout(srflxTimer);
         pc.removeEventListener('icegatheringstatechange', onChange);
+        pc.removeEventListener('icecandidate', onCandidate);
         resolve();
       };
       const onChange = () => {
         if (pc.iceGatheringState === 'complete') finish();
       };
+      const onCandidate = (ev) => {
+        if (!ev || !ev.candidate) {
+          finish();
+          return;
+        }
+        const candStr = String(ev.candidate.candidate || '');
+        if (!srflxTimer && (candStr.includes('typ srflx') || candStr.includes('typ relay'))) {
+          srflxTimer = setTimeout(finish, 700);
+        }
+      };
       const timer = setTimeout(finish, timeoutMs);
       pc.addEventListener('icegatheringstatechange', onChange);
+      pc.addEventListener('icecandidate', onCandidate);
     });
+  }
+
+  function startConnectingTimer() {
+    if (connectingTimer) clearTimeout(connectingTimer);
+    connectingTimer = setTimeout(() => {
+      if (callState === 'connecting') {
+        hangupCall({
+          silent: false,
+          reason: 'Could not connect peer-to-peer (network or firewall blocked)',
+        });
+      }
+    }, CONNECTING_TIMEOUT_MS);
+  }
+
+  function applyOpusSdp(sdp) {
+    if (window.ThreadsDomain && typeof window.ThreadsDomain.optimizeAudioSdp === 'function') {
+      return window.ThreadsDomain.optimizeAudioSdp(sdp);
+    }
+    return sdp;
   }
 
   async function requestMic() {
@@ -337,6 +439,7 @@
           echoCancellation: true,
           noiseSuppression: true,
           autoGainControl: true,
+          channelCount: 1,
         },
         video: false,
       });
@@ -351,12 +454,47 @@
     }
   }
 
+  function handlePeerState(pc, state) {
+    if (peerConnection !== pc || callState === 'idle') return;
+    if (state === 'connected' || state === 'completed') {
+      if (disconnectTimer) {
+        clearTimeout(disconnectTimer);
+        disconnectTimer = null;
+      }
+      if (isReconnecting) {
+        isReconnecting = false;
+        updateOverlay();
+      }
+      attemptPlayRemoteAudio();
+      if (callState !== 'active') enterActiveState();
+    } else if (state === 'disconnected') {
+      if (callState === 'active' && !disconnectTimer) {
+        isReconnecting = true;
+        updateOverlay();
+        disconnectTimer = setTimeout(() => {
+          disconnectTimer = null;
+          if (peerConnection === pc && (pc.connectionState === 'disconnected' || pc.iceConnectionState === 'disconnected')) {
+            hangupCall({ silent: true, reason: 'Call disconnected' });
+          }
+        }, DISCONNECT_GRACE_MS);
+      }
+    } else if (state === 'failed' || state === 'closed') {
+      if (callState !== 'idle') {
+        hangupCall({
+          silent: true,
+          reason: state === 'failed' ? 'Connection failed (network or firewall blocked)' : 'Call ended',
+        });
+      }
+    }
+  }
+
   function createPeer() {
-    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    const pc = new RTCPeerConnection({ iceServers: getIceServers() });
     pc.ontrack = (ev) => {
       const stream =
         (ev.streams && ev.streams[0]) ||
         (ev.track ? new MediaStream([ev.track]) : null);
+      if (stream) remoteStream = stream;
       if (remoteAudioEl && stream) {
         remoteAudioEl.removeAttribute('src');
         remoteAudioEl.srcObject = stream;
@@ -369,21 +507,11 @@
         enterActiveState();
       }
     };
-    pc.onconnectionstatechange = () => {
-      const s = pc.connectionState;
-      if (s === 'connected') {
-        attemptPlayRemoteAudio();
-        if (callState !== 'active') enterActiveState();
-      } else if (s === 'failed' || s === 'closed') {
-        if (callState !== 'idle') {
-          hangupCall({ silent: true, reason: s === 'failed' ? 'Connection failed' : 'Call ended' });
-        }
-      } else if (s === 'disconnected' && callState === 'active') {
-        setTimeout(() => {
-          if (peerConnection === pc && pc.connectionState === 'disconnected') {
-            hangupCall({ silent: true, reason: 'Call disconnected' });
-          }
-        }, 4000);
+    pc.onconnectionstatechange = () => handlePeerState(pc, pc.connectionState);
+    pc.oniceconnectionstatechange = () => {
+      const s = pc.iceConnectionState;
+      if (s === 'completed' || s === 'connected' || s === 'disconnected' || s === 'failed') {
+        handlePeerState(pc, s);
       }
     };
     return pc;
@@ -399,17 +527,62 @@
       clearTimeout(timeoutTimer);
       timeoutTimer = null;
     }
+    if (connectingTimer) {
+      clearTimeout(connectingTimer);
+      connectingTimer = null;
+    }
     for (const t of nudgeTimers) clearTimeout(t);
     nudgeTimers = [];
     callState = 'active';
     connectedAt = Date.now();
+    isReconnecting = false;
+    qualityLabel = '';
+    noAudioHint = false;
+    acquireWakeLock();
     updateOverlay();
     if (durationTimer) clearInterval(durationTimer);
     durationTimer = setInterval(() => {
-      if (callState === 'active' && statusEl) {
-        statusEl.textContent = formatDuration(Date.now() - connectedAt);
-      }
+      if (callState === 'active') updateOverlay();
     }, 1000);
+    if (statsTimer) clearInterval(statsTimer);
+    statsTimer = setInterval(async () => {
+      if (callState !== 'active' || !peerConnection || typeof peerConnection.getStats !== 'function') return;
+      try {
+        const stats = await peerConnection.getStats();
+        let rtt = null;
+        let bytesReceived = 0;
+        let packetsLost = 0;
+        let packetsReceived = 0;
+        stats.forEach((rep) => {
+          if (rep.type === 'candidate-pair' && rep.nominated && rep.state === 'succeeded') {
+            if (typeof rep.currentRoundTripTime === 'number') rtt = rep.currentRoundTripTime;
+          } else if (rep.type === 'inbound-rtp' && (rep.kind === 'audio' || rep.mediaType === 'audio')) {
+            bytesReceived += Number(rep.bytesReceived) || 0;
+            packetsLost += Number(rep.packetsLost) || 0;
+            packetsReceived += Number(rep.packetsReceived) || 0;
+          }
+        });
+        const totalPkts = packetsLost + packetsReceived;
+        const lossRate = totalPkts > 10 ? packetsLost / totalPkts : 0;
+        if (rtt !== null) {
+          if (rtt < 0.25 && lossRate < 0.05) qualityLabel = 'Good';
+          else if (rtt < 0.5 && lossRate < 0.12) qualityLabel = 'Fair';
+          else qualityLabel = 'Weak';
+        }
+        const elapsed = Date.now() - connectedAt;
+        if (elapsed > 6000 && bytesReceived === 0) {
+          noAudioHint = true;
+        } else if (bytesReceived > 0) {
+          noAudioHint = false;
+        }
+        if (remoteAudioEl && remoteAudioEl.paused && remoteAudioEl.srcObject) {
+          audioPlayBlocked = true;
+        }
+        updateOverlay();
+      } catch {
+        // ignore stats error
+      }
+    }, 2000);
   }
 
   async function postSignal(relayUrl, channelId, writeToken, body) {
@@ -454,9 +627,11 @@
   function cleanupCallResources() {
     stopRingtone();
     clearTimers();
+    releaseWakeLock();
     if (peerConnection) {
       try {
         peerConnection.onconnectionstatechange = null;
+        peerConnection.oniceconnectionstatechange = null;
         peerConnection.ontrack = null;
         peerConnection.close();
       } catch {
@@ -474,6 +649,7 @@
       }
       localStream = null;
     }
+    remoteStream = null;
     if (remoteAudioEl) {
       try {
         remoteAudioEl.pause();
@@ -484,6 +660,9 @@
       remoteAudioEl.removeAttribute('src');
     }
     audioPlayBlocked = false;
+    isReconnecting = false;
+    qualityLabel = '';
+    noAudioHint = false;
     isMuted = false;
     pendingOfferSdp = '';
     connectedAt = 0;
@@ -625,8 +804,14 @@
         }
       }
       const offer = await peerConnection.createOffer();
-      await peerConnection.setLocalDescription(offer);
+      const tunedOffer = { type: offer.type, sdp: applyOpusSdp(offer.sdp) };
+      try {
+        await peerConnection.setLocalDescription(tunedOffer);
+      } catch {
+        await peerConnection.setLocalDescription(offer);
+      }
       await waitForIceGathering(peerConnection, ICE_WAIT_MS);
+      acquireWakeLock();
 
       const callerFp = ident.fingerprint.toLowerCase();
       const offerEnvelope = await window.ThreadsCrypto.encryptJSONWithRawKey(thread.sync.syncKey, {
@@ -696,6 +881,7 @@
             if (ans && ans.sdp && peerConnection && peerConnection.signalingState === 'have-local-offer') {
               callState = 'connecting';
               stopRingtone();
+              startConnectingTimer();
               updateOverlay();
               await peerConnection.setRemoteDescription({ type: 'answer', sdp: ans.sdp });
             }
@@ -753,8 +939,15 @@
         }
       }
       const answer = await peerConnection.createAnswer();
-      await peerConnection.setLocalDescription(answer);
+      const tunedAnswer = { type: answer.type, sdp: applyOpusSdp(answer.sdp) };
+      try {
+        await peerConnection.setLocalDescription(tunedAnswer);
+      } catch {
+        await peerConnection.setLocalDescription(answer);
+      }
       await waitForIceGathering(peerConnection, ICE_WAIT_MS);
+      startConnectingTimer();
+      acquireWakeLock();
 
       const answerEnvelope = await window.ThreadsCrypto.encryptJSONWithRawKey(thread.sync.syncKey, {
         type: 'answer',
@@ -881,8 +1074,13 @@
       pollTimer = setInterval(async () => {
         if (callState !== 'incoming' && callState !== 'connecting' && callState !== 'active') return;
         const cur = await fetchSignal(relayUrl, targetCh, writeTok).catch(() => null);
-        if (!cur || cur.callId !== sig.callId || cur.state === 'ended' || cur.state === 'declined') {
+        // Once active, Cloudflare KV may expire the 90s signaling key — NEVER drop an active call on null!
+        if (cur && cur.callId === sig.callId && (cur.state === 'ended' || cur.state === 'declined')) {
           await hangupCall({ silent: true, reason: callState === 'incoming' ? 'Missed call' : 'Call ended' });
+          return;
+        }
+        if (!cur && callState === 'incoming') {
+          await hangupCall({ silent: true, reason: 'Missed call' });
         }
       }, 2000);
     } catch {
@@ -1081,6 +1279,12 @@
     };
     document.addEventListener('pointerdown', onFirstInteract, { passive: true });
     document.addEventListener('keydown', onFirstInteract, { passive: true });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && (callState === 'outgoing' || callState === 'connecting' || callState === 'active')) {
+        acquireWakeLock();
+        attemptPlayRemoteAudio();
+      }
+    });
   }
 
   window.ThreadsCall = {

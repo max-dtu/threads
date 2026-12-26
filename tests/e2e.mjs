@@ -1281,7 +1281,7 @@ try {
   await alice.waitFor(`document.getElementById('drawing-modal').hidden && document.querySelector('#split-editor-pane .docs-inline-editor').value.includes('![drawing-')`, 5000, 'drawing inserted inline into split editor');
   ok('16. Desktop Split Editor "/" Slash Menu (/table & /draw inline) OK');
 
-  // 17. WebRTC Unified Plan Bidirectional Audio SDP Check (sendrecv on both sides)
+  // 17. WebRTC Unified Plan Bidirectional Audio SDP Check (sendrecv + Opus tuning on both sides)
   const sdpCheck = await alice.evalJs(`(async () => {
     const ac1 = new AudioContext();
     const ac2 = new AudioContext();
@@ -1291,25 +1291,30 @@ try {
     const pc2 = new RTCPeerConnection();
     pc1.addTrack(t1);
     const offer = await pc1.createOffer();
-    await pc1.setLocalDescription(offer);
-    await pc2.setRemoteDescription(offer);
+    const tunedOfferSdp = window.ThreadsDomain.optimizeAudioSdp(offer.sdp);
+    await pc1.setLocalDescription({ type: offer.type, sdp: tunedOfferSdp });
+    await pc2.setRemoteDescription({ type: offer.type, sdp: tunedOfferSdp });
     pc2.addTrack(t2);
     for (const tr of pc2.getTransceivers()) {
       if (tr.receiver?.track?.kind === 'audio') tr.direction = 'sendrecv';
     }
     const answer = await pc2.createAnswer();
+    const tunedAnswerSdp = window.ThreadsDomain.optimizeAudioSdp(answer.sdp);
+    await pc2.setLocalDescription({ type: answer.type, sdp: tunedAnswerSdp });
+    await pc1.setRemoteDescription({ type: answer.type, sdp: tunedAnswerSdp });
     pc1.close(); pc2.close(); ac1.close(); ac2.close();
     return {
-      offerSendRecv: offer.sdp.includes('a=sendrecv'),
-      answerSendRecv: answer.sdp.includes('a=sendrecv'),
-      answerRecvOnly: answer.sdp.includes('a=recvonly'),
-      mAudioCount: (answer.sdp.match(/^m=audio /gm) || []).length,
+      offerSendRecv: tunedOfferSdp.includes('a=sendrecv'),
+      answerSendRecv: tunedAnswerSdp.includes('a=sendrecv'),
+      answerRecvOnly: tunedAnswerSdp.includes('a=recvonly'),
+      opusFec: tunedAnswerSdp.includes('useinbandfec=1') && tunedAnswerSdp.includes('maxaveragebitrate=32000'),
+      mAudioCount: (tunedAnswerSdp.match(/^m=audio /gm) || []).length,
     };
   })()`);
-  if (!sdpCheck.offerSendRecv || !sdpCheck.answerSendRecv || sdpCheck.answerRecvOnly || sdpCheck.mAudioCount !== 1) {
-    fail(`WebRTC SDP not cleanly bidirectional: ${JSON.stringify(sdpCheck)}`);
+  if (!sdpCheck.offerSendRecv || !sdpCheck.answerSendRecv || sdpCheck.answerRecvOnly || !sdpCheck.opusFec || sdpCheck.mAudioCount !== 1) {
+    fail(`WebRTC SDP not cleanly bidirectional/tuned: ${JSON.stringify(sdpCheck)}`);
   }
-  ok('17. WebRTC Unified Plan Bidirectional Audio SDP (single sendrecv m=audio) OK');
+  ok('17. WebRTC Unified Plan Bidirectional Audio SDP (single sendrecv m=audio + Opus FEC/DTX) OK');
 
   // Verify zero uncaught page exceptions across all 4 browser contexts
   const allErrors = [
