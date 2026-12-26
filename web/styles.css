@@ -4094,6 +4094,7 @@ a.btn {
 }
 
 .docs-page-card {
+  position: relative;
   width: 100%;
   min-height: 100%;
   background: transparent;
@@ -6241,6 +6242,14 @@ body.embed-fullscreen-open {
 
 .slash-menu[hidden] {
   display: none;
+}
+
+.slash-menu.is-split-editor {
+  top: 48px;
+  bottom: auto;
+  left: 16px;
+  right: 16px;
+  z-index: 45;
 }
 
 .slash-menu-item {

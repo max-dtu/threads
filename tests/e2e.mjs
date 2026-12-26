@@ -415,12 +415,17 @@ async function launchBrowser(binPath) {
       })()`);
     };
 
+    const setViewport = async (width, height) => {
+      await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, sessionId);
+    };
+
     return {
       evalJs,
       waitFor,
       click,
       fill,
       sleep,
+      setViewport,
       errors,
       close: async () => {
         await send('Target.closeTarget', { targetId }).catch(() => {});
@@ -1247,6 +1252,34 @@ try {
   await charlie.evalJs(`document.querySelector('.msg-reaction-btn[data-emoji="👍"]')?.click()`);
   await charlie.waitFor(`document.querySelector('.msg-reaction-btn[data-emoji="👍"]')?.classList.contains('is-reacted')`, 5000, 'Charlie reaction active');
   ok('15. Discover Channels, 1-Tap Follow, A/B/C Starters & Emoji Reactions OK');
+
+  // 16. Desktop Right-Pane Split Editor ("the big editor") "/" Slash Menu
+  await alice.setViewport(1280, 800);
+  await alice.click('#new-thread-btn');
+  await alice.waitFor(`!document.getElementById('split-editor-pane').hidden && Boolean(document.querySelector('#split-editor-pane .docs-inline-editor'))`, 6000, 'desktop split editor open');
+  await alice.fill('#split-editor-pane .docs-inline-editor', '/tab');
+  await alice.waitFor(`Boolean(document.querySelector('#split-editor-pane .slash-menu:not([hidden])')) && document.querySelector('#split-editor-pane .slash-menu').innerText.includes('/table')`, 5000, 'split editor slash menu /table');
+  await alice.evalJs(`document.querySelector('#split-editor-pane .docs-inline-editor').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`);
+  await alice.waitFor(`document.querySelector('#split-editor-pane .docs-inline-editor').value.includes('| Column A |') && document.getElementById('messages-list').innerText.includes('Column A')`, 5000, 'split editor inserted table & live preview');
+  await alice.evalJs(`(() => {
+    const ta = document.querySelector('#split-editor-pane .docs-inline-editor');
+    ta.value += '\\n/draw';
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await alice.waitFor(`Boolean(document.querySelector('#split-editor-pane .slash-menu:not([hidden])')) && document.querySelector('#split-editor-pane .slash-menu').innerText.includes('/draw')`, 5000, 'split editor slash menu /draw');
+  await alice.evalJs(`document.querySelector('#split-editor-pane .docs-inline-editor').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`);
+  await alice.waitFor(`!document.getElementById('drawing-modal').hidden`, 5000, 'drawing modal opened from split editor /draw');
+  await alice.evalJs(`(() => {
+    const c = document.getElementById('drawing-canvas');
+    const r = c.getBoundingClientRect();
+    c.dispatchEvent(new PointerEvent('pointerdown', { clientX: r.left + r.width * 0.2, clientY: r.top + r.height * 0.2, button: 0, pointerId: 9, pointerType: 'mouse', bubbles: true }));
+    c.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + r.width * 0.8, clientY: r.top + r.height * 0.7, button: 0, pointerId: 9, pointerType: 'mouse', bubbles: true }));
+    c.dispatchEvent(new PointerEvent('pointerup', { clientX: r.left + r.width * 0.8, clientY: r.top + r.height * 0.7, button: 0, pointerId: 9, pointerType: 'mouse', bubbles: true }));
+  })()`);
+  await alice.click('#drawing-insert-btn');
+  await alice.waitFor(`document.getElementById('drawing-modal').hidden && document.querySelector('#split-editor-pane .docs-inline-editor').value.includes('![drawing-')`, 5000, 'drawing inserted inline into split editor');
+  ok('16. Desktop Split Editor "/" Slash Menu (/table & /draw inline) OK');
 
   // Verify zero uncaught page exceptions across all 4 browser contexts
   const allErrors = [

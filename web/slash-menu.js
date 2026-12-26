@@ -1,7 +1,8 @@
 (() => {
   'use strict';
 
-  // Composer "/" slash command palette (Notion / Slack style).
+  // Reusable "/" slash command palette (Notion / Slack style).
+  // Works on both the bottom composer and the desktop right-pane split editor.
   // Renders commands safely with textContent and never uses innerHTML.
 
   const COMMANDS = [
@@ -18,189 +19,223 @@
     { id: 'decision', label: '/decision', icon: '✓', desc: 'Signed Agreement / Decision', verifiableOnly: true },
   ];
 
-  let textarea = null;
-  let menuEl = null;
-  let isVerifiableFn = () => false;
-  let onRunCommand = null;
+  function buildDefaultSnippet(cmdId) {
+    if (cmdId === 'flashcards' && window.ThreadsMiniApps) {
+      return window.ThreadsMiniApps.getFlashcardsAppMarkdown();
+    }
+    if (cmdId === 'whiteboard' && window.ThreadsMiniApps) {
+      return window.ThreadsMiniApps.getWhiteboardAppMarkdown();
+    }
+    if (cmdId === 'embed') {
+      return '```embed\nurl: https://example.com\ntitle: My Embed\nheight: 400\n```';
+    }
+    if (cmdId === 'app') {
+      return '```app\n<!-- title: My Mini-App -->\n<!-- height: 260 -->\n<button id="b">Tap: 0</button>\n<script>let n=0;b.onclick=()=>b.textContent="Tap: "+(++n)</script>\n```';
+    }
+    if (cmdId === 'table') {
+      return '| Column A | Column B |\n| --- | --- |\n| Item 1 | Value 1 |\n| Item 2 | Value 2 |';
+    }
+    if (cmdId === 'checklist') {
+      return '- [ ] First task\n- [ ] Second task';
+    }
+    if (cmdId === 'math') {
+      return '$$\nx = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}\n$$';
+    }
+    return '';
+  }
 
-  let activeMatches = [];
-  let activeIndex = 0;
-  let activeRange = null; // { start, end }
-  let open = false;
+  let defaultInstance = null;
 
-  function close() {
-    open = false;
-    activeMatches = [];
-    activeIndex = 0;
-    activeRange = null;
-    if (menuEl) {
+  function attach(opts = {}) {
+    const textarea = opts.textarea || null;
+    const menuEl = opts.menuEl || null;
+    const isVerifiableFn = typeof opts.isVerifiable === 'function' ? opts.isVerifiable : () => false;
+    const onRunCommand = typeof opts.onRunCommand === 'function' ? opts.onRunCommand : null;
+    if (!textarea || !menuEl) {
+      return { isOpen: () => false, close: () => {}, destroy: () => {} };
+    }
+
+    let activeMatches = [];
+    let activeIndex = 0;
+    let activeRange = null;
+    let open = false;
+    let destroyed = false;
+
+    function close() {
+      open = false;
+      activeMatches = [];
+      activeIndex = 0;
+      activeRange = null;
       menuEl.hidden = true;
       menuEl.replaceChildren();
     }
-  }
 
-  function isOpen() {
-    return open;
-  }
-
-  function replaceMatchedRange(snippet) {
-    if (!textarea || !activeRange) return;
-    const val = textarea.value;
-    const before = val.slice(0, activeRange.start);
-    const after = val.slice(activeRange.end);
-    const text = String(snippet || '');
-    textarea.value = `${before}${text}${after}`;
-    const caret = before.length + text.length;
-    textarea.setSelectionRange(caret, caret);
-  }
-
-  function executeCommand(cmd) {
-    if (!cmd || !textarea) return;
-    const range = activeRange;
-    const val = textarea.value;
-    if (range) {
-      textarea.value = `${val.slice(0, range.start)}${val.slice(range.end)}`;
-      textarea.setSelectionRange(range.start, range.start);
+    function isOpen() {
+      return open;
     }
-    const helper = {
-      insertAtCursor: (snippet) => {
-        const pos = textarea.selectionStart || 0;
-        const cur = textarea.value;
-        const text = String(snippet || '');
-        textarea.value = `${cur.slice(0, pos)}${text}${cur.slice(pos)}`;
-        const nextPos = pos + text.length;
-        textarea.setSelectionRange(nextPos, nextPos);
-      },
-      replaceRange: (snippet) => {
-        if (!range) return;
-        const pos = range.start;
-        const cur = textarea.value;
-        const text = String(snippet || '');
-        textarea.value = `${cur.slice(0, pos)}${text}${cur.slice(pos)}`;
-        const nextPos = pos + text.length;
-        textarea.setSelectionRange(nextPos, nextPos);
-      },
-    };
-    close();
-    if (onRunCommand) onRunCommand(cmd, helper);
-  }
 
-  function render() {
-    if (!menuEl) return;
-    if (!open || activeMatches.length === 0) {
+    function executeCommand(cmd) {
+      if (!cmd || destroyed) return;
+      const range = activeRange;
+      const val = textarea.value;
+      if (range) {
+        textarea.value = `${val.slice(0, range.start)}${val.slice(range.end)}`;
+        textarea.setSelectionRange(range.start, range.start);
+      }
+      const helper = {
+        insertAtCursor: (snippet) => {
+          const pos = typeof textarea.selectionStart === 'number' ? textarea.selectionStart : textarea.value.length;
+          const cur = textarea.value;
+          const text = String(snippet || '');
+          textarea.value = `${cur.slice(0, pos)}${text}${cur.slice(pos)}`;
+          const nextPos = pos + text.length;
+          textarea.setSelectionRange(nextPos, nextPos);
+        },
+        replaceRange: (snippet) => {
+          if (!range) return;
+          const pos = range.start;
+          const cur = textarea.value;
+          const text = String(snippet || '');
+          textarea.value = `${cur.slice(0, pos)}${text}${cur.slice(pos)}`;
+          const nextPos = pos + text.length;
+          textarea.setSelectionRange(nextPos, nextPos);
+        },
+      };
       close();
-      return;
+      if (onRunCommand) onRunCommand(cmd, helper);
     }
-    menuEl.replaceChildren();
-    activeMatches.forEach((cmd, idx) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = idx === activeIndex ? 'slash-menu-item is-active' : 'slash-menu-item';
-      btn.setAttribute('role', 'option');
-      btn.setAttribute('aria-selected', idx === activeIndex ? 'true' : 'false');
 
-      const icon = document.createElement('span');
-      icon.className = 'slash-menu-icon';
-      icon.setAttribute('aria-hidden', 'true');
-      icon.textContent = cmd.icon;
+    function render() {
+      if (!open || activeMatches.length === 0) {
+        close();
+        return;
+      }
+      menuEl.replaceChildren();
+      activeMatches.forEach((cmd, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = idx === activeIndex ? 'slash-menu-item is-active' : 'slash-menu-item';
+        btn.setAttribute('role', 'option');
+        btn.setAttribute('aria-selected', idx === activeIndex ? 'true' : 'false');
 
-      const body = document.createElement('span');
-      body.className = 'slash-menu-body';
-      const label = document.createElement('span');
-      label.className = 'slash-menu-cmd';
-      label.textContent = cmd.label;
-      const desc = document.createElement('span');
-      desc.className = 'slash-menu-desc';
-      desc.textContent = cmd.desc;
-      body.append(label, desc);
+        const icon = document.createElement('span');
+        icon.className = 'slash-menu-icon';
+        icon.setAttribute('aria-hidden', 'true');
+        icon.textContent = cmd.icon;
 
-      btn.append(icon, body);
-      btn.addEventListener('mousedown', (ev) => {
-        ev.preventDefault();
-        executeCommand(cmd);
+        const body = document.createElement('span');
+        body.className = 'slash-menu-body';
+        const label = document.createElement('span');
+        label.className = 'slash-menu-cmd';
+        label.textContent = cmd.label;
+        const desc = document.createElement('span');
+        desc.className = 'slash-menu-desc';
+        desc.textContent = cmd.desc;
+        body.append(label, desc);
+
+        btn.append(icon, body);
+        btn.addEventListener('mousedown', (ev) => {
+          ev.preventDefault();
+          executeCommand(cmd);
+        });
+        menuEl.appendChild(btn);
       });
-      menuEl.appendChild(btn);
-    });
-    menuEl.hidden = false;
-  }
-
-  function evaluateTrigger() {
-    if (!textarea || !menuEl) return;
-    const caret = typeof textarea.selectionStart === 'number' ? textarea.selectionStart : textarea.value.length;
-    const before = textarea.value.slice(0, caret);
-    const match = before.match(/(^|\s)(\/[a-z0-9-]*)$/i);
-    if (!match) {
-      close();
-      return;
+      menuEl.hidden = false;
     }
-    const token = match[2];
-    const query = token.slice(1).toLowerCase();
-    const start = caret - token.length;
-    const allowVerifiable = Boolean(isVerifiableFn());
-    const matches = COMMANDS.filter((cmd) => {
-      if (cmd.verifiableOnly && !allowVerifiable) return false;
-      if (!query) return true;
-      return cmd.id.startsWith(query) || cmd.label.toLowerCase().includes(query) || cmd.desc.toLowerCase().includes(query);
-    });
-    if (matches.length === 0) {
-      close();
-      return;
-    }
-    activeMatches = matches;
-    activeRange = { start, end: caret };
-    if (activeIndex >= matches.length) activeIndex = 0;
-    open = true;
-    render();
-  }
 
-  function handleKeydown(ev) {
-    if (!open || activeMatches.length === 0) return;
-    if (ev.key === 'ArrowDown') {
-      ev.preventDefault();
-      activeIndex = (activeIndex + 1) % activeMatches.length;
+    function evaluateTrigger() {
+      if (destroyed) return;
+      const caret = typeof textarea.selectionStart === 'number' ? textarea.selectionStart : textarea.value.length;
+      const before = textarea.value.slice(0, caret);
+      const match = before.match(/(^|\s)(\/[a-z0-9-]*)$/i);
+      if (!match) {
+        close();
+        return;
+      }
+      const token = match[2];
+      const query = token.slice(1).toLowerCase();
+      const start = caret - token.length;
+      const allowVerifiable = Boolean(isVerifiableFn());
+      const matches = COMMANDS.filter((cmd) => {
+        if (cmd.verifiableOnly && !allowVerifiable) return false;
+        if (!query) return true;
+        return cmd.id.startsWith(query) || cmd.label.toLowerCase().includes(query) || cmd.desc.toLowerCase().includes(query);
+      });
+      if (matches.length === 0) {
+        close();
+        return;
+      }
+      activeMatches = matches;
+      activeRange = { start, end: caret };
+      if (activeIndex >= matches.length) activeIndex = 0;
+      open = true;
       render();
-    } else if (ev.key === 'ArrowUp') {
-      ev.preventDefault();
-      activeIndex = (activeIndex - 1 + activeMatches.length) % activeMatches.length;
-      render();
-    } else if (ev.key === 'Enter' || ev.key === 'Tab') {
-      ev.preventDefault();
-      ev.stopImmediatePropagation();
-      executeCommand(activeMatches[activeIndex]);
-    } else if (ev.key === 'Escape') {
-      ev.preventDefault();
-      ev.stopImmediatePropagation();
-      close();
     }
-  }
 
-  function init(opts = {}) {
-    textarea = opts.textarea || null;
-    menuEl = opts.menuEl || null;
-    isVerifiableFn = typeof opts.isVerifiable === 'function' ? opts.isVerifiable : () => false;
-    onRunCommand = typeof opts.onRunCommand === 'function' ? opts.onRunCommand : null;
-    if (!textarea || !menuEl) return;
+    function handleKeydown(ev) {
+      if (!open || activeMatches.length === 0) return;
+      if (ev.key === 'ArrowDown') {
+        ev.preventDefault();
+        activeIndex = (activeIndex + 1) % activeMatches.length;
+        render();
+      } else if (ev.key === 'ArrowUp') {
+        ev.preventDefault();
+        activeIndex = (activeIndex - 1 + activeMatches.length) % activeMatches.length;
+        render();
+      } else if (ev.key === 'Enter' || ev.key === 'Tab') {
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        executeCommand(activeMatches[activeIndex]);
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        close();
+      }
+    }
 
-    textarea.addEventListener('keydown', handleKeydown, true);
-    textarea.addEventListener('input', evaluateTrigger);
-    textarea.addEventListener('keyup', (ev) => {
+    function handleKeyup(ev) {
       if (['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape'].includes(ev.key)) return;
       evaluateTrigger();
-    });
-    textarea.addEventListener('click', evaluateTrigger);
+    }
 
-    document.addEventListener('click', (ev) => {
+    function handleDocClick(ev) {
       if (!open) return;
       if (ev.target === textarea || menuEl.contains(ev.target)) return;
       close();
-    });
+    }
+
+    textarea.addEventListener('keydown', handleKeydown, true);
+    textarea.addEventListener('input', evaluateTrigger);
+    textarea.addEventListener('keyup', handleKeyup);
+    textarea.addEventListener('click', evaluateTrigger);
+    document.addEventListener('click', handleDocClick);
+
+    function destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      close();
+      textarea.removeEventListener('keydown', handleKeydown, true);
+      textarea.removeEventListener('input', evaluateTrigger);
+      textarea.removeEventListener('keyup', handleKeyup);
+      textarea.removeEventListener('click', evaluateTrigger);
+      document.removeEventListener('click', handleDocClick);
+    }
+
+    return { isOpen, close, destroy };
+  }
+
+  function init(opts = {}) {
+    if (defaultInstance) defaultInstance.destroy();
+    defaultInstance = attach(opts);
+    return defaultInstance;
   }
 
   window.ThreadsSlashMenu = {
     init,
-    isOpen,
-    close,
+    attach,
+    buildDefaultSnippet,
+    isOpen: () => Boolean(defaultInstance && defaultInstance.isOpen()),
+    close: () => { if (defaultInstance) defaultInstance.close(); },
     COMMANDS,
-    _replaceMatchedRange: replaceMatchedRange,
   };
 })();

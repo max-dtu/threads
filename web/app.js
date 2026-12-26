@@ -7,7 +7,7 @@
     'https://threads-zk-relay.xthreads.workers.dev';
   const DEV_FEEDBACK_FALLBACK_FP = 'f715-8b0d-5ca2';
   const DEV_FEEDBACK_NAME = 'Threads Support';
-  const APP_BUILD_VERSION = 'v357';
+  const APP_BUILD_VERSION = 'v358';
   const MAX_CAPTURED_JS_ERRORS = 3;
   const recentJsErrors = [];
 
@@ -5855,18 +5855,11 @@
             insertMiniAppIntoComposer(window.ThreadsMiniApps.getFlashcardsAppMarkdown());
           } else if (cmd.id === 'whiteboard' && window.ThreadsMiniApps) {
             insertMiniAppIntoComposer(window.ThreadsMiniApps.getWhiteboardAppMarkdown());
-          } else if (cmd.id === 'embed') {
-            helper.insertAtCursor('```embed\nurl: https://example.com\ntitle: My Embed\nheight: 400\n```');
-          } else if (cmd.id === 'app') {
-            helper.insertAtCursor('```app\n<!-- title: My Mini-App -->\n<!-- height: 260 -->\n<button id="b">Tap: 0</button>\n<script>let n=0;b.onclick=()=>b.textContent="Tap: "+(++n)</script>\n```');
-          } else if (cmd.id === 'table') {
-            helper.insertAtCursor('| Column A | Column B |\n| --- | --- |\n| Item 1 | Value 1 |\n| Item 2 | Value 2 |');
-          } else if (cmd.id === 'checklist') {
-            helper.insertAtCursor('- [ ] First task\n- [ ] Second task');
-          } else if (cmd.id === 'math') {
-            helper.insertAtCursor('$$\nx = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}\n$$');
           } else if (cmd.id === 'poll' || cmd.id === 'ledger' || cmd.id === 'decision') {
             setComposerKind(cmd.id);
+          } else {
+            const snippet = window.ThreadsSlashMenu.buildDefaultSnippet(cmd.id);
+            if (snippet) helper.insertAtCursor(snippet);
           }
           resizeComposer();
           updateSendButton();

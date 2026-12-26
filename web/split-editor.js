@@ -7,6 +7,89 @@
   let splitPreview = false;
   let splitNewDraft = false;
   let docsAutoSaveTimer = null;
+  let activeSplitSlash = null;
+
+  function destroySplitSlash() {
+    if (activeSplitSlash) {
+      activeSplitSlash.destroy();
+      activeSplitSlash = null;
+    }
+  }
+
+  function attachSplitSlashMenu(card, ta, thread, targetMsg) {
+    destroySplitSlash();
+    if (!window.ThreadsSlashMenu || !window.ThreadsSlashMenu.attach) return;
+    const { createId } = window.ThreadsDomain;
+    const menuEl = document.createElement('div');
+    menuEl.className = 'slash-menu is-split-editor';
+    menuEl.setAttribute('role', 'listbox');
+    menuEl.setAttribute('aria-label', 'Slash commands');
+    menuEl.hidden = true;
+    card.appendChild(menuEl);
+
+    activeSplitSlash = window.ThreadsSlashMenu.attach({
+      textarea: ta,
+      menuEl,
+      isVerifiable: () => false,
+      onRunCommand: (cmd, helper) => {
+        if (cmd.id === 'draw' && window.ThreadsDrawing) {
+          if (thread.verifiable) {
+            window.ThreadsDrawing.open();
+            return;
+          }
+          window.ThreadsDrawing.open({
+            onSave: async (file, drawingData) => {
+              const now = Date.now();
+              let realMsg = targetMsg ? thread.messages.find((x) => x.id === targetMsg.id) : null;
+              const startVal = ta.value;
+              const selStart = typeof ta.selectionStart === 'number' ? ta.selectionStart : startVal.length;
+              const selEnd = typeof ta.selectionEnd === 'number' ? ta.selectionEnd : startVal.length;
+              if (!realMsg) {
+                realMsg = { id: createId(), text: startVal, createdAt: now, attachments: [] };
+                thread.messages.push(realMsg);
+                splitNewDraft = false;
+                splitNodeId = realMsg.id;
+              }
+              if (!Array.isArray(realMsg.attachments)) realMsg.attachments = [];
+              const attId = createId();
+              const meta = {
+                id: attId,
+                name: file.name || `drawing-${now}.png`,
+                mime: file.type || 'image/png',
+                size: file.size || 0,
+                kind: 'image',
+                inline: true,
+                ...(drawingData ? { drawingData } : {}),
+              };
+              await window.ThreadsStorage.saveMedia(meta, file);
+              realMsg.attachments.push(meta);
+              const mdTag = `![${meta.name.replace(/[\[\]]/g, '')}](media:${attId})`;
+              const updatedText = `${startVal.slice(0, selStart)}${mdTag}${startVal.slice(selEnd)}`;
+              realMsg.text = updatedText;
+              realMsg.editedAt = now;
+              thread.updatedAt = now;
+              ta.value = updatedText;
+              const newPos = selStart + mdTag.length;
+              ta.setSelectionRange(newPos, newPos);
+              await hooks.persistState();
+              hooks.renderThreadList();
+              hooks.updateThreadTabUI(thread);
+              hooks.renderMessages(thread, { scrollToBottom: false });
+              hooks.showToast('✓ Drawing inserted');
+              requestAnimationFrame(() => ta.focus());
+            },
+          });
+          return;
+        }
+        const snippet = window.ThreadsSlashMenu.buildDefaultSnippet(cmd.id);
+        if (snippet) {
+          helper.insertAtCursor(snippet);
+          ta.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        ta.focus();
+      },
+    });
+  }
 
   function getSplitNodeId() {
     return splitNodeId;
@@ -23,6 +106,7 @@
   }
 
   function closeSplitEditorPane() {
+    destroySplitSlash();
     splitNodeId = null;
     splitPreview = false;
     splitNewDraft = false;
@@ -113,6 +197,7 @@
   }
 
   function renderSplitEditorPane(thread) {
+    destroySplitSlash();
     if (!hooks) return;
     const { el } = hooks;
     const { createId } = window.ThreadsDomain;
@@ -157,11 +242,15 @@
         ta.className = 'docs-inline-editor';
         ta.setAttribute('translate', 'no');
         ta.placeholder = displayMessages.length > 0
-          ? 'Start writing a new node, or paste an image... (Markdown, $math$, ```mermaid, Quiz:)'
-          : 'Start writing your first node... (Markdown, $math$, ```mermaid, Quiz:)';
+          ? 'Start writing a new node, type / for commands, or paste an image...'
+          : 'Start writing your first node, type / for commands...';
+        card.appendChild(bar);
+        card.appendChild(ta);
+        attachSplitSlashMenu(card, ta, thread, null);
         if (!thread.verifiable) {
           ta.addEventListener('paste', (ev) => handleSplitPaneImagePaste(ev, thread, null, ta));
           ta.addEventListener('input', () => {
+            if (activeSplitSlash && activeSplitSlash.isOpen()) return;
             if (!ta.value) return;
             const now = Date.now();
             const firstMsg = { id: createId(), text: ta.value, createdAt: now, attachments: [] };
@@ -196,8 +285,6 @@
           });
           bar.appendChild(saveBtn);
         }
-        card.appendChild(bar);
-        card.appendChild(ta);
         requestAnimationFrame(() => ta.focus());
       }
       el.splitEditorPane.appendChild(card);
@@ -284,7 +371,7 @@
       ta.className = 'docs-inline-editor';
       ta.setAttribute('translate', 'no');
       ta.value = activeMsg.text || '';
-      ta.placeholder = 'Write here, or paste an image... (Markdown, $math$, ```mermaid, Quiz:)';
+      ta.placeholder = 'Write here, type / for commands, or paste an image...';
       ta.addEventListener('paste', (ev) => handleSplitPaneImagePaste(ev, thread, activeMsg, ta));
       ta.addEventListener('input', () => {
         if (!thread.verifiable) {
@@ -339,6 +426,7 @@
         });
       }
       card.appendChild(ta);
+      attachSplitSlashMenu(card, ta, thread, activeMsg);
       requestAnimationFrame(() => ta.focus());
     } else if (activeMsg.text) {
       const textEl = document.createElement('div');
