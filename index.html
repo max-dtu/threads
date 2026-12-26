@@ -30,7 +30,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=threads" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="styles.css?v=338" />
+  <link rel="stylesheet" href="styles.css?v=340" />
 </head>
 
 <body>
@@ -446,7 +446,7 @@
                     <line x1="20" y1="8" x2="20" y2="14"></line>
                     <line x1="23" y1="11" x2="17" y2="11"></line>
                   </svg>
-                  <span>Add People</span>
+                  <span id="menu-add-collab-label">Add People</span>
                 </button>
                 <button type="button" class="dropdown-item" data-action="rename-thread" role="menuitem">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -1132,12 +1132,19 @@
   <!-- Add People Native Dialog -->
   <dialog id="collab-dialog" class="modal native-dialog">
     <div class="modal-header">
-      <h3>Add People</h3>
+      <h3 id="collab-dialog-title">Add People</h3>
       <form method="dialog">
         <button class="icon-btn small" type="submit" aria-label="Close">✕</button>
       </form>
     </div>
     <form id="collab-form" class="modal-body">
+      <div id="collab-members-wrap" class="collab-members-wrap" hidden>
+        <div class="field-label" style="margin-bottom:6px">Current Members</div>
+        <div id="collab-members-list" class="voucher-picker-list"></div>
+        <p id="collab-members-hint" class="modal-desc" style="margin:6px 0 0;font-size:0.76rem" hidden></p>
+        <div class="dropdown-divider" style="margin:12px 0"></div>
+      </div>
+
       <label class="field-label" for="collab-mode-select">Permission Mode</label>
       <select id="collab-mode-select" class="text-input">
         <option value="edit">Append &amp; Edit nodes (signed revisions)</option>
@@ -1631,7 +1638,7 @@
   <script src="redact.js?v=334"></script>
   <script src="backup.js?v=338"></script>
   <script src="fund.js?v=339"></script>
-  <script src="app.js?v=339"></script>
+  <script src="app.js?v=340"></script>
 </body>
 
 </html>

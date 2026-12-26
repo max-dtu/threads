@@ -2318,6 +2318,20 @@ dialog.native-dialog::backdrop {
   color: var(--danger);
 }
 
+.collab-members-wrap {
+  margin-bottom: 4px;
+}
+
+.collab-owner-pill {
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--accent-soft);
+  color: var(--text-badge);
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 .lock-screen {
   position: fixed;
   inset: 0;

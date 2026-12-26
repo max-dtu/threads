@@ -438,6 +438,7 @@ const browser = await launchBrowser(browserBin);
 
 let alice;
 let bob;
+let charlie;
 let device3;
 
 try {
@@ -775,10 +776,86 @@ try {
   if (!keptThread) fail('Key-only restore wiped existing local thread!');
   ok('7. Erase modal (Backup Key Only + Backup All + Erase) & non-destructive key restore OK');
 
-  // Verify zero uncaught page exceptions across all 3 browser contexts
+  // 8. Remove Member from Group with E2EE Key Rotation (Alice = Owner, Bob = Stays, Charlie = Removed)
+  charlie = await browser.createContext(appUrl);
+  const charlieFp = await charlie.waitFor(
+    `(() => {
+      const t = (document.getElementById('menu-public-id-label')?.textContent || '').trim();
+      return /^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/i.test(t) ? t.toLowerCase() : '';
+    })()`,
+    12000,
+    'Charlie Public ID fingerprint'
+  );
+
+  await alice.click('#contacts-tab-btn');
+  await alice.click('#contact-add-more-btn');
+  await alice.fill('#contact-name-input', 'Council');
+  await alice.fill('#contact-extra-ids-input', `${bobFp}, ${charlieFp}`);
+  await alice.evalJs(`document.getElementById('add-contact-form').requestSubmit()`);
+  await alice.waitFor(
+    `document.getElementById('chat-title')?.textContent?.includes('Council') && !document.getElementById('add-contact-dialog').open`,
+    10000,
+    'Alice Council group opened'
+  );
+  await alice.fill('#message-input', 'Welcome everyone');
+  await alice.waitFor(`!document.getElementById('send-btn').disabled`, 5000, 'Alice group send enabled');
+  await alice.click('#send-btn');
+
+  // Wait for both Bob and Charlie to receive Council & welcome message
+  await bob.waitFor(`document.getElementById('thread-list')?.innerText?.includes('Council')`, 15000, 'Bob receives Council group');
+  await bob.evalJs(`Array.from(document.querySelectorAll('.thread-item')).find((i) => i.innerText.includes('Council'))?.click()`);
+  await bob.waitFor(`document.getElementById('messages-list')?.innerText?.includes('Welcome everyone')`, 10000, 'Bob reads welcome');
+
+  await charlie.waitFor(`document.getElementById('thread-list')?.innerText?.includes('Council')`, 15000, 'Charlie receives Council group');
+  await charlie.evalJs(`Array.from(document.querySelectorAll('.thread-item')).find((i) => i.innerText.includes('Council'))?.click()`);
+  await charlie.waitFor(`document.getElementById('messages-list')?.innerText?.includes('Welcome everyone')`, 10000, 'Charlie reads welcome');
+
+  // Alice removes Charlie inside People & Access dialog (rotates E2EE channel key)
+  await alice.click('[data-action="add-collab"]');
+  await alice.waitFor(
+    `document.getElementById('collab-dialog')?.open && document.getElementById('collab-members-list')?.innerText?.includes(${JSON.stringify(charlieFp)})`,
+    8000,
+    'Collab member list displays Charlie'
+  );
+  await alice.evalJs(`(() => {
+    const cards = Array.from(document.querySelectorAll('#collab-members-list .voucher-picker-card'));
+    const charlieCard = cards.find((c) => c.innerText.toLowerCase().includes(${JSON.stringify(charlieFp)}));
+    const rmBtn = charlieCard && Array.from(charlieCard.querySelectorAll('button')).find((b) => b.textContent.trim() === 'Remove');
+    if (!rmBtn) throw new Error('Remove button for Charlie not found');
+    rmBtn.click();
+  })()`);
+  await alice.waitFor(
+    `document.getElementById('messages-list')?.innerText?.includes('was removed and the group encryption key was rotated')`,
+    10000,
+    'Removal & key rotation audit node rendered'
+  );
+  await alice.evalJs(`document.getElementById('collab-dialog')?.close()`);
+
+  // Alice sends a secret message after Charlie is removed
+  await alice.fill('#message-input', 'Secret after Charlie removed');
+  await alice.waitFor(`!document.getElementById('send-btn').disabled`, 5000, 'Alice post-rotation send enabled');
+  await alice.click('#send-btn');
+
+  // Bob receives the rotated key and the new message
+  await bob.waitFor(
+    `document.getElementById('messages-list')?.innerText?.includes('Secret after Charlie removed')`,
+    15000,
+    'Bob receives post-rotation message'
+  );
+
+  // Charlie MUST NOT receive the new message
+  await charlie.sleep(4500);
+  const charlieLeaked = await charlie.evalJs(
+    `document.getElementById('messages-list')?.innerText?.includes('Secret after Charlie removed')`
+  );
+  if (charlieLeaked) fail('Removed member Charlie received post-rotation secret message!');
+  ok(`8. Remove member + E2EE key rotation OK (Charlie ${charlieFp} locked out, Bob updated)`);
+
+  // Verify zero uncaught page exceptions across all 4 browser contexts
   const allErrors = [
     ...alice.errors.map((e) => `Alice: ${e}`),
     ...bob.errors.map((e) => `Bob: ${e}`),
+    ...charlie.errors.map((e) => `Charlie: ${e}`),
     ...device3.errors.map((e) => `Device3: ${e}`),
   ];
   if (allErrors.length > 0) {
@@ -789,6 +866,7 @@ try {
   console.log(`\nAll ${passed} E2E checks passed!`);
 } finally {
   if (device3) await device3.close().catch(() => {});
+  if (charlie) await charlie.close().catch(() => {});
   if (bob) await bob.close().catch(() => {});
   if (alice) await alice.close().catch(() => {});
   await browser.close().catch(() => {});

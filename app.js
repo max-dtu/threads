@@ -7,7 +7,7 @@
     'https://threads-zk-relay.xthreads.workers.dev';
   const DEV_FEEDBACK_FALLBACK_FP = 'f715-8b0d-5ca2';
   const DEV_FEEDBACK_NAME = 'Threads Support';
-  const APP_BUILD_VERSION = 'v339';
+  const APP_BUILD_VERSION = 'v340';
   const MAX_CAPTURED_JS_ERRORS = 3;
   const recentJsErrors = [];
 
@@ -305,12 +305,17 @@
     contactsTabBtn: document.getElementById('contacts-tab-btn'),
     addContactDialog: document.getElementById('add-contact-dialog'),
     collabDialog: document.getElementById('collab-dialog'),
+    collabDialogTitle: document.getElementById('collab-dialog-title'),
+    collabMembersWrap: document.getElementById('collab-members-wrap'),
+    collabMembersList: document.getElementById('collab-members-list'),
+    collabMembersHint: document.getElementById('collab-members-hint'),
     collabForm: document.getElementById('collab-form'),
     collabModeSelect: document.getElementById('collab-mode-select'),
     collabIdsInput: document.getElementById('collab-ids-input'),
     collabCopyLinkBtn: document.getElementById('collab-copy-link-btn'),
     collabCancelBtn: document.getElementById('collab-cancel-btn'),
     menuAddCollabBtn: document.getElementById('menu-add-collab-btn'),
+    menuAddCollabLabel: document.getElementById('menu-add-collab-label'),
     addContactForm: document.getElementById('add-contact-form'),
     contactNameInput: document.getElementById('contact-name-input'),
     contactIdInput: document.getElementById('contact-id-input'),
@@ -1007,11 +1012,226 @@
     }
   }
 
-  function openCollabDialog() {
+  function getThreadOwnerFp(thread) {
+    if (!thread) return '';
+    if (thread.ownerFp) return normalizeFp(thread.ownerFp);
+    const first = thread.messages && thread.messages[0];
+    return normalizeFp(first && first.author && first.author.fingerprint);
+  }
+
+  function resolveFriendlyNameForFp(thread, fp) {
+    const norm = normalizeFp(fp);
+    if (!norm) return '';
+    const msgs = (thread && thread.messages) || [];
+    for (let i = msgs.length - 1; i >= 0; i -= 1) {
+      const a = msgs[i] && msgs[i].author;
+      if (a && normalizeFp(a.fingerprint) === norm && a.name && normalizeFp(a.name) !== norm) {
+        return a.name;
+      }
+    }
+    const contact = (state.threads || []).find(
+      (th) => th && th.isContact && th.contactMeta && normalizeFp(th.contactMeta.publicId) === norm
+    );
+    if (contact && contact.contactMeta && contact.contactMeta.name) {
+      return contact.contactMeta.name;
+    }
+    return norm;
+  }
+
+  function collectThreadMembers(thread, myFp) {
+    if (!thread) return [];
+    const ownerFp = getThreadOwnerFp(thread);
+    const removed = new Set(
+      (Array.isArray(thread.removedMemberFps) ? thread.removedMemberFps : []).map(normalizeFp).filter(Boolean)
+    );
+    const map = new Map();
+    const add = (rawFp, fallbackName = '') => {
+      const fp = normalizeFp(rawFp);
+      if (!fp || removed.has(fp) || !/^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(fp)) return;
+      if (!map.has(fp)) {
+        const name = fallbackName || resolveFriendlyNameForFp(thread, fp) || fp;
+        map.set(fp, {
+          fp,
+          name,
+          isOwner: Boolean(ownerFp && fp === ownerFp),
+          isMe: Boolean(myFp && fp === myFp),
+        });
+      }
+    };
+
+    if (ownerFp) add(ownerFp);
+    if (myFp && (thread.isGroup || thread.sync)) {
+      const myName =
+        signingIdentity && signingIdentity.nameConfirmed && signingIdentity.displayName
+          ? signingIdentity.displayName
+          : resolveFriendlyNameForFp(thread, myFp);
+      add(myFp, myName);
+    }
+    for (const fp of Array.isArray(thread.groupMemberFps) ? thread.groupMemberFps : []) {
+      add(fp);
+    }
+    for (const m of thread.messages || []) {
+      if (m && m.author && m.author.fingerprint) {
+        add(m.author.fingerprint);
+      }
+    }
+
+    return Array.from(map.values()).sort((a, b) => {
+      if (a.isOwner !== b.isOwner) return a.isOwner ? -1 : 1;
+      if (a.isMe !== b.isMe) return a.isMe ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
+  }
+
+  async function renderCollabMembers(thread) {
+    if (!el.collabMembersWrap || !el.collabMembersList) return;
+    const ident = await ensureIdentity().catch(() => null);
+    const myFp = normalizeFp(ident && ident.fingerprint);
+    const ownerFp = getThreadOwnerFp(thread);
+    const members = collectThreadMembers(thread, myFp);
+    const showRoster = members.length > 1 || (thread.isGroup && members.length > 0);
+    el.collabMembersWrap.hidden = !showRoster;
+    if (el.collabDialogTitle) {
+      el.collabDialogTitle.textContent = showRoster ? 'People & Access' : 'Add People';
+    }
+    if (!showRoster) return;
+
+    const canRemove = Boolean(myFp && (!ownerFp || myFp === ownerFp));
+    el.collabMembersList.innerHTML = '';
+    for (const member of members) {
+      const card = document.createElement('div');
+      card.className = 'voucher-picker-card';
+
+      const info = document.createElement('div');
+      info.className = 'voucher-picker-info';
+
+      const nameEl = document.createElement('div');
+      nameEl.className = 'voucher-picker-name';
+      nameEl.textContent = `${member.name}${member.isMe ? ' (You)' : ''}`;
+
+      const metaEl = document.createElement('div');
+      metaEl.className = 'voucher-picker-meta';
+      metaEl.setAttribute('translate', 'no');
+      metaEl.style.fontFamily = 'ui-monospace,SFMono-Regular,Menlo,monospace';
+      metaEl.textContent = member.fp;
+
+      info.append(nameEl, metaEl);
+      card.appendChild(info);
+
+      if (member.isOwner) {
+        const pill = document.createElement('span');
+        pill.className = 'collab-owner-pill';
+        pill.textContent = 'Owner';
+        card.appendChild(pill);
+      } else if (canRemove && !member.isMe) {
+        const rmBtn = document.createElement('button');
+        rmBtn.type = 'button';
+        rmBtn.className = 'btn btn-danger-outline small-btn';
+        rmBtn.textContent = 'Remove';
+        rmBtn.addEventListener('click', () => removeGroupMember(thread, member.fp, member.name));
+        card.appendChild(rmBtn);
+      }
+
+      el.collabMembersList.appendChild(card);
+    }
+
+    if (el.collabMembersHint) {
+      if (canRemove) {
+        el.collabMembersHint.textContent =
+          'Removing someone rotates the group encryption key so they can no longer read or send new messages.';
+        el.collabMembersHint.hidden = false;
+      } else {
+        el.collabMembersHint.textContent = 'Only the thread owner can remove members.';
+        el.collabMembersHint.hidden = false;
+      }
+    }
+  }
+
+  async function removeGroupMember(thread, targetFp, displayName) {
+    const normTarget = normalizeFp(targetFp);
+    if (!thread || !normTarget) return;
+    const label = displayName || normTarget;
+    const confirmed = window.confirm(
+      `Remove ${label} (${normTarget}) from "${thread.title}"?\n\nThis rotates the group's encryption key so they can no longer read or send new messages.`
+    );
+    if (!confirmed) return;
+
+    const ident = await ensureIdentity();
+    const myFp = normalizeFp(ident.fingerprint);
+    if (!thread.ownerFp) {
+      thread.ownerFp = getThreadOwnerFp(thread) || myFp;
+    }
+
+    const removed = new Set(
+      (Array.isArray(thread.removedMemberFps) ? thread.removedMemberFps : []).map(normalizeFp).filter(Boolean)
+    );
+    removed.add(normTarget);
+    thread.removedMemberFps = Array.from(removed);
+
+    const remainingFps = collectThreadMembers(thread, myFp)
+      .map((m) => m.fp)
+      .filter((fp) => fp !== myFp && fp !== normTarget);
+    thread.groupMemberFps = remainingFps;
+    thread.deliveredMemberFps = [];
+
+    if (thread.verifiable) {
+      const node = await window.ThreadsChain.createSignedNode({
+        thread,
+        identity: ident,
+        text: `🚫 ${label} (${normTarget}) was removed and the group encryption key was rotated.`,
+        attachments: [],
+        kind: 'system',
+        ledger: null,
+        id: createId(),
+      });
+      thread.messages.push(node);
+      thread.updatedAt = node.createdAt;
+    }
+
+    const relayUrl = getEffectiveRelayUrl();
+    if (thread.sync && relayUrl && window.ThreadsSync) {
+      const newSyncKey = window.ThreadsCrypto.generateSyncKeyB64Url();
+      const newWriteToken = window.ThreadsCrypto.generateSyncKeyB64Url();
+      const newChannelId = await window.ThreadsCrypto.sha256Hex(
+        `threads-zk-channel-v1:${thread.id}:${newSyncKey}:${Date.now()}`
+      );
+      thread.sync = {
+        relayUrl,
+        channelId: newChannelId,
+        syncKey: newSyncKey,
+        writeToken: newWriteToken,
+        readOnly: false,
+        lastVersion: 0,
+      };
+      try {
+        await window.ThreadsSync.pushThread(thread);
+      } catch {
+        // will retry on next sync
+      }
+    }
+
+    thread.contactInvitePending = remainingFps.length > 0;
+    thread.rekeyPending = remainingFps.length > 0;
+    await persistState();
+
+    if (remainingFps.length > 0) {
+      await deliverContactInvite(thread);
+    }
+
+    await renderCollabMembers(thread);
+    renderThreadList();
+    if (state.activeThreadId === thread.id) {
+      renderActiveThread({ scrollToBottom: true });
+    }
+    showToast(`✓ Removed ${label} & rotated group encryption key`);
+  }
+
+  async function openCollabDialog() {
     const thread = getActiveThread();
     if (!thread || !el.collabDialog) return;
     if (el.collabModeSelect) el.collabModeSelect.value = thread.collabMode === 'append' ? 'append' : 'edit';
     if (el.collabIdsInput) el.collabIdsInput.value = '';
+    await renderCollabMembers(thread);
     el.collabDialog.showModal();
   }
 
@@ -1068,7 +1288,7 @@
 
   async function createInviteGroupThread(name, memberFps) {
     const now = Date.now();
-    await ensureIdentity();
+    const ident = await ensureIdentity();
     const thread = {
       id: createId(),
       title: name,
@@ -1077,8 +1297,10 @@
       verifiable: true,
       isContact: false,
       isGroup: true,
+      ownerFp: String((ident && ident.fingerprint) || '').toLowerCase(),
       groupMemberFps: memberFps,
       deliveredMemberFps: [],
+      removedMemberFps: [],
       contactInvitePending: memberFps.length > 0,
       createdAt: now,
       updatedAt: now,
@@ -1341,6 +1563,9 @@
     if (renameMenuItem) renameMenuItem.hidden = Boolean(thread.verifiable && !thread.isContact);
     if (el.menuAddCollabBtn) {
       el.menuAddCollabBtn.hidden = Boolean(thread.isContact || (thread.sync && thread.sync.readOnly));
+      if (el.menuAddCollabLabel) {
+        el.menuAddCollabLabel.textContent = thread.isGroup ? 'People & Access' : 'Add People';
+      }
     }
     const passMenuItem = el.threadMenu.querySelector('[data-action="pass-thread"]');
     if (passMenuItem) passMenuItem.hidden = !thread.verifiable;
@@ -6779,6 +7004,7 @@
             senderFp: ident.fingerprint,
             threadId: thread.id,
             isGroup: Boolean(thread.isGroup),
+            ...(thread.rekeyPending ? { rekey: true } : {}),
             ...(thread.collabMode ? { collabMode: thread.collabMode } : {}),
             ...(thread.ownerFp ? { ownerFp: thread.ownerFp } : {}),
           });
@@ -6800,6 +7026,7 @@
       }
       thread.deliveredMemberFps = Array.from(delivered);
       thread.contactInvitePending = validAll.some((fp) => !delivered.has(fp));
+      if (!thread.contactInvitePending) thread.rekeyPending = false;
       await persistState();
       return sentCount > 0;
     } catch {
@@ -6853,7 +7080,49 @@
         const already = state.threads.find(
           (th) => th && (th.id === payload.threadId || (th.sync && th.sync.channelId === payload.channelId))
         );
-        if (already) continue;
+        if (already) {
+          if (payload.rekey === true) {
+            const expectedOwner = getThreadOwnerFp(already);
+            if (!senderFp || (expectedOwner && senderFp !== expectedOwner)) continue;
+            already.sync = {
+              relayUrl: payload.relayUrl || relayUrl,
+              channelId: payload.channelId,
+              syncKey: payload.syncKey,
+              writeToken: payload.writeToken || '',
+              readOnly: false,
+              lastVersion: 0,
+            };
+            if (payload.ownerFp && !already.ownerFp) {
+              already.ownerFp = normalizeFp(payload.ownerFp);
+            }
+            const pullRes = await window.ThreadsSync.pullThread(already);
+            if (pullRes && pullRes.bundle && pullRes.bundle.thread) {
+              const mergedCheck = await window.ThreadsChain.validateIncomingSignedThread(
+                pullRes.bundle,
+                state.threads
+              );
+              await saveIncomingBundleMedia(pullRes.bundle.media || []);
+              const nextThread = mergedCheck.thread || already;
+              nextThread.sync = {
+                ...already.sync,
+                lastVersion: pullRes.version || 0,
+              };
+              if (Array.isArray(pullRes.bundle.thread.removedMemberFps)) {
+                nextThread.removedMemberFps = pullRes.bundle.thread.removedMemberFps;
+              }
+              if (Array.isArray(pullRes.bundle.thread.groupMemberFps)) {
+                nextThread.groupMemberFps = pullRes.bundle.thread.groupMemberFps;
+              }
+              state.threads = state.threads.map((t) => (t.id === nextThread.id ? nextThread : t));
+              if (state.activeThreadId === nextThread.id) {
+                renderActiveThread({ scrollToBottom: true });
+              }
+            }
+            addedAny = true;
+            showToast(`🔐 Group "${already.title}" encryption key updated`, 4000);
+          }
+          continue;
+        }
 
         const pullRes = await window.ThreadsSync.pullThread({
           verifiable: true,
@@ -8017,6 +8286,14 @@
           const existing = new Set(Array.isArray(thread.groupMemberFps) ? thread.groupMemberFps : []);
           fps.forEach((fp) => existing.add(fp));
           thread.groupMemberFps = Array.from(existing);
+          if (Array.isArray(thread.removedMemberFps)) {
+            const reInvited = new Set(fps);
+            thread.removedMemberFps = thread.removedMemberFps.filter((fp) => !reInvited.has(normalizeFp(fp)));
+          }
+          if (Array.isArray(thread.deliveredMemberFps)) {
+            const reInvited = new Set(fps);
+            thread.deliveredMemberFps = thread.deliveredMemberFps.filter((fp) => !reInvited.has(normalizeFp(fp)));
+          }
           thread.contactInvitePending = true;
           await persistState();
           deliverContactInvite(thread).catch(() => { });
