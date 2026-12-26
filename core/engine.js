@@ -1254,6 +1254,8 @@
         if (bundle.thread.listingId) res.thread.listingId = bundle.thread.listingId;
         if (bundle.thread.listingCategory) res.thread.listingCategory = bundle.thread.listingCategory;
         if (bundle.thread.introMeta) res.thread.introMeta = bundle.thread.introMeta;
+        if (bundle.thread.isBroadcast) res.thread.isBroadcast = true;
+        if (bundle.thread.ownerFp) res.thread.ownerFp = bundle.thread.ownerFp;
       }
 
       if (res.action === 'merge') {

@@ -7,7 +7,7 @@
     'https://threads-zk-relay.xthreads.workers.dev';
   const DEV_FEEDBACK_FALLBACK_FP = 'f715-8b0d-5ca2';
   const DEV_FEEDBACK_NAME = 'Threads Support';
-  const APP_BUILD_VERSION = 'v354';
+  const APP_BUILD_VERSION = 'v355';
   const MAX_CAPTURED_JS_ERRORS = 3;
   const recentJsErrors = [];
 
@@ -400,6 +400,7 @@
     vouchBannerBtn: document.getElementById('vouch-banner-btn'),
     readonlyBanner: document.getElementById('readonly-banner'),
     readonlyBannerText: document.getElementById('readonly-banner-text'),
+    readonlyActionBtn: document.getElementById('readonly-action-btn'),
     donorInboxBox: document.getElementById('donor-inbox-box'),
     donorInboxSummary: document.getElementById('donor-inbox-summary'),
     donorInboxList: document.getElementById('donor-inbox-list'),
@@ -465,6 +466,15 @@
     colorSwatches: document.getElementById('color-swatches'),
     verifiableToggleWrap: document.getElementById('verifiable-toggle-wrap'),
     verifiableCheckbox: document.getElementById('verifiable-checkbox'),
+    broadcastToggleWrap: document.getElementById('broadcast-toggle-wrap'),
+    broadcastCheckbox: document.getElementById('broadcast-checkbox'),
+    shareChannelBtn: document.getElementById('share-channel-btn'),
+    saveTemplateModal: document.getElementById('save-template-modal'),
+    saveTemplateForm: document.getElementById('save-template-form'),
+    saveTemplateName: document.getElementById('save-template-name'),
+    saveTemplateSub: document.getElementById('save-template-sub'),
+    saveTemplateCloseBtn: document.getElementById('save-template-close-btn'),
+    saveTemplateCancelBtn: document.getElementById('save-template-cancel-btn'),
 
     identityModal: document.getElementById('identity-modal'),
     identityCloseBtn: document.getElementById('identity-close-btn'),
@@ -1308,10 +1318,13 @@
     const renameMenuItem = el.threadMenu.querySelector('[data-action="rename-thread"]');
     if (renameMenuItem) renameMenuItem.hidden = Boolean(thread.verifiable && !thread.isContact);
     if (el.menuAddCollabBtn) {
-      el.menuAddCollabBtn.hidden = Boolean(thread.isContact || (thread.sync && thread.sync.readOnly));
+      el.menuAddCollabBtn.hidden = Boolean(thread.isContact || thread.isBroadcast || (thread.sync && thread.sync.readOnly));
       if (el.menuAddCollabLabel) {
         el.menuAddCollabLabel.textContent = thread.isGroup ? 'People & Access' : 'Add People';
       }
+    }
+    if (el.shareChannelBtn) {
+      el.shareChannelBtn.hidden = !Boolean(thread.isBroadcast && !(thread.sync && thread.sync.readOnly));
     }
     if (el.muteThreadLabel) {
       el.muteThreadLabel.textContent = thread.muted ? 'Unmute notifications' : 'Mute notifications';
@@ -1337,8 +1350,9 @@
       activeThreadTab = 'messages';
     }
     if (activeThreadTab === 'messages') {
+      const isBroadcastSub = Boolean(thread.isBroadcast && thread.sync && thread.sync.readOnly);
       el.messagesContainer.hidden = false;
-      el.composerWrap.hidden = blocked;
+      el.composerWrap.hidden = blocked || isBroadcastSub;
       el.mediaTabPanel.hidden = true;
       renderMessages(thread, { scrollToBottom });
     } else {
@@ -1456,6 +1470,7 @@
         onSetQuorum: promptSetQuorum,
         onSelectThread: selectThread,
         onOpenLightbox: openLightbox,
+        onEditDrawing: handleEditDrawingAttachment,
       },
     });
     renderSplitEditorPane(thread);
@@ -1597,7 +1612,9 @@
     }
   }
 
-  async function createThread(title, color, verifiable = false, template = null, draftLang = '') {
+  async function createThread(title, color, verifiable = false, template = null, draftLang = '', opts = {}) {
+    const isBroadcast = Boolean((opts && opts.isBroadcast) || (template && template.isBroadcast));
+    const effectiveVerifiable = Boolean(verifiable || isBroadcast);
     const now = Date.now();
     const threadId = createId();
     const isListingTpl = Boolean(
@@ -1643,7 +1660,8 @@
       title: initialTitle,
       color: color || COLORS[0],
       pinned: false,
-      verifiable: Boolean(verifiable),
+      verifiable: effectiveVerifiable,
+      ...(isBroadcast ? { isBroadcast: true } : {}),
       ...(isListingTpl
         ? {
           listingCategory: listingCat,
@@ -1656,14 +1674,41 @@
       messages: [],
     };
     if (thread.verifiable) {
-      await ensureIdentity();
+      const ident = await ensureIdentity();
+      if (isBroadcast && ident && ident.fingerprint) {
+        thread.ownerFp = normalizeFp(ident.fingerprint);
+      }
       thread.genesisHash = await window.ThreadsChain.computeGenesisHash(thread);
       thread.anchors = [];
+      if (isBroadcast) {
+        const relayUrl = getEffectiveRelayUrl();
+        if (relayUrl && window.ThreadsSync) {
+          try {
+            await window.ThreadsSync.ensureThreadSyncMeta(thread, relayUrl);
+          } catch {
+            // Relay optional until Share Subscribe Link is clicked
+          }
+        }
+      }
+    }
+    if (template && template.custom && !thread.verifiable && Array.isArray(template.seedMessages) && template.seedMessages.length > 1) {
+      template.seedMessages.forEach((txt, idx) => {
+        thread.messages.push({
+          id: createId(),
+          text: String(txt),
+          createdAt: now + idx,
+          attachments: [],
+        });
+      });
+      thread.updatedAt = now + template.seedMessages.length - 1;
     }
     state.threads.unshift(thread);
     state.activeThreadId = thread.id;
     activeThreadTab = 'messages';
     await persistState();
+    if (isBroadcast && thread.sync) {
+      syncPushThread(thread);
+    }
     el.app.setAttribute('data-view', 'chat');
     const targetHash = `#/thread/${encodeURIComponent(thread.id)}`;
     if (window.location.hash !== targetHash) {
@@ -1672,7 +1717,11 @@
     renderThreadList();
     renderActiveThread({ scrollToBottom: true });
 
-    if (template && template.starterDraft) {
+    const shouldPrefillStarter =
+      template &&
+      template.starterDraft &&
+      !(template.custom && !thread.verifiable && Array.isArray(template.seedMessages) && template.seedMessages.length > 1);
+    if (shouldPrefillStarter) {
       if (thread.verifiable && template.starterKind) {
         setComposerKind(template.starterKind);
       }
@@ -2478,6 +2527,7 @@
         mime: item.mime,
         size: item.size,
         kind: item.kind,
+        ...(item.drawingData ? { drawingData: item.drawingData } : {}),
       },
       blob: item.file,
     }));
@@ -2953,6 +3003,7 @@
         onOpenVouchersPicker: openVouchersPickerDialog,
         onUnlistBrowseListing: unlistBrowseListing,
         onInviteVoucher: handleInviteVoucher,
+        onShareBroadcastLink: shareBroadcastLink,
       },
     });
 
@@ -3809,6 +3860,12 @@
       if (bundle.thread && bundle.thread.coordinatorSnapshotOnly) {
         res.thread.coordinatorSnapshotOnly = true;
       }
+      if (bundle.thread && bundle.thread.isBroadcast) {
+        res.thread.isBroadcast = true;
+      }
+      if (bundle.thread && bundle.thread.ownerFp) {
+        res.thread.ownerFp = bundle.thread.ownerFp;
+      }
       if (res.thread.listingCategory === 'intro') {
         document.documentElement.setAttribute('data-app-mode', 'intros');
         document.title = 'Family Introductions — Verify';
@@ -4100,12 +4157,120 @@
     await performEraseAllData();
   }
 
+  // ---------- Custom Templates, Drawing Edit & Broadcast Channels ----------
+  function getAllTemplates() {
+    const custom = Array.isArray(state.customTemplates) ? state.customTemplates : [];
+    return [...custom, ...THREAD_TEMPLATES];
+  }
+
+  function handleEditDrawingAttachment(msg, att) {
+    const thread = getActiveThread();
+    if (!thread || !msg || !att || !att.drawingData || !window.ThreadsDrawing) return;
+    const isSigned = Boolean(thread.verifiable);
+    window.ThreadsDrawing.open({
+      initialData: att.drawingData,
+      title: isSigned ? 'Edit Drawing (posts as new signed entry)' : 'Edit Drawing',
+      submitLabel: isSigned ? 'Attach Updated Drawing' : 'Save Drawing',
+      onSave: async (nextFile, nextData) => {
+        if (isSigned) {
+          addPendingFiles([nextFile]);
+          showToast('Updated drawing attached — press Send to post signed copy');
+          return;
+        }
+        await window.ThreadsStorage.saveMedia(
+          {
+            id: att.id,
+            name: att.name,
+            mime: nextFile.type || 'image/png',
+            size: nextFile.size,
+            kind: att.kind || 'image',
+          },
+          nextFile
+        );
+        att.drawingData = nextData;
+        att.size = nextFile.size;
+        att.mime = nextFile.type || 'image/png';
+        msg.editedAt = Date.now();
+        thread.updatedAt = msg.editedAt;
+        await persistState();
+        renderActiveThread({ scrollToBottom: false });
+        showToast('✓ Drawing updated');
+      },
+    });
+  }
+
+  function openSaveTemplateModal() {
+    const thread = getActiveThread();
+    if (!thread || !el.saveTemplateModal) return;
+    el.saveTemplateName.value = getThreadDisplayTitle(thread) || '';
+    el.saveTemplateSub.value = '';
+    el.saveTemplateModal.hidden = false;
+    requestAnimationFrame(() => {
+      el.saveTemplateName.focus();
+      el.saveTemplateName.select();
+    });
+  }
+
+  function closeSaveTemplateModal() {
+    if (el.saveTemplateModal) el.saveTemplateModal.hidden = true;
+  }
+
+  async function handleSaveTemplateSubmit(e) {
+    e.preventDefault();
+    const thread = getActiveThread();
+    if (!thread) return;
+    const name = (el.saveTemplateName.value || '').trim();
+    if (!name) return;
+    const sub = (el.saveTemplateSub.value || '').trim();
+    const tpl = window.ThreadsDomain.buildCustomTemplateFromThread(
+      thread,
+      name,
+      sub,
+      `custom-${createId()}`,
+      Date.now()
+    );
+    if (!Array.isArray(state.customTemplates)) state.customTemplates = [];
+    state.customTemplates.unshift(tpl);
+    await persistState();
+    closeSaveTemplateModal();
+    showToast(`✓ Saved template "${tpl.name}"`);
+  }
+
+  async function shareBroadcastLink(threadArg) {
+    const thread = threadArg || getActiveThread();
+    if (!thread || !thread.isBroadcast) return '';
+    if (thread.sync && thread.sync.readOnly) return '';
+    const relayUrl = getEffectiveRelayUrl();
+    if (!relayUrl) {
+      showToast('Configure a Sync Relay first to share a broadcast link.');
+      openSyncModal();
+      return '';
+    }
+    try {
+      await window.ThreadsSync.ensureThreadSyncMeta(thread, relayUrl);
+      await persistState();
+      await window.ThreadsSync.pushThread(thread);
+      const baseAppUrl = `${window.location.origin}${window.location.pathname}`;
+      const link = window.ThreadsSync.createLiveActionLink(baseAppUrl, thread, { includeWrite: false });
+      if (!link) throw new Error('Could not build broadcast link.');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(link).catch(() => {});
+      }
+      showToast('✓ Broadcast subscribe link copied (read-only)');
+      renderActiveThread({ scrollToBottom: false });
+      return link;
+    } catch (err) {
+      showToast((err && err.message) || 'Could not publish broadcast link.');
+      return '';
+    }
+  }
+
   // ---------- Thread Modal ----------
   function renderTemplateGrid() {
     el.templateGrid.innerHTML = '';
     const TOP_BAR_TPL_IDS = new Set(['blank', 'aid', 'skills', 'intro']);
-    for (const tpl of THREAD_TEMPLATES) {
-      if (TOP_BAR_TPL_IDS.has(tpl.id)) continue;
+    for (const tpl of getAllTemplates()) {
+      if (!tpl.custom && TOP_BAR_TPL_IDS.has(tpl.id)) continue;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'template-card';
@@ -4115,19 +4280,39 @@
       if (selected) btn.classList.add('is-selected');
 
       const title = document.createElement('strong');
-      title.textContent = t(`tpl_${tpl.id}_name`) || tpl.name;
+      title.textContent = tpl.custom ? tpl.name : (t(`tpl_${tpl.id}_name`) || tpl.name);
       const sub = document.createElement('span');
-      sub.textContent = t(`tpl_${tpl.id}_sub`) || tpl.subtitle;
+      sub.textContent = tpl.custom ? tpl.subtitle : (t(`tpl_${tpl.id}_sub`) || tpl.subtitle);
       btn.append(title, sub);
 
+      if (tpl.custom) {
+        const delBtn = document.createElement('span');
+        delBtn.className = 'template-card-del';
+        delBtn.setAttribute('role', 'button');
+        delBtn.setAttribute('tabindex', '0');
+        delBtn.setAttribute('aria-label', `Delete template ${tpl.name}`);
+        delBtn.textContent = '×';
+        delBtn.addEventListener('click', async (ev) => {
+          ev.stopPropagation();
+          state.customTemplates = (state.customTemplates || []).filter((x) => x.id !== tpl.id);
+          if (modalSelectedTemplate === tpl.id) modalSelectedTemplate = 'blank';
+          await persistState();
+          renderTemplateGrid();
+        });
+        btn.appendChild(delBtn);
+      }
+
       btn.addEventListener('click', () => {
-        const prevTpl = THREAD_TEMPLATES.find((t) => t.id === modalSelectedTemplate);
+        const prevTpl = getAllTemplates().find((t) => t.id === modalSelectedTemplate);
         const currentVal = el.threadNameInput.value.trim();
         modalSelectedTemplate = tpl.id;
         modalSelectedColor = tpl.color;
-        el.verifiableCheckbox.checked = tpl.verifiable;
-        if (!currentVal || (prevTpl && currentVal === prevTpl.defaultTitle)) {
-          el.threadNameInput.value = tpl.defaultTitle;
+        el.verifiableCheckbox.checked = Boolean(tpl.verifiable || tpl.isBroadcast);
+        if (el.broadcastCheckbox) el.broadcastCheckbox.checked = Boolean(tpl.isBroadcast);
+        const tplDefault = tpl.defaultTitle || tpl.name || '';
+        const prevDefault = prevTpl ? (prevTpl.defaultTitle || prevTpl.name || '') : '';
+        if (!currentVal || (prevTpl && currentVal === prevDefault)) {
+          el.threadNameInput.value = tplDefault;
         }
         renderTemplateGrid();
         renderColorSwatches();
@@ -4157,7 +4342,7 @@
     }
   }
 
-  function openModal(mode, { showTemplates = false } = {}) {
+  function openModal(mode, { showTemplates = false, broadcast = false } = {}) {
     closeDropdowns();
     modalMode = mode;
     if (mode === 'rename') {
@@ -4169,23 +4354,32 @@
       modalSelectedColor = thread.color || COLORS[0];
       el.templatePickerGroup.hidden = true;
       el.verifiableToggleWrap.hidden = true;
+      if (el.broadcastToggleWrap) el.broadcastToggleWrap.hidden = true;
     } else {
-      el.modalTitle.textContent = showTemplates ? t('starterTemplate') : t('modalNewThread');
+      el.modalTitle.textContent = broadcast
+        ? 'New Broadcast Channel'
+        : showTemplates
+          ? t('starterTemplate')
+          : t('modalNewThread');
       el.modalSubmitBtn.textContent = t('create');
       if (showTemplates) {
-        modalSelectedTemplate = 'family_essentials';
-        const defaultTpl = THREAD_TEMPLATES.find((x) => x.id === modalSelectedTemplate);
-        el.threadNameInput.value = (defaultTpl && defaultTpl.defaultTitle) || '';
+        const firstCustom = Array.isArray(state.customTemplates) && state.customTemplates[0];
+        modalSelectedTemplate = firstCustom ? firstCustom.id : 'family_essentials';
+        const defaultTpl = getAllTemplates().find((x) => x.id === modalSelectedTemplate);
+        el.threadNameInput.value = (defaultTpl && (defaultTpl.defaultTitle || defaultTpl.name)) || '';
         modalSelectedColor = (defaultTpl && defaultTpl.color) || COLORS[0];
-        el.verifiableCheckbox.checked = Boolean(defaultTpl && defaultTpl.verifiable);
+        el.verifiableCheckbox.checked = Boolean(defaultTpl && (defaultTpl.verifiable || defaultTpl.isBroadcast));
+        if (el.broadcastCheckbox) el.broadcastCheckbox.checked = Boolean(defaultTpl && defaultTpl.isBroadcast);
       } else {
         el.threadNameInput.value = '';
         modalSelectedTemplate = 'blank';
-        modalSelectedColor = COLORS[state.threads.length % COLORS.length];
-        el.verifiableCheckbox.checked = false;
+        modalSelectedColor = broadcast ? '#f59e0b' : COLORS[state.threads.length % COLORS.length];
+        el.verifiableCheckbox.checked = Boolean(broadcast);
+        if (el.broadcastCheckbox) el.broadcastCheckbox.checked = Boolean(broadcast);
       }
       el.templatePickerGroup.hidden = !showTemplates;
       el.verifiableToggleWrap.hidden = false;
+      if (el.broadcastToggleWrap) el.broadcastToggleWrap.hidden = false;
       if (showTemplates) renderTemplateGrid();
     }
     renderColorSwatches();
@@ -4208,15 +4402,16 @@
     if (modalMode === 'rename') {
       renameActiveThread(name, modalSelectedColor);
     } else {
-      const tpl = THREAD_TEMPLATES.find((t) => t.id === modalSelectedTemplate) || null;
-      const isVerifiable = el.verifiableCheckbox.checked;
+      const tpl = getAllTemplates().find((t) => t.id === modalSelectedTemplate) || null;
+      const isBroadcast = Boolean((el.broadcastCheckbox && el.broadcastCheckbox.checked) || (tpl && tpl.isBroadcast));
+      const isVerifiable = Boolean(el.verifiableCheckbox.checked || isBroadcast);
       closeModal();
       if (isVerifiable) {
         requireNamedIdentity(async () => {
-          await createThread(name, modalSelectedColor, true, tpl);
+          await createThread(name, modalSelectedColor, true, tpl, '', { isBroadcast });
         });
       } else {
-        createThread(name, modalSelectedColor, false, tpl);
+        createThread(name, modalSelectedColor, false, tpl, '', { isBroadcast: false });
       }
       return;
     }
@@ -4699,6 +4894,8 @@
       if (action === 'make-announcement' && el.announceMenu && el.announceMenu.showPopover) {
         el.announceMenu.showPopover();
       }
+      if (action === 'new-broadcast-channel') openModal('create', { broadcast: true });
+      if (action === 'open-templates') openModal('create', { showTemplates: true });
       if (action === 'lock-now') lockAppNow();
       if (action === 'security-settings') openSecurityModal();
       if (action === 'toggle-push' && window.ThreadsCall) {
@@ -4769,6 +4966,8 @@
       if (action === 'add-collab') openCollabDialog();
       if (action === 'toggle-mute-thread') toggleMuteActiveThread();
       if (action === 'rename-thread') openModal('rename');
+      if (action === 'share-broadcast-link') shareBroadcastLink(getActiveThread());
+      if (action === 'save-template') openSaveTemplateModal();
       if (action === 'export-thread') exportActiveThreadMarkdown();
       if (action === 'export-html') handleEasyShareHtml();
       if (action === 'pass-thread') handlePassSignedThread();
@@ -5237,6 +5436,59 @@
       });
     }
 
+    // Composer "/" Slash Command Menu
+    if (window.ThreadsSlashMenu && el.messageInput) {
+      window.ThreadsSlashMenu.init({
+        textarea: el.messageInput,
+        menuEl: document.getElementById('slash-menu'),
+        isVerifiable: () => Boolean(getActiveThread() && getActiveThread().verifiable),
+        onRunCommand: (cmd, helper) => {
+          if (cmd.id === 'draw' && window.ThreadsDrawing) {
+            window.ThreadsDrawing.open();
+          } else if (cmd.id === 'flashcards' && window.ThreadsMiniApps) {
+            insertMiniAppIntoComposer(window.ThreadsMiniApps.getFlashcardsAppMarkdown());
+          } else if (cmd.id === 'whiteboard' && window.ThreadsMiniApps) {
+            insertMiniAppIntoComposer(window.ThreadsMiniApps.getWhiteboardAppMarkdown());
+          } else if (cmd.id === 'embed') {
+            helper.insertAtCursor('```embed\nurl: https://example.com\ntitle: My Embed\nheight: 400\n```');
+          } else if (cmd.id === 'app') {
+            helper.insertAtCursor('```app\n<!-- title: My Mini-App -->\n<!-- height: 260 -->\n<button id="b">Tap: 0</button>\n<script>let n=0;b.onclick=()=>b.textContent="Tap: "+(++n)</script>\n```');
+          } else if (cmd.id === 'table') {
+            helper.insertAtCursor('| Column A | Column B |\n| --- | --- |\n| Item 1 | Value 1 |\n| Item 2 | Value 2 |');
+          } else if (cmd.id === 'checklist') {
+            helper.insertAtCursor('- [ ] First task\n- [ ] Second task');
+          } else if (cmd.id === 'math') {
+            helper.insertAtCursor('$$\nx = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}\n$$');
+          } else if (cmd.id === 'poll' || cmd.id === 'ledger' || cmd.id === 'decision') {
+            setComposerKind(cmd.id);
+          }
+          resizeComposer();
+          updateSendButton();
+          saveComposerDraft();
+          if (cmd.id !== 'draw') el.messageInput.focus();
+        },
+      });
+    }
+
+    // Broadcast toggle auto-checks Tamper-Proof Record
+    if (el.broadcastCheckbox) {
+      el.broadcastCheckbox.addEventListener('change', () => {
+        if (el.broadcastCheckbox.checked && el.verifiableCheckbox) {
+          el.verifiableCheckbox.checked = true;
+        }
+      });
+    }
+
+    // Save as Template Modal
+    if (el.saveTemplateCloseBtn) el.saveTemplateCloseBtn.addEventListener('click', closeSaveTemplateModal);
+    if (el.saveTemplateCancelBtn) el.saveTemplateCancelBtn.addEventListener('click', closeSaveTemplateModal);
+    if (el.saveTemplateForm) el.saveTemplateForm.addEventListener('submit', handleSaveTemplateSubmit);
+    if (el.saveTemplateModal) {
+      el.saveTemplateModal.addEventListener('click', (e) => {
+        if (e.target === el.saveTemplateModal) closeSaveTemplateModal();
+      });
+    }
+
     // Sync Relay Modal
     el.syncCloseBtn.addEventListener('click', closeSyncModal);
     el.syncCancelBtn.addEventListener('click', closeSyncModal);
@@ -5281,6 +5533,8 @@
           window.ThreadsRedact.close();
         } else if (window.ThreadsDrawing && window.ThreadsDrawing.isOpen()) {
           window.ThreadsDrawing.close();
+        } else if (el.saveTemplateModal && !el.saveTemplateModal.hidden) {
+          closeSaveTemplateModal();
         } else if (!el.identityModal.hidden) {
           closeIdentityModal();
         } else if (!el.dataMenu.hidden || !el.threadMenu.hidden) {
@@ -5445,6 +5699,7 @@
       }
 
       state = result.state;
+      state.customTemplates = window.ThreadsDomain.sanitizeCustomTemplates(state.customTemplates);
       // Seed a single private Sandbox playground on first visit
       try {
         const SEEDED_KEY = 'threads_sandbox_seeded_v1';

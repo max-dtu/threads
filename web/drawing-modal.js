@@ -1,9 +1,9 @@
 (() => {
   'use strict';
 
-  // Google-Docs-style Insert Drawing / Math Whiteboard modal.
-  // Uses a vector stroke list composited via an offscreen transparent ink canvas
-  // so Math Grid toggles non-destructively and Eraser never erases the grid.
+  // Google-Docs / Excalidraw-style Insert Drawing / Math Whiteboard modal.
+  // Supports Pen, Line, Arrow, Rect, Circle, Text, Eraser, non-destructive Math Grid,
+  // Undo/Clear, and re-editable vector stroke JSON stored alongside exported PNGs.
 
   const CANVAS_W = 960;
   const CANVAS_H = 540;
@@ -11,10 +11,12 @@
 
   let hooks = null;
   let modal = null;
+  let modalTitleEl = null;
   let canvas = null;
   let ctx = null;
   let inkCanvas = null;
   let inkCtx = null;
+  let textInput = null;
   let sizeInput = null;
   let gridBtn = null;
   let undoBtn = null;
@@ -31,6 +33,8 @@
   let showGrid = false;
   let strokes = [];
   let activeStroke = null;
+  let pendingTextPos = null;
+  let activeOnSave = null;
 
   function getPoint(ev) {
     const rect = canvas.getBoundingClientRect();
@@ -39,8 +43,28 @@
     return [(ev.clientX - rect.left) * scaleX, (ev.clientY - rect.top) * scaleY];
   }
 
+  function cloneStrokes(list) {
+    try {
+      return JSON.parse(JSON.stringify(Array.isArray(list) ? list : []));
+    } catch {
+      return [];
+    }
+  }
+
   function drawStroke(target, s) {
+    if (!s) return;
     target.save();
+    if (s.tool === 'text') {
+      const fontSize = Math.max(18, (Number(s.size) || 4) * 5);
+      target.globalCompositeOperation = 'source-over';
+      target.fillStyle = s.color || '#111827';
+      target.font = `600 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+      target.textBaseline = 'middle';
+      target.fillText(String(s.text || ''), Number(s.x) || 0, Number(s.y) || 0);
+      target.restore();
+      return;
+    }
+
     target.lineCap = 'round';
     target.lineJoin = 'round';
     target.lineWidth = s.tool === 'eraser' ? s.size * 3.5 : s.size;
@@ -56,6 +80,26 @@
     if (s.tool === 'line') {
       target.moveTo(s.x0, s.y0);
       target.lineTo(s.x1, s.y1);
+    } else if (s.tool === 'arrow') {
+      target.moveTo(s.x0, s.y0);
+      target.lineTo(s.x1, s.y1);
+      const dx = s.x1 - s.x0;
+      const dy = s.y1 - s.y0;
+      const len = Math.hypot(dx, dy);
+      if (len >= 4) {
+        const angle = Math.atan2(dy, dx);
+        const headLen = Math.max(14, (Number(s.size) || 4) * 4);
+        target.moveTo(s.x1, s.y1);
+        target.lineTo(
+          s.x1 - headLen * Math.cos(angle - Math.PI / 6),
+          s.y1 - headLen * Math.sin(angle - Math.PI / 6)
+        );
+        target.moveTo(s.x1, s.y1);
+        target.lineTo(
+          s.x1 - headLen * Math.cos(angle + Math.PI / 6),
+          s.y1 - headLen * Math.sin(angle + Math.PI / 6)
+        );
+      }
     } else if (s.tool === 'rect') {
       target.rect(s.x0, s.y0, s.x1 - s.x0, s.y1 - s.y0);
     } else if (s.tool === 'circle') {
@@ -114,12 +158,52 @@
     ctx.drawImage(inkCanvas, 0, 0);
   }
 
+  function hideTextInput({ commit = false } = {}) {
+    if (!textInput) return;
+    const pos = pendingTextPos;
+    const val = textInput.value.trim();
+    pendingTextPos = null;
+    textInput.hidden = true;
+    textInput.value = '';
+    if (commit && pos && val) {
+      strokes.push({
+        tool: 'text',
+        color,
+        size,
+        x: pos.x,
+        y: pos.y,
+        text: val,
+      });
+      redraw();
+    }
+  }
+
+  function openTextInputAt(x, y) {
+    if (!textInput) return;
+    pendingTextPos = { x, y };
+    const leftPct = Math.min(82, Math.max(1, (x / CANVAS_W) * 100));
+    const topPct = Math.min(88, Math.max(2, (y / CANVAS_H) * 100));
+    textInput.style.left = `${leftPct}%`;
+    textInput.style.top = `${topPct}%`;
+    textInput.style.color = color;
+    textInput.style.fontSize = `${Math.max(14, Math.min(28, size * 2.2))}px`;
+    textInput.value = '';
+    textInput.hidden = false;
+    requestAnimationFrame(() => {
+      if (textInput && !textInput.hidden) textInput.focus();
+    });
+  }
+
   function setTool(nextTool) {
+    if (pendingTextPos) hideTextInput({ commit: true });
     tool = nextTool || 'pen';
     for (const btn of toolBtns) {
       const active = btn.dataset.tool === tool;
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+    if (canvas) {
+      canvas.style.cursor = tool === 'text' ? 'text' : 'crosshair';
     }
   }
 
@@ -129,6 +213,9 @@
       const active = btn.dataset.color === color;
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+    if (textInput && !textInput.hidden) {
+      textInput.style.color = color;
     }
     if (tool === 'eraser') setTool('pen');
   }
@@ -142,13 +229,22 @@
     redraw();
   }
 
-  function open() {
+  function open(options = {}) {
     if (!modal || !canvas) return;
-    if (hooks && hooks.getActiveThread && !hooks.getActiveThread()) {
+    if (!options.onSave && hooks && hooks.getActiveThread && !hooks.getActiveThread()) {
       if (hooks.showToast) hooks.showToast('Select or create a thread first');
       return;
     }
-    strokes = [];
+    hideTextInput({ commit: false });
+    activeOnSave = typeof options.onSave === 'function' ? options.onSave : null;
+    const init = options.initialData;
+    if (init && typeof init === 'object') {
+      strokes = cloneStrokes(init.strokes);
+      setGrid(Boolean(init.showGrid));
+    } else {
+      strokes = [];
+      setGrid(false);
+    }
     activeStroke = null;
     setTool('pen');
     setColor('#111827');
@@ -156,15 +252,22 @@
       sizeInput.value = '4';
       size = 4;
     }
-    setGrid(false);
+    if (modalTitleEl) {
+      modalTitleEl.textContent = options.title || (init ? 'Edit Drawing' : 'Insert Drawing / Math Whiteboard');
+    }
+    if (insertBtn) {
+      insertBtn.textContent = options.submitLabel || (init ? 'Save Drawing' : 'Insert Drawing');
+    }
     modal.hidden = false;
     redraw();
   }
 
   function close() {
     if (!modal) return;
+    hideTextInput({ commit: false });
     modal.hidden = true;
     activeStroke = null;
+    activeOnSave = null;
   }
 
   function isOpen() {
@@ -174,6 +277,14 @@
   function handlePointerDown(ev) {
     if (!canvas) return;
     if (ev.button !== undefined && ev.button !== 0 && ev.pointerType === 'mouse') return;
+    const [x, y] = getPoint(ev);
+    if (tool === 'text') {
+      ev.preventDefault();
+      if (pendingTextPos) hideTextInput({ commit: true });
+      openTextInputAt(x, y);
+      return;
+    }
+    if (pendingTextPos) hideTextInput({ commit: true });
     if (canvas.setPointerCapture && ev.pointerId !== undefined) {
       try {
         canvas.setPointerCapture(ev.pointerId);
@@ -182,8 +293,7 @@
       }
     }
     ev.preventDefault();
-    const [x, y] = getPoint(ev);
-    if (tool === 'line' || tool === 'rect' || tool === 'circle') {
+    if (tool === 'line' || tool === 'arrow' || tool === 'rect' || tool === 'circle') {
       activeStroke = { tool, color, size, x0: x, y0: y, x1: x, y1: y };
     } else {
       activeStroke = { tool, color, size, points: [[x, y]] };
@@ -195,7 +305,12 @@
     if (!activeStroke) return;
     ev.preventDefault();
     const [x, y] = getPoint(ev);
-    if (activeStroke.tool === 'line' || activeStroke.tool === 'rect' || activeStroke.tool === 'circle') {
+    if (
+      activeStroke.tool === 'line' ||
+      activeStroke.tool === 'arrow' ||
+      activeStroke.tool === 'rect' ||
+      activeStroke.tool === 'circle'
+    ) {
       activeStroke.x1 = x;
       activeStroke.y1 = y;
     } else {
@@ -213,13 +328,20 @@
 
   function handleInsert() {
     if (!canvas || !hooks) return;
+    if (pendingTextPos) hideTextInput({ commit: true });
     if (strokes.length === 0 && !showGrid) {
       if (hooks.showToast) hooks.showToast('Draw something first');
       return;
     }
     redraw();
+    const savedOnSave = activeOnSave;
+    const drawingData = {
+      version: 1,
+      showGrid,
+      strokes: cloneStrokes(strokes),
+    };
     if (insertBtn) insertBtn.disabled = true;
-    canvas.toBlob((blob) => {
+    canvas.toBlob(async (blob) => {
       if (insertBtn) insertBtn.disabled = false;
       if (!blob) {
         if (hooks.showToast) hooks.showToast('Could not export drawing');
@@ -227,6 +349,16 @@
       }
       const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
       const file = new File([blob], `drawing-${stamp}.png`, { type: 'image/png' });
+      file._drawingData = drawingData;
+      if (savedOnSave) {
+        try {
+          await savedOnSave(file, drawingData);
+          close();
+        } catch (err) {
+          if (hooks.showToast) hooks.showToast((err && err.message) || 'Could not save drawing');
+        }
+        return;
+      }
       if (hooks.addPendingFiles) hooks.addPendingFiles([file]);
       close();
       if (hooks.showToast) hooks.showToast('Drawing attached — press Send to post');
@@ -237,6 +369,7 @@
     hooks = nextHooks || {};
     modal = document.getElementById('drawing-modal');
     if (!modal) return;
+    modalTitleEl = document.getElementById('drawing-modal-title');
     canvas = document.getElementById('drawing-canvas');
     if (!canvas) return;
     canvas.width = CANVAS_W;
@@ -247,6 +380,7 @@
     inkCanvas.height = CANVAS_H;
     inkCtx = inkCanvas.getContext('2d');
 
+    textInput = document.getElementById('drawing-text-input');
     sizeInput = document.getElementById('drawing-size');
     gridBtn = document.getElementById('drawing-grid-btn');
     undoBtn = document.getElementById('drawing-undo-btn');
@@ -273,15 +407,33 @@
     }
     if (undoBtn) {
       undoBtn.addEventListener('click', () => {
+        if (pendingTextPos) hideTextInput({ commit: false });
         strokes.pop();
         redraw();
       });
     }
     if (clearBtn) {
       clearBtn.addEventListener('click', () => {
+        if (pendingTextPos) hideTextInput({ commit: false });
         strokes = [];
         activeStroke = null;
         redraw();
+      });
+    }
+    if (textInput) {
+      textInput.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          ev.stopPropagation();
+          hideTextInput({ commit: true });
+        } else if (ev.key === 'Escape') {
+          ev.preventDefault();
+          ev.stopPropagation();
+          hideTextInput({ commit: false });
+        }
+      });
+      textInput.addEventListener('blur', () => {
+        if (pendingTextPos) hideTextInput({ commit: true });
       });
     }
     if (closeBtn) closeBtn.addEventListener('click', close);

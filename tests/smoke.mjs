@@ -36,6 +36,7 @@ const JS_FILES = [
   'core/board-logic.js',
   'core/intros-logic.js',
   'core/engine.js',
+  'web/slash-menu.js',
   'web/app.js',
   'web/directory.js',
   'web/intros.js',
@@ -712,6 +713,48 @@ try {
     if (!parsed || !parsed.title || !parsed.srcdoc.includes('<!doctype html>')) {
       throw new Error(`Mini-app "${item.id}" failed parseMiniAppBlock`);
     }
+  }
+
+  // Broadcast Channel scope & Custom Template pure helpers
+  const bcOwnerScope = D.getThreadScopeInfo({ isBroadcast: true, color: '#f59e0b' });
+  const bcSubScope = D.getThreadScopeInfo({ isBroadcast: true, sync: { readOnly: true } });
+  if (bcOwnerScope.cls !== 'scope-broadcast' || !bcOwnerScope.label.includes('Broadcast')) {
+    throw new Error('getThreadScopeInfo broadcast owner failed');
+  }
+  if (!bcSubScope.label.includes('Read-only')) {
+    throw new Error('getThreadScopeInfo broadcast subscriber failed');
+  }
+  const builtTpl = D.buildCustomTemplateFromThread(
+    {
+      title: 'Weekly Study',
+      color: '#10b981',
+      verifiable: false,
+      messages: [
+        { kind: 'message', text: '# Week 1 Agenda' },
+        { kind: 'system', text: 'ignore me' },
+        { kind: 'message', text: '- [ ] Read chapter 2' },
+      ],
+    },
+    'My Study Pack',
+    'Reusable study thread',
+    'custom-1',
+    12345
+  );
+  if (
+    builtTpl.id !== 'custom-1' ||
+    builtTpl.name !== 'My Study Pack' ||
+    builtTpl.seedMessages.length !== 2 ||
+    !builtTpl.custom
+  ) {
+    throw new Error('buildCustomTemplateFromThread failed');
+  }
+  const sanTpls = D.sanitizeCustomTemplates([
+    builtTpl,
+    builtTpl, // duplicate id dropped
+    { id: '', name: 'Bad' },
+  ]);
+  if (sanTpls.length !== 1 || sanTpls[0].seedMessages.length !== 2) {
+    throw new Error('sanitizeCustomTemplates failed');
   }
   const termOut = D.formatMessageForTerminal('Check:\n```embed\nhttps://example.com\n```\n```app\n<!-- title: Calc -->\n<p>1</p>\n```');
   if (!termOut.includes('[Embed: example.com') || !termOut.includes('[Mini-App: Calc')) {

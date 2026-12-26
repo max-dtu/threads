@@ -1004,6 +1004,107 @@ try {
   );
   ok('12. Seeded Sandbox Mini-Apps & Insert Drawing Whiteboard OK');
 
+  // 13. Slash Menu + Upgraded Whiteboard (Arrow, Text, Re-edit) + Save as Template + Broadcast Channel
+  // 13a. Clear Sandbox pending chip from Test 12, test "/" Slash Menu
+  await alice.evalJs(`document.querySelector('.pending-chip-remove')?.click()`);
+  await alice.fill('#message-input', '/tab');
+  await alice.evalJs(`document.getElementById('message-input').dispatchEvent(new Event('input', { bubbles: true }))`);
+  await alice.waitFor(`!document.getElementById('slash-menu').hidden && document.getElementById('slash-menu').innerText.includes('/table')`, 5000, 'slash menu /table');
+  await alice.evalJs(`document.getElementById('message-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`);
+  await alice.waitFor(`document.getElementById('slash-menu').hidden && document.getElementById('message-input').value.includes('| Column A |')`, 5000, 'slash menu inserted table');
+
+  // 13b. Open Whiteboard via /draw, use Arrow + Text tools, send, and re-edit posted drawing
+  await alice.fill('#message-input', '/draw');
+  await alice.evalJs(`document.getElementById('message-input').dispatchEvent(new Event('input', { bubbles: true }))`);
+  await alice.waitFor(`!document.getElementById('slash-menu').hidden && document.getElementById('slash-menu').innerText.includes('/draw')`, 5000, 'slash menu /draw');
+  await alice.evalJs(`document.getElementById('message-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`);
+  await alice.waitFor(`!document.getElementById('drawing-modal').hidden`, 5000, 'drawing modal opened via /draw');
+  await alice.click('.drawing-tool-btn[data-tool="arrow"]');
+  await alice.evalJs(`(() => {
+    const c = document.getElementById('drawing-canvas');
+    const r = c.getBoundingClientRect();
+    c.dispatchEvent(new PointerEvent('pointerdown', { clientX: r.left + r.width * 0.15, clientY: r.top + r.height * 0.25, button: 0, pointerId: 2, pointerType: 'mouse', bubbles: true }));
+    c.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + r.width * 0.65, clientY: r.top + r.height * 0.55, button: 0, pointerId: 2, pointerType: 'mouse', bubbles: true }));
+    c.dispatchEvent(new PointerEvent('pointerup', { clientX: r.left + r.width * 0.65, clientY: r.top + r.height * 0.55, button: 0, pointerId: 2, pointerType: 'mouse', bubbles: true }));
+  })()`);
+  await alice.click('.drawing-tool-btn[data-tool="text"]');
+  await alice.evalJs(`(() => {
+    const c = document.getElementById('drawing-canvas');
+    const r = c.getBoundingClientRect();
+    c.dispatchEvent(new PointerEvent('pointerdown', { clientX: r.left + r.width * 0.3, clientY: r.top + r.height * 0.7, button: 0, pointerId: 3, pointerType: 'mouse', bubbles: true }));
+  })()`);
+  await alice.waitFor(`!document.getElementById('drawing-text-input').hidden`, 5000, 'canvas text input open');
+  await alice.fill('#drawing-text-input', 'E=mc2');
+  await alice.evalJs(`document.getElementById('drawing-text-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`);
+  await alice.click('#drawing-insert-btn');
+  await alice.waitFor(`document.getElementById('drawing-modal').hidden && !document.getElementById('send-btn').disabled`, 5000, 'upgraded drawing attached');
+  await alice.click('#send-btn');
+  await alice.waitFor(`Boolean(document.querySelector('.attachment-edit-drawing-btn'))`, 8000, 'posted drawing Edit button rendered');
+  await alice.click('.attachment-edit-drawing-btn');
+  await alice.waitFor(`!document.getElementById('drawing-modal').hidden && document.getElementById('drawing-modal-title').textContent.includes('Edit Drawing')`, 5000, 're-edit drawing modal open');
+  await alice.click('#drawing-insert-btn');
+  await alice.waitFor(`document.getElementById('drawing-modal').hidden`, 5000, 're-edited drawing saved');
+
+  // 13c. Save as Template -> verify appears in Templates modal & creates cloned thread
+  await alice.click('#thread-menu-btn');
+  await alice.waitFor(`!document.getElementById('thread-menu').hidden`, 5000, 'thread menu open');
+  await alice.click('#save-template-btn');
+  await alice.waitFor(`!document.getElementById('save-template-modal').hidden`, 5000, 'save template modal open');
+  await alice.fill('#save-template-name', 'My Study Pack');
+  await alice.evalJs(`document.getElementById('save-template-form').requestSubmit()`);
+  await alice.waitFor(`document.getElementById('save-template-modal').hidden`, 5000, 'save template modal closed');
+  await alice.click('#data-menu-btn');
+  await alice.waitFor(`!document.getElementById('data-menu').hidden`, 5000, 'data menu open');
+  await alice.click('#my-templates-btn');
+  await alice.waitFor(`!document.getElementById('thread-modal').hidden && document.getElementById('template-grid').innerText.includes('My Study Pack')`, 5000, 'custom template listed');
+  await alice.fill('#thread-name-input', 'Study Copy');
+  await alice.evalJs(`document.getElementById('thread-modal-form').requestSubmit()`);
+  await alice.waitFor(`document.getElementById('chat-title').textContent.includes('Study Copy') && document.getElementById('messages-list').innerText.includes('Welcome to your Sandbox')`, 8000, 'custom template cloned messages');
+
+  // 13d. Broadcast Channel (Alice publishes read-only #live= link -> Bob subscribes read-only)
+  await alice.click('#data-menu-btn');
+  await alice.waitFor(`!document.getElementById('data-menu').hidden`, 5000, 'data menu open for broadcast');
+  await alice.click('#new-broadcast-btn');
+  await alice.waitFor(`!document.getElementById('thread-modal').hidden`, 5000, 'new broadcast modal open');
+  await alice.fill('#thread-name-input', 'Village News');
+  await alice.evalJs(`document.getElementById('thread-modal-form').requestSubmit()`);
+  await alice.waitFor(`document.getElementById('chat-title').textContent.includes('Village News')`, 8000, 'broadcast channel created');
+  await alice.fill('#message-input', 'First broadcast update');
+  await alice.click('#send-btn');
+  await alice.waitFor(`document.getElementById('messages-list').innerText.includes('First broadcast update')`, 8000, 'first broadcast posted');
+  const bcLink = await alice.evalJs(`(async () => {
+    let copied = '';
+    const orig = navigator.clipboard?.writeText?.bind(navigator.clipboard);
+    if (navigator.clipboard) navigator.clipboard.writeText = async (t) => { copied = t; };
+    document.getElementById('readonly-action-btn').click();
+    for (let i = 0; i < 40 && !copied; i++) await new Promise((r) => setTimeout(r, 100));
+    if (orig && navigator.clipboard) navigator.clipboard.writeText = orig;
+    return copied;
+  })()`);
+  if (!bcLink || !bcLink.includes('#live=')) fail(`Broadcast subscribe link not generated: "${bcLink}"`);
+  const bcHash = '#' + bcLink.split('#')[1];
+  await bob.evalJs(`window.location.hash = ${JSON.stringify(bcHash)}`);
+  await bob.waitFor(
+    `document.getElementById('chat-title').textContent.includes('Village News') && document.getElementById('messages-list').innerText.includes('First broadcast update')`,
+    12000,
+    'Bob subscribed to broadcast channel'
+  );
+  const bobBcState = await bob.evalJs(`({
+    composerHidden: Boolean(document.getElementById('composer-wrap')?.hidden),
+    banner: document.getElementById('readonly-banner-text')?.textContent || '',
+  })`);
+  if (!bobBcState.composerHidden) fail('Bob composer should be hidden in read-only Broadcast Channel');
+  if (!/Broadcast Channel.*read-only/i.test(bobBcState.banner)) fail(`Unexpected Bob broadcast banner: "${bobBcState.banner}"`);
+  await alice.fill('#message-input', 'Second broadcast update');
+  await alice.click('#send-btn');
+  await alice.waitFor(`document.getElementById('messages-list').innerText.includes('Second broadcast update')`, 8000, 'second broadcast posted');
+  await bob.waitFor(
+    `document.getElementById('messages-list').innerText.includes('Second broadcast update')`,
+    15000,
+    'Bob received second broadcast update'
+  );
+  ok('13. Slash Menu, Upgraded Whiteboard (Arrow/Text/Re-edit), Save as Template & Broadcast Channel OK');
+
   // Verify zero uncaught page exceptions across all 4 browser contexts
   const allErrors = [
     ...alice.errors.map((e) => `Alice: ${e}`),

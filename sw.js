@@ -1,4 +1,4 @@
-const CACHE_NAME = 'threads-pwa-v354';
+const CACHE_NAME = 'threads-pwa-v355';
 const PUSH_META_CACHE = 'threads-push-meta';
 const ASSETS = [
   './',
@@ -35,6 +35,7 @@ const ASSETS = [
   './core/intros-logic.js',
   './core/engine.js',
   './web/app.js',
+  './web/slash-menu.js',
   './web/directory.js',
   './web/intros.js',
   './requests.json',

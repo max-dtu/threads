@@ -30,7 +30,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=threads" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="web/styles.css?v=354" />
+  <link rel="stylesheet" href="web/styles.css?v=355" />
 </head>
 
 <body>
@@ -93,6 +93,27 @@
                 <path d="M19.5 6a8.5 8.5 0 0 1 0 12"></path>
               </svg>
               <span>Make Announcement</span>
+            </button>
+            <button id="new-broadcast-btn" type="button" class="dropdown-item" data-action="new-broadcast-channel" role="menuitem">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="2"></circle>
+                <path d="M16.24 7.76a6 6 0 0 1 0 8.49"></path>
+                <path d="M7.76 16.24a6 6 0 0 1 0-8.49"></path>
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                <path d="M4.93 19.07a10 10 0 0 1 0-14.14"></path>
+              </svg>
+              <span>New Broadcast Channel</span>
+            </button>
+            <button id="my-templates-btn" type="button" class="dropdown-item" data-action="open-templates" role="menuitem">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="7" height="7"></rect>
+                <rect x="14" y="3" width="7" height="7"></rect>
+                <rect x="14" y="14" width="7" height="7"></rect>
+                <rect x="3" y="14" width="7" height="7"></rect>
+              </svg>
+              <span>Templates</span>
             </button>
             <button type="button" class="dropdown-item" data-action="publish-settings" role="menuitem">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -467,6 +488,26 @@
                   </svg>
                   Rename thread
                 </button>
+                <button id="share-channel-btn" type="button" class="dropdown-item" data-action="share-broadcast-link" role="menuitem" hidden>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="18" cy="5" r="3"></circle>
+                    <circle cx="6" cy="12" r="3"></circle>
+                    <circle cx="18" cy="19" r="3"></circle>
+                    <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+                    <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+                  </svg>
+                  Share Subscribe Link
+                </button>
+                <button id="save-template-btn" type="button" class="dropdown-item" data-action="save-template" role="menuitem">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
+                    <polyline points="17 21 17 13 7 13 7 21"></polyline>
+                    <polyline points="7 3 7 8 15 8"></polyline>
+                  </svg>
+                  Save as Template
+                </button>
                 <button type="button" class="dropdown-item" data-action="export-thread" role="menuitem">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                     stroke-linecap="round" stroke-linejoin="round">
@@ -563,6 +604,7 @@
           <div id="readonly-banner" class="readonly-banner" hidden>
             <span id="readonly-banner-text">🔒 Read-only public record — messages you send here go privately to the
               creator's Donor Inbox (keeping the public chain clean &amp; spam-free).</span>
+            <button id="readonly-action-btn" class="btn btn-primary small-btn" type="button" hidden></button>
           </div>
           <div id="blocked-banner" class="blocked-banner" hidden>
             <span id="blocked-banner-text">You blocked this contact. Messages and calls from them are ignored.</span>
@@ -621,6 +663,7 @@
             </div>
 
             <footer id="composer-wrap" class="composer-wrap">
+              <div id="slash-menu" class="slash-menu" role="listbox" aria-label="Slash commands" hidden></div>
               <div id="pending-attachments" class="pending-attachments" hidden></div>
 
               <!-- Verifiable Entry Type Selector (Note / Ledger / Decision) -->
@@ -877,6 +920,14 @@ height: 400
             <strong data-i18n="tamperProofTitle">Tamper-Proof Record</strong>
             <span data-i18n="tamperProofDesc">Messages are signed with your name and cannot be edited or deleted once
               sent.</span>
+          </div>
+        </label>
+
+        <label id="broadcast-toggle-wrap" class="verifiable-toggle">
+          <input id="broadcast-checkbox" type="checkbox" />
+          <div>
+            <strong>Broadcast Channel (1-to-many)</strong>
+            <span>Only you can post; share a read-only subscribe link for followers.</span>
           </div>
         </label>
 
@@ -1618,8 +1669,10 @@ height: 400
           <div class="drawing-tool-group">
             <button class="btn btn-ghost small-btn drawing-tool-btn is-active" type="button" data-tool="pen" aria-pressed="true">Pen</button>
             <button class="btn btn-ghost small-btn drawing-tool-btn" type="button" data-tool="line" aria-pressed="false">Line</button>
+            <button class="btn btn-ghost small-btn drawing-tool-btn" type="button" data-tool="arrow" aria-pressed="false">Arrow</button>
             <button class="btn btn-ghost small-btn drawing-tool-btn" type="button" data-tool="rect" aria-pressed="false">Rect</button>
             <button class="btn btn-ghost small-btn drawing-tool-btn" type="button" data-tool="circle" aria-pressed="false">Circle</button>
+            <button class="btn btn-ghost small-btn drawing-tool-btn" type="button" data-tool="text" aria-pressed="false">Text</button>
             <button class="btn btn-ghost small-btn drawing-tool-btn" type="button" data-tool="eraser" aria-pressed="false">Eraser</button>
           </div>
           <div class="drawing-tool-group">
@@ -1638,12 +1691,40 @@ height: 400
         </div>
         <div class="drawing-canvas-wrap">
           <canvas id="drawing-canvas" class="drawing-canvas" width="960" height="540" aria-label="Drawing canvas"></canvas>
+          <input id="drawing-text-input" class="drawing-text-input" type="text" placeholder="Type label, Enter to place" aria-label="Canvas text label" hidden />
         </div>
         <div class="modal-actions">
           <button id="drawing-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
           <button id="drawing-insert-btn" class="btn btn-primary" type="button">Insert Drawing</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Save Thread as Reusable Template Modal -->
+  <div id="save-template-modal" class="modal-backdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="save-template-title">
+      <div class="modal-header">
+        <h3 id="save-template-title">Save as Template</h3>
+        <button id="save-template-close-btn" class="icon-btn small" type="button" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <form id="save-template-form" class="modal-body">
+        <p class="modal-desc">Save this thread's structure so you can spin up a fresh copy in one tap from <strong>Templates</strong>.</p>
+        <label class="field-label" for="save-template-name">Template name</label>
+        <input id="save-template-name" class="text-input" type="text" maxlength="60" required placeholder="e.g. Weekly Meeting Notes" autocomplete="off" />
+        <label class="field-label field-gap" for="save-template-sub">Short description (optional)</label>
+        <input id="save-template-sub" class="text-input" type="text" maxlength="90" placeholder="e.g. Agenda, action items &amp; decisions" autocomplete="off" />
+        <div class="modal-actions">
+          <button id="save-template-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
+          <button id="save-template-submit-btn" class="btn btn-primary" type="submit">Save Template</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -1722,7 +1803,7 @@ height: 400
   <script src="core/config.js?v=347"></script>
   <script src="web/ui.js?v=354"></script>
   <script src="web/i18n.js?v=347"></script>
-  <script src="core/domain.js?v=349"></script>
+  <script src="core/domain.js?v=355"></script>
   <script src="core/mini-apps.js?v=352"></script>
   <script src="core/crypto.js?v=347"></script>
   <script src="web/storage.js?v=347"></script>
@@ -1732,18 +1813,19 @@ height: 400
   <script src="web/call.js?v=347"></script>
   <script src="core/qr.js?v=347"></script>
   <script src="web/redact.js?v=347"></script>
-  <script src="web/drawing-modal.js?v=352"></script>
+  <script src="web/drawing-modal.js?v=355"></script>
   <script src="web/backup.js?v=347"></script>
   <script src="web/fund.js?v=347"></script>
-  <script src="web/message-view.js?v=347"></script>
-  <script src="web/chain-view.js?v=347"></script>
+  <script src="web/message-view.js?v=355"></script>
+  <script src="web/chain-view.js?v=355"></script>
   <script src="web/pwa-banners.js?v=348"></script>
   <script src="web/support-controller.js?v=348"></script>
-  <script src="web/media-controller.js?v=348"></script>
+  <script src="web/media-controller.js?v=355"></script>
   <script src="web/split-editor.js?v=348"></script>
   <script src="web/publish-controller.js?v=348"></script>
-  <script src="core/engine.js?v=347"></script>
-  <script src="web/app.js?v=354"></script>
+  <script src="core/engine.js?v=355"></script>
+  <script src="web/slash-menu.js?v=355"></script>
+  <script src="web/app.js?v=355"></script>
 </body>
 
 </html>

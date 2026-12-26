@@ -92,10 +92,30 @@
     if (els.cosignBtn) els.cosignBtn.hidden = false;
     if (els.challengeBtn) els.challengeBtn.hidden = isReadOnly;
     if (els.readonlyBanner) {
-      els.readonlyBanner.hidden = !isReadOnly;
-      if (isReadOnly && els.readonlyBannerText) {
-        els.readonlyBannerText.textContent =
-          '🔒 Read-only public record — messages you send here go privately to the creator\'s Donor Inbox (keeping the public chain clean & spam-free).';
+      const isBroadcastOwner = Boolean(thread.isBroadcast && !isReadOnly);
+      const isBroadcastSub = Boolean(thread.isBroadcast && isReadOnly);
+      els.readonlyBanner.hidden = !isReadOnly && !isBroadcastOwner;
+      if (els.readonlyBannerText) {
+        if (isBroadcastSub) {
+          els.readonlyBannerText.textContent =
+            '📢 Broadcast Channel — read-only feed. Only the channel creator can post.';
+        } else if (isBroadcastOwner) {
+          els.readonlyBannerText.textContent =
+            '📢 Broadcast Channel — only you can post here.';
+        } else if (isReadOnly) {
+          els.readonlyBannerText.textContent =
+            '🔒 Read-only public record — messages you send here go privately to the creator\'s Donor Inbox (keeping the public chain clean & spam-free).';
+        }
+      }
+      if (els.readonlyActionBtn) {
+        if (isBroadcastOwner && actions.onShareBroadcastLink) {
+          els.readonlyActionBtn.textContent = 'Copy Subscribe Link';
+          els.readonlyActionBtn.hidden = false;
+          els.readonlyActionBtn.onclick = () => actions.onShareBroadcastLink(thread);
+        } else {
+          els.readonlyActionBtn.hidden = true;
+          els.readonlyActionBtn.onclick = null;
+        }
       }
     }
 

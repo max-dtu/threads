@@ -5,7 +5,7 @@
   // Only builds DOM and invokes injected action callbacks.
   // Never calls persistState(), syncPushThread(), showToast(), or window.confirm().
 
-  function createAttachmentElement(att, { renderedObjectUrls, onOpenLightbox } = {}) {
+  function createAttachmentElement(att, { renderedObjectUrls, onOpenLightbox, onEditDrawing } = {}) {
     const { formatBytes, formatDuration } = window.ThreadsDomain;
     const holder = document.createElement('div');
     holder.className = 'attachment-item';
@@ -33,7 +33,24 @@
           btn.addEventListener('click', () => {
             if (onOpenLightbox) onOpenLightbox(url, att.name || 'Image');
           });
-          holder.appendChild(btn);
+          if (att.drawingData && onEditDrawing) {
+            const imgWrap = document.createElement('div');
+            imgWrap.className = 'attachment-image-wrap';
+            const editBtn = document.createElement('button');
+            editBtn.type = 'button';
+            editBtn.className = 'attachment-edit-drawing-btn';
+            editBtn.textContent = '✎ Edit';
+            editBtn.title = 'Edit drawing';
+            editBtn.setAttribute('aria-label', 'Edit drawing');
+            editBtn.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              onEditDrawing(att);
+            });
+            imgWrap.append(btn, editBtn);
+            holder.appendChild(imgWrap);
+          } else {
+            holder.appendChild(btn);
+          }
         } else if (att.kind === 'audio') {
           const wrap = document.createElement('div');
           wrap.className = 'attachment-audio-wrap';
@@ -494,6 +511,10 @@
             createAttachmentElement(att, {
               renderedObjectUrls,
               onOpenLightbox: actions.onOpenLightbox,
+              onEditDrawing:
+                actions.onEditDrawing && !(thread.sync && thread.sync.readOnly)
+                  ? (targetAtt) => actions.onEditDrawing(msg, targetAtt)
+                  : null,
             })
           );
         }

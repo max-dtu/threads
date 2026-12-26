@@ -4635,11 +4635,27 @@ a.btn {
 }
 
 .drawing-canvas-wrap {
+  position: relative;
   width: 100%;
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
   background: #ffffff;
   overflow: hidden;
+}
+
+.drawing-text-input {
+  position: absolute;
+  min-width: 130px;
+  max-width: 65%;
+  padding: 2px 6px;
+  border: 1.5px solid var(--accent);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.94);
+  font-weight: 600;
+  outline: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+  transform: translateY(-50%);
+  z-index: 4;
 }
 
 .drawing-canvas {
@@ -6198,4 +6214,138 @@ body.embed-fullscreen-open {
   margin: 0;
   padding: 10px;
   font-size: 0.74rem;
+}
+
+/* Composer "/" Slash Command Menu */
+.composer-wrap {
+  position: relative;
+}
+
+.slash-menu {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(100% + 6px);
+  max-height: 290px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 12px);
+  background: var(--bg-surface, var(--bg-panel));
+  box-shadow: var(--shadow-md, 0 12px 30px rgba(0, 0, 0, 0.35));
+  z-index: 45;
+}
+
+.slash-menu[hidden] {
+  display: none;
+}
+
+.slash-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.slash-menu-item:hover,
+.slash-menu-item.is-active {
+  background: var(--accent-soft, rgba(16, 185, 129, 0.16));
+}
+
+.slash-menu-icon {
+  font-size: 1rem;
+  width: 22px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.slash-menu-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.slash-menu-cmd {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.slash-menu-desc {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Re-editable Drawing Overlay Button */
+.attachment-image-wrap {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+}
+
+.attachment-edit-drawing-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(15, 23, 42, 0.8);
+  color: #f8fafc;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+}
+
+.attachment-edit-drawing-btn:hover {
+  background: rgba(16, 185, 129, 0.92);
+}
+
+/* Broadcast Channel Scope Badge */
+.scope-badge.scope-broadcast {
+  background: rgba(245, 158, 11, 0.16);
+  color: #f59e0b;
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+/* Custom Template Delete Button */
+.template-card {
+  position: relative;
+}
+
+.template-card-del {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.6);
+  color: #e2e8f0;
+  font-size: 0.8rem;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.template-card-del:hover {
+  background: rgba(239, 68, 68, 0.9);
+  color: #fff;
 }

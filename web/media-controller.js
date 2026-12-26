@@ -56,6 +56,7 @@
         size: file.size,
         kind,
         previewUrl: kind === 'image' ? URL.createObjectURL(file) : null,
+        drawingData: file._drawingData || null,
       };
       pendingAttachments.push(item);
     }
@@ -127,7 +128,34 @@
         blurBtn.addEventListener('click', () => {
           if (window.ThreadsRedact) window.ThreadsRedact.open(item.id);
         });
-        chip.append(info, blurBtn, removeBtn);
+        if (item.drawingData && window.ThreadsDrawing) {
+          const editDrawBtn = document.createElement('button');
+          editDrawBtn.type = 'button';
+          editDrawBtn.className = 'pending-chip-blur';
+          editDrawBtn.textContent = '✎';
+          editDrawBtn.title = 'Edit drawing';
+          editDrawBtn.setAttribute('aria-label', 'Edit drawing');
+          editDrawBtn.addEventListener('click', () => {
+            window.ThreadsDrawing.open({
+              initialData: item.drawingData,
+              title: 'Edit Drawing',
+              submitLabel: 'Save Drawing',
+              onSave: (nextFile, nextData) => {
+                if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+                item.file = nextFile;
+                item.name = nextFile.name;
+                item.size = nextFile.size;
+                item.previewUrl = URL.createObjectURL(nextFile);
+                item.drawingData = nextData;
+                renderPendingAttachments();
+                hooks.updateSendButton();
+              },
+            });
+          });
+          chip.append(info, editDrawBtn, blurBtn, removeBtn);
+        } else {
+          chip.append(info, blurBtn, removeBtn);
+        }
       } else {
         chip.append(info, removeBtn);
       }

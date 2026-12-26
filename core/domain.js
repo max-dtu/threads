@@ -134,6 +134,18 @@
         title: 'Direct encrypted contact thread',
       };
     }
+    if (thread.isBroadcast) {
+      const isReadOnly = Boolean(thread.sync && thread.sync.readOnly);
+      return {
+        cls: 'scope-broadcast',
+        color: thread.color || '#f59e0b',
+        icon: '📢',
+        label: isReadOnly ? '📢 Channel (Read-only)' : '📢 Broadcast Channel',
+        title: isReadOnly
+          ? 'Broadcast Channel — read-only subscriber feed'
+          : 'Broadcast Channel — only you can post; share subscribe link for followers',
+      };
+    }
     if (thread.listedOnBoard || thread.listingCategory || thread.published) {
       return {
         cls: 'is-public',
@@ -1067,6 +1079,59 @@
     return out;
   }
 
+  function sanitizeCustomTemplates(rawList) {
+    if (!Array.isArray(rawList)) return [];
+    const seen = new Set();
+    const out = [];
+    for (const item of rawList) {
+      if (!item || typeof item !== 'object') continue;
+      const id = String(item.id || '').trim();
+      const name = String(item.name || '').trim().slice(0, 60);
+      if (!id || !name || seen.has(id)) continue;
+      seen.add(id);
+      const seedMessages = Array.isArray(item.seedMessages)
+        ? item.seedMessages.map((s) => String(s || '')).filter((s) => s.trim()).slice(0, 10)
+        : [];
+      const starterDraft = String(item.starterDraft || (seedMessages[0] || ''));
+      out.push({
+        id,
+        name,
+        subtitle: String(item.subtitle || 'Custom template').trim().slice(0, 90) || 'Custom template',
+        color: String(item.color || '#10b981'),
+        verifiable: Boolean(item.verifiable),
+        isBroadcast: Boolean(item.isBroadcast),
+        starterDraft,
+        seedMessages,
+        custom: true,
+        createdAt: Number(item.createdAt) || 0,
+      });
+    }
+    return out;
+  }
+
+  function buildCustomTemplateFromThread(thread, customName, customSubtitle, id, nowMs) {
+    const safeName = String(customName || (thread && thread.title) || 'Template').trim().slice(0, 60) || 'Template';
+    const texts = ((thread && thread.messages) || [])
+      .filter((m) => m && m.text && String(m.text).trim() && m.kind !== 'system' && m.kind !== 'vote' && m.kind !== 'revision')
+      .map((m) => String(m.text))
+      .slice(0, 10);
+    const safeSubtitle = String(
+      customSubtitle || (texts.length > 1 ? `${texts.length} starter nodes` : 'Custom thread template')
+    ).trim().slice(0, 90) || 'Custom thread template';
+    return {
+      id: String(id || createId()),
+      name: safeName,
+      subtitle: safeSubtitle,
+      color: (thread && thread.color) || '#10b981',
+      verifiable: Boolean(thread && thread.verifiable),
+      isBroadcast: Boolean(thread && thread.isBroadcast),
+      starterDraft: texts[0] || '',
+      seedMessages: texts.length > 1 ? texts : [],
+      custom: true,
+      createdAt: Number(nowMs) || Date.now(),
+    };
+  }
+
   window.ThreadsDomain = {
     createId,
     formatBytes,
@@ -1108,6 +1173,8 @@
     parseTransferCode,
     sanitizeBackupThreads,
     sanitizeBlockedContacts,
+    sanitizeCustomTemplates,
+    buildCustomTemplateFromThread,
     parseUserAgentSummary,
     getDeviceSummary,
     extractVoucherFingerprints,
