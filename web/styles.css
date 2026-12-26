@@ -1402,8 +1402,9 @@ body:has(> #app) > .app {
 }
 
 .composer-help-pop {
-  width: 320px;
-  max-height: 60vh;
+  width: 340px;
+  max-width: calc(100vw - 28px);
+  max-height: 75vh;
   margin: 140px 24px auto auto;
 }
 
@@ -1447,14 +1448,16 @@ body:has(> #app) > .app {
 
 .composer-help-pop .help-example {
   margin: 4px;
-  padding: 6px 8px;
+  padding: 8px 10px;
   border-radius: 6px;
   border: 1px solid var(--border);
   background: var(--bg-input);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 0.72rem;
   line-height: 1.35;
+  flex-shrink: 0;
   overflow-x: auto;
+  overflow-y: visible;
   user-select: all;
   color: var(--text-primary);
 }
@@ -6093,7 +6096,7 @@ a.btn {
 }
 
 .md-embed-source {
-  max-height: 220px;
+  max-height: 380px;
   overflow: auto;
   border-bottom: 1px solid var(--border);
   background: var(--bg-app, var(--bg-input));
