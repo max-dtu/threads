@@ -7,6 +7,7 @@
 
   const COMMANDS = [
     { id: 'draw', label: '/draw', icon: '✏️', desc: 'Drawing / Math Whiteboard (arrow, text, grid)' },
+    { id: 'insert', label: '/insert', icon: '📎', desc: 'Upload photo or file from computer / phone' },
     { id: 'flashcards', label: '/flashcards', icon: '⚡', desc: 'Language-by-Examples Flashcards mini-app' },
     { id: 'whiteboard', label: '/whiteboard', icon: '🧩', desc: 'Inline Whiteboard mini-app inside node' },
     { id: 'embed', label: '/embed', icon: '🌐', desc: 'Click-to-load website or video embed' },
@@ -135,6 +136,9 @@
 
         btn.append(icon, body);
         btn.addEventListener('mousedown', (ev) => {
+          ev.preventDefault();
+        });
+        btn.addEventListener('click', (ev) => {
           ev.preventDefault();
           executeCommand(cmd);
         });

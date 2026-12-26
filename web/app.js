@@ -7,7 +7,7 @@
     'https://threads-zk-relay.xthreads.workers.dev';
   const DEV_FEEDBACK_FALLBACK_FP = 'f715-8b0d-5ca2';
   const DEV_FEEDBACK_NAME = 'Threads Support';
-  const APP_BUILD_VERSION = 'v368';
+  const APP_BUILD_VERSION = 'v369';
   const isFeature = (name) =>
     !(window.ThreadsConfig && typeof window.ThreadsConfig.isFeatureEnabled === 'function')
       ? true
@@ -5896,6 +5896,8 @@
         onRunCommand: (cmd, helper) => {
           if (cmd.id === 'draw' && window.ThreadsDrawing) {
             openComposerDrawing();
+          } else if (cmd.id === 'insert' && el.attachFileInput) {
+            el.attachFileInput.click();
           } else if (cmd.id === 'flashcards' && window.ThreadsMiniApps) {
             insertMiniAppIntoComposer(window.ThreadsMiniApps.getFlashcardsAppMarkdown());
           } else if (cmd.id === 'whiteboard' && window.ThreadsMiniApps) {
@@ -5909,7 +5911,7 @@
           resizeComposer();
           updateSendButton();
           saveComposerDraft();
-          if (cmd.id !== 'draw') el.messageInput.focus();
+          if (cmd.id !== 'draw' && cmd.id !== 'insert') el.messageInput.focus();
         },
       });
     }

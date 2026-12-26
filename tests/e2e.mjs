@@ -1042,6 +1042,19 @@ try {
   await alice.evalJs(`document.getElementById('message-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`);
   await alice.waitFor(`document.getElementById('slash-menu').hidden && document.getElementById('message-input').value.includes('| Column A |')`, 5000, 'slash menu inserted table');
 
+  // /insert triggers file picker input
+  await alice.evalJs(`(() => {
+    window.__insertClicked = false;
+    const inp = document.getElementById('attach-file-input');
+    const handler = (ev) => { ev.preventDefault(); window.__insertClicked = true; inp.removeEventListener('click', handler); };
+    inp.addEventListener('click', handler);
+  })()`);
+  await alice.fill('#message-input', '/ins');
+  await alice.evalJs(`document.getElementById('message-input').dispatchEvent(new Event('input', { bubbles: true }))`);
+  await alice.waitFor(`!document.getElementById('slash-menu').hidden && document.getElementById('slash-menu').innerText.includes('/insert')`, 5000, 'slash menu /insert');
+  await alice.evalJs(`document.getElementById('message-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`);
+  await alice.waitFor(`window.__insertClicked === true`, 5000, '/insert triggered attach-file-input click');
+
   // 13a-expanded. Slash Menu remains visible inside viewport when composer is expanded
   await alice.click('#composer-expand-btn');
   await alice.waitFor(`document.getElementById('thread-view').classList.contains('composer-expanded')`, 5000, 'composer expanded');
@@ -1377,7 +1390,42 @@ try {
   await alice.waitFor(`!document.getElementById('drawing-modal').hidden && document.getElementById('drawing-modal-title').textContent.includes('Edit Drawing')`, 5000, 'Edit Drawing modal opened from split editor bar');
   await alice.click('#drawing-close-btn');
   await alice.waitFor(`document.getElementById('drawing-modal').hidden`, 5000, 'drawing modal closed');
-  ok('16. Desktop Split Editor "/" Slash Menu (/table & /draw inline) OK');
+
+  // /insert in Desktop Split Editor creates file input and inserts picked PNG inline
+  await alice.evalJs(`(() => {
+    const ta = document.querySelector('#split-editor-pane .docs-inline-editor');
+    ta.value += '\\n/ins';
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await alice.waitFor(`Boolean(document.querySelector('#split-editor-pane .slash-menu:not([hidden])')) && document.querySelector('#split-editor-pane .slash-menu').innerText.includes('/insert')`, 5000, 'split editor slash menu /insert');
+  await alice.evalJs(`(() => {
+    const origClick = HTMLInputElement.prototype.click;
+    window.__splitInsertInput = null;
+    HTMLInputElement.prototype.click = function () {
+      if (this.classList && this.classList.contains('split-insert-file-input')) {
+        window.__splitInsertInput = this;
+        HTMLInputElement.prototype.click = origClick;
+        return;
+      }
+      return origClick.apply(this, arguments);
+    };
+    document.querySelector('#split-editor-pane .docs-inline-editor').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  })()`);
+  await alice.waitFor(`Boolean(window.__splitInsertInput)`, 5000, 'split editor /insert created file input');
+  await alice.evalJs(`(async () => {
+    const c = document.createElement('canvas');
+    c.width = 180; c.height = 120;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#3b82f6'; ctx.fillRect(0, 0, 180, 120);
+    const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+    const f = new File([blob], 'upload.png', { type: 'image/png' });
+    const dt = new DataTransfer(); dt.items.add(f);
+    window.__splitInsertInput.files = dt.files;
+    window.__splitInsertInput.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await alice.waitFor(`document.querySelector('#split-editor-pane .docs-inline-editor').value.includes('![upload.png|180x120 (1.50:1)](media:')`, 5000, 'split editor /insert uploaded PNG inline');
+  ok('16. Desktop Split Editor "/" Slash Menu (/table, /draw & /insert inline) OK');
 
   // 17. WebRTC Unified Plan Bidirectional Audio SDP Check (sendrecv + Opus tuning on both sides)
   const sdpCheck = await alice.evalJs(`(async () => {

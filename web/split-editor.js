@@ -204,6 +204,26 @@
           });
           return;
         }
+        if (cmd.id === 'insert') {
+          const prevInp = card.querySelector('.split-insert-file-input');
+          if (prevInp) prevInp.remove();
+          const inp = document.createElement('input');
+          inp.type = 'file';
+          inp.multiple = true;
+          inp.className = 'split-insert-file-input';
+          inp.hidden = true;
+          inp.addEventListener('change', async () => {
+            const picked = inp.files ? Array.from(inp.files) : [];
+            inp.value = '';
+            inp.remove();
+            if (picked.length > 0) {
+              await insertSplitPaneFiles(picked, thread, targetMsg, ta, { toastText: '✓ Inserted into node' });
+            }
+          });
+          card.appendChild(inp);
+          inp.click();
+          return;
+        }
         const snippet = window.ThreadsSlashMenu.buildDefaultSnippet(cmd.id);
         if (snippet) {
           helper.insertAtCursor(snippet);
@@ -245,23 +265,31 @@
     }
   }
 
-  async function handleSplitPaneImagePaste(ev, thread, targetMsg, taEl) {
+  async function insertSplitPaneFiles(fileList, thread, targetMsg, taEl, { toastText } = {}) {
     if (!hooks) return;
-    const { createId } = window.ThreadsDomain;
-    const items = ev.clipboardData && ev.clipboardData.items ? Array.from(ev.clipboardData.items) : [];
-    const imageFiles = items
-      .filter((it) => it.kind === 'file' && it.type && it.type.startsWith('image/'))
-      .map((it) => it.getAsFile())
-      .filter(Boolean);
-    if (imageFiles.length === 0) return;
-    ev.preventDefault();
+    const { createId, classifyFile } = window.ThreadsDomain;
+    const maxBytes = 50 * 1024 * 1024;
+    const files = Array.from(fileList || []).filter(Boolean);
+    if (files.length === 0) return;
+    const validFiles = [];
+    for (const f of files) {
+      if (f.size > maxBytes) {
+        hooks.showToast(`"${f.name}" exceeds 50 MB limit`);
+        continue;
+      }
+      validFiles.push(f);
+    }
+    if (validFiles.length === 0) return;
     if (thread.verifiable) {
-      hooks.addPendingFiles(imageFiles);
-      hooks.showToast('Image attached to composer — send to add a signed node');
+      hooks.addPendingFiles(validFiles);
+      hooks.showToast('File attached to composer — send to add a signed node');
       return;
     }
     const now = Date.now();
     let realMsg = targetMsg ? thread.messages.find((x) => x.id === targetMsg.id) : null;
+    if (!realMsg && splitNodeId) {
+      realMsg = thread.messages.find((x) => x.id === splitNodeId) || null;
+    }
     const startVal = taEl ? taEl.value : (realMsg && realMsg.text) || '';
     const selStart = taEl && typeof taEl.selectionStart === 'number' ? taEl.selectionStart : startVal.length;
     const selEnd = taEl && typeof taEl.selectionEnd === 'number' ? taEl.selectionEnd : startVal.length;
@@ -273,50 +301,76 @@
     }
     if (!Array.isArray(realMsg.attachments)) realMsg.attachments = [];
     const mdTags = [];
-    for (const file of imageFiles) {
+    let addedOther = false;
+    for (const file of validFiles) {
+      const kind = classifyFile ? classifyFile(file) : (file.type && file.type.startsWith('image/') ? 'image' : 'file');
       const attId = createId();
-      const ext = (file.type.split('/')[1] || 'png').replace(/[^a-z0-9]/gi, '');
-      const name = file.name || `image-${Date.now()}.${ext}`;
+      const isImg = kind === 'image';
+      const ext = isImg ? (file.type.split('/')[1] || 'png').replace(/[^a-z0-9]/gi, '') : '';
+      const name = file.name || (isImg ? `image-${Date.now()}.${ext}` : `file-${Date.now()}`);
       const meta = {
         id: attId,
         name,
-        mime: file.type || 'image/png',
+        mime: file.type || (isImg ? 'image/png' : 'application/octet-stream'),
         size: file.size || 0,
-        kind: 'image',
-        inline: true,
+        kind,
+        inline: isImg,
       };
       await window.ThreadsStorage.saveMedia(meta, file);
       realMsg.attachments.push(meta);
-      let dimTag = '';
-      try {
-        const bmp = typeof createImageBitmap === 'function' ? await createImageBitmap(file) : null;
-        if (bmp && bmp.width && bmp.height) {
-          const w = bmp.width;
-          const h = bmp.height;
-          if (bmp.close) bmp.close();
-          const ratio = (w / h).toFixed(2).replace(/\.00$/, '');
-          dimTag = `|${w}x${h} (${ratio}:1)`;
+      if (isImg) {
+        let dimTag = '';
+        try {
+          const bmp = typeof createImageBitmap === 'function' ? await createImageBitmap(file) : null;
+          if (bmp && bmp.width && bmp.height) {
+            const w = bmp.width;
+            const h = bmp.height;
+            if (bmp.close) bmp.close();
+            const ratio = (w / h).toFixed(2).replace(/\.00$/, '');
+            dimTag = `|${w}x${h} (${ratio}:1)`;
+          }
+        } catch {
+          // ignore if image dimensions cannot be read
         }
-      } catch {
-        // ignore if image dimensions cannot be read
+        mdTags.push(`![${name.replace(/[\[\]]/g, '')}${dimTag}](media:${attId})`);
+      } else {
+        addedOther = true;
       }
-      mdTags.push(`![${name.replace(/[\[\]]/g, '')}${dimTag}](media:${attId})`);
     }
-    const insertText = mdTags.join('\n');
-    const updatedText = `${startVal.slice(0, selStart)}${insertText}${startVal.slice(selEnd)}`;
-    realMsg.text = updatedText;
+    if (mdTags.length > 0) {
+      const insertText = mdTags.join('\n');
+      const updatedText = `${startVal.slice(0, selStart)}${insertText}${startVal.slice(selEnd)}`;
+      realMsg.text = updatedText;
+      if (taEl) {
+        taEl.value = updatedText;
+        const newPos = selStart + insertText.length;
+        taEl.setSelectionRange(newPos, newPos);
+      }
+    }
     realMsg.editedAt = now;
     thread.updatedAt = now;
-    if (taEl) {
-      taEl.value = updatedText;
-      const newPos = selStart + insertText.length;
-      taEl.setSelectionRange(newPos, newPos);
-    }
     await hooks.persistState();
     hooks.renderThreadList();
     hooks.updateThreadTabUI(thread);
     hooks.renderMessages(thread, { scrollToBottom: false });
-    hooks.showToast(`✓ Pasted as Markdown & added to Gallery`);
+    if (addedOther) renderSplitEditorPane(thread);
+    else if (refreshSplitInlineMediaBar) refreshSplitInlineMediaBar();
+    hooks.showToast(toastText || '✓ Inserted into node');
+    if (taEl) requestAnimationFrame(() => taEl.focus());
+  }
+
+  async function handleSplitPaneImagePaste(ev, thread, targetMsg, taEl) {
+    if (!hooks) return;
+    const items = ev.clipboardData && ev.clipboardData.items ? Array.from(ev.clipboardData.items) : [];
+    const imageFiles = items
+      .filter((it) => it.kind === 'file' && it.type && it.type.startsWith('image/'))
+      .map((it) => it.getAsFile())
+      .filter(Boolean);
+    if (imageFiles.length === 0) return;
+    ev.preventDefault();
+    await insertSplitPaneFiles(imageFiles, thread, targetMsg, taEl, {
+      toastText: '✓ Pasted as Markdown & added to Gallery',
+    });
   }
 
   function renderSplitEditorPane(thread) {
