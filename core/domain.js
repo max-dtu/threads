@@ -963,6 +963,110 @@
     };
   }
 
+  // ---------- Sandboxed Website Embeds & Offline Mini-Apps ----------
+  function normalizeEmbedUrl(rawUrl) {
+    const raw = String(rawUrl || '').trim();
+    if (!/^https?:\/\//i.test(raw)) return null;
+    let u;
+    try {
+      u = new URL(raw);
+    } catch {
+      return null;
+    }
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+    const host = u.hostname.replace(/^www\./i, '');
+    let embedUrl = u.href;
+
+    // Auto-convert YouTube / Vimeo share links to privacy-friendly embed URLs
+    const ytMatch =
+      /(?:^|\.)youtube\.com$/i.test(u.hostname)
+        ? u.pathname === '/watch'
+          ? u.searchParams.get('v')
+          : (u.pathname.match(/^\/(?:embed|shorts)\/([a-zA-Z0-9_-]{6,20})/) || [])[1]
+        : /(?:^|\.)youtu\.be$/i.test(u.hostname)
+          ? (u.pathname.match(/^\/([a-zA-Z0-9_-]{6,20})/) || [])[1]
+          : null;
+    if (ytMatch && /^[a-zA-Z0-9_-]{6,20}$/.test(ytMatch)) {
+      embedUrl = `https://www.youtube-nocookie.com/embed/${ytMatch}`;
+    } else if (/^(?:www\.)?vimeo\.com$/i.test(u.hostname)) {
+      const vm = u.pathname.match(/^\/(\d+)/);
+      if (vm) embedUrl = `https://player.vimeo.com/video/${vm[1]}`;
+    }
+
+    return { embedUrl, openUrl: u.href, host };
+  }
+
+  function parseEmbedBlock(rawText, defaultTitle = '') {
+    const lines = String(rawText || '')
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    let url = '';
+    let title = String(defaultTitle || '').trim();
+    let height = 380;
+
+    for (const line of lines) {
+      const urlKv = line.match(/^url\s*:\s*(.+)$/i);
+      const titleKv = line.match(/^title\s*:\s*(.+)$/i);
+      const heightKv = line.match(/^height\s*:\s*(\d+)/i);
+      if (urlKv) {
+        url = urlKv[1].trim();
+      } else if (titleKv) {
+        title = titleKv[1].trim().slice(0, 80);
+      } else if (heightKv) {
+        const h = parseInt(heightKv[1], 10);
+        if (Number.isFinite(h)) height = Math.max(180, Math.min(900, h));
+      } else if (!url && /^https?:\/\//i.test(line)) {
+        url = line;
+      }
+    }
+
+    const norm = normalizeEmbedUrl(url);
+    if (!norm) return null;
+    return {
+      embedUrl: norm.embedUrl,
+      openUrl: norm.openUrl,
+      host: norm.host,
+      title: title || norm.host,
+      height,
+    };
+  }
+
+  function parseMiniAppBlock(codeText) {
+    const source = String(codeText || '');
+    const titleMatch = source.match(/<!--\s*title:\s*([^-\n][^>\n]*?)\s*-->/i);
+    const heightMatch = source.match(/<!--\s*height:\s*(\d+)\s*-->/i);
+    const title = titleMatch ? titleMatch[1].trim().slice(0, 60) : 'Mini-App';
+    const rawHeight = heightMatch ? parseInt(heightMatch[1], 10) : 360;
+    const height = Number.isFinite(rawHeight) ? Math.max(160, Math.min(900, rawHeight)) : 360;
+    const hasDocShell = /<!doctype\s+html|<html[\s>]/i.test(source);
+    const srcdoc = hasDocShell
+      ? source
+      : `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;padding:12px;font-family:system-ui,-apple-system,sans-serif;box-sizing:border-box;}*,*::before,*::after{box-sizing:inherit;}</style></head><body>${source}</body></html>`;
+    return { title, height, srcdoc, source };
+  }
+
+  function formatMessageForTerminal(text) {
+    let out = String(text || '');
+    out = out.replace(/```embed\n([\s\S]*?)```/gi, (_, body) => {
+      const parsed = parseEmbedBlock(body);
+      return parsed ? `[Embed: ${parsed.title} — ${parsed.openUrl}]` : '[Invalid embed]';
+    });
+    out = out.replace(/```(?:app|html-app)\n([\s\S]*?)```/gi, (_, body) => {
+      const parsed = parseMiniAppBlock(body);
+      const lineCount = String(body || '').trim().split(/\r?\n/).filter(Boolean).length;
+      return `[Mini-App: ${parsed.title} (${lineCount} lines — open in Web GUI to run)]`;
+    });
+    out = out.replace(
+      /^\[embed(?::([^\]]+))?\]\((https?:\/\/[^\s)]+)\)$/gim,
+      (_, customTitle, url) => {
+        const parsed = parseEmbedBlock(url, customTitle || '');
+        return parsed ? `[Embed: ${parsed.title} — ${parsed.openUrl}]` : url;
+      }
+    );
+    return out;
+  }
+
   window.ThreadsDomain = {
     createId,
     formatBytes,
@@ -1011,5 +1115,9 @@
     hasMinimumListingContent,
     buildBrowseListingPayload,
     buildRevisedListingPayload,
+    normalizeEmbedUrl,
+    parseEmbedBlock,
+    parseMiniAppBlock,
+    formatMessageForTerminal,
   };
 })();

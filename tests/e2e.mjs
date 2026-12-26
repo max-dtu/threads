@@ -894,6 +894,56 @@ try {
   );
   ok('10. Mute / Unmute thread notifications OK');
 
+  // 11. Click-to-Load Website Embed & Sandboxed Offline Mini-App inside a Node
+  const embedPayload = [
+    'Interactive node test:',
+    '```embed',
+    'url: https://example.com',
+    'title: Example Site',
+    '```',
+    '```app',
+    '<!-- title: Counter Widget -->',
+    '<button id="b">Count: 0</button><script>let n=0;b.onclick=()=>b.textContent="Count: "+(++n)</script>',
+    '```',
+  ].join('\n');
+  await alice.fill('#message-input', embedPayload);
+  await alice.click('#send-btn');
+  await alice.waitFor(
+    `Boolean(document.querySelector('.md-embed-card.is-web') && document.querySelector('.md-embed-card.is-app'))`,
+    8000,
+    'embed and mini-app cards rendered'
+  );
+  // Strict click-to-load/run: zero iframes before clicking
+  const iframesBefore = await alice.evalJs(`document.querySelectorAll('iframe.md-embed-frame').length`);
+  if (iframesBefore !== 0) fail(`Expected 0 iframes before clicking Run/Load, got ${iframesBefore}`);
+
+  // Run Mini-App -> verify strict sandbox="allow-scripts" (no allow-same-origin)
+  await alice.click('.md-embed-card.is-app .md-embed-run-btn');
+  await alice.waitFor(`Boolean(document.querySelector('.md-embed-card.is-app iframe.md-embed-frame'))`, 5000, 'mini-app iframe mounted');
+  const appFrameMeta = await alice.evalJs(`(() => {
+    const f = document.querySelector('.md-embed-card.is-app iframe.md-embed-frame');
+    return { sandbox: f.getAttribute('sandbox'), hasSrcdoc: (f.getAttribute('srcdoc') || '').includes('Counter Widget') };
+  })()`);
+  if (appFrameMeta.sandbox !== 'allow-scripts') fail(`Expected sandbox="allow-scripts", got "${appFrameMeta.sandbox}"`);
+  if (!appFrameMeta.hasSrcdoc) fail('Mini-app iframe missing expected srcdoc');
+  // Stop Mini-App -> iframe unmounts
+  await alice.click('.md-embed-card.is-app .md-embed-btn.is-primary');
+  await alice.waitFor(`!document.querySelector('.md-embed-card.is-app iframe.md-embed-frame')`, 5000, 'mini-app iframe unmounted');
+
+  // Load Website Embed -> verify referrerpolicy="no-referrer" & src
+  await alice.click('.md-embed-card.is-web .md-embed-run-btn');
+  await alice.waitFor(`Boolean(document.querySelector('.md-embed-card.is-web iframe.md-embed-frame'))`, 5000, 'web embed iframe mounted');
+  const webFrameMeta = await alice.evalJs(`(() => {
+    const f = document.querySelector('.md-embed-card.is-web iframe.md-embed-frame');
+    return { src: f.getAttribute('src'), ref: f.getAttribute('referrerpolicy') };
+  })()`);
+  if (!String(webFrameMeta.src || '').startsWith('https://example.com')) fail(`Unexpected embed src: ${webFrameMeta.src}`);
+  if (webFrameMeta.ref !== 'no-referrer') fail(`Expected referrerpolicy="no-referrer", got "${webFrameMeta.ref}"`);
+  // Close Website Embed -> iframe unmounts
+  await alice.click('.md-embed-card.is-web .md-embed-btn.is-primary');
+  await alice.waitFor(`!document.querySelector('.md-embed-card.is-web iframe.md-embed-frame')`, 5000, 'web embed iframe unmounted');
+  ok('11. Click-to-load Website Embed & Sandboxed Offline Mini-App OK');
+
   // Verify zero uncaught page exceptions across all 4 browser contexts
   const allErrors = [
     ...alice.errors.map((e) => `Alice: ${e}`),

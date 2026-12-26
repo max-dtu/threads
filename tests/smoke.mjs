@@ -193,6 +193,7 @@ try {
       setAttribute(k, v) { this.attrs[k] = String(v); },
       appendChild(c) { this.children.push(c); return c; },
       append(...xs) { xs.forEach((x) => this.appendChild(x)); },
+      replaceChildren(...xs) { this.children = []; this.append(...xs); },
       addEventListener(ev, fn) { this.listeners[ev] = fn; },
       classList: {
         _set: new Set(),
@@ -247,7 +248,52 @@ try {
   const opts = quizBox.children[1].children;
   opts[1].listeners.click();
   if (!opts[1].classList.contains('is-correct')) throw new Error('Quiz click feedback failed');
-  ok('ThreadsUI.renderMarkdown (MD, TeX MathML, Quiz, Wiki-links, #tags, XSS) OK');
+
+  // Test sandboxed website embeds & offline mini-apps
+  const embedRoot = mkNode('div');
+  const embedSample = [
+    '```embed',
+    'url: https://example.com',
+    'title: Example App',
+    '```',
+    '',
+    '```embed',
+    'javascript:alert(1)',
+    '```',
+    '',
+    '```app',
+    '<!-- title: Counter Widget -->',
+    '<button id="c">0</button><script>c.onclick=()=>c.textContent++</script>',
+    '```',
+    '',
+    '[embed:Inline Site](https://example.org/demo)',
+  ].join('\n');
+  renderMarkdown(embedRoot, embedSample);
+  const webCards = embedRoot.children.filter((c) => c.className === 'md-embed-card is-web');
+  const appCards = embedRoot.children.filter((c) => c.className === 'md-embed-card is-app');
+  if (webCards.length !== 2) throw new Error(`Expected 2 valid web embed cards (rejecting javascript:), got ${webCards.length}`);
+  if (appCards.length !== 1) throw new Error(`Expected 1 offline mini-app card, got ${appCards.length}`);
+  // Click-to-load/run: zero <iframe> before user clicks
+  if (embedRoot.toString().includes('<iframe>')) throw new Error('Embed iframe loaded automatically before user click');
+  // Click Run on mini-app -> strict sandbox="allow-scripts" ONLY (NO allow-same-origin!)
+  const appBody = appCards[0].children[2];
+  const appRunBtn = appBody.children[0].children[1];
+  appRunBtn.listeners.click();
+  const appIframe = appBody.children[0];
+  if (!appIframe || appIframe.tag !== 'iframe') throw new Error('Mini-app iframe did not mount on Run click');
+  if (appIframe.attrs.sandbox !== 'allow-scripts' || appIframe.attrs.sandbox.includes('allow-same-origin')) {
+    throw new Error(`Unsafe mini-app sandbox: ${appIframe.attrs.sandbox}`);
+  }
+  // Click Load on web embed -> referrerpolicy="no-referrer"
+  const webBody = webCards[0].children[1];
+  const webLoadBtn = webBody.children[0].children[1];
+  webLoadBtn.listeners.click();
+  const webIframe = webBody.children[0];
+  if (!webIframe || webIframe.tag !== 'iframe' || webIframe.attrs.referrerpolicy !== 'no-referrer') {
+    throw new Error('Website embed iframe missing no-referrer or failed to mount');
+  }
+
+  ok('ThreadsUI.renderMarkdown (MD, TeX MathML, Quiz, Embeds, Mini-Apps, XSS) OK');
 } catch (err) {
   fail(`renderMarkdown unit check failed: ${err.message}`);
 }
@@ -627,6 +673,25 @@ try {
   });
   if (!revPayload.vouched || revPayload.vouchedBy !== 'Imam' || revPayload.en.title !== 'Al-Noor Updated' || revPayload.tipHash !== 'h2') {
     throw new Error('buildRevisedListingPayload failed');
+  }
+
+  // Sandboxed website embeds & offline mini-apps parsers
+  const yt = D.normalizeEmbedUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+  if (!yt || yt.embedUrl !== 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ') throw new Error('YouTube embed normalize failed');
+  const vm = D.normalizeEmbedUrl('https://vimeo.com/12345678');
+  if (!vm || vm.embedUrl !== 'https://player.vimeo.com/video/12345678') throw new Error('Vimeo embed normalize failed');
+  if (D.normalizeEmbedUrl('javascript:alert(1)') !== null || D.normalizeEmbedUrl('data:text/html,<script>') !== null) {
+    throw new Error('normalizeEmbedUrl accepted unsafe protocol');
+  }
+  const parsedEmbed = D.parseEmbedBlock('url: https://example.com/app\ntitle: Demo\nheight: 9999');
+  if (!parsedEmbed || parsedEmbed.title !== 'Demo' || parsedEmbed.height !== 900) throw new Error('parseEmbedBlock failed');
+  const parsedApp = D.parseMiniAppBlock('<!-- title: Calc -->\n<!-- height: 250 -->\n<button>Hi</button>');
+  if (parsedApp.title !== 'Calc' || parsedApp.height !== 250 || !parsedApp.srcdoc.includes('<!doctype html>')) {
+    throw new Error('parseMiniAppBlock failed');
+  }
+  const termOut = D.formatMessageForTerminal('Check:\n```embed\nhttps://example.com\n```\n```app\n<!-- title: Calc -->\n<p>1</p>\n```');
+  if (!termOut.includes('[Embed: example.com') || !termOut.includes('[Mini-App: Calc')) {
+    throw new Error(`formatMessageForTerminal failed: ${termOut}`);
   }
 
   ok('ThreadsDomain headless logic checks OK (zero DOM required)');

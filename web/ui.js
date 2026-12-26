@@ -391,6 +391,221 @@
     const parseTableRow = (row) =>
       row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
 
+    const buildEmbedFallback = (rawText, defaultTitle = '') => {
+      const lines = String(rawText || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const urlLine = lines.find((l) => /^url\s*:\s*https?:\/\//i.test(l) || /^https?:\/\//i.test(l));
+      if (!urlLine) return null;
+      const url = urlLine.replace(/^url\s*:\s*/i, '').trim();
+      try {
+        const u = new URL(url);
+        if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+        const host = u.hostname.replace(/^www\./i, '');
+        return { embedUrl: u.href, openUrl: u.href, host, title: defaultTitle || host, height: 380 };
+      } catch {
+        return null;
+      }
+    };
+
+    const buildWebsiteEmbedCard = (parsed) => {
+      const card = document.createElement('div');
+      card.className = 'md-embed-card is-web';
+      card.dataset.embedUrl = parsed.embedUrl;
+
+      const head = document.createElement('div');
+      head.className = 'md-embed-head';
+
+      const meta = document.createElement('div');
+      meta.className = 'md-embed-meta';
+      const titleEl = document.createElement('div');
+      titleEl.className = 'md-embed-title';
+      titleEl.textContent = `🌐 ${parsed.title}`;
+      const hostEl = document.createElement('div');
+      hostEl.className = 'md-embed-host';
+      hostEl.setAttribute('translate', 'no');
+      hostEl.textContent = parsed.host;
+      meta.append(titleEl, hostEl);
+
+      const actions = document.createElement('div');
+      actions.className = 'md-embed-actions';
+
+      const expandBtn = document.createElement('button');
+      expandBtn.type = 'button';
+      expandBtn.className = 'md-embed-btn';
+      expandBtn.hidden = true;
+      expandBtn.textContent = 'Expand';
+      expandBtn.addEventListener('click', () => {
+        const expanded = card.classList.toggle('is-expanded');
+        expandBtn.textContent = expanded ? 'Shrink' : 'Expand';
+      });
+
+      const openLink = document.createElement('a');
+      openLink.className = 'md-embed-btn';
+      openLink.href = parsed.openUrl;
+      openLink.target = '_blank';
+      openLink.rel = 'noopener noreferrer';
+      openLink.textContent = 'Open ↗';
+
+      const toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.className = 'md-embed-btn is-primary';
+      toggleBtn.textContent = '▶ Load';
+
+      actions.append(expandBtn, openLink, toggleBtn);
+      head.append(meta, actions);
+
+      const body = document.createElement('div');
+      body.className = 'md-embed-body';
+
+      let loaded = false;
+      const renderGate = () => {
+        const gate = document.createElement('div');
+        gate.className = 'md-embed-gate';
+        const note = document.createElement('span');
+        note.className = 'md-embed-note';
+        note.textContent = `External site (${parsed.host}). Click to load — your IP will be visible to this site.`;
+        const loadBtn = document.createElement('button');
+        loadBtn.type = 'button';
+        loadBtn.className = 'md-embed-run-btn';
+        loadBtn.textContent = '▶ Load Embed';
+        loadBtn.addEventListener('click', () => setLoaded(true));
+        gate.append(note, loadBtn);
+        body.replaceChildren(gate);
+      };
+
+      const setLoaded = (on) => {
+        loaded = on;
+        if (on) {
+          const iframe = document.createElement('iframe');
+          iframe.className = 'md-embed-frame';
+          iframe.src = parsed.embedUrl;
+          iframe.title = parsed.title;
+          iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups');
+          iframe.setAttribute('referrerpolicy', 'no-referrer');
+          iframe.setAttribute('loading', 'lazy');
+          iframe.style.height = `${parsed.height}px`;
+          body.replaceChildren(iframe);
+          toggleBtn.textContent = 'Close';
+          expandBtn.hidden = false;
+        } else {
+          card.classList.remove('is-expanded');
+          expandBtn.textContent = 'Expand';
+          expandBtn.hidden = true;
+          toggleBtn.textContent = '▶ Load';
+          renderGate();
+        }
+      };
+
+      toggleBtn.addEventListener('click', () => setLoaded(!loaded));
+      renderGate();
+      card.append(head, body);
+      return card;
+    };
+
+    const buildMiniAppCard = (parsed) => {
+      const card = document.createElement('div');
+      card.className = 'md-embed-card is-app';
+
+      const head = document.createElement('div');
+      head.className = 'md-embed-head';
+
+      const meta = document.createElement('div');
+      meta.className = 'md-embed-meta';
+      const titleEl = document.createElement('div');
+      titleEl.className = 'md-embed-title';
+      titleEl.textContent = `⚡ ${parsed.title}`;
+      const hostEl = document.createElement('div');
+      hostEl.className = 'md-embed-host';
+      hostEl.textContent = 'Offline Mini-App · Sandboxed';
+      meta.append(titleEl, hostEl);
+
+      const actions = document.createElement('div');
+      actions.className = 'md-embed-actions';
+
+      const sourceWrap = document.createElement('div');
+      sourceWrap.className = 'md-embed-source';
+      sourceWrap.hidden = true;
+      const srcPre = document.createElement('pre');
+      const srcCode = document.createElement('code');
+      srcCode.textContent = parsed.source;
+      srcPre.appendChild(srcCode);
+      sourceWrap.appendChild(srcPre);
+
+      const codeBtn = document.createElement('button');
+      codeBtn.type = 'button';
+      codeBtn.className = 'md-embed-btn';
+      codeBtn.textContent = '</> Code';
+      codeBtn.addEventListener('click', () => {
+        sourceWrap.hidden = !sourceWrap.hidden;
+        codeBtn.textContent = sourceWrap.hidden ? '</> Code' : 'Hide Code';
+      });
+
+      const expandBtn = document.createElement('button');
+      expandBtn.type = 'button';
+      expandBtn.className = 'md-embed-btn';
+      expandBtn.hidden = true;
+      expandBtn.textContent = 'Expand';
+      expandBtn.addEventListener('click', () => {
+        const expanded = card.classList.toggle('is-expanded');
+        expandBtn.textContent = expanded ? 'Shrink' : 'Expand';
+      });
+
+      const toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.className = 'md-embed-btn is-primary';
+      toggleBtn.textContent = '▶ Run';
+
+      actions.append(codeBtn, expandBtn, toggleBtn);
+      head.append(meta, actions);
+
+      const body = document.createElement('div');
+      body.className = 'md-embed-body';
+
+      let running = false;
+      const renderGate = () => {
+        const gate = document.createElement('div');
+        gate.className = 'md-embed-gate';
+        const note = document.createElement('span');
+        note.className = 'md-embed-note';
+        note.textContent = 'Offline mini-app. Runs in a strict sandbox (no access to your keys or messages).';
+        const runBtn = document.createElement('button');
+        runBtn.type = 'button';
+        runBtn.className = 'md-embed-run-btn';
+        runBtn.textContent = '▶ Run Mini-App';
+        runBtn.addEventListener('click', () => setRunning(true));
+        gate.append(note, runBtn);
+        body.replaceChildren(gate);
+      };
+
+      const setRunning = (on) => {
+        running = on;
+        if (on) {
+          const iframe = document.createElement('iframe');
+          iframe.className = 'md-embed-frame';
+          iframe.title = parsed.title;
+          // STRICT sandbox: allow-scripts ONLY (never combine with allow-same-origin!)
+          iframe.setAttribute('sandbox', 'allow-scripts');
+          iframe.setAttribute('referrerpolicy', 'no-referrer');
+          iframe.setAttribute('srcdoc', parsed.srcdoc);
+          iframe.srcdoc = parsed.srcdoc;
+          iframe.style.height = `${parsed.height}px`;
+          body.replaceChildren(iframe);
+          toggleBtn.textContent = '■ Stop';
+          expandBtn.hidden = false;
+        } else {
+          card.classList.remove('is-expanded');
+          expandBtn.textContent = 'Expand';
+          expandBtn.hidden = true;
+          toggleBtn.textContent = '▶ Run';
+          renderGate();
+        }
+      };
+
+      toggleBtn.addEventListener('click', () => setRunning(!running));
+      renderGate();
+      card.append(head, sourceWrap, body);
+      return card;
+    };
+
     const normalized = String(text || '')
       .replace(/\r\n?/g, '\n')
       .replace(/\\\\([\[\]()])/g, '\\$1');
@@ -406,7 +621,28 @@
         code.textContent = codeText;
         const pre = document.createElement('pre');
         pre.appendChild(code);
-        if (lang === 'mermaid') {
+        if (lang === 'embed') {
+          const parsedEmbed =
+            typeof window !== 'undefined' && window.ThreadsDomain && window.ThreadsDomain.parseEmbedBlock
+              ? window.ThreadsDomain.parseEmbedBlock(codeText)
+              : buildEmbedFallback(codeText);
+          if (parsedEmbed) {
+            container.appendChild(buildWebsiteEmbedCard(parsedEmbed));
+          } else {
+            container.appendChild(pre);
+          }
+        } else if (lang === 'app' || lang === 'html-app') {
+          const parsedApp =
+            typeof window !== 'undefined' && window.ThreadsDomain && window.ThreadsDomain.parseMiniAppBlock
+              ? window.ThreadsDomain.parseMiniAppBlock(codeText)
+              : {
+                  title: 'Mini-App',
+                  height: 360,
+                  srcdoc: codeText,
+                  source: codeText,
+                };
+          container.appendChild(buildMiniAppCard(parsedApp));
+        } else if (lang === 'mermaid') {
           const wrap = document.createElement('div');
           wrap.className = 'md-mermaid';
           wrap.appendChild(pre);
@@ -498,6 +734,21 @@
           container.appendChild(tbl);
           prevWasText = false;
           continue;
+        }
+        const embedLineMatch = trimmed.match(/^\[embed(?::([^\]]+))?\]\((https?:\/\/[^\s)]+)\)$/i);
+        if (embedLineMatch) {
+          listEl = null; listTag = ''; bqEl = null;
+          const customTitle = (embedLineMatch[1] || '').trim();
+          const url = embedLineMatch[2];
+          const parsedEmbed =
+            typeof window !== 'undefined' && window.ThreadsDomain && window.ThreadsDomain.parseEmbedBlock
+              ? window.ThreadsDomain.parseEmbedBlock(url, customTitle)
+              : buildEmbedFallback(url, customTitle);
+          if (parsedEmbed) {
+            container.appendChild(buildWebsiteEmbedCard(parsedEmbed));
+            prevWasText = false;
+            continue;
+          }
         }
         const quizMatch = trimmed.match(/^quiz\s*:\s*(.+)$/i);
         if (quizMatch && idx + 1 < lines.length && /^[-*]\s+\[([ xX])\]\s+(.+)$/.test(lines[idx + 1].trim())) {

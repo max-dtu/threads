@@ -257,10 +257,11 @@ async function main() {
       } else if (m.kind === 'system') {
         badge = ` ${dim('[SYSTEM]')}`;
       }
-      const body =
+      const rawBody =
         m.kind === 'poll' && chain.parsePollConfig
           ? chain.parsePollConfig(m.text || '').promptText
           : m.text || '';
+      const body = domain.formatMessageForTerminal ? domain.formatMessageForTerminal(rawBody) : rawBody;
       console.log(`  ${dim(`#${num} ${time}`)}${author ? ` ${bold(author)}` : ''}${badge}${star}${edited}`);
       if (body) console.log(`    ${body.replace(/\n/g, '\n    ')}`);
       if (m.attachments && m.attachments.length) {

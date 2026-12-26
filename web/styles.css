@@ -5959,3 +5959,134 @@ a.btn {
 [data-theme="dark"] .vote-choice-pill.is-custom {
   color: #38bdf8;
 }
+
+/* ---------- Sandboxed Website Embeds & Offline Mini-Apps ---------- */
+.md-embed-card {
+  margin: 10px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 10px);
+  background: var(--bg-card, var(--bg-input));
+  overflow: hidden;
+}
+
+.md-embed-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-input);
+  flex-wrap: wrap;
+}
+
+.md-embed-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.md-embed-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.md-embed-host {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.md-embed-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.md-embed-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--border);
+  background: var(--bg-panel, transparent);
+  color: var(--text-primary);
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.md-embed-btn:hover {
+  border-color: var(--accent);
+}
+
+.md-embed-btn.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.md-embed-gate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px 14px;
+  text-align: center;
+}
+
+.md-embed-note {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  max-width: 360px;
+  line-height: 1.4;
+}
+
+.md-embed-run-btn {
+  padding: 7px 14px;
+  border-radius: var(--radius-sm, 6px);
+  border: none;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.md-embed-run-btn:hover {
+  filter: brightness(1.06);
+}
+
+.md-embed-frame {
+  display: block;
+  width: 100%;
+  min-height: 180px;
+  border: none;
+  background: #fff;
+}
+
+.md-embed-card.is-expanded .md-embed-frame {
+  height: 70vh !important;
+  min-height: 480px;
+}
+
+.md-embed-source {
+  max-height: 220px;
+  overflow: auto;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-app, var(--bg-input));
+}
+
+.md-embed-source pre {
+  margin: 0;
+  padding: 10px;
+  font-size: 0.74rem;
+}
