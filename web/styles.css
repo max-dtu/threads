@@ -1124,6 +1124,7 @@ body:has(> #app) > .app {
 .thread-view.composer-expanded .thread-tabs,
 .thread-view.composer-expanded .trust-bar,
 .thread-view.composer-expanded .messages-container,
+.thread-view.composer-expanded .chat-col-icon-btn,
 .thread-view.composer-expanded .split-editor-pane,
 .thread-view.composer-expanded .media-tab-panel {
   display: none !important;
