@@ -343,13 +343,12 @@ try {
   const linkNodes = walkNodes(linkRoot);
   const ytCard = linkNodes.find((n) => String(n.className || '').includes('md-embed-card is-web is-video'));
   if (!ytCard) throw new Error('Bare YouTube Short did not render video embed card');
-  if (linkNodes.some((n) => n.tag === 'iframe')) throw new Error('Bare YouTube Short must not auto-load iframe before Play click');
-  const ytPlayBtn = walkNodes(ytCard).find((n) => String(n.className || '').includes('md-embed-run-btn'));
-  if (!ytPlayBtn) throw new Error('YouTube Short Play button missing');
-  ytPlayBtn.listeners.click();
   const ytIframe = walkNodes(ytCard).find((n) => n.tag === 'iframe');
-  if (!ytIframe || ytIframe.attrs.referrerpolicy !== 'strict-origin-when-cross-origin') {
-    throw new Error(`YouTube iframe must use strict-origin-when-cross-origin, got ${ytIframe && ytIframe.attrs.referrerpolicy}`);
+  if (!ytIframe || ytIframe.attrs.loading !== 'lazy' || ytIframe.attrs.referrerpolicy !== 'strict-origin-when-cross-origin') {
+    throw new Error(`YouTube iframe must render directly (lazy) with strict-origin-when-cross-origin, got ${ytIframe && ytIframe.attrs.referrerpolicy}`);
+  }
+  if (walkNodes(ytCard).some((n) => String(n.className || '').includes('md-embed-run-btn'))) {
+    throw new Error('Video embed should not show misleading Play gate button');
   }
   const siteCard = linkNodes.find((n) => n.tag === 'a' && String(n.className || '').includes('md-link-card'));
   if (!siteCard) throw new Error('Bare URL did not render compact link card');

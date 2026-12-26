@@ -602,7 +602,7 @@
       const hostEl = document.createElement('div');
       hostEl.className = 'md-embed-host';
       hostEl.setAttribute('translate', 'no');
-      hostEl.textContent = isVideo ? `${parsed.host} · Click to play` : `${parsed.host} · External site`;
+      hostEl.textContent = isVideo ? `${parsed.host} · Video` : `${parsed.host} · External site`;
       meta.append(titleEl, hostEl);
 
       const actions = document.createElement('div');
@@ -611,7 +611,7 @@
       const expandBtn = document.createElement('button');
       expandBtn.type = 'button';
       expandBtn.className = 'md-embed-btn md-embed-expand-btn';
-      expandBtn.hidden = true;
+      expandBtn.hidden = !isVideo;
       expandBtn.setAttribute('aria-pressed', 'false');
       expandBtn.textContent = '⤢ Full Screen';
       const setExpanded = (on) => {
@@ -633,45 +633,56 @@
       openLink.rel = 'noopener noreferrer';
       openLink.textContent = 'Open ↗';
 
-      const loadLabel = isVideo ? '▶ Play' : '▶ Load';
+      const body = document.createElement('div');
+      body.className = 'md-embed-body';
+      body.hidden = !isVideo;
+
+      const mountFrame = () => {
+        const iframe = document.createElement('iframe');
+        iframe.className = 'md-embed-frame';
+        iframe.src = parsed.embedUrl;
+        iframe.title = parsed.title;
+        iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups');
+        // YouTube rejects no-referrer embeds with Error 153; send origin only.
+        iframe.setAttribute('referrerpolicy', isYouTube ? 'strict-origin-when-cross-origin' : 'no-referrer');
+        if (isYouTube || isVideo) {
+          iframe.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share');
+          iframe.setAttribute('allowfullscreen', '');
+        }
+        iframe.setAttribute('loading', 'lazy');
+        iframe.style.height = `${parsed.height}px`;
+        body.hidden = false;
+        body.replaceChildren(iframe);
+      };
+
+      if (isVideo) {
+        actions.append(expandBtn, openLink);
+        head.append(meta, actions);
+        mountFrame();
+        card.append(head, body);
+        return card;
+      }
+
       const toggleBtn = document.createElement('button');
       toggleBtn.type = 'button';
       toggleBtn.className = 'md-embed-btn is-primary md-embed-run-btn';
-      toggleBtn.textContent = loadLabel;
-      toggleBtn.title = isVideo ? 'Click to play video' : 'External site — clicking Load connects to this site';
+      toggleBtn.textContent = '▶ Load';
+      toggleBtn.title = 'External site — clicking Load connects to this site';
 
       actions.append(expandBtn, openLink, toggleBtn);
       head.append(meta, actions);
-
-      const body = document.createElement('div');
-      body.className = 'md-embed-body';
-      body.hidden = true;
 
       let loaded = false;
       const setLoaded = (on) => {
         loaded = on;
         if (on) {
-          const iframe = document.createElement('iframe');
-          iframe.className = 'md-embed-frame';
-          iframe.src = parsed.embedUrl;
-          iframe.title = parsed.title;
-          iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups');
-          // YouTube rejects no-referrer embeds with Error 153; send origin only.
-          iframe.setAttribute('referrerpolicy', isYouTube ? 'strict-origin-when-cross-origin' : 'no-referrer');
-          if (isYouTube || isVideo) {
-            iframe.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share');
-            iframe.setAttribute('allowfullscreen', '');
-          }
-          iframe.setAttribute('loading', 'lazy');
-          iframe.style.height = `${parsed.height}px`;
-          body.hidden = false;
-          body.replaceChildren(iframe);
+          mountFrame();
           toggleBtn.textContent = 'Close';
           expandBtn.hidden = false;
         } else {
           setExpanded(false);
           expandBtn.hidden = true;
-          toggleBtn.textContent = loadLabel;
+          toggleBtn.textContent = '▶ Load';
           body.hidden = true;
           body.replaceChildren();
         }
