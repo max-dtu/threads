@@ -72,16 +72,16 @@
   function addPendingInlineFile(file, drawingData = null) {
     if (!hooks || !file) return null;
     const { createId, classifyFile } = window.ThreadsDomain;
-    const kind = classifyFile(file) || 'image';
+    const kind = classifyFile(file) || 'file';
     const item = {
       id: createId(),
       file,
-      name: file.name || `drawing-${Date.now()}.png`,
-      mime: file.type || 'image/png',
+      name: file.name || (kind === 'image' ? `drawing-${Date.now()}.png` : `file-${Date.now()}`),
+      mime: file.type || (kind === 'image' ? 'image/png' : 'application/octet-stream'),
       size: file.size || 0,
       kind,
       inline: true,
-      previewUrl: kind === 'image' ? URL.createObjectURL(file) : null,
+      previewUrl: URL.createObjectURL(file),
       drawingData: drawingData || file._drawingData || null,
     };
     pendingAttachments.push(item);
@@ -93,9 +93,9 @@
     if (!meta || !meta.id || !blob) return null;
     const existing = pendingAttachments.find((p) => p && p.id === meta.id);
     if (existing) return existing;
-    const kind = meta.kind || 'image';
-    const mime = meta.mime || blob.type || 'image/png';
-    const name = meta.name || 'image.png';
+    const kind = meta.kind || 'file';
+    const mime = meta.mime || blob.type || (kind === 'image' ? 'image/png' : 'application/octet-stream');
+    const name = meta.name || (kind === 'image' ? 'image.png' : 'file');
     const file = typeof File !== 'undefined' ? new File([blob], name, { type: mime }) : blob;
     const item = {
       id: meta.id,
@@ -105,7 +105,7 @@
       size: meta.size || blob.size || 0,
       kind,
       inline: true,
-      previewUrl: kind === 'image' ? URL.createObjectURL(blob) : null,
+      previewUrl: URL.createObjectURL(blob),
       drawingData: meta.drawingData || null,
     };
     pendingAttachments.push(item);

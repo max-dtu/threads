@@ -7,7 +7,7 @@
     'https://threads-zk-relay.xthreads.workers.dev';
   const DEV_FEEDBACK_FALLBACK_FP = 'f715-8b0d-5ca2';
   const DEV_FEEDBACK_NAME = 'Threads Support';
-  const APP_BUILD_VERSION = 'v369';
+  const APP_BUILD_VERSION = 'v370';
   const isFeature = (name) =>
     !(window.ThreadsConfig && typeof window.ThreadsConfig.isFeatureEnabled === 'function')
       ? true
@@ -1715,14 +1715,15 @@
     el.composerInlineMediaBar.hidden = false;
   }
 
-  async function insertInlineImagesIntoComposer(imageFiles, { toastText } = {}) {
+  async function insertInlineFilesIntoComposer(fileList, { toastText } = {}) {
     const thread = getActiveThread();
     if (!thread) {
       showToast('Select or create a thread first');
       return;
     }
     if (!el.messageInput || !window.ThreadsMediaController) return;
-    const files = Array.from(imageFiles || []).filter(Boolean);
+    const { classifyMediaByNameOrMime, formatInlineMediaMarkdown } = window.ThreadsDomain;
+    const files = Array.from(fileList || []).filter(Boolean);
     if (files.length === 0) return;
     const mdTags = [];
     for (const file of files) {
@@ -1733,21 +1734,23 @@
       const item = window.ThreadsMediaController.addPendingInlineFile(file);
       if (!item) continue;
       if (!editingMessageId) await persistDraftInlineItem(thread.id, item);
+      const mediaType = classifyMediaByNameOrMime(item.name, item.mime);
       let dimTag = '';
-      try {
-        const bmp = typeof createImageBitmap === 'function' ? await createImageBitmap(file) : null;
-        if (bmp && bmp.width && bmp.height) {
-          const w = bmp.width;
-          const h = bmp.height;
-          if (bmp.close) bmp.close();
-          const ratio = (w / h).toFixed(2).replace(/\.00$/, '');
-          dimTag = `|${w}x${h} (${ratio}:1)`;
+      if (mediaType === 'image') {
+        try {
+          const bmp = typeof createImageBitmap === 'function' ? await createImageBitmap(file) : null;
+          if (bmp && bmp.width && bmp.height) {
+            const w = bmp.width;
+            const h = bmp.height;
+            if (bmp.close) bmp.close();
+            const ratio = (w / h).toFixed(2).replace(/\.00$/, '');
+            dimTag = `|${w}x${h} (${ratio}:1)`;
+          }
+        } catch {
+          // ignore if image dimensions cannot be read
         }
-      } catch {
-        // ignore if image dimensions cannot be read
       }
-      const safeName = (item.name || 'image.png').replace(/[\[\]]/g, '');
-      mdTags.push(`![${safeName}${dimTag}](media:${item.id})`);
+      mdTags.push(formatInlineMediaMarkdown(item.name, item.id, { mediaType, dimTag }));
     }
     if (mdTags.length === 0) return;
     const cur = el.messageInput.value || '';
@@ -1762,7 +1765,7 @@
     saveComposerDraft();
     renderComposerPreview();
     updateComposerInlineMediaBar();
-    showToast(toastText || '✓ Image inserted as Markdown');
+    showToast(toastText || '✓ Inserted inline as Markdown');
     requestAnimationFrame(() => el.messageInput.focus());
   }
 
@@ -1773,15 +1776,7 @@
       addPendingFiles(files);
       return;
     }
-    const { classifyFile } = window.ThreadsDomain;
-    const imageFiles = [];
-    const otherFiles = [];
-    for (const file of files) {
-      if (classifyFile(file) === 'image') imageFiles.push(file);
-      else otherFiles.push(file);
-    }
-    if (otherFiles.length > 0) addPendingFiles(otherFiles);
-    if (imageFiles.length > 0) await insertInlineImagesIntoComposer(imageFiles, { toastText });
+    await insertInlineFilesIntoComposer(files, { toastText });
   }
 
   function openComposerDrawing() {
@@ -5714,6 +5709,12 @@
       const url = URL.createObjectURL(blob);
       renderedObjectUrls.add(url);
       return url;
+    };
+    window.__threadsResolveMediaBlob = async (mediaId) => {
+      const pending = window.ThreadsMediaController ? window.ThreadsMediaController.getPendingAttachments() : [];
+      const hit = pending.find((p) => p && p.id === mediaId);
+      if (hit && hit.file) return hit.file;
+      return window.ThreadsStorage.getMediaBlob(mediaId);
     };
 
     window.ThreadsMediaController.init({

@@ -1315,6 +1315,31 @@
     return raw.replace(new RegExp(`(a=rtpmap:${pt}\\s+opus\\/48000(?:\\/2)?)`, 'i'), `$1${eol}${fmtpLine}`);
   }
 
+  function classifyMediaByNameOrMime(name, mime, { defaultEmbed = false } = {}) {
+    const m = String(mime || '').trim().toLowerCase();
+    if (m.startsWith('image/')) return 'image';
+    if (m.startsWith('video/')) return 'video';
+    if (m.startsWith('audio/')) return 'audio';
+    if (m === 'application/pdf') return 'pdf';
+    if (m.startsWith('text/') || m === 'application/json') return 'text';
+    const clean = String(name || '').replace(/\|\s*\d+(?:\s*x\s*\d+)?(?:\s*\([^)]*\))?\s*$/i, '').trim().toLowerCase();
+    const dot = clean.lastIndexOf('.');
+    const ext = dot >= 0 ? clean.slice(dot + 1) : '';
+    if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'avif', 'bmp', 'ico'].includes(ext)) return 'image';
+    if (['mp4', 'webm', 'mov', 'm4v', 'ogv', 'mkv'].includes(ext)) return 'video';
+    if (['mp3', 'm4a', 'wav', 'ogg', 'oga', 'opus', 'aac', 'flac'].includes(ext)) return 'audio';
+    if (ext === 'pdf') return 'pdf';
+    if (['txt', 'md', 'csv', 'json', 'log', 'xml', 'yaml', 'yml'].includes(ext)) return 'text';
+    return defaultEmbed ? 'image' : 'file';
+  }
+
+  function formatInlineMediaMarkdown(name, mediaId, { mediaType = 'file', dimTag = '' } = {}) {
+    const safeName = String(name || 'file').replace(/[\[\]]/g, '');
+    if (mediaType === 'image') return `![${safeName}${dimTag}](media:${mediaId})`;
+    if (mediaType === 'video' || mediaType === 'audio') return `![${safeName}](media:${mediaId})`;
+    return `[${safeName}](media:${mediaId})`;
+  }
+
   function extractMediaIdAtCursor(text, cursorPos) {
     const str = String(text || '');
     if (!str) return null;
@@ -1399,6 +1424,8 @@
     normalizeEmbedUrl,
     parseEmbedBlock,
     parseMiniAppBlock,
+    classifyMediaByNameOrMime,
+    formatInlineMediaMarkdown,
     extractMediaIdAtCursor,
     formatMessageForTerminal,
   };

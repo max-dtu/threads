@@ -305,7 +305,29 @@ try {
     throw new Error('Website embed iframe missing no-referrer or failed to mount');
   }
 
-  ok('ThreadsUI.renderMarkdown (MD, TeX MathML, Quiz, Embeds, Mini-Apps, XSS) OK');
+  // Test inline media: video, audio, PDF, TXT
+  const mediaRoot = mkNode('div');
+  renderMarkdown(mediaRoot, '![clip.mp4](media:v1)\n\n![voice.mp3](media:a1)\n\n[spec.pdf](media:p1)\n\n[notes.txt](media:t1)');
+  const walkNodes = (n, out = []) => {
+    out.push(n);
+    for (const c of (n.children || [])) walkNodes(c, out);
+    return out;
+  };
+  const allMediaNodes = walkNodes(mediaRoot);
+  if (!allMediaNodes.some((n) => n.tag === 'video' && String(n.className || '').includes('md-media-video'))) {
+    throw new Error('Inline video failed to render');
+  }
+  if (!allMediaNodes.some((n) => n.tag === 'audio' && String(n.className || '').includes('md-media-audio'))) {
+    throw new Error('Inline audio failed to render');
+  }
+  if (!allMediaNodes.some((n) => n.tag === 'a' && n.textContent === 'Open ↗') || !allMediaNodes.some((n) => n.textContent === 'PDF')) {
+    throw new Error('Inline PDF card missing Open/PDF');
+  }
+  if (!allMediaNodes.some((n) => n.tag === 'button' && String(n.className || '').includes('md-media-txt-toggle') && n.textContent === 'Preview')) {
+    throw new Error('Inline TXT preview toggle missing');
+  }
+
+  ok('ThreadsUI.renderMarkdown (MD, TeX MathML, Quiz, Embeds, Mini-Apps, Inline Media, XSS) OK');
 } catch (err) {
   fail(`renderMarkdown unit check failed: ${err.message}`);
 }
@@ -842,6 +864,15 @@ try {
   if (D.extractMediaIdAtCursor(mdSample, mdSample.indexOf('def-456')) !== 'def-456') throw new Error('extractMediaIdAtCursor failed on second inline image');
   if (D.extractMediaIdAtCursor(mdSample, mdSample.indexOf(' and ')) !== 'abc-123') throw new Error('extractMediaIdAtCursor failed line fallback');
   if (D.extractMediaIdAtCursor(mdSample, mdSample.indexOf('Plain line')) !== null) throw new Error('extractMediaIdAtCursor should return null on last plain line');
+  if (D.classifyMediaByNameOrMime('photo.PNG', '') !== 'image') throw new Error('classifyMedia png failed');
+  if (D.classifyMediaByNameOrMime('clip.mp4', '') !== 'video') throw new Error('classifyMedia mp4 failed');
+  if (D.classifyMediaByNameOrMime('note.mp3', '') !== 'audio') throw new Error('classifyMedia mp3 failed');
+  if (D.classifyMediaByNameOrMime('spec.pdf', '') !== 'pdf') throw new Error('classifyMedia pdf failed');
+  if (D.classifyMediaByNameOrMime('readme.txt', '') !== 'text') throw new Error('classifyMedia txt failed');
+  if (D.classifyMediaByNameOrMime('archive.zip', '') !== 'file') throw new Error('classifyMedia zip failed');
+  if (D.formatInlineMediaMarkdown('photo.png', 'id1', { mediaType: 'image', dimTag: '|100x50 (2:1)' }) !== '![photo.png|100x50 (2:1)](media:id1)') throw new Error('formatInlineMediaMarkdown image failed');
+  if (D.formatInlineMediaMarkdown('clip.mp4', 'id2', { mediaType: 'video' }) !== '![clip.mp4](media:id2)') throw new Error('formatInlineMediaMarkdown video failed');
+  if (D.formatInlineMediaMarkdown('spec.pdf', 'id3', { mediaType: 'pdf' }) !== '[spec.pdf](media:id3)') throw new Error('formatInlineMediaMarkdown pdf failed');
 
   ok('ThreadsDomain headless logic checks OK (zero DOM required)');
 } catch (err) {

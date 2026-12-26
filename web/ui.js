@@ -291,8 +291,183 @@
       return math;
     }
 
+    const resolveMediaKind = (rawLabel, isEmbed) => {
+      if (typeof window !== 'undefined' && window.ThreadsDomain && window.ThreadsDomain.classifyMediaByNameOrMime) {
+        return window.ThreadsDomain.classifyMediaByNameOrMime(rawLabel, '', { defaultEmbed: isEmbed });
+      }
+      const clean = String(rawLabel || '').replace(/\|\s*\d+(?:\s*x\s*\d+)?(?:\s*\([^)]*\))?\s*$/i, '').trim().toLowerCase();
+      const dot = clean.lastIndexOf('.');
+      const ext = dot >= 0 ? clean.slice(dot + 1) : '';
+      if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'avif', 'bmp', 'ico'].includes(ext)) return 'image';
+      if (['mp4', 'webm', 'mov', 'm4v', 'ogv', 'mkv'].includes(ext)) return 'video';
+      if (['mp3', 'm4a', 'wav', 'ogg', 'oga', 'opus', 'aac', 'flac'].includes(ext)) return 'audio';
+      if (ext === 'pdf') return 'pdf';
+      if (['txt', 'md', 'csv', 'json', 'log', 'xml', 'yaml', 'yml'].includes(ext)) return 'text';
+      return isEmbed ? 'image' : 'file';
+    };
+
+    const resolveMediaUrlAsync = (mediaId, apply) => {
+      if (typeof window !== 'undefined' && typeof window.__threadsResolveMedia === 'function') {
+        Promise.resolve(window.__threadsResolveMedia(mediaId))
+          .then((resolved) => { if (resolved) apply(resolved); })
+          .catch(() => {});
+      } else if (typeof window !== 'undefined' && window.ThreadsStorage && window.ThreadsStorage.getMediaBlob) {
+        window.ThreadsStorage.getMediaBlob(mediaId)
+          .then((blob) => { if (blob) apply(URL.createObjectURL(blob)); })
+          .catch(() => {});
+      }
+    };
+
+    const resolveMediaBlobAsync = () => {
+      if (typeof window !== 'undefined' && typeof window.__threadsResolveMediaBlob === 'function') {
+        return (mediaId) => Promise.resolve(window.__threadsResolveMediaBlob(mediaId));
+      }
+      if (typeof window !== 'undefined' && window.ThreadsStorage && window.ThreadsStorage.getMediaBlob) {
+        return (mediaId) => window.ThreadsStorage.getMediaBlob(mediaId);
+      }
+      return null;
+    };
+
+    const buildInlineMediaNode = (rawLabel, mediaId, isEmbed) => {
+      const cleanName = String(rawLabel || '').replace(/\|\s*\d+(?:\s*x\s*\d+)?(?:\s*\([^)]*\))?\s*$/i, '').trim() || 'file';
+      const kind = resolveMediaKind(rawLabel, isEmbed);
+      if (kind === 'image') {
+        const img = document.createElement('img');
+        img.className = 'md-img';
+        const dimMatch = String(rawLabel || '').match(/\|\s*(\d+)(?:\s*x\s*(\d+))?(?:\s*\([^)]*\))?\s*$/i);
+        if (dimMatch && dimMatch[1]) {
+          img.style.width = `${dimMatch[1]}px`;
+          img.style.height = 'auto';
+          img.style.maxHeight = 'none';
+        }
+        img.alt = cleanName;
+        img.loading = 'lazy';
+        img.dataset.mediaId = mediaId;
+        resolveMediaUrlAsync(mediaId, (resolved) => { img.src = resolved; });
+        return img;
+      }
+      if (kind === 'video') {
+        const wrap = document.createElement('span');
+        wrap.className = 'md-media-block md-media-video-wrap';
+        const video = document.createElement('video');
+        video.className = 'md-media-video';
+        video.controls = true;
+        video.playsInline = true;
+        video.preload = 'metadata';
+        video.dataset.mediaId = mediaId;
+        resolveMediaUrlAsync(mediaId, (resolved) => { video.src = resolved; });
+        wrap.appendChild(video);
+        return wrap;
+      }
+      if (kind === 'audio') {
+        const wrap = document.createElement('span');
+        wrap.className = 'md-media-block md-media-audio-wrap';
+        const lbl = document.createElement('span');
+        lbl.className = 'md-media-audio-label';
+        lbl.textContent = `🔊 ${cleanName}`;
+        const audio = document.createElement('audio');
+        audio.className = 'md-media-audio';
+        audio.controls = true;
+        audio.preload = 'metadata';
+        audio.dataset.mediaId = mediaId;
+        resolveMediaUrlAsync(mediaId, (resolved) => { audio.src = resolved; });
+        wrap.append(lbl, audio);
+        return wrap;
+      }
+      const card = document.createElement('span');
+      card.className = 'md-media-block md-media-file-card';
+      card.dataset.mediaId = mediaId;
+      const top = document.createElement('span');
+      top.className = 'md-media-file-row';
+      const dot = cleanName.lastIndexOf('.');
+      const extBadge = dot >= 0 ? cleanName.slice(dot + 1).toUpperCase().slice(0, 6) : '';
+      const badge = document.createElement('span');
+      badge.className = 'md-media-badge';
+      badge.textContent = kind === 'pdf' ? 'PDF' : kind === 'text' ? (extBadge || 'TXT') : (extBadge || 'FILE');
+      const nameEl = document.createElement('span');
+      nameEl.className = 'md-media-file-name';
+      nameEl.textContent = cleanName;
+      const actions = document.createElement('span');
+      actions.className = 'md-media-actions';
+
+      const wireHref = (link) => {
+        resolveMediaUrlAsync(mediaId, (resolved) => { link.href = resolved; });
+      };
+      if (kind === 'pdf') {
+        const openA = document.createElement('a');
+        openA.className = 'md-media-btn';
+        openA.target = '_blank';
+        openA.rel = 'noopener noreferrer';
+        openA.textContent = 'Open ↗';
+        wireHref(openA);
+        const saveA = document.createElement('a');
+        saveA.className = 'md-media-btn';
+        saveA.download = cleanName;
+        saveA.textContent = '↓ Save';
+        wireHref(saveA);
+        actions.append(openA, saveA);
+        top.append(badge, nameEl, actions);
+        card.appendChild(top);
+        return card;
+      }
+      if (kind === 'text') {
+        const previewPre = document.createElement('pre');
+        previewPre.className = 'md-media-txt-preview';
+        previewPre.hidden = true;
+        let loaded = false;
+        const toggleBtn = document.createElement('button');
+        toggleBtn.type = 'button';
+        toggleBtn.className = 'md-media-btn md-media-txt-toggle';
+        toggleBtn.textContent = 'Preview';
+        toggleBtn.addEventListener('click', () => {
+          if (!previewPre.hidden) {
+            previewPre.hidden = true;
+            toggleBtn.textContent = 'Preview';
+            return;
+          }
+          previewPre.hidden = false;
+          toggleBtn.textContent = 'Hide';
+          if (loaded) return;
+          loaded = true;
+          const getBlob = resolveMediaBlobAsync();
+          if (!getBlob) {
+            previewPre.textContent = '[Preview unavailable]';
+            return;
+          }
+          previewPre.textContent = 'Loading…';
+          getBlob(mediaId)
+            .then((blob) => (blob && blob.text ? blob.text() : ''))
+            .then((txt) => {
+              const str = String(txt || '');
+              previewPre.textContent = str.length > 50000 ? `${str.slice(0, 50000)}\n… [truncated]` : str;
+            })
+            .catch(() => {
+              previewPre.textContent = '[Could not load file]';
+            });
+        });
+        const saveA = document.createElement('a');
+        saveA.className = 'md-media-btn';
+        saveA.download = cleanName;
+        saveA.textContent = '↓ Save';
+        wireHref(saveA);
+        actions.append(toggleBtn, saveA);
+        top.append(badge, nameEl, actions);
+        card.append(top, previewPre);
+        return card;
+      }
+      const dlA = document.createElement('a');
+      dlA.className = 'md-media-btn';
+      dlA.download = cleanName;
+      dlA.textContent = '↓ Download';
+      wireHref(dlA);
+      actions.appendChild(dlA);
+      top.append(badge, nameEl, actions);
+      card.appendChild(top);
+      return card;
+    };
+
     const inlineRe =
-      /(\$\$[^$]+\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?!\s)[^$\n]+?(?<!\s)\$|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*[^*\n]+\*|`[^`\n]+`|\[\[[^\]\n]+\]\]|!\[[^\]\n]*\]\((?:https?:\/\/|media:)[^\s)]+\)|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<]+|(?<![\p{L}\p{N}_])#[\p{L}][\p{L}\p{N}_-]{1,30}(?![\p{L}\p{N}_-]))/gu;
+      /(\$\$[^$]+\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?!\s)[^$\n]+?(?<!\s)\$|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*[^*\n]+\*|`[^`\n]+`|\[\[[^\]\n]+\]\]|!\[[^\]\n]*\]\((?:https?:\/\/|media:)[^\s)]+\)|\[[^\]\n]+\]\((?:https?:\/\/|media:)[^\s)]+\)|https?:\/\/[^\s<]+|(?<![\p{L}\p{N}_])#[\p{L}][\p{L}\p{N}_-]{1,30}(?![\p{L}\p{N}_-]))/gu;
     function appendInline(parent, str) {
       const re = new RegExp(inlineRe.source, 'gu');
       let last = 0;
@@ -341,41 +516,37 @@
           const sep = tok.indexOf('](');
           const rawAlt = tok.slice(2, sep);
           const url = tok.slice(sep + 2, -1);
-          const img = document.createElement('img');
-          img.className = 'md-img';
-          const dimMatch = rawAlt.match(/\|\s*(\d+)(?:\s*x\s*(\d+))?(?:\s*\([^)]*\))?\s*$/i);
-          if (dimMatch && dimMatch[1]) {
-            img.style.width = `${dimMatch[1]}px`;
-            img.style.height = 'auto';
-            img.style.maxHeight = 'none';
-          }
-          img.alt = rawAlt.replace(/\|\s*\d+(?:\s*x\s*\d+)?(?:\s*\([^)]*\))?\s*$/i, '').trim();
-          img.loading = 'lazy';
           if (url.startsWith('media:')) {
-            const mediaId = url.slice(6);
-            img.dataset.mediaId = mediaId;
-            if (typeof window !== 'undefined' && typeof window.__threadsResolveMedia === 'function') {
-              Promise.resolve(window.__threadsResolveMedia(mediaId))
-                .then((resolved) => { if (resolved) img.src = resolved; })
-                .catch(() => {});
-            } else if (typeof window !== 'undefined' && window.ThreadsStorage && window.ThreadsStorage.getMediaBlob) {
-              window.ThreadsStorage.getMediaBlob(mediaId)
-                .then((blob) => { if (blob) img.src = URL.createObjectURL(blob); })
-                .catch(() => {});
-            }
+            parent.appendChild(buildInlineMediaNode(rawAlt, url.slice(6), true));
           } else {
+            const img = document.createElement('img');
+            img.className = 'md-img';
+            const dimMatch = rawAlt.match(/\|\s*(\d+)(?:\s*x\s*(\d+))?(?:\s*\([^)]*\))?\s*$/i);
+            if (dimMatch && dimMatch[1]) {
+              img.style.width = `${dimMatch[1]}px`;
+              img.style.height = 'auto';
+              img.style.maxHeight = 'none';
+            }
+            img.alt = rawAlt.replace(/\|\s*\d+(?:\s*x\s*\d+)?(?:\s*\([^)]*\))?\s*$/i, '').trim();
+            img.loading = 'lazy';
             img.src = url;
             img.referrerPolicy = 'no-referrer';
+            parent.appendChild(img);
           }
-          parent.appendChild(img);
         } else if (tok.startsWith('[')) {
           const sep = tok.indexOf('](');
-          const a = document.createElement('a');
-          a.textContent = tok.slice(1, sep);
-          a.href = tok.slice(sep + 2, -1);
-          a.target = '_blank';
-          a.rel = 'noopener noreferrer';
-          parent.appendChild(a);
+          const linkLabel = tok.slice(1, sep);
+          const linkUrl = tok.slice(sep + 2, -1);
+          if (linkUrl.startsWith('media:')) {
+            parent.appendChild(buildInlineMediaNode(linkLabel, linkUrl.slice(6), false));
+          } else {
+            const a = document.createElement('a');
+            a.textContent = linkLabel;
+            a.href = linkUrl;
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            parent.appendChild(a);
+          }
         } else {
           const a = document.createElement('a');
           a.href = tok;

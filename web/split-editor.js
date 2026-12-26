@@ -267,7 +267,7 @@
 
   async function insertSplitPaneFiles(fileList, thread, targetMsg, taEl, { toastText } = {}) {
     if (!hooks) return;
-    const { createId, classifyFile } = window.ThreadsDomain;
+    const { createId, classifyFile, classifyMediaByNameOrMime, formatInlineMediaMarkdown } = window.ThreadsDomain;
     const maxBytes = 50 * 1024 * 1024;
     const files = Array.from(fileList || []).filter(Boolean);
     if (files.length === 0) return;
@@ -301,11 +301,13 @@
     }
     if (!Array.isArray(realMsg.attachments)) realMsg.attachments = [];
     const mdTags = [];
-    let addedOther = false;
     for (const file of validFiles) {
       const kind = classifyFile ? classifyFile(file) : (file.type && file.type.startsWith('image/') ? 'image' : 'file');
       const attId = createId();
-      const isImg = kind === 'image';
+      const mediaType = classifyMediaByNameOrMime
+        ? classifyMediaByNameOrMime(file.name, file.type)
+        : (kind === 'image' ? 'image' : 'file');
+      const isImg = mediaType === 'image';
       const ext = isImg ? (file.type.split('/')[1] || 'png').replace(/[^a-z0-9]/gi, '') : '';
       const name = file.name || (isImg ? `image-${Date.now()}.${ext}` : `file-${Date.now()}`);
       const meta = {
@@ -314,12 +316,12 @@
         mime: file.type || (isImg ? 'image/png' : 'application/octet-stream'),
         size: file.size || 0,
         kind,
-        inline: isImg,
+        inline: true,
       };
       await window.ThreadsStorage.saveMedia(meta, file);
       realMsg.attachments.push(meta);
+      let dimTag = '';
       if (isImg) {
-        let dimTag = '';
         try {
           const bmp = typeof createImageBitmap === 'function' ? await createImageBitmap(file) : null;
           if (bmp && bmp.width && bmp.height) {
@@ -332,10 +334,11 @@
         } catch {
           // ignore if image dimensions cannot be read
         }
-        mdTags.push(`![${name.replace(/[\[\]]/g, '')}${dimTag}](media:${attId})`);
-      } else {
-        addedOther = true;
       }
+      const tag = formatInlineMediaMarkdown
+        ? formatInlineMediaMarkdown(name, attId, { mediaType, dimTag })
+        : (isImg ? `![${name.replace(/[\[\]]/g, '')}${dimTag}](media:${attId})` : `[${name.replace(/[\[\]]/g, '')}](media:${attId})`);
+      mdTags.push(tag);
     }
     if (mdTags.length > 0) {
       const insertText = mdTags.join('\n');
@@ -353,9 +356,8 @@
     hooks.renderThreadList();
     hooks.updateThreadTabUI(thread);
     hooks.renderMessages(thread, { scrollToBottom: false });
-    if (addedOther) renderSplitEditorPane(thread);
-    else if (refreshSplitInlineMediaBar) refreshSplitInlineMediaBar();
-    hooks.showToast(toastText || '✓ Inserted into node');
+    if (refreshSplitInlineMediaBar) refreshSplitInlineMediaBar();
+    hooks.showToast(toastText || '✓ Inserted inline as Markdown');
     if (taEl) requestAnimationFrame(() => taEl.focus());
   }
 

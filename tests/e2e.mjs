@@ -1129,9 +1129,29 @@ try {
   await alice.click('#drawing-close-btn');
   await alice.waitFor(`document.getElementById('drawing-modal').hidden`, 5000, 'drawing modal closed after reload check');
 
+  // Expanded composer attaching .txt and .pdf inserts inline between paragraphs (no top chip)
+  await alice.evalJs(`(() => {
+    const ta = document.getElementById('message-input');
+    ta.value += '\\nParagraph before\\n';
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+    const fTxt = new File(['Hello inline text 4242'], 'readme.txt', { type: 'text/plain' });
+    const fPdf = new File(['%PDF-1.4 mock'], 'guide.pdf', { type: 'application/pdf' });
+    const dt = new DataTransfer();
+    dt.items.add(fTxt);
+    dt.items.add(fPdf);
+    const inp = document.getElementById('attach-file-input');
+    inp.files = dt.files;
+    inp.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await alice.waitFor(`document.getElementById('message-input').value.includes('[readme.txt](media:') && document.getElementById('message-input').value.includes('[guide.pdf](media:')`, 5000, 'expanded composer inserted txt and pdf inline');
+  await alice.waitFor(`document.getElementById('pending-attachments').hidden`, 5000, 'no top chip clutter for inline txt/pdf');
+
   await alice.click('#send-btn');
   await alice.waitFor(`!document.getElementById('thread-view').classList.contains('composer-expanded')`, 5000, 'composer auto-collapsed after send');
   await alice.waitFor(`Boolean(document.querySelector('#messages-list .md-inline-media-wrap .attachment-edit-drawing-btn'))`, 5000, 'rendered inline drawing has Edit button');
+  await alice.waitFor(`document.querySelectorAll('#messages-list .md-media-file-card').length >= 2 && Boolean(document.querySelector('#messages-list .md-media-txt-toggle'))`, 5000, 'rendered inline txt and pdf cards');
+  await alice.click('#messages-list .md-media-txt-toggle');
+  await alice.waitFor(`Boolean(document.querySelector('#messages-list .md-media-txt-preview:not([hidden])')) && document.querySelector('#messages-list .md-media-txt-preview').textContent.includes('4242')`, 5000, 'inline txt preview loads file contents');
 
   // 13b. Open Whiteboard via /draw, use Arrow + Text tools, send, and re-edit posted drawing
   await alice.fill('#message-input', '/draw');
@@ -1419,12 +1439,13 @@ try {
     const ctx = c.getContext('2d');
     ctx.fillStyle = '#3b82f6'; ctx.fillRect(0, 0, 180, 120);
     const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
-    const f = new File([blob], 'upload.png', { type: 'image/png' });
-    const dt = new DataTransfer(); dt.items.add(f);
+    const fImg = new File([blob], 'upload.png', { type: 'image/png' });
+    const fTxt = new File(['Split inline doc'], 'notes.txt', { type: 'text/plain' });
+    const dt = new DataTransfer(); dt.items.add(fImg); dt.items.add(fTxt);
     window.__splitInsertInput.files = dt.files;
     window.__splitInsertInput.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
-  await alice.waitFor(`document.querySelector('#split-editor-pane .docs-inline-editor').value.includes('![upload.png|180x120 (1.50:1)](media:')`, 5000, 'split editor /insert uploaded PNG inline');
+  await alice.waitFor(`document.querySelector('#split-editor-pane .docs-inline-editor').value.includes('![upload.png|180x120 (1.50:1)](media:') && document.querySelector('#split-editor-pane .docs-inline-editor').value.includes('[notes.txt](media:')`, 5000, 'split editor /insert uploaded PNG and TXT inline');
   ok('16. Desktop Split Editor "/" Slash Menu (/table, /draw & /insert inline) OK');
 
   // 17. WebRTC Unified Plan Bidirectional Audio SDP Check (sendrecv + Opus tuning on both sides)

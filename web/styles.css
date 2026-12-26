@@ -6698,3 +6698,133 @@ body.embed-fullscreen-open {
 .md-inline-media-wrap .md-img {
   cursor: zoom-in;
 }
+
+/* Inline Non-Image Media Blocks (video, audio, PDF, TXT, files) */
+.md-media-block {
+  display: block;
+  margin: 8px 0;
+  max-width: 100%;
+}
+
+.md-media-video {
+  display: block;
+  width: 100%;
+  max-width: 560px;
+  max-height: 360px;
+  border-radius: 10px;
+  background: #000;
+}
+
+.md-media-audio-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  max-width: 420px;
+}
+
+.md-media-audio-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.md-media-audio {
+  width: 100%;
+  height: 36px;
+}
+
+.md-media-file-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  max-width: 520px;
+}
+
+.md-media-file-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.md-media-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--accent-soft, rgba(16, 185, 129, 0.16));
+  color: var(--accent);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  flex-shrink: 0;
+}
+
+.md-media-file-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.md-media-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.md-media-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface, var(--bg-panel));
+  color: var(--text-primary);
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.md-media-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.md-media-txt-preview {
+  margin: 0;
+  padding: 8px 10px;
+  max-height: 240px;
+  overflow: auto;
+  border-radius: 8px;
+  background: var(--bg-surface, var(--bg-panel));
+  border: 1px solid var(--border);
+  font-size: 0.76rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text-primary);
+}
+
+.md-media-txt-preview[hidden] {
+  display: none;
+}
