@@ -753,7 +753,7 @@
       pendingOfferSdp = offer.sdp;
       callState = 'incoming';
       updateOverlay();
-      startRingtone('incoming');
+      if (!thread.muted) startRingtone('incoming');
 
       pollTimer = setInterval(async () => {
         if (callState !== 'incoming' && callState !== 'connecting' && callState !== 'active') return;

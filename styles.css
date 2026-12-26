@@ -426,6 +426,18 @@ body:has(> #app) > .app {
   display: inline-flex;
 }
 
+.mute-indicator {
+  color: var(--text-muted);
+  flex-shrink: 0;
+  display: inline-flex;
+  opacity: 0.85;
+}
+
+.unread-badge.is-muted {
+  background: var(--text-muted);
+  opacity: 0.72;
+}
+
 /* Main Chat Pane */
 .chat-pane {
   flex: 1;

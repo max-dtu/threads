@@ -7,7 +7,7 @@
     'https://threads-zk-relay.xthreads.workers.dev';
   const DEV_FEEDBACK_FALLBACK_FP = 'f715-8b0d-5ca2';
   const DEV_FEEDBACK_NAME = 'Threads Support';
-  const APP_BUILD_VERSION = 'v341';
+  const APP_BUILD_VERSION = 'v342';
   const MAX_CAPTURED_JS_ERRORS = 3;
   const recentJsErrors = [];
 
@@ -316,6 +316,8 @@
     collabCancelBtn: document.getElementById('collab-cancel-btn'),
     menuAddCollabBtn: document.getElementById('menu-add-collab-btn'),
     menuAddCollabLabel: document.getElementById('menu-add-collab-label'),
+    muteThreadBtn: document.getElementById('mute-thread-btn'),
+    muteThreadLabel: document.getElementById('mute-thread-label'),
     addContactForm: document.getElementById('add-contact-form'),
     contactNameInput: document.getElementById('contact-name-input'),
     contactIdInput: document.getElementById('contact-id-input'),
@@ -1512,9 +1514,19 @@
         badges.appendChild(pin);
       }
 
+      if (thread.muted) {
+        const muteEl = document.createElement('span');
+        muteEl.className = 'mute-indicator';
+        muteEl.title = 'Notifications muted';
+        muteEl.setAttribute('aria-label', 'Notifications muted');
+        muteEl.innerHTML =
+          '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/><path d="M18 8a6 6 0 0 0-9.33-5"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+        badges.appendChild(muteEl);
+      }
+
       if (thread.unreadCount > 0) {
         const ub = document.createElement('span');
-        ub.className = 'unread-badge';
+        ub.className = `unread-badge${thread.muted ? ' is-muted' : ''}`;
         ub.textContent = thread.unreadCount > 99 ? '99+' : String(thread.unreadCount);
         ub.setAttribute('aria-label', `${thread.unreadCount} unread`);
         badges.appendChild(ub);
@@ -1655,6 +1667,9 @@
       if (el.menuAddCollabLabel) {
         el.menuAddCollabLabel.textContent = thread.isGroup ? 'People & Access' : 'Add People';
       }
+    }
+    if (el.muteThreadLabel) {
+      el.muteThreadLabel.textContent = thread.muted ? 'Unmute notifications' : 'Mute notifications';
     }
     const passMenuItem = el.threadMenu.querySelector('[data-action="pass-thread"]');
     if (passMenuItem) passMenuItem.hidden = !thread.verifiable;
@@ -6979,9 +6994,43 @@
   }
 
   // ---------- Zero-Knowledge Live Sync & Notifications ----------
+  function syncMutedChannelsToPushCache() {
+    if (typeof caches === 'undefined') return;
+    const mutedIds = (state.threads || [])
+      .filter((th) => th && th.muted && th.sync && th.sync.channelId)
+      .map((th) => String(th.sync.channelId).toLowerCase());
+    caches
+      .open('threads-push-meta')
+      .then((cache) =>
+        cache.put(
+          '/__muted_channels__',
+          new Response(JSON.stringify(mutedIds), {
+            headers: { 'Content-Type': 'application/json' },
+          })
+        )
+      )
+      .catch(() => {});
+  }
+
+  async function toggleMuteActiveThread() {
+    const thread = getActiveThread();
+    if (!thread) return;
+    thread.muted = !thread.muted;
+    await persistState();
+    syncMutedChannelsToPushCache();
+    updateDocumentTitleUnread();
+    renderThreadList();
+    renderActiveThread();
+    showToast(
+      thread.muted
+        ? '🔕 Notifications muted for this thread'
+        : '🔔 Notifications unmuted for this thread'
+    );
+  }
+
   function updateDocumentTitleUnread() {
     const totalUnread = (state.threads || []).reduce(
-      (sum, th) => sum + (Number(th.unreadCount) || 0),
+      (sum, th) => sum + (th && !th.muted ? Number(th.unreadCount) || 0 : 0),
       0
     );
     const baseTitle = `${t('appTitle')} — Local Private Notes`;
@@ -6995,6 +7044,7 @@
   }
 
   function notifyIncomingReply(thread, addedMessages) {
+    if (!thread || thread.muted) return;
     const last = addedMessages[addedMessages.length - 1];
     const sender = last && last.author ? last.author.name : thread.title;
     const body = last ? getMessagePreviewText(last) : 'New verified message';
@@ -7202,6 +7252,7 @@
               if (Array.isArray(pullRes.bundle.thread.groupMemberFps)) {
                 nextThread.groupMemberFps = pullRes.bundle.thread.groupMemberFps;
               }
+              if (already.muted) nextThread.muted = true;
               state.threads = state.threads.map((t) => (t.id === nextThread.id ? nextThread : t));
               if (state.activeThreadId === nextThread.id) {
                 renderActiveThread({ scrollToBottom: true });
@@ -7445,6 +7496,7 @@
                 : prevUnread + mergedCheck.addedCount;
 
             mergedCheck.thread.unreadCount = nextUnread;
+            if (thread.muted) mergedCheck.thread.muted = true;
             if (res.bundle.thread && res.bundle.thread.introMeta) {
               mergedCheck.thread.introMeta = {
                 ...(mergedCheck.thread.introMeta || {}),
@@ -7466,7 +7518,7 @@
             anyChanged = true;
             if (thread.id === state.activeThreadId) activeUpdated = true;
 
-            if (mergedCheck.addedCount > 0) {
+            if (mergedCheck.addedCount > 0 && !mergedCheck.thread.muted) {
               const addedMsgs = mergedCheck.thread.messages.slice(-mergedCheck.addedCount);
               if (!isOpenAndVisible) {
                 notifyIncomingReply(mergedCheck.thread, addedMsgs);
@@ -8093,6 +8145,7 @@
       el.unlockInput.value = '';
       render();
       updateDocumentTitleUnread();
+      syncMutedChannelsToPushCache();
       restartSyncPolling();
       if (state.activeThreadId && getActiveThread()) {
         el.app.setAttribute('data-view', 'chat');
@@ -8142,6 +8195,7 @@
       window.history.replaceState({}, '', window.location.pathname + window.location.search);
     }
     render();
+    syncMutedChannelsToPushCache();
     showToast('All local data erased');
   }
 
@@ -8846,6 +8900,7 @@
       closeDropdowns();
       const action = item.dataset.action;
       if (action === 'add-collab') openCollabDialog();
+      if (action === 'toggle-mute-thread') toggleMuteActiveThread();
       if (action === 'rename-thread') openModal('rename');
       if (action === 'export-thread') exportActiveThreadMarkdown();
       if (action === 'export-html') handleEasyShareHtml();
@@ -9820,6 +9875,7 @@
       }
       render();
       updateDocumentTitleUnread();
+      syncMutedChannelsToPushCache();
       restartSyncPolling();
       if (state.activeThreadId && getActiveThread()) {
         el.app.setAttribute('data-view', 'chat');

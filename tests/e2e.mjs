@@ -877,6 +877,23 @@ try {
   await alice.evalJs(`document.getElementById('collab-dialog')?.close()`);
   ok(`9. Member Leave Group OK (Bob ${bobFp} left & removed from active roster)`);
 
+  // 10. Mute / Unmute Thread Notifications (on Alice's active Council thread)
+  const muteStartLabel = await alice.evalJs(`document.getElementById('mute-thread-label')?.textContent?.trim()`);
+  if (muteStartLabel !== 'Mute notifications') fail(`Expected "Mute notifications", got "${muteStartLabel}"`);
+  await alice.click('#mute-thread-btn');
+  await alice.waitFor(
+    `document.getElementById('mute-thread-label')?.textContent?.trim() === 'Unmute notifications' && Boolean(document.querySelector('#thread-list .mute-indicator'))`,
+    5000,
+    'thread muted state and icon'
+  );
+  await alice.click('#mute-thread-btn');
+  await alice.waitFor(
+    `document.getElementById('mute-thread-label')?.textContent?.trim() === 'Mute notifications' && !document.querySelector('#thread-list .mute-indicator')`,
+    5000,
+    'thread unmuted state and icon removed'
+  );
+  ok('10. Mute / Unmute thread notifications OK');
+
   // Verify zero uncaught page exceptions across all 4 browser contexts
   const allErrors = [
     ...alice.errors.map((e) => `Alice: ${e}`),

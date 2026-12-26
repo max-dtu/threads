@@ -1,4 +1,4 @@
-const CACHE_NAME = 'threads-pwa-v341';
+const CACHE_NAME = 'threads-pwa-v342';
 const PUSH_META_CACHE = 'threads-push-meta';
 const ASSETS = [
   './',
@@ -101,8 +101,20 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     (async () => {
       let hint = null;
+      let mutedChannels = [];
       try {
         const metaCache = await caches.open(PUSH_META_CACHE);
+        try {
+          const mutedRes = await metaCache.match('/__muted_channels__');
+          if (mutedRes) {
+            const parsedMuted = await mutedRes.json();
+            if (Array.isArray(parsedMuted)) {
+              mutedChannels = parsedMuted.map((id) => String(id || '').toLowerCase()).filter(Boolean);
+            }
+          }
+        } catch {
+          // ignore
+        }
         const metaRes = await metaCache.match('/__push_meta__');
         if (metaRes) {
           const meta = await metaRes.json();
@@ -131,6 +143,10 @@ self.addEventListener('push', (event) => {
         // always fall through to showNotification (required by iOS Safari)
       }
 
+      const isMutedChannel = Boolean(
+        hint && hint.channelId && mutedChannels.includes(String(hint.channelId).toLowerCase())
+      );
+
       if (hint && hint.kind === 'call') {
         const ch = encodeURIComponent(hint.channelId || '');
         await self.registration.showNotification('📞 Incoming audio call', {
@@ -138,9 +154,10 @@ self.addEventListener('push', (event) => {
           icon: './icon.svg',
           badge: './icon.svg',
           tag: 'threads-call',
-          renotify: true,
-          requireInteraction: true,
-          vibrate: [300, 150, 300, 150, 300],
+          silent: isMutedChannel,
+          renotify: !isMutedChannel,
+          requireInteraction: !isMutedChannel,
+          ...(isMutedChannel ? {} : { vibrate: [300, 150, 300, 150, 300] }),
           data: {
             url: `./index.html?action=call&channel=${ch}`,
             kind: 'call',
@@ -153,7 +170,8 @@ self.addEventListener('push', (event) => {
           icon: './icon.svg',
           badge: './icon.svg',
           tag: 'threads-msg',
-          renotify: true,
+          silent: isMutedChannel,
+          renotify: !isMutedChannel,
           data: { url: './index.html', kind: 'message' },
         });
       }
