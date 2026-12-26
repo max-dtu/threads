@@ -1146,6 +1146,126 @@
       }
     }
 
+    // ---------- Profile, Thread Creation, Editing & Invite Links ----------
+    async function setIdentityProfile({ displayName, role } = {}) {
+      let ident = await ensureIdentity();
+      const cleanName = String(displayName ?? '').trim().slice(0, 40);
+      const cleanRole = String(role ?? '').trim().slice(0, 40);
+      if (cleanName) {
+        ident = { ...ident, displayName: cleanName, nameConfirmed: true, role: cleanRole };
+      } else {
+        ident = { ...ident, displayName: ident.fingerprint, nameConfirmed: false, role: cleanRole };
+      }
+      setIdentity(ident);
+      if (storage && storage.saveIdentity) {
+        await storage.saveIdentity(ident);
+      }
+      return ident;
+    }
+
+    async function createThread({ title = 'Untitled', verifiable = false, color = '' } = {}) {
+      const { createId } = D();
+      const st = getState();
+      const colors = getColors();
+      const now = Date.now();
+      const cleanTitle = String(title || '').trim().slice(0, 60) || 'Untitled';
+      const pickedColor = color || colors[st.threads.length % colors.length];
+      const thread = {
+        id: createId(),
+        title: cleanTitle,
+        color: pickedColor,
+        pinned: false,
+        verifiable: Boolean(verifiable),
+        createdAt: now,
+        updatedAt: now,
+        messages: [],
+        anchors: [],
+      };
+      if (thread.verifiable) {
+        thread.genesisHash = await window.ThreadsChain.computeGenesisHash(thread);
+      }
+      st.threads.unshift(thread);
+      st.activeThreadId = thread.id;
+      await persistState();
+      return thread;
+    }
+
+    async function editMessage(threadId, messageId, newText) {
+      const thread = getThread(threadId);
+      if (!thread) return { error: 'Thread not found.' };
+      const msg = (thread.messages || []).find((m) => m && m.id === messageId);
+      if (!msg) return { error: 'Message not found.' };
+      const text = String(newText ?? '').trim();
+
+      if (thread.verifiable) {
+        if (thread.sealed || (thread.sync && thread.sync.readOnly)) {
+          return { error: 'Thread is read-only or sealed.' };
+        }
+        const ident = await ensureIdentity();
+        const revNode = await window.ThreadsChain.createSignedNode({
+          thread,
+          identity: ident,
+          text,
+          kind: 'revision',
+          revises: messageId,
+          id: D().createId(),
+        });
+        thread.messages.push(revNode);
+        thread.updatedAt = revNode.createdAt;
+        await persistState();
+        if (thread.sync) syncPushThread(thread);
+        return { thread, revision: revNode };
+      }
+
+      msg.text = text;
+      msg.editedAt = Date.now();
+      thread.updatedAt = msg.editedAt;
+      await persistState();
+      return { thread, message: msg };
+    }
+
+    async function joinLiveLink(rawLinkOrEncoded, requestPassword) {
+      const raw = String(rawLinkOrEncoded || '').trim();
+      if (!raw) throw new Error('Empty invite link.');
+      const liveMatch = raw.match(/[#&]live=([^&]+)/);
+      const recMatch = raw.match(/[#&]record=([^&]+)/);
+      const isRecord = Boolean(!liveMatch && recMatch);
+      const encoded = liveMatch
+        ? liveMatch[1]
+        : recMatch
+          ? recMatch[1]
+          : raw.includes('#')
+            ? ''
+            : raw;
+      if (!encoded) throw new Error('No #live= or #record= payload found in link.');
+
+      const bundle = isRecord
+        ? await window.ThreadsChain.decodeThreadFromLink(encoded)
+        : await window.ThreadsSync.joinFromLiveLink(encoded, requestPassword);
+
+      const st = getState();
+      const res = await window.ThreadsChain.validateIncomingSignedThread(bundle, st.threads);
+      await saveIncomingBundleMedia(bundle.media || []);
+
+      if (!isRecord && bundle.thread && bundle.thread.sync) {
+        res.thread.sync = bundle.thread.sync;
+      }
+      if (bundle.thread) {
+        if (bundle.thread.listingId) res.thread.listingId = bundle.thread.listingId;
+        if (bundle.thread.listingCategory) res.thread.listingCategory = bundle.thread.listingCategory;
+        if (bundle.thread.introMeta) res.thread.introMeta = bundle.thread.introMeta;
+      }
+
+      if (res.action === 'merge') {
+        st.threads = st.threads.map((t) => (t.id === res.thread.id ? res.thread : t));
+      } else {
+        st.threads.unshift(res.thread);
+      }
+      st.activeThreadId = res.thread.id;
+      await persistState();
+      return { thread: res.thread, action: res.action, addedCount: res.addedCount || 0 };
+    }
+
     return {
       getState,
       setState,
@@ -1157,6 +1277,10 @@
       resetPubKeyRegistration,
       registerMyPubKey,
       ensureIdentity,
+      setIdentityProfile,
+      createThread,
+      editMessage,
+      joinLiveLink,
       blockContact,
       unblockContact,
       renameThread,

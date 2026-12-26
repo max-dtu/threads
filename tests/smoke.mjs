@@ -35,6 +35,9 @@ const JS_FILES = [
   'sw.js',
   'relay/worker.js',
   'relay/gen-vapid.mjs',
+  'cli/fs-storage.mjs',
+  'cli/core-loader.mjs',
+  'cli/threads.mjs',
 ];
 
 const JSON_FILES = [
@@ -858,6 +861,67 @@ try {
   ok('ThreadsEngine headless 2-party Node E2E OK (DM, block/unblock, group poll/vote, leave)');
 } catch (err) {
   fail(`ThreadsEngine headless E2E failed: ${err.message}`);
+}
+
+// 5i. Terminal CLI subprocess E2E + editMessage / joinLiveLink checks
+try {
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'threads-cli-smoke-'));
+  try {
+    const runCli = (...cliArgs) =>
+      execFileSync(process.execPath, ['cli/threads.mjs', '--offline', '--data', tmpDir, ...cliArgs], {
+        encoding: 'utf8',
+      });
+
+    const idOut = runCli('id');
+    const fpMatch = idOut.match(/[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}/i);
+    if (!fpMatch) throw new Error(`CLI id missing fingerprint: ${idOut}`);
+    if (!fs.existsSync(path.join(tmpDir, 'identity.json'))) throw new Error('identity.json not created');
+
+    const nameOut = runCli('name', 'Alice', 'Coordinator');
+    if (!nameOut.includes('Alice')) throw new Error(`CLI name failed: ${nameOut}`);
+
+    const newOut = runCli('new', 'Terminal Notes', '--verifiable');
+    if (!newOut.includes('Terminal Notes')) throw new Error(`CLI new failed: ${newOut}`);
+
+    const sendOut = runCli('send', '1', 'First signed terminal note');
+    if (!sendOut.includes('Sent to')) throw new Error(`CLI send failed: ${sendOut}`);
+
+    const showOut = runCli('show', '1');
+    if (!showOut.includes('First signed terminal note')) throw new Error(`CLI show failed: ${showOut}`);
+
+    const verifyOut = runCli('verify', '1');
+    if (!verifyOut.includes('Chain verified')) throw new Error(`CLI verify failed: ${verifyOut}`);
+
+    const lsOut = runCli('ls');
+    if (!lsOut.includes('Terminal Notes')) throw new Error(`CLI ls failed: ${lsOut}`);
+
+    // Test editMessage (signed revision) & joinLiveLink (#record= export/import) via createHeadlessApp
+    const { createHeadlessApp } = await import('../cli/core-loader.mjs');
+    const hApp = await createHeadlessApp({ dataDir: tmpDir, offline: true });
+    const th = hApp.engine.getState().threads[0];
+    const msgId = th.messages[0].id;
+    const editRes = await hApp.engine.editMessage(th.id, msgId, 'Revised signed terminal note');
+    if (editRes.error || !editRes.revision) throw new Error('editMessage signed revision failed');
+    const encRes = await hApp.chain.encodeThreadForLink(hApp.engine.getThread(th.id));
+    if (!encRes || !encRes.fitsInUrl || !encRes.encoded) throw new Error('encodeThreadForLink failed');
+    const recLink = `https://max-dtu.github.io/threads/#record=${encRes.encoded}`;
+    const tmpDir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'threads-cli-smoke2-'));
+    try {
+      const hApp2 = await createHeadlessApp({ dataDir: tmpDir2, offline: true });
+      const joinRes = await hApp2.engine.joinLiveLink(recLink);
+      if (!joinRes.thread || joinRes.thread.id !== th.id) throw new Error('joinLiveLink record import failed');
+    } finally {
+      fs.rmSync(tmpDir2, { recursive: true, force: true });
+    }
+
+    ok(`Terminal CLI subprocess E2E OK (ID: ${fpMatch[0]}, edit/verify/joinLiveLink verified)`);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+} catch (err) {
+  fail(`Terminal CLI smoke check failed: ${err.message}`);
 }
 
 // 6. Optional live Cloudflare Worker checks
