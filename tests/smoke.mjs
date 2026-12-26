@@ -14,6 +14,7 @@ const JS_FILES = [
   'core/locations.js',
   'web/i18n.js',
   'core/domain.js',
+  'core/mini-apps.js',
   'core/crypto.js',
   'web/storage.js',
   'core/chain.js',
@@ -22,6 +23,7 @@ const JS_FILES = [
   'web/call.js',
   'core/qr.js',
   'web/redact.js',
+  'web/drawing-modal.js',
   'web/backup.js',
   'web/fund.js',
   'web/message-view.js',
@@ -688,6 +690,24 @@ try {
   const parsedApp = D.parseMiniAppBlock('<!-- title: Calc -->\n<!-- height: 250 -->\n<button>Hi</button>');
   if (parsedApp.title !== 'Calc' || parsedApp.height !== 250 || !parsedApp.srcdoc.includes('<!doctype html>')) {
     throw new Error('parseMiniAppBlock failed');
+  }
+
+  // Built-in showcase mini-apps catalog (headless, zero DOM globals)
+  new Function('window', fs.readFileSync('core/mini-apps.js', 'utf8'))(dWin);
+  const MA = dWin.ThreadsMiniApps;
+  if (!MA || !Array.isArray(MA.LIST) || MA.LIST.length < 2) {
+    throw new Error('ThreadsMiniApps catalog missing');
+  }
+  for (const item of MA.LIST) {
+    const md = item.getMarkdown();
+    if (!md.startsWith('```app\n') || !md.endsWith('\n```')) {
+      throw new Error(`Mini-app "${item.id}" did not return fenced app block`);
+    }
+    const inner = md.replace(/^```app\n/, '').replace(/\n```$/, '');
+    const parsed = D.parseMiniAppBlock(inner);
+    if (!parsed || !parsed.title || !parsed.srcdoc.includes('<!doctype html>')) {
+      throw new Error(`Mini-app "${item.id}" failed parseMiniAppBlock`);
+    }
   }
   const termOut = D.formatMessageForTerminal('Check:\n```embed\nhttps://example.com\n```\n```app\n<!-- title: Calc -->\n<p>1</p>\n```');
   if (!termOut.includes('[Embed: example.com') || !termOut.includes('[Mini-App: Calc')) {

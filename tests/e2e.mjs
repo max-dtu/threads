@@ -944,6 +944,53 @@ try {
   await alice.waitFor(`!document.querySelector('.md-embed-card.is-web iframe.md-embed-frame')`, 5000, 'web embed iframe unmounted');
   ok('11. Click-to-load Website Embed & Sandboxed Offline Mini-App OK');
 
+  // 12. Seeded Sandbox Showcase Mini-Apps + Insert Drawing / Math Whiteboard Modal
+  await alice.evalJs(`(() => {
+    const row = Array.from(document.querySelectorAll('.thread-item')).find((el) => el.textContent.includes('Sandbox'));
+    if (!row) throw new Error('Sandbox thread item not found');
+    row.click();
+  })()`);
+  await alice.waitFor(
+    `(() => {
+      const txt = document.getElementById('messages-list').innerText;
+      return txt.includes('Language by Examples') && txt.includes('Sketch & Math Whiteboard');
+    })()`,
+    8000,
+    'Sandbox showcase mini-app cards rendered'
+  );
+  const sbIframesBefore = await alice.evalJs(`document.querySelectorAll('iframe.md-embed-frame').length`);
+  if (sbIframesBefore !== 0) fail(`Expected 0 iframes in Sandbox before clicking Run, got ${sbIframesBefore}`);
+  await alice.click('.md-embed-card.is-app .md-embed-run-btn');
+  await alice.waitFor(`Boolean(document.querySelector('.md-embed-card.is-app iframe.md-embed-frame'))`, 5000, 'Sandbox flashcards iframe mounted');
+  const sbSandbox = await alice.evalJs(`document.querySelector('.md-embed-card.is-app iframe.md-embed-frame').getAttribute('sandbox')`);
+  if (sbSandbox !== 'allow-scripts') fail(`Expected Sandbox mini-app sandbox="allow-scripts", got "${sbSandbox}"`);
+  await alice.click('.md-embed-card.is-app .md-embed-btn.is-primary');
+
+  // Insert Drawing modal -> toggle Math Grid -> draw stroke -> attach PNG
+  await alice.click('#draw-btn');
+  await alice.waitFor(`!document.getElementById('drawing-modal').hidden`, 5000, 'drawing modal open');
+  await alice.click('#drawing-grid-btn');
+  await alice.evalJs(`(() => {
+    const c = document.getElementById('drawing-canvas');
+    const r = c.getBoundingClientRect();
+    const x1 = r.left + r.width * 0.2, y1 = r.top + r.height * 0.3;
+    const x2 = r.left + r.width * 0.7, y2 = r.top + r.height * 0.6;
+    c.dispatchEvent(new PointerEvent('pointerdown', { clientX: x1, clientY: y1, button: 0, pointerId: 1, pointerType: 'mouse', bubbles: true }));
+    c.dispatchEvent(new PointerEvent('pointermove', { clientX: x2, clientY: y2, button: 0, pointerId: 1, pointerType: 'mouse', bubbles: true }));
+    c.dispatchEvent(new PointerEvent('pointerup', { clientX: x2, clientY: y2, button: 0, pointerId: 1, pointerType: 'mouse', bubbles: true }));
+  })()`);
+  await alice.click('#drawing-insert-btn');
+  await alice.waitFor(`document.getElementById('drawing-modal').hidden`, 5000, 'drawing modal closed');
+  await alice.waitFor(
+    `(() => {
+      const txt = document.getElementById('pending-attachments').innerText;
+      return txt.includes('drawing-') && txt.includes('.png') && !document.getElementById('send-btn').disabled;
+    })()`,
+    5000,
+    'drawing PNG attachment chip'
+  );
+  ok('12. Seeded Sandbox Mini-Apps & Insert Drawing Whiteboard OK');
+
   // Verify zero uncaught page exceptions across all 4 browser contexts
   const allErrors = [
     ...alice.errors.map((e) => `Alice: ${e}`),

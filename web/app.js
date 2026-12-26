@@ -7,7 +7,7 @@
     'https://threads-zk-relay.xthreads.workers.dev';
   const DEV_FEEDBACK_FALLBACK_FP = 'f715-8b0d-5ca2';
   const DEV_FEEDBACK_NAME = 'Threads Support';
-  const APP_BUILD_VERSION = 'v351';
+  const APP_BUILD_VERSION = 'v352';
   const MAX_CAPTURED_JS_ERRORS = 3;
   const recentJsErrors = [];
 
@@ -2669,11 +2669,39 @@
       '',
       'This is your **private, local-only playground**. Nothing here leaves your device unless you explicitly publish or share it.',
       '',
-      '**What this thread is for:**',
-      '- Jot down quick thoughts, drafts, voice notes, photos, or files.',
+      '**What you can try here:**',
+      '- Jot down drafts, voice notes, photos, or files.',
+      '- Tap the **Drawing** pen button in the composer to sketch or use the **Math Grid** whiteboard.',
+      '- Run the two offline mini-apps below — **Language by Examples** flashcards and the **Sketch & Math Whiteboard**.',
       '',
-      'Feel free to edit or delete this message anytime — this thread is all yours.',
+      'Feel free to edit or delete these messages anytime — this thread is all yours.',
     ].join('\n');
+    const messages = [
+      {
+        id: createId(),
+        text: guideText,
+        createdAt: now,
+        attachments: [],
+      },
+    ];
+    if (window.ThreadsMiniApps) {
+      if (typeof window.ThreadsMiniApps.getFlashcardsAppMarkdown === 'function') {
+        messages.push({
+          id: createId(),
+          text: window.ThreadsMiniApps.getFlashcardsAppMarkdown(),
+          createdAt: now + 1,
+          attachments: [],
+        });
+      }
+      if (typeof window.ThreadsMiniApps.getWhiteboardAppMarkdown === 'function') {
+        messages.push({
+          id: createId(),
+          text: window.ThreadsMiniApps.getWhiteboardAppMarkdown(),
+          createdAt: now + 2,
+          attachments: [],
+        });
+      }
+    }
     return {
       id: createId(),
       title: 'Sandbox',
@@ -2682,15 +2710,8 @@
       verifiable: false,
       isSandbox: true,
       createdAt: now,
-      updatedAt: now,
-      messages: [
-        {
-          id: createId(),
-          text: guideText,
-          createdAt: now,
-          attachments: [],
-        },
-      ],
+      updatedAt: now + messages.length - 1,
+      messages,
     };
   }
 
@@ -5177,6 +5198,45 @@
       });
     }
 
+    // Insert Drawing / Math Whiteboard Modal (extracted to drawing-modal.js)
+    if (window.ThreadsDrawing) {
+      window.ThreadsDrawing.init({
+        addPendingFiles,
+        getActiveThread,
+        showToast,
+      });
+    }
+    const drawBtn = document.getElementById('draw-btn');
+    if (drawBtn && window.ThreadsDrawing) {
+      drawBtn.addEventListener('click', () => window.ThreadsDrawing.open());
+    }
+    const insertMiniAppIntoComposer = (markdown) => {
+      if (!el.messageInput || !markdown) return;
+      const cur = el.messageInput.value;
+      const sep = cur.trim().length > 0 ? '\n\n' : '';
+      el.messageInput.value = `${cur}${sep}${markdown}`;
+      resizeComposer();
+      updateSendButton();
+      saveComposerDraft();
+      const pop = document.getElementById('composer-help-pop');
+      if (pop && typeof pop.hidePopover === 'function') {
+        try { pop.hidePopover(); } catch { /* ignore */ }
+      }
+      el.messageInput.focus();
+    };
+    const insertFlashcardsBtn = document.getElementById('insert-flashcards-app-btn');
+    if (insertFlashcardsBtn && window.ThreadsMiniApps) {
+      insertFlashcardsBtn.addEventListener('click', () => {
+        insertMiniAppIntoComposer(window.ThreadsMiniApps.getFlashcardsAppMarkdown());
+      });
+    }
+    const insertWhiteboardBtn = document.getElementById('insert-whiteboard-app-btn');
+    if (insertWhiteboardBtn && window.ThreadsMiniApps) {
+      insertWhiteboardBtn.addEventListener('click', () => {
+        insertMiniAppIntoComposer(window.ThreadsMiniApps.getWhiteboardAppMarkdown());
+      });
+    }
+
     // Sync Relay Modal
     el.syncCloseBtn.addEventListener('click', closeSyncModal);
     el.syncCancelBtn.addEventListener('click', closeSyncModal);
@@ -5216,6 +5276,8 @@
           closeSyncModal();
         } else if (window.ThreadsRedact && window.ThreadsRedact.isOpen()) {
           window.ThreadsRedact.close();
+        } else if (window.ThreadsDrawing && window.ThreadsDrawing.isOpen()) {
+          window.ThreadsDrawing.close();
         } else if (!el.identityModal.hidden) {
           closeIdentityModal();
         } else if (!el.dataMenu.hidden || !el.threadMenu.hidden) {
