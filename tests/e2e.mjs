@@ -224,7 +224,7 @@ function createStaticServer(mockRelayUrl) {
     const url = new URL(req.url, 'http://127.0.0.1');
     let relPath = decodeURIComponent(url.pathname);
     if (relPath === '/') relPath = '/index.html';
-    if (relPath === '/config.js') {
+    if (relPath === '/core/config.js' || relPath === '/config.js') {
       res.writeHead(200, { 'Content-Type': MIME['.js'], 'Cache-Control': 'no-store' });
       res.end(`window.ThreadsConfig = { DEFAULT_RELAY_URL: ${JSON.stringify(mockRelayUrl)} };\n`);
       return;

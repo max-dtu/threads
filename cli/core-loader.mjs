@@ -7,7 +7,7 @@ const CLI_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(CLI_DIR, '..');
 
 function loadCoreScript(win, fileName, extraFetch) {
-  const src = fs.readFileSync(path.join(ROOT_DIR, fileName), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT_DIR, 'core', fileName), 'utf8');
   if (extraFetch !== undefined) {
     new Function('window', 'fetch', src)(win, extraFetch);
   } else {

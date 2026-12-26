@@ -9,29 +9,29 @@ import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
 const JS_FILES = [
-  'config.js',
-  'ui.js',
-  'locations.js',
-  'i18n.js',
-  'domain.js',
-  'crypto.js',
-  'storage.js',
-  'chain.js',
-  'sync.js',
-  'publish.js',
-  'call.js',
-  'qr.js',
-  'redact.js',
-  'backup.js',
-  'fund.js',
-  'message-view.js',
-  'chain-view.js',
-  'board-logic.js',
-  'intros-logic.js',
-  'engine.js',
-  'app.js',
-  'directory.js',
-  'intros.js',
+  'core/config.js',
+  'web/ui.js',
+  'core/locations.js',
+  'web/i18n.js',
+  'core/domain.js',
+  'core/crypto.js',
+  'web/storage.js',
+  'core/chain.js',
+  'core/sync.js',
+  'core/publish.js',
+  'web/call.js',
+  'core/qr.js',
+  'web/redact.js',
+  'web/backup.js',
+  'web/fund.js',
+  'web/message-view.js',
+  'web/chain-view.js',
+  'core/board-logic.js',
+  'core/intros-logic.js',
+  'core/engine.js',
+  'web/app.js',
+  'web/directory.js',
+  'web/intros.js',
   'sw.js',
   'relay/worker.js',
   'relay/gen-vapid.mjs',
@@ -112,7 +112,7 @@ try {
 
 // 4. locations.js completeness (100% of ISO_COUNTRIES have cities)
 try {
-  const src = fs.readFileSync('locations.js', 'utf8');
+  const src = fs.readFileSync('core/locations.js', 'utf8');
   const iso = eval(src.match(/const ISO_COUNTRIES = (\[[\s\S]*?\]);/)[1]);
   const cities = eval('(' + src.match(/const CITIES_BY_COUNTRY = (\{[\s\S]*?\n  \});/)[1] + ')');
   const missing = iso.filter((c) => !cities[c] || cities[c].length === 0);
@@ -208,7 +208,7 @@ try {
     createElementNS: (_, t) => mkNode(t),
     createTextNode: (s) => mkNode('#text', String(s)),
   };
-  const fn = new Function('window', 'document', fs.readFileSync('ui.js', 'utf8'));
+  const fn = new Function('window', 'document', fs.readFileSync('web/ui.js', 'utf8'));
   fn(fakeWin, fakeDoc);
   const { renderMarkdown } = fakeWin.ThreadsUI;
 
@@ -250,8 +250,8 @@ try {
 // 5c. Signed Member Voting & Quorum unit check (ThreadsCrypto + ThreadsChain)
 try {
   const cWin = {};
-  new Function('window', fs.readFileSync('crypto.js', 'utf8'))(cWin);
-  new Function('window', fs.readFileSync('chain.js', 'utf8'))(cWin);
+  new Function('window', fs.readFileSync('core/crypto.js', 'utf8'))(cWin);
+  new Function('window', fs.readFileSync('core/chain.js', 'utf8'))(cWin);
   const { ThreadsCrypto, ThreadsChain } = cWin;
   const idA = await ThreadsCrypto.generateSigningIdentity('Alice', 'Member');
   const idB = await ThreadsCrypto.generateSigningIdentity('Bob', 'Member');
@@ -351,8 +351,8 @@ try {
 // 5d. Passphrase-encrypted backup & zero-dependency QR generator checks
 try {
   const bWin = {};
-  new Function('window', fs.readFileSync('crypto.js', 'utf8'))(bWin);
-  new Function('window', fs.readFileSync('qr.js', 'utf8'))(bWin);
+  new Function('window', fs.readFileSync('core/crypto.js', 'utf8'))(bWin);
+  new Function('window', fs.readFileSync('core/qr.js', 'utf8'))(bWin);
   const { ThreadsCrypto, ThreadsQR } = bWin;
 
   const secret = { version: 3, identity: { fingerprint: 'abcd-1234-5678' }, threads: [{ title: 'Backup Test' }] };
@@ -401,7 +401,7 @@ try {
 // 5e. Pure headless ThreadsDomain checks (zero DOM / document required)
 try {
   const dWin = {};
-  new Function('window', fs.readFileSync('domain.js', 'utf8'))(dWin);
+  new Function('window', fs.readFileSync('core/domain.js', 'utf8'))(dWin);
   const D = dWin.ThreadsDomain;
   if (!D) throw new Error('window.ThreadsDomain missing');
 
@@ -632,7 +632,7 @@ try {
 // 5f. Pure headless ThreadsBoardLogic & ThreadsIntrosLogic checks (zero DOM required)
 try {
   const bWin = {};
-  new Function('window', fs.readFileSync('board-logic.js', 'utf8'))(bWin);
+  new Function('window', fs.readFileSync('core/board-logic.js', 'utf8'))(bWin);
   const B = bWin.ThreadsBoardLogic;
   if (!B) throw new Error('window.ThreadsBoardLogic missing');
 
@@ -656,7 +656,7 @@ try {
   if (B.buildStatusMilestone('delivered', '', '2026-12-26').date !== '2026-12-26') throw new Error('buildStatusMilestone failed');
 
   const iWin = {};
-  new Function('window', fs.readFileSync('intros-logic.js', 'utf8'))(iWin);
+  new Function('window', fs.readFileSync('core/intros-logic.js', 'utf8'))(iWin);
   const I = iWin.ThreadsIntrosLogic;
   if (!I) throw new Error('window.ThreadsIntrosLogic missing');
 
@@ -681,17 +681,17 @@ try {
 // 5g. Codebase-Wide Logic-Purity Guardrail (0 DOM / UI calls in pure logic modules)
 {
   const PURE_LOGIC_FILES = [
-    'config.js',
-    'locations.js',
-    'crypto.js',
-    'storage.js',
-    'chain.js',
-    'sync.js',
-    'qr.js',
-    'domain.js',
-    'board-logic.js',
-    'intros-logic.js',
-    'engine.js',
+    'core/config.js',
+    'core/locations.js',
+    'core/crypto.js',
+    'web/storage.js',
+    'core/chain.js',
+    'core/sync.js',
+    'core/qr.js',
+    'core/domain.js',
+    'core/board-logic.js',
+    'core/intros-logic.js',
+    'core/engine.js',
   ];
   const FORBIDDEN_UI_RE = /\bdocument\.|\.innerHTML\b|\bcreateElement\b|\bshowModal\b|\bwindow\.confirm\b|\bwindow\.prompt\b/g;
   const leaks = [];
@@ -780,11 +780,11 @@ try {
     };
     win.ThreadsStorage = storage;
 
-    new Function('window', fs.readFileSync('crypto.js', 'utf8'))(win);
-    new Function('window', fs.readFileSync('chain.js', 'utf8'))(win);
-    new Function('window', 'fetch', fs.readFileSync('sync.js', 'utf8'))(win, mockFetch);
-    new Function('window', fs.readFileSync('domain.js', 'utf8'))(win);
-    new Function('window', 'fetch', fs.readFileSync('engine.js', 'utf8'))(win, mockFetch);
+    new Function('window', fs.readFileSync('core/crypto.js', 'utf8'))(win);
+    new Function('window', fs.readFileSync('core/chain.js', 'utf8'))(win);
+    new Function('window', 'fetch', fs.readFileSync('core/sync.js', 'utf8'))(win, mockFetch);
+    new Function('window', fs.readFileSync('core/domain.js', 'utf8'))(win);
+    new Function('window', 'fetch', fs.readFileSync('core/engine.js', 'utf8'))(win, mockFetch);
 
     const events = [];
     const engine = win.ThreadsEngine.createEngine({
