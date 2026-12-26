@@ -1,0 +1,367 @@
+(() => {
+  'use strict';
+
+  // Desktop split-pane Markdown node editor controller.
+  let hooks = null;
+  let splitNodeId = null;
+  let splitPreview = false;
+  let splitNewDraft = false;
+  let docsAutoSaveTimer = null;
+
+  function getSplitNodeId() {
+    return splitNodeId;
+  }
+
+  function setSplitNode(id, { isNewDraft = false, preview = false } = {}) {
+    splitNodeId = id || null;
+    splitNewDraft = Boolean(isNewDraft);
+    splitPreview = Boolean(preview);
+  }
+
+  function setSplitNewDraft(val) {
+    splitNewDraft = Boolean(val);
+  }
+
+  function closeSplitEditorPane() {
+    splitNodeId = null;
+    splitPreview = false;
+    splitNewDraft = false;
+    if (!hooks) return;
+    const { el } = hooks;
+    if (el.chatWorkspace) el.chatWorkspace.classList.remove('is-split');
+    if (el.splitEditorPane) {
+      el.splitEditorPane.hidden = true;
+      el.splitEditorPane.replaceChildren();
+    }
+    if (el.messagesList) {
+      el.messagesList.querySelectorAll('.message-row.is-split-active').forEach((r) => r.classList.remove('is-split-active'));
+    }
+  }
+
+  async function handleSplitPaneImagePaste(ev, thread, targetMsg, taEl) {
+    if (!hooks) return;
+    const { createId } = window.ThreadsDomain;
+    const items = ev.clipboardData && ev.clipboardData.items ? Array.from(ev.clipboardData.items) : [];
+    const imageFiles = items
+      .filter((it) => it.kind === 'file' && it.type && it.type.startsWith('image/'))
+      .map((it) => it.getAsFile())
+      .filter(Boolean);
+    if (imageFiles.length === 0) return;
+    ev.preventDefault();
+    if (thread.verifiable) {
+      hooks.addPendingFiles(imageFiles);
+      hooks.showToast('Image attached to composer — send to add a signed node');
+      return;
+    }
+    const now = Date.now();
+    let realMsg = targetMsg ? thread.messages.find((x) => x.id === targetMsg.id) : null;
+    const startVal = taEl ? taEl.value : (realMsg && realMsg.text) || '';
+    const selStart = taEl && typeof taEl.selectionStart === 'number' ? taEl.selectionStart : startVal.length;
+    const selEnd = taEl && typeof taEl.selectionEnd === 'number' ? taEl.selectionEnd : startVal.length;
+    if (!realMsg) {
+      realMsg = { id: createId(), text: startVal, createdAt: now, attachments: [] };
+      thread.messages.push(realMsg);
+      splitNewDraft = false;
+      splitNodeId = realMsg.id;
+    }
+    if (!Array.isArray(realMsg.attachments)) realMsg.attachments = [];
+    const mdTags = [];
+    for (const file of imageFiles) {
+      const attId = createId();
+      const ext = (file.type.split('/')[1] || 'png').replace(/[^a-z0-9]/gi, '');
+      const name = file.name || `image-${Date.now()}.${ext}`;
+      const meta = {
+        id: attId,
+        name,
+        mime: file.type || 'image/png',
+        size: file.size || 0,
+        kind: 'image',
+        inline: true,
+      };
+      await window.ThreadsStorage.saveMedia(meta, file);
+      realMsg.attachments.push(meta);
+      let dimTag = '';
+      try {
+        const bmp = typeof createImageBitmap === 'function' ? await createImageBitmap(file) : null;
+        if (bmp && bmp.width && bmp.height) {
+          const w = bmp.width;
+          const h = bmp.height;
+          if (bmp.close) bmp.close();
+          const ratio = (w / h).toFixed(2).replace(/\.00$/, '');
+          dimTag = `|${w}x${h} (${ratio}:1)`;
+        }
+      } catch {
+        // ignore if image dimensions cannot be read
+      }
+      mdTags.push(`![${name.replace(/[\[\]]/g, '')}${dimTag}](media:${attId})`);
+    }
+    const insertText = mdTags.join('\n');
+    const updatedText = `${startVal.slice(0, selStart)}${insertText}${startVal.slice(selEnd)}`;
+    realMsg.text = updatedText;
+    realMsg.editedAt = now;
+    thread.updatedAt = now;
+    if (taEl) {
+      taEl.value = updatedText;
+      const newPos = selStart + insertText.length;
+      taEl.setSelectionRange(newPos, newPos);
+    }
+    await hooks.persistState();
+    hooks.renderThreadList();
+    hooks.updateThreadTabUI(thread);
+    hooks.renderMessages(thread, { scrollToBottom: false });
+    hooks.showToast(`✓ Pasted as Markdown & added to Gallery`);
+  }
+
+  function renderSplitEditorPane(thread) {
+    if (!hooks) return;
+    const { el } = hooks;
+    const { createId } = window.ThreadsDomain;
+    if (!el.chatWorkspace || !el.splitEditorPane) return;
+    const isBigScreen = window.innerWidth >= 1025;
+    if (!isBigScreen || !thread || hooks.getActiveThreadTab() !== 'messages') {
+      el.chatWorkspace.classList.remove('is-split');
+      el.splitEditorPane.hidden = true;
+      el.splitEditorPane.replaceChildren();
+      return;
+    }
+    const displayMessages =
+      thread.verifiable && window.ThreadsChain && window.ThreadsChain.resolveRevisions
+        ? window.ThreadsChain.resolveRevisions(thread.messages)
+        : thread.messages;
+    if (!splitNewDraft && !splitNodeId && displayMessages.length > 0) {
+      splitNodeId = displayMessages[displayMessages.length - 1].id;
+    }
+    const activeMsg = !splitNewDraft && splitNodeId ? displayMessages.find((m) => m.id === splitNodeId) : null;
+    if (!activeMsg) {
+      const isReadOnlyThread = Boolean(thread.sync && thread.sync.readOnly);
+      el.chatWorkspace.classList.add('is-split');
+      el.splitEditorPane.hidden = false;
+      el.splitEditorPane.replaceChildren();
+      el.messagesList.querySelectorAll('.message-row.is-split-active').forEach((r) => r.classList.remove('is-split-active'));
+      const card = document.createElement('article');
+      card.className = 'docs-page-card';
+      if (!isReadOnlyThread) {
+        const bar = document.createElement('div');
+        bar.className = 'docs-inline-bar';
+        const helpBtn = document.createElement('button');
+        helpBtn.type = 'button';
+        helpBtn.className = 'composer-tool-btn';
+        helpBtn.setAttribute('popovertarget', 'composer-help-pop');
+        helpBtn.setAttribute('aria-label', 'Formatting help');
+        helpBtn.title = 'Formatting help';
+        helpBtn.innerHTML =
+          '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>';
+        bar.appendChild(helpBtn);
+
+        const ta = document.createElement('textarea');
+        ta.className = 'docs-inline-editor';
+        ta.setAttribute('translate', 'no');
+        ta.placeholder = displayMessages.length > 0
+          ? 'Start writing a new node, or paste an image... (Markdown, $math$, ```mermaid, Quiz:)'
+          : 'Start writing your first node... (Markdown, $math$, ```mermaid, Quiz:)';
+        if (!thread.verifiable) {
+          ta.addEventListener('paste', (ev) => handleSplitPaneImagePaste(ev, thread, null, ta));
+          ta.addEventListener('input', () => {
+            if (!ta.value) return;
+            const now = Date.now();
+            const firstMsg = { id: createId(), text: ta.value, createdAt: now, attachments: [] };
+            thread.messages.push(firstMsg);
+            thread.updatedAt = now;
+            if (thread.autoTitle) {
+              const firstLine = ta.value.trim().split('\n')[0].replace(/^#+\s*/, '').trim();
+              if (firstLine) {
+                thread.title = firstLine.length > 42 ? `${firstLine.slice(0, 42).trim()}…` : firstLine;
+                thread.autoTitle = false;
+              }
+            }
+            splitNewDraft = false;
+            splitNodeId = firstMsg.id;
+            hooks.persistState();
+            hooks.renderThreadList();
+            hooks.renderMessages(thread, { scrollToBottom: true });
+          });
+        } else {
+          ta.addEventListener('paste', (ev) => handleSplitPaneImagePaste(ev, thread, null, ta));
+          const saveBtn = document.createElement('button');
+          saveBtn.type = 'button';
+          saveBtn.className = 'btn btn-primary small-btn';
+          saveBtn.textContent = 'Save Node';
+          saveBtn.hidden = true;
+          ta.addEventListener('input', () => { saveBtn.hidden = !ta.value.trim(); });
+          saveBtn.addEventListener('click', async () => {
+            const val = ta.value.trim();
+            if (!val) return;
+            splitNewDraft = false;
+            await hooks.sendMessageWithAttachments(val, []);
+          });
+          bar.appendChild(saveBtn);
+        }
+        card.appendChild(bar);
+        card.appendChild(ta);
+        requestAnimationFrame(() => ta.focus());
+      }
+      el.splitEditorPane.appendChild(card);
+      return;
+    }
+
+    const signingIdentity = hooks.getSigningIdentity();
+    const myFpLower = (signingIdentity && signingIdentity.fingerprint ? signingIdentity.fingerprint : '').toLowerCase();
+    const ownerFpLower = (
+      thread.ownerFp ||
+      (displayMessages[0] && displayMessages[0].author && displayMessages[0].author.fingerprint) ||
+      ''
+    ).toLowerCase();
+    const isReadOnlyThread = Boolean(thread.sync && thread.sync.readOnly);
+    const canEdit =
+      !thread.verifiable ||
+      (!isReadOnlyThread && (thread.collabMode === 'edit' || (myFpLower && ownerFpLower && myFpLower === ownerFpLower)));
+
+    el.chatWorkspace.classList.add('is-split');
+    el.splitEditorPane.hidden = false;
+    el.splitEditorPane.replaceChildren();
+    el.messagesList.querySelectorAll('.message-row').forEach((r) => {
+      r.classList.toggle('is-split-active', r.dataset.messageId === splitNodeId);
+    });
+
+    const card = document.createElement('article');
+    card.className = 'docs-page-card';
+
+    const bar = document.createElement('div');
+    bar.className = 'docs-inline-bar';
+
+    let saveRevBtn = null;
+    if (canEdit) {
+      const prevBtn = document.createElement('button');
+      prevBtn.type = 'button';
+      prevBtn.className = 'docs-inline-pill';
+      prevBtn.setAttribute('aria-pressed', splitPreview ? 'true' : 'false');
+      prevBtn.textContent = splitPreview ? 'Write' : 'Preview';
+      prevBtn.addEventListener('click', () => {
+        splitPreview = !splitPreview;
+        renderSplitEditorPane(thread);
+      });
+      bar.appendChild(prevBtn);
+
+      const helpBtn = document.createElement('button');
+      helpBtn.type = 'button';
+      helpBtn.className = 'composer-tool-btn';
+      helpBtn.setAttribute('popovertarget', 'composer-help-pop');
+      helpBtn.setAttribute('aria-label', 'Formatting help');
+      helpBtn.title = 'Formatting help';
+      helpBtn.innerHTML =
+        '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>';
+      bar.appendChild(helpBtn);
+
+      if (thread.verifiable) {
+        saveRevBtn = document.createElement('button');
+        saveRevBtn.type = 'button';
+        saveRevBtn.className = 'btn btn-primary small-btn';
+        saveRevBtn.textContent = 'Save Revision';
+        saveRevBtn.hidden = true;
+        bar.appendChild(saveRevBtn);
+      }
+    }
+
+    if (bar.childElementCount > 0) card.appendChild(bar);
+
+    if (Array.isArray(activeMsg.attachments) && activeMsg.attachments.length > 0) {
+      const inlineText = String(activeMsg.text || '');
+      const nonInlineAtts = activeMsg.attachments.filter(
+        (att) => !att.inline && !inlineText.includes(`(media:${att.id})`)
+      );
+      if (nonInlineAtts.length > 0) {
+        const attWrap = document.createElement('div');
+        attWrap.className = 'message-attachments';
+        for (const att of nonInlineAtts) {
+          attWrap.appendChild(hooks.createAttachmentElement(att));
+        }
+        card.appendChild(attWrap);
+      }
+    }
+
+    if (canEdit && !splitPreview) {
+      const ta = document.createElement('textarea');
+      ta.className = 'docs-inline-editor';
+      ta.setAttribute('translate', 'no');
+      ta.value = activeMsg.text || '';
+      ta.placeholder = 'Write here, or paste an image... (Markdown, $math$, ```mermaid, Quiz:)';
+      ta.addEventListener('paste', (ev) => handleSplitPaneImagePaste(ev, thread, activeMsg, ta));
+      ta.addEventListener('input', () => {
+        if (!thread.verifiable) {
+          const realMsg = thread.messages.find((x) => x.id === activeMsg.id);
+          if (!realMsg) return;
+          realMsg.text = ta.value;
+          realMsg.editedAt = Date.now();
+          thread.updatedAt = realMsg.editedAt;
+          const bubbleText = el.messagesList.querySelector(
+            `.message-row[data-message-id="${CSS.escape(activeMsg.id)}"] .message-text`
+          );
+          if (bubbleText) {
+            bubbleText.replaceChildren();
+            window.ThreadsUI.renderMarkdown(bubbleText, ta.value);
+          }
+          clearTimeout(docsAutoSaveTimer);
+          docsAutoSaveTimer = setTimeout(() => {
+            hooks.persistState();
+            hooks.renderThreadList();
+          }, 400);
+        } else if (saveRevBtn) {
+          saveRevBtn.hidden = ta.value === (activeMsg.text || '');
+        }
+      });
+      if (saveRevBtn) {
+        saveRevBtn.addEventListener('click', async () => {
+          const revCheck = await hooks.checkBrowseListingEditable(thread, activeMsg.id);
+          if (revCheck.locked) {
+            hooks.showToast('Announcement can only be edited while it is open');
+            return;
+          }
+          const ident = await hooks.ensureIdentity();
+          const revNode = await window.ThreadsChain.createSignedNode({
+            thread,
+            identity: ident,
+            text: ta.value,
+            kind: 'revision',
+            revises: activeMsg.id,
+            id: createId(),
+          });
+          thread.messages.push(revNode);
+          thread.updatedAt = revNode.createdAt;
+          await hooks.persistState();
+          if (thread.sync) hooks.syncPushThread(thread);
+          const syncedBrowse = await hooks.updateBrowseListingFromRevision(thread, activeMsg.id, ta.value, revCheck.existing);
+          hooks.renderThreadList();
+          hooks.renderMessages(thread, { scrollToBottom: false });
+          renderSplitEditorPane(thread);
+          if (syncedBrowse.published) hooks.showToast('✓ Revision saved & published to Browse!');
+          else if (syncedBrowse.updated) hooks.showToast('✓ Signed revision saved & Browse card updated');
+          else if (!syncedBrowse.failed) hooks.showToast('✓ Signed revision saved');
+        });
+      }
+      card.appendChild(ta);
+      requestAnimationFrame(() => ta.focus());
+    } else if (activeMsg.text) {
+      const textEl = document.createElement('div');
+      textEl.className = 'message-text';
+      textEl.setAttribute('translate', 'no');
+      window.ThreadsUI.renderMarkdown(textEl, activeMsg.text);
+      card.appendChild(textEl);
+    }
+
+    el.splitEditorPane.appendChild(card);
+  }
+
+  function init(configHooks) {
+    hooks = configHooks;
+  }
+
+  window.ThreadsSplitEditor = {
+    init,
+    getSplitNodeId,
+    setSplitNode,
+    setSplitNewDraft,
+    closeSplitEditorPane,
+    handleSplitPaneImagePaste,
+    renderSplitEditorPane,
+  };
+})();

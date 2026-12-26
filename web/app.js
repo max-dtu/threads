@@ -7,7 +7,7 @@
     'https://threads-zk-relay.xthreads.workers.dev';
   const DEV_FEEDBACK_FALLBACK_FP = 'f715-8b0d-5ca2';
   const DEV_FEEDBACK_NAME = 'Threads Support';
-  const APP_BUILD_VERSION = 'v347';
+  const APP_BUILD_VERSION = 'v348';
   const MAX_CAPTURED_JS_ERRORS = 3;
   const recentJsErrors = [];
 
@@ -242,19 +242,14 @@
   let publishConfig = null;
   let syncConfig = null;
   let syncPollTimer = null;
-  let publishMode = 'public'; // 'public' | 'private'
   let composerKind = 'message'; // 'message' | 'ledger' | 'decision'
   let ledgerDirection = 'in'; // 'in' | 'out'
   let searchQuery = '';
   let contactsMode = false;
   let activeThreadTab = 'messages'; // 'messages' | 'ledger' | 'gallery' | 'documents' | 'audio' | 'links'
   let editingMessageId = null;
-  let splitNodeId = null;
-  let splitPreview = false;
-  let splitNewDraft = false;
   let filterStarredOnly = false;
   let activeTagFilter = '';
-  let docsAutoSaveTimer = null;
   let draftThreadId = null;
   let draftSaveTimer = null;
   let composerPreviewOn = false;
@@ -265,18 +260,8 @@
   let pendingAfterIdentity = null;
   let toastTimer = null;
 
-  // Pending attachments in composer: Array<{ id, file, name, mime, size, kind, previewUrl? }>
-  let pendingAttachments = [];
   // Tracked object URLs for rendered media blobs so we can revoke them cleanly
   const renderedObjectUrls = new Set();
-
-  // Voice recording state
-  let mediaRecorder = null;
-  let mediaStream = null;
-  let audioChunks = [];
-  let recordTimerInterval = null;
-  let recordStartedAt = 0;
-  let recordAction = 'cancel'; // 'send' | 'cancel'
 
   // Drag counter for drop overlay
   let dragDepth = 0;
@@ -636,12 +621,7 @@
   }
 
   function clearPendingAttachments() {
-    for (const item of pendingAttachments) {
-      if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
-    }
-    pendingAttachments = [];
-    renderPendingAttachments();
-    updateSendButton();
+    window.ThreadsMediaController.clearPendingAttachments();
   }
 
   // ---------- Theme ----------
@@ -1464,7 +1444,7 @@
       signingIdentity,
       activeTagFilter,
       filterStarredOnly,
-      splitNodeId,
+      splitNodeId: window.ThreadsSplitEditor.getSplitNodeId(),
       renderedObjectUrls,
       actions: {
         onToggleStar: toggleStarMessage,
@@ -1493,282 +1473,15 @@
     });
   }
 
-  // ---------- Pending Attachments in Composer ----------
-  function addPendingFiles(fileList) {
-    const thread = getActiveThread();
-    if (!thread) {
-      showToast('Select or create a thread first');
-      return;
-    }
-    const files = Array.from(fileList || []);
-    for (const file of files) {
-      if (file.size > MAX_FILE_SIZE_BYTES) {
-        showToast(`"${file.name}" exceeds 50 MB limit`);
-        continue;
-      }
-      const kind = classifyFile(file);
-      const item = {
-        id: createId(),
-        file,
-        name: file.name || `attachment-${Date.now()}`,
-        mime: file.type || 'application/octet-stream',
-        size: file.size,
-        kind,
-        previewUrl: kind === 'image' ? URL.createObjectURL(file) : null,
-      };
-      pendingAttachments.push(item);
-    }
-    renderPendingAttachments();
-    updateSendButton();
-    if (pendingAttachments.length > 0 && activeThreadTab !== 'messages') {
-      setActiveThreadTab('messages');
-    }
-  }
-
-  function renderPendingAttachments() {
-    el.pendingAttachments.innerHTML = '';
-    if (pendingAttachments.length === 0) {
-      el.pendingAttachments.hidden = true;
-      return;
-    }
-    el.pendingAttachments.hidden = false;
-
-    for (const item of pendingAttachments) {
-      const chip = document.createElement('div');
-      chip.className = 'pending-chip';
-
-      if (item.previewUrl) {
-        const img = document.createElement('img');
-        img.className = 'pending-chip-thumb';
-        img.src = item.previewUrl;
-        img.alt = item.name;
-        chip.appendChild(img);
-      } else {
-        const icon = document.createElement('div');
-        icon.className = 'pending-chip-icon';
-        icon.innerHTML =
-          '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>';
-        chip.appendChild(icon);
-      }
-
-      const info = document.createElement('div');
-      info.className = 'pending-chip-info';
-      const name = document.createElement('span');
-      name.className = 'pending-chip-name';
-      name.textContent = item.name;
-      const size = document.createElement('span');
-      size.className = 'pending-chip-size';
-      size.textContent = formatBytes(item.size);
-      info.append(name, size);
-
-      const removeBtn = document.createElement('button');
-      removeBtn.type = 'button';
-      removeBtn.className = 'pending-chip-remove';
-      removeBtn.setAttribute('aria-label', `Remove ${item.name}`);
-      removeBtn.innerHTML =
-        '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
-      removeBtn.addEventListener('click', () => {
-        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
-        pendingAttachments = pendingAttachments.filter((p) => p.id !== item.id);
-        renderPendingAttachments();
-        updateSendButton();
-      });
-
-      if (item.kind === 'image') {
-        const blurBtn = document.createElement('button');
-        blurBtn.type = 'button';
-        blurBtn.className = 'pending-chip-blur';
-        blurBtn.textContent = t('blurBtn');
-        blurBtn.title = t('redactTitle');
-        blurBtn.addEventListener('click', () => {
-          if (window.ThreadsRedact) window.ThreadsRedact.open(item.id);
-        });
-        chip.append(info, blurBtn, removeBtn);
-      } else {
-        chip.append(info, removeBtn);
-      }
-      el.pendingAttachments.appendChild(chip);
-    }
-  }
-
-  // ---------- Voice Note Recording ----------
-  async function startRecording() {
-    const thread = getActiveThread();
-    if (!thread) return;
-
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
-      showToast('Voice recording is not supported in this browser.');
-      return;
-    }
-
-    try {
-      mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch {
-      showToast('Microphone permission denied or unavailable.');
-      return;
-    }
-
-    const mimeCandidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
-    const chosenMime = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || '';
-
-    audioChunks = [];
-    recordAction = 'cancel';
-    recordStartedAt = Date.now();
-
-    mediaRecorder = chosenMime
-      ? new MediaRecorder(mediaStream, { mimeType: chosenMime })
-      : new MediaRecorder(mediaStream);
-
-    mediaRecorder.ondataavailable = (e) => {
-      if (e.data && e.data.size > 0) audioChunks.push(e.data);
-    };
-
-    mediaRecorder.onstop = async () => {
-      const durationSec = Math.max(1, Math.round((Date.now() - recordStartedAt) / 1000));
-      const action = recordAction;
-      const mime = mediaRecorder.mimeType || chosenMime || 'audio/webm';
-      const chunks = audioChunks.slice();
-
-      cleanupRecorderUI();
-
-      if (action === 'send' && chunks.length > 0) {
-        const blob = new Blob(chunks, { type: mime });
-        const ext = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm';
-        const attMeta = {
-          id: createId(),
-          name: `voice-note-${new Date().toISOString().slice(11, 19).replace(/:/g, '-')}.${ext}`,
-          mime,
-          size: blob.size,
-          kind: 'audio',
-          duration: durationSec,
-        };
-        await sendMessageWithAttachments('', [{ meta: attMeta, blob }]);
-      }
-    };
-
-    el.composerForm.hidden = true;
-    el.recordingBar.hidden = false;
-    el.recordingTimer.textContent = '0:00';
-
-    recordTimerInterval = setInterval(() => {
-      const elapsed = Math.floor((Date.now() - recordStartedAt) / 1000);
-      el.recordingTimer.textContent = formatDuration(elapsed);
-    }, 250);
-
-    mediaRecorder.start();
-  }
-
-  let videoMediaRecorder = null;
-  let videoMediaStream = null;
-  let videoChunks = [];
-  let videoRecAction = 'cancel';
-  let videoRecStartTime = 0;
-  let videoRecTimerInterval = null;
-
-  function cleanupVideoRecorderUI() {
-    clearInterval(videoRecTimerInterval);
-    videoRecTimerInterval = null;
-    if (videoMediaStream) {
-      videoMediaStream.getTracks().forEach((t) => t.stop());
-      videoMediaStream = null;
-    }
-    if (el.videoRecPreview) el.videoRecPreview.srcObject = null;
-    videoMediaRecorder = null;
-    videoChunks = [];
-    if (el.videoRecDialog && el.videoRecDialog.open) el.videoRecDialog.close();
-  }
-
-  function stopVideoRecording(shouldSend) {
-    videoRecAction = shouldSend ? 'send' : 'cancel';
-    if (videoMediaRecorder && videoMediaRecorder.state !== 'inactive') {
-      videoMediaRecorder.stop();
-    } else {
-      cleanupVideoRecorderUI();
-    }
-  }
-
-  async function startVideoRecording() {
-    if (videoMediaRecorder) return;
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
-      if (el.videoFileInput) el.videoFileInput.click();
-      return;
-    }
-    try {
-      try {
-        videoMediaStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { exact: 'environment' } },
-          audio: true,
-        });
-      } catch {
-        videoMediaStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: 'environment' } },
-          audio: true,
-        });
-      }
-      if (el.videoRecPreview) el.videoRecPreview.srcObject = videoMediaStream;
-      const mimeTypes = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/mp4', 'video/webm'];
-      const chosenMime = mimeTypes.find((m) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || '';
-      videoChunks = [];
-      videoRecAction = 'cancel';
-      videoMediaRecorder = chosenMime ? new MediaRecorder(videoMediaStream, { mimeType: chosenMime }) : new MediaRecorder(videoMediaStream);
-      videoMediaRecorder.ondataavailable = (ev) => {
-        if (ev.data && ev.data.size > 0) videoChunks.push(ev.data);
-      };
-      videoMediaRecorder.onstop = async () => {
-        const action = videoRecAction;
-        const mime = (videoMediaRecorder && videoMediaRecorder.mimeType) || chosenMime || 'video/webm';
-        const chunks = videoChunks.slice();
-        cleanupVideoRecorderUI();
-        if (action !== 'send' || chunks.length === 0) return;
-        const blob = new Blob(chunks, { type: mime });
-        const ext = mime.includes('mp4') ? 'mp4' : 'webm';
-        const file = new File([blob], `video-${Date.now()}.${ext}`, { type: mime });
-        await sendMessageWithAttachments('', [{
-          meta: {
-            id: createId(),
-            name: file.name,
-            mime: file.type,
-            size: file.size,
-            kind: 'video',
-          },
-          blob: file,
-        }]);
-      };
-      videoMediaRecorder.start();
-      videoRecStartTime = Date.now();
-      if (el.videoRecTimer) el.videoRecTimer.textContent = '00:00';
-      videoRecTimerInterval = setInterval(() => {
-        const secs = Math.floor((Date.now() - videoRecStartTime) / 1000);
-        if (el.videoRecTimer) el.videoRecTimer.textContent = formatDuration(secs);
-      }, 250);
-      if (el.videoRecDialog) el.videoRecDialog.showModal();
-    } catch {
-      cleanupVideoRecorderUI();
-      if (el.videoFileInput) el.videoFileInput.click();
-    }
-  }
-
-  function stopRecording(shouldSend) {
-    recordAction = shouldSend ? 'send' : 'cancel';
-    if (mediaRecorder && mediaRecorder.state !== 'inactive') {
-      mediaRecorder.stop();
-    } else {
-      cleanupRecorderUI();
-    }
-  }
-
-  function cleanupRecorderUI() {
-    clearInterval(recordTimerInterval);
-    recordTimerInterval = null;
-    if (mediaStream) {
-      mediaStream.getTracks().forEach((t) => t.stop());
-      mediaStream = null;
-    }
-    mediaRecorder = null;
-    audioChunks = [];
-    el.recordingBar.hidden = true;
-    el.composerForm.hidden = false;
-  }
+  // ---------- Pending Attachments & Recorders (extracted to web/media-controller.js) ----------
+  function addPendingFiles(fileList) { return window.ThreadsMediaController.addPendingFiles(fileList); }
+  function renderPendingAttachments() { return window.ThreadsMediaController.renderPendingAttachments(); }
+  function startRecording() { return window.ThreadsMediaController.startRecording(); }
+  function stopRecording(shouldSend) { return window.ThreadsMediaController.stopRecording(shouldSend); }
+  function cleanupRecorderUI() { return window.ThreadsMediaController.cleanupRecorderUI(); }
+  function startVideoRecording() { return window.ThreadsMediaController.startVideoRecording(); }
+  function stopVideoRecording(shouldSend) { return window.ThreadsMediaController.stopVideoRecording(shouldSend); }
+  function cleanupVideoRecorderUI() { return window.ThreadsMediaController.cleanupVideoRecorderUI(); }
 
   // ---------- Thread Actions ----------
   function pruneEmptyDraftThreads(keepThreadId = null) {
@@ -1849,324 +1562,9 @@
     draftSaveTimer = setTimeout(() => persistState(), 700);
   }
 
-  function closeSplitEditorPane() {
-    splitNodeId = null;
-    splitPreview = false;
-    splitNewDraft = false;
-    if (el.chatWorkspace) el.chatWorkspace.classList.remove('is-split');
-    if (el.splitEditorPane) {
-      el.splitEditorPane.hidden = true;
-      el.splitEditorPane.replaceChildren();
-    }
-    el.messagesList.querySelectorAll('.message-row.is-split-active').forEach((r) => r.classList.remove('is-split-active'));
-  }
-
-  async function handleSplitPaneImagePaste(ev, thread, targetMsg, taEl) {
-    const items = ev.clipboardData && ev.clipboardData.items ? Array.from(ev.clipboardData.items) : [];
-    const imageFiles = items
-      .filter((it) => it.kind === 'file' && it.type && it.type.startsWith('image/'))
-      .map((it) => it.getAsFile())
-      .filter(Boolean);
-    if (imageFiles.length === 0) return;
-    ev.preventDefault();
-    if (thread.verifiable) {
-      addPendingFiles(imageFiles);
-      showToast('Image attached to composer — send to add a signed node');
-      return;
-    }
-    const now = Date.now();
-    let realMsg = targetMsg ? thread.messages.find((x) => x.id === targetMsg.id) : null;
-    const startVal = taEl ? taEl.value : (realMsg && realMsg.text) || '';
-    const selStart = taEl && typeof taEl.selectionStart === 'number' ? taEl.selectionStart : startVal.length;
-    const selEnd = taEl && typeof taEl.selectionEnd === 'number' ? taEl.selectionEnd : startVal.length;
-    if (!realMsg) {
-      realMsg = { id: createId(), text: startVal, createdAt: now, attachments: [] };
-      thread.messages.push(realMsg);
-      splitNewDraft = false;
-      splitNodeId = realMsg.id;
-    }
-    if (!Array.isArray(realMsg.attachments)) realMsg.attachments = [];
-    const mdTags = [];
-    for (const file of imageFiles) {
-      const attId = createId();
-      const ext = (file.type.split('/')[1] || 'png').replace(/[^a-z0-9]/gi, '');
-      const name = file.name || `image-${Date.now()}.${ext}`;
-      const meta = {
-        id: attId,
-        name,
-        mime: file.type || 'image/png',
-        size: file.size || 0,
-        kind: 'image',
-        inline: true,
-      };
-      await window.ThreadsStorage.saveMedia(meta, file);
-      realMsg.attachments.push(meta);
-      let dimTag = '';
-      try {
-        const bmp = typeof createImageBitmap === 'function' ? await createImageBitmap(file) : null;
-        if (bmp && bmp.width && bmp.height) {
-          const w = bmp.width;
-          const h = bmp.height;
-          if (bmp.close) bmp.close();
-          const ratio = (w / h).toFixed(2).replace(/\.00$/, '');
-          dimTag = `|${w}x${h} (${ratio}:1)`;
-        }
-      } catch {
-        // ignore if image dimensions cannot be read
-      }
-      mdTags.push(`![${name.replace(/[\[\]]/g, '')}${dimTag}](media:${attId})`);
-    }
-    const insertText = mdTags.join('\n');
-    const updatedText = `${startVal.slice(0, selStart)}${insertText}${startVal.slice(selEnd)}`;
-    realMsg.text = updatedText;
-    realMsg.editedAt = now;
-    thread.updatedAt = now;
-    if (taEl) {
-      taEl.value = updatedText;
-      const newPos = selStart + insertText.length;
-      taEl.setSelectionRange(newPos, newPos);
-    }
-    await persistState();
-    renderThreadList();
-    updateThreadTabUI(thread);
-    renderMessages(thread, { scrollToBottom: false });
-    showToast(`✓ Pasted as Markdown & added to Gallery`);
-  }
-
-  function renderSplitEditorPane(thread) {
-    if (!el.chatWorkspace || !el.splitEditorPane) return;
-    const isBigScreen = window.innerWidth >= 1025;
-    if (!isBigScreen || !thread || activeThreadTab !== 'messages') {
-      el.chatWorkspace.classList.remove('is-split');
-      el.splitEditorPane.hidden = true;
-      el.splitEditorPane.replaceChildren();
-      return;
-    }
-    const displayMessages =
-      thread.verifiable && window.ThreadsChain && window.ThreadsChain.resolveRevisions
-        ? window.ThreadsChain.resolveRevisions(thread.messages)
-        : thread.messages;
-    if (!splitNewDraft && !splitNodeId && displayMessages.length > 0) {
-      splitNodeId = displayMessages[displayMessages.length - 1].id;
-    }
-    const activeMsg = !splitNewDraft && splitNodeId ? displayMessages.find((m) => m.id === splitNodeId) : null;
-    if (!activeMsg) {
-      // Empty thread or "+ New Node" draft on big screen: show ready-to-write Editor pane immediately
-      const isReadOnlyThread = Boolean(thread.sync && thread.sync.readOnly);
-      el.chatWorkspace.classList.add('is-split');
-      el.splitEditorPane.hidden = false;
-      el.splitEditorPane.replaceChildren();
-      el.messagesList.querySelectorAll('.message-row.is-split-active').forEach((r) => r.classList.remove('is-split-active'));
-      const card = document.createElement('article');
-      card.className = 'docs-page-card';
-      if (!isReadOnlyThread) {
-        const bar = document.createElement('div');
-        bar.className = 'docs-inline-bar';
-        const helpBtn = document.createElement('button');
-        helpBtn.type = 'button';
-        helpBtn.className = 'composer-tool-btn';
-        helpBtn.setAttribute('popovertarget', 'composer-help-pop');
-        helpBtn.setAttribute('aria-label', 'Formatting help');
-        helpBtn.title = 'Formatting help';
-        helpBtn.innerHTML =
-          '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>';
-        bar.appendChild(helpBtn);
-
-        const ta = document.createElement('textarea');
-        ta.className = 'docs-inline-editor';
-        ta.setAttribute('translate', 'no');
-        ta.placeholder = displayMessages.length > 0
-          ? 'Start writing a new node, or paste an image... (Markdown, $math$, ```mermaid, Quiz:)'
-          : 'Start writing your first node... (Markdown, $math$, ```mermaid, Quiz:)';
-        if (!thread.verifiable) {
-          ta.addEventListener('paste', (ev) => handleSplitPaneImagePaste(ev, thread, null, ta));
-          ta.addEventListener('input', () => {
-            if (!ta.value) return;
-            const now = Date.now();
-            const firstMsg = { id: createId(), text: ta.value, createdAt: now, attachments: [] };
-            thread.messages.push(firstMsg);
-            thread.updatedAt = now;
-            if (thread.autoTitle) {
-              const firstLine = ta.value.trim().split('\n')[0].replace(/^#+\s*/, '').trim();
-              if (firstLine) {
-                thread.title = firstLine.length > 42 ? `${firstLine.slice(0, 42).trim()}…` : firstLine;
-                thread.autoTitle = false;
-              }
-            }
-            splitNewDraft = false;
-            splitNodeId = firstMsg.id;
-            persistState();
-            renderThreadList();
-            renderMessages(thread, { scrollToBottom: true });
-          });
-        } else {
-          ta.addEventListener('paste', (ev) => handleSplitPaneImagePaste(ev, thread, null, ta));
-          const saveBtn = document.createElement('button');
-          saveBtn.type = 'button';
-          saveBtn.className = 'btn btn-primary small-btn';
-          saveBtn.textContent = 'Save Node';
-          saveBtn.hidden = true;
-          ta.addEventListener('input', () => { saveBtn.hidden = !ta.value.trim(); });
-          saveBtn.addEventListener('click', async () => {
-            const val = ta.value.trim();
-            if (!val) return;
-            splitNewDraft = false;
-            await sendMessageWithAttachments(val, []);
-          });
-          bar.appendChild(saveBtn);
-        }
-        card.appendChild(bar);
-        card.appendChild(ta);
-        requestAnimationFrame(() => ta.focus());
-      }
-      el.splitEditorPane.appendChild(card);
-      return;
-    }
-    const myFpLower = (signingIdentity && signingIdentity.fingerprint ? signingIdentity.fingerprint : '').toLowerCase();
-    const ownerFpLower = (
-      thread.ownerFp ||
-      (displayMessages[0] && displayMessages[0].author && displayMessages[0].author.fingerprint) ||
-      ''
-    ).toLowerCase();
-    const isReadOnlyThread = Boolean(thread.sync && thread.sync.readOnly);
-    const canEdit =
-      !thread.verifiable ||
-      (!isReadOnlyThread && (thread.collabMode === 'edit' || (myFpLower && ownerFpLower && myFpLower === ownerFpLower)));
-
-    el.chatWorkspace.classList.add('is-split');
-    el.splitEditorPane.hidden = false;
-    el.splitEditorPane.replaceChildren();
-    el.messagesList.querySelectorAll('.message-row').forEach((r) => {
-      r.classList.toggle('is-split-active', r.dataset.messageId === splitNodeId);
-    });
-
-    const card = document.createElement('article');
-    card.className = 'docs-page-card';
-
-    const bar = document.createElement('div');
-    bar.className = 'docs-inline-bar';
-
-    let saveRevBtn = null;
-    if (canEdit) {
-      const prevBtn = document.createElement('button');
-      prevBtn.type = 'button';
-      prevBtn.className = 'docs-inline-pill';
-      prevBtn.setAttribute('aria-pressed', splitPreview ? 'true' : 'false');
-      prevBtn.textContent = splitPreview ? 'Write' : 'Preview';
-      prevBtn.addEventListener('click', () => {
-        splitPreview = !splitPreview;
-        renderSplitEditorPane(thread);
-      });
-      bar.appendChild(prevBtn);
-
-      const helpBtn = document.createElement('button');
-      helpBtn.type = 'button';
-      helpBtn.className = 'composer-tool-btn';
-      helpBtn.setAttribute('popovertarget', 'composer-help-pop');
-      helpBtn.setAttribute('aria-label', 'Formatting help');
-      helpBtn.title = 'Formatting help';
-      helpBtn.innerHTML =
-        '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>';
-      bar.appendChild(helpBtn);
-
-      if (thread.verifiable) {
-        saveRevBtn = document.createElement('button');
-        saveRevBtn.type = 'button';
-        saveRevBtn.className = 'btn btn-primary small-btn';
-        saveRevBtn.textContent = 'Save Revision';
-        saveRevBtn.hidden = true;
-        bar.appendChild(saveRevBtn);
-      }
-    }
-
-    if (bar.childElementCount > 0) card.appendChild(bar);
-
-    if (Array.isArray(activeMsg.attachments) && activeMsg.attachments.length > 0) {
-      const inlineText = String(activeMsg.text || '');
-      const nonInlineAtts = activeMsg.attachments.filter(
-        (att) => !att.inline && !inlineText.includes(`(media:${att.id})`)
-      );
-      if (nonInlineAtts.length > 0) {
-        const attWrap = document.createElement('div');
-        attWrap.className = 'message-attachments';
-        for (const att of nonInlineAtts) {
-          attWrap.appendChild(createAttachmentElement(att));
-        }
-        card.appendChild(attWrap);
-      }
-    }
-
-    if (canEdit && !splitPreview) {
-      const ta = document.createElement('textarea');
-      ta.className = 'docs-inline-editor';
-      ta.setAttribute('translate', 'no');
-      ta.value = activeMsg.text || '';
-      ta.placeholder = 'Write here, or paste an image... (Markdown, $math$, ```mermaid, Quiz:)';
-      ta.addEventListener('paste', (ev) => handleSplitPaneImagePaste(ev, thread, activeMsg, ta));
-      ta.addEventListener('input', () => {
-        if (!thread.verifiable) {
-          const realMsg = thread.messages.find((x) => x.id === activeMsg.id);
-          if (!realMsg) return;
-          realMsg.text = ta.value;
-          realMsg.editedAt = Date.now();
-          thread.updatedAt = realMsg.editedAt;
-          const bubbleText = el.messagesList.querySelector(
-            `.message-row[data-message-id="${CSS.escape(activeMsg.id)}"] .message-text`
-          );
-          if (bubbleText) {
-            bubbleText.replaceChildren();
-            window.ThreadsUI.renderMarkdown(bubbleText, ta.value);
-          }
-          clearTimeout(docsAutoSaveTimer);
-          docsAutoSaveTimer = setTimeout(() => {
-            persistState();
-            renderThreadList();
-          }, 400);
-        } else if (saveRevBtn) {
-          saveRevBtn.hidden = ta.value === (activeMsg.text || '');
-        }
-      });
-      if (saveRevBtn) {
-        saveRevBtn.addEventListener('click', async () => {
-          const revCheck = await checkBrowseListingEditable(thread, activeMsg.id);
-          if (revCheck.locked) {
-            showToast('Announcement can only be edited while it is open');
-            return;
-          }
-          const ident = await ensureIdentity();
-          const revNode = await window.ThreadsChain.createSignedNode({
-            thread,
-            identity: ident,
-            text: ta.value,
-            kind: 'revision',
-            revises: activeMsg.id,
-            id: createId(),
-          });
-          thread.messages.push(revNode);
-          thread.updatedAt = revNode.createdAt;
-          await persistState();
-          if (thread.sync) syncPushThread(thread);
-          const syncedBrowse = await updateBrowseListingFromRevision(thread, activeMsg.id, ta.value, revCheck.existing);
-          renderThreadList();
-          renderMessages(thread, { scrollToBottom: false });
-          renderSplitEditorPane(thread);
-          if (syncedBrowse.published) showToast('✓ Revision saved & published to Browse!');
-          else if (syncedBrowse.updated) showToast('✓ Signed revision saved & Browse card updated');
-          else if (!syncedBrowse.failed) showToast('✓ Signed revision saved');
-        });
-      }
-      card.appendChild(ta);
-      requestAnimationFrame(() => ta.focus());
-    } else if (activeMsg.text) {
-      const textEl = document.createElement('div');
-      textEl.className = 'message-text';
-      textEl.setAttribute('translate', 'no');
-      window.ThreadsUI.renderMarkdown(textEl, activeMsg.text);
-      card.appendChild(textEl);
-    }
-
-    el.splitEditorPane.appendChild(card);
-  }
+  function closeSplitEditorPane() { return window.ThreadsSplitEditor.closeSplitEditorPane(); }
+  function handleSplitPaneImagePaste(ev, thread, targetMsg, taEl) { return window.ThreadsSplitEditor.handleSplitPaneImagePaste(ev, thread, targetMsg, taEl); }
+  function renderSplitEditorPane(thread) { return window.ThreadsSplitEditor.renderSplitEditorPane(thread); }
 
   function selectThread(threadId) {
     filterStarredOnly = false;
@@ -2176,7 +1574,7 @@
     pruneEmptyDraftThreads(threadId);
     cancelEdit();
     clearPendingAttachments();
-    if (mediaRecorder) stopRecording(false);
+    if (window.ThreadsMediaController.isRecordingAudio()) stopRecording(false);
     activeThreadTab = 'messages';
     setComposerKind('message');
     if (window.ThreadsFund) window.ThreadsFund.resetState();
@@ -2677,8 +2075,7 @@
       showToast('✓ Sent privately to the creator\'s Donor Inbox (public chain stays clean)!', 5000);
       return;
     }
-    splitNewDraft = false;
-    splitNodeId = res.message ? res.message.id : null;
+    window.ThreadsSplitEditor.setSplitNode(res.message ? res.message.id : null, { isNewDraft: false });
 
     if (res.needsAutoList) {
       await autoListThreadOnBrowseBoard(thread, text);
@@ -3028,7 +2425,7 @@
       el.ledgerAmount.focus();
       return;
     }
-    if (!text && pendingAttachments.length === 0 && !isLedger) return;
+    if (!text && window.ThreadsMediaController.getPendingAttachments().length === 0 && !isLedger) return;
 
     if (editingMessageId) {
       if (thread.verifiable) {
@@ -3074,7 +2471,7 @@
       return;
     }
 
-    const entries = pendingAttachments.map((item) => ({
+    const entries = window.ThreadsMediaController.getPendingAttachments().map((item) => ({
       meta: {
         id: item.id,
         name: item.name,
@@ -3261,337 +2658,9 @@
   }
 
   const { getDeviceSummary } = window.ThreadsDomain;
-
-  async function buildDebugDiagnostics() {
-    const dev = await getDeviceSummary().catch(() => ({ model: 'Unknown', os: 'Unknown', browser: 'Unknown' }));
-    const isStandalone = Boolean(
-      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
-        window.navigator.standalone === true
-    );
-    const theme = document.documentElement.getAttribute('data-theme') || 'light';
-    const lang = window.ThreadsI18n ? window.ThreadsI18n.getLang() : 'en';
-    const view = el.app ? el.app.getAttribute('data-view') || 'unknown' : 'unknown';
-
-    let swStatus = 'unsupported';
-    if ('serviceWorker' in navigator) {
-      try {
-        const reg = await navigator.serviceWorker.getRegistration();
-        swStatus = reg ? (reg.active ? 'active' : reg.installing ? 'installing' : 'registered') : 'none';
-      } catch {
-        swStatus = 'error';
-      }
-    }
-
-    let pushStatus = 'unknown';
-    if (window.ThreadsCall && typeof window.ThreadsCall.getPushStatus === 'function') {
-      try {
-        const st = await window.ThreadsCall.getPushStatus();
-        pushStatus = st && st.enabled ? 'on' : 'off';
-      } catch {
-        pushStatus = 'error';
-      }
-    }
-
-    const notifPerm = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
-    let relayHost = 'none';
-    try {
-      const rUrl = getEffectiveRelayUrl();
-      if (rUrl) relayHost = new URL(rUrl).host;
-    } catch {
-      relayHost = 'invalid';
-    }
-    const vaultLabel =
-      window.ThreadsStorage && window.ThreadsStorage.isVaultEnabled && window.ThreadsStorage.isVaultEnabled()
-        ? 'encrypted'
-        : 'local';
-    let myFp = 'unknown';
-    try {
-      const ident = await ensureIdentity();
-      if (ident && ident.fingerprint) myFp = ident.fingerprint;
-    } catch {
-      myFp = 'error';
-    }
-
-    const lines = [
-      `App: Threads ${APP_BUILD_VERSION}`,
-      `Time: ${new Date().toISOString()}`,
-      `Device: ${dev.model} · ${dev.os} · ${dev.browser} (${window.innerWidth}x${window.innerHeight} @${window.devicePixelRatio || 1}x)`,
-      `Mode: ${isStandalone ? 'Installed PWA' : 'Browser'} · ${navigator.onLine ? 'Online' : 'Offline'}`,
-      `UI: lang=${lang} · theme=${theme} · view=${view} · tab=${activeThreadTab} · threads=${(state.threads || []).length}`,
-      `SW: ${swStatus} · Push: ${pushStatus} · Notifications: ${notifPerm}`,
-      `Vault: ${vaultLabel} · Relay: ${relayHost}`,
-      `Sender ID: ${myFp}`,
-      `Recent JS Errors (${recentJsErrors.length}/${MAX_CAPTURED_JS_ERRORS}):`,
-    ];
-
-    if (recentJsErrors.length === 0) {
-      lines.push('  None');
-    } else {
-      for (const err of recentJsErrors) {
-        const where = [err.source, err.loc].filter(Boolean).join(':');
-        lines.push(`  - [${err.time} ${err.type}] ${err.message}${where ? ` (${where})` : ''}`);
-      }
-    }
-    return lines.join('\n');
-  }
-
-  function formatFeedbackPayload(diagText) {
-    return window.ThreadsDomain.formatFeedbackText({
-      kind: el.feedbackKindSelect && el.feedbackKindSelect.value === 'feature' ? 'feature' : 'bug',
-      userText: (el.feedbackTextInput && el.feedbackTextInput.value) || '',
-      includeDiag: el.feedbackIncludeDiag ? el.feedbackIncludeDiag.checked : true,
-      diagText,
-    });
-  }
-
-  async function openFeedbackDialog() {
-    if (!el.feedbackDialog) return;
-    if (el.feedbackKindSelect) el.feedbackKindSelect.value = 'bug';
-    if (el.feedbackTextInput) el.feedbackTextInput.value = '';
-    if (el.feedbackIncludeDiag) el.feedbackIncludeDiag.checked = true;
-    if (el.feedbackDiagPreview) el.feedbackDiagPreview.textContent = 'Collecting…';
-    el.feedbackDialog.showModal();
-    if (el.feedbackTextInput) requestAnimationFrame(() => el.feedbackTextInput.focus());
-    const diag = await buildDebugDiagnostics();
-    if (el.feedbackDiagPreview) el.feedbackDiagPreview.textContent = diag;
-  }
-
-  async function resolveDeveloperSupportFps() {
-    try {
-      const res = await fetch(`./vouchers.json?_=${Date.now()}`, { cache: 'no-store' });
-      if (res.ok) {
-        const data = await res.json();
-        const first = Array.isArray(data && data.vouchers) ? data.vouchers[0] : null;
-        if (first) {
-          const valid = window.ThreadsDomain.extractVoucherFingerprints(first);
-          if (valid.length > 0) return valid;
-        }
-      }
-    } catch {
-      // fall through to fallback fingerprint
-    }
-    return [DEV_FEEDBACK_FALLBACK_FP];
-  }
-
-  async function sendToDeveloperSupport(payloadText, { dialogEl, successToast } = {}) {
-    const ident = await ensureIdentity();
-    const myFp = String((ident && ident.fingerprint) || '').toLowerCase();
-    const allDevFps = await resolveDeveloperSupportFps();
-    const targetFps = allDevFps.filter((fp) => fp !== myFp);
-    if (targetFps.length === 0) {
-      showToast(
-        `You're on the developer device — use Email or Copy instead, or test from another browser.`,
-        5000
-      );
-      return false;
-    }
-
-    let thread = (state.threads || []).find((th) => {
-      if (!th || !th.isContact || th.isGroup) return false;
-      const pid = String((th.contactMeta && th.contactMeta.publicId) || '').trim().toLowerCase();
-      return th.title === DEV_FEEDBACK_NAME || allDevFps.includes(pid) || pid === '9717-f195-2ae4';
-    });
-    if (!thread) {
-      const now = Date.now();
-      thread = {
-        id: createId(),
-        title: DEV_FEEDBACK_NAME,
-        color: '#10b981',
-        pinned: false,
-        verifiable: true,
-        isContact: true,
-        contactInvitePending: true,
-        contactMeta: { name: DEV_FEEDBACK_NAME, publicId: targetFps[0] },
-        supportDeviceFps: targetFps,
-        deliveredMemberFps: [],
-        createdAt: now,
-        updatedAt: now,
-        messages: [],
-        anchors: [],
-      };
-      thread.genesisHash = await window.ThreadsChain.computeGenesisHash(thread);
-      state.threads.unshift(thread);
-    } else {
-      thread.contactMeta = { ...(thread.contactMeta || {}), name: DEV_FEEDBACK_NAME, publicId: targetFps[0] };
-      thread.supportDeviceFps = targetFps;
-      const delivered = new Set(Array.isArray(thread.deliveredMemberFps) ? thread.deliveredMemberFps : []);
-      if (targetFps.some((fp) => !delivered.has(fp))) {
-        thread.contactInvitePending = true;
-      }
-    }
-
-    const node = await window.ThreadsChain.createSignedNode({
-      thread,
-      identity: ident,
-      text: payloadText,
-      attachments: [],
-      kind: 'message',
-      ledger: null,
-      id: createId(),
-    });
-    thread.messages.push(node);
-    thread.updatedAt = node.createdAt;
-    await persistState();
-
-    if (dialogEl) dialogEl.close();
-    selectThread(thread.id);
-
-    const relayUrl = getEffectiveRelayUrl();
-    if (relayUrl && window.ThreadsSync) {
-      try {
-        await window.ThreadsSync.ensureThreadSyncMeta(thread, relayUrl);
-        await window.ThreadsSync.pushThread(thread);
-        await persistState();
-      } catch {
-        // retry on next sync poll
-      }
-      if (thread.contactInvitePending) {
-        deliverContactInvite(thread).catch(() => {});
-      }
-      if (window.ThreadsCall && typeof window.ThreadsCall.notifyPeerMessage === 'function') {
-        for (const fp of targetFps) {
-          window.ThreadsCall.notifyPeerMessage(fp, thread);
-        }
-      }
-    }
-
-    if (successToast) showToast(successToast, 4800);
-    return true;
-  }
-
-  async function handleSendFeedbackInThreads(ev) {
-    ev.preventDefault();
-    const userText = ((el.feedbackTextInput && el.feedbackTextInput.value) || '').trim();
-    if (!userText) {
-      if (el.feedbackTextInput) el.feedbackTextInput.focus();
-      return;
-    }
-    if (el.feedbackSubmitBtn) el.feedbackSubmitBtn.disabled = true;
-    try {
-      const diag = await buildDebugDiagnostics();
-      const payloadText = formatFeedbackPayload(diag);
-      await sendToDeveloperSupport(payloadText, {
-        dialogEl: el.feedbackDialog,
-        successToast: '✓ Feedback sent to Threads Support — you can continue chatting here!',
-      });
-    } catch (err) {
-      showToast((err && err.message) || 'Could not send feedback right now.');
-    } finally {
-      if (el.feedbackSubmitBtn) el.feedbackSubmitBtn.disabled = false;
-    }
-  }
-
-  async function buildVoucherApplicationData() {
-    const ident = await ensureIdentity();
-    const fp = (ident && ident.fingerprint) || '';
-    const dev = await getDeviceSummary().catch(() => ({ model: 'Unknown', os: 'Unknown', browser: 'Unknown' }));
-    const legalName = ((el.vaName && el.vaName.value) || '').trim();
-    const role = ((el.vaRole && el.vaRole.value) || (ident && ident.role) || '').trim();
-    const region = ((el.vaRegion && el.vaRegion.value) || '').trim();
-    const email = ((el.vaEmail && el.vaEmail.value) || '').trim();
-    const social = ((el.vaSocial && el.vaSocial.value) || '').trim();
-    const orgReg = ((el.vaOrgReg && el.vaOrgReg.value) || '').trim();
-    const note = ((el.vaNote && el.vaNote.value) || '').trim();
-
-    let linkedin = '';
-    let facebook = '';
-    let x = '';
-    let website = '';
-    let publicProofUrl = '';
-    if (/^https?:\/\//i.test(social)) {
-      publicProofUrl = social;
-      if (/linkedin\.com/i.test(social)) linkedin = social;
-      else if (/facebook\.com|fb\.com/i.test(social)) facebook = social;
-      else if (/x\.com|twitter\.com/i.test(social)) x = social;
-      else website = social;
-    }
-
-    const voucherObj = {
-      legalName,
-      knownAs: '',
-      role,
-      region,
-      email,
-      cvr: /^cvr/i.test(orgReg) ? orgReg : '',
-      orgReg: /^cvr/i.test(orgReg) ? '' : orgReg,
-      linkedin,
-      facebook,
-      x,
-      website,
-      verifiedBy: '',
-      publicProofUrl,
-      verifiedAt: new Date().toISOString().slice(0, 10),
-      devices: [
-        {
-          fingerprint: fp.toLowerCase(),
-          device: dev.model,
-          os: dev.os,
-          browser: dev.browser,
-        },
-      ],
-    };
-    const json = JSON.stringify(voucherObj, null, 2);
-    const lines = [
-      '[Voucher Application]',
-      `Name / Org: ${legalName || '—'}`,
-      `Role: ${role || '—'}`,
-      `Region: ${region || '—'}`,
-    ];
-    if (email) lines.push(`Email: ${email}`);
-    if (social) lines.push(`Proof / Social: ${social}`);
-    if (orgReg) lines.push(`Org Reg / CVR: ${orgReg}`);
-    if (note) lines.push(`Note: ${note}`);
-    lines.push('', '```json', json, '```');
-    return { voucherObj, json, fullMessage: lines.join('\n') };
-  }
-
-  async function applyToBecomeVoucher() {
-    if (!el.voucherApplyDialog) return;
-    const ident = await ensureIdentity().catch(() => null);
-    if (el.vaName) {
-      const dn = (ident && ident.displayName) || '';
-      const isAutoFp =
-        !ident ||
-        !ident.nameConfirmed ||
-        !dn ||
-        dn === 'Me' ||
-        dn.toLowerCase() === String(ident.fingerprint || '').toLowerCase();
-      el.vaName.value = isAutoFp ? '' : dn;
-    }
-    if (el.vaRole) el.vaRole.value = (ident && ident.role) || '';
-    if (el.vaRegion) el.vaRegion.value = '';
-    if (el.vaEmail) el.vaEmail.value = '';
-    if (el.vaSocial) el.vaSocial.value = '';
-    if (el.vaOrgReg) el.vaOrgReg.value = '';
-    if (el.vaNote) el.vaNote.value = '';
-    el.voucherApplyDialog.showModal();
-    if (el.vaName) requestAnimationFrame(() => el.vaName.focus());
-  }
-
-  async function handleSendVoucherApplication(ev) {
-    ev.preventDefault();
-    const legalName = ((el.vaName && el.vaName.value) || '').trim();
-    const role = ((el.vaRole && el.vaRole.value) || '').trim();
-    const region = ((el.vaRegion && el.vaRegion.value) || '').trim();
-    if (!legalName || !role || !region) {
-      if (!legalName && el.vaName) el.vaName.focus();
-      else if (!role && el.vaRole) el.vaRole.focus();
-      else if (el.vaRegion) el.vaRegion.focus();
-      return;
-    }
-    if (el.vaSubmitBtn) el.vaSubmitBtn.disabled = true;
-    try {
-      const { fullMessage } = await buildVoucherApplicationData();
-      await sendToDeveloperSupport(fullMessage, {
-        dialogEl: el.voucherApplyDialog,
-        successToast: '✓ Voucher application sent! We can now verify & chat right here.',
-      });
-    } catch (err) {
-      showToast((err && err.message) || 'Could not send application right now.');
-    } finally {
-      if (el.vaSubmitBtn) el.vaSubmitBtn.disabled = false;
-    }
-  }
+  function buildDebugDiagnostics() { return window.ThreadsSupport.buildDebugDiagnostics(); }
+  function openFeedbackDialog() { return window.ThreadsSupport.openFeedbackDialog(); }
+  function applyToBecomeVoucher() { return window.ThreadsSupport.applyToBecomeVoucher(); }
 
   function createSandboxThreadRecord() {
     const now = Date.now();
@@ -3699,7 +2768,7 @@
       parseFloat(el.ledgerAmount.value) > 0;
     el.sendBtn.disabled =
       !hasText &&
-      pendingAttachments.length === 0 &&
+      window.ThreadsMediaController.getPendingAttachments().length === 0 &&
       !hasLedgerAmt;
     if (el.composerLongHints) {
       const val = el.messageInput.value || '';
@@ -4474,249 +3543,14 @@
     reader.readAsText(file);
   }
 
-  // ---------- Publish & Private Share ----------
-  function getPublishedRecord(threadId) {
-    if (!publishConfig || !publishConfig.published || !threadId) return null;
-    return publishConfig.published[threadId] || null;
-  }
-
-  function updatePublishButton(thread) {
-    if (thread && thread.isContact) {
-      el.publishThreadBtn.hidden = true;
-      return;
-    }
-    el.publishThreadBtn.hidden = false;
-    const rec = thread ? getPublishedRecord(thread.id) : null;
-    const isPublicOrSynced = Boolean(
-      thread && (thread.listedOnBoard || thread.listingCategory || thread.sync)
-    );
-    el.publishThreadBtn.classList.toggle('is-published', Boolean(rec));
-    if (isPublicOrSynced) {
-      el.publishBtnLabel.textContent = 'Share';
-    } else if (!rec) {
-      el.publishBtnLabel.textContent = t('publish');
-    } else {
-      el.publishBtnLabel.textContent = rec.mode === 'private' ? t('shared') : t('published');
-    }
-  }
-
-  function setPublishMode(mode) {
-    publishMode = mode === 'private' || mode === 'subscribers' ? mode : 'public';
-    const isPrivate = publishMode === 'private';
-    const isSubscribers = publishMode === 'subscribers';
-    const needsPass = isPrivate || isSubscribers;
-    el.modePublicBtn.classList.toggle('is-active', publishMode === 'public');
-    el.modePublicBtn.setAttribute('aria-checked', String(publishMode === 'public'));
-    if (el.modeSubscribersBtn) {
-      el.modeSubscribersBtn.classList.toggle('is-active', isSubscribers);
-      el.modeSubscribersBtn.setAttribute('aria-checked', String(isSubscribers));
-    }
-    el.modePrivateBtn.classList.toggle('is-active', isPrivate);
-    el.modePrivateBtn.setAttribute('aria-checked', String(isPrivate));
-    el.privatePassGroup.hidden = !needsPass;
-    if (el.sharePassphraseLabel) {
-      el.sharePassphraseLabel.textContent = isSubscribers
-        ? 'Subscriber passcode (share with Patreon / PayPal members)'
-        : 'Sharing passphrase (tell your family member)';
-    }
-    if (isSubscribers && publishConfig && publishConfig.subscriberPassphrase && !el.sharePassphraseInput.value.trim()) {
-      el.sharePassphraseInput.value = publishConfig.subscriberPassphrase;
-    } else if (needsPass && !el.sharePassphraseInput.value.trim()) {
-      el.sharePassphraseInput.value = window.ThreadsPublish.generatePassphrase();
-    }
-    const thread = getActiveThread();
-    const rec = thread ? getPublishedRecord(thread.id) : null;
-    if (!isPublishingNow) el.publishNowBtn.disabled = false;
-    el.publishNowBtn.textContent = rec
-      ? isPrivate
-        ? 'Update Private Share'
-        : isSubscribers
-          ? 'Update Subscriber Post'
-          : 'Update Published Page'
-      : isPrivate
-        ? 'Create Private Link'
-        : isSubscribers
-          ? 'Publish for Subscribers'
-          : 'Publish Thread';
-  }
-
-  function syncPublishBrowseCard(thread) {
-    if (!el.publishBrowseCard) return;
-    if (el.publishEasyDesc) {
-      el.publishEasyDesc.textContent = 'Choose how you want to publish this thread.';
-    }
-    if (el.publishBrowseTitle) {
-      el.publishBrowseTitle.textContent = '1. Publish Listing on Browse';
-    }
-    if (el.publishBrowseHint) {
-      el.publishBrowseHint.textContent =
-        'List this thread publicly on the Browse marketplace (auto-expires after 6 months).';
-    }
-    if (el.publishGithubTitle) {
-      el.publishGithubTitle.textContent = '2. Publish to GitHub Pages';
-    }
-    if (el.publishGithubHint) {
-      el.publishGithubHint.textContent = 'Host this thread on your own free static website on GitHub Pages.';
-    }
-    const hasGithub = Boolean(publishConfig && publishConfig.token);
-    if (el.openGhSetupBtn) {
-      el.openGhSetupBtn.textContent = 'Publish';
-    }
-    if (el.publishBrowseCategory) {
-      el.publishBrowseCategory.disabled = false;
-      el.publishBrowseCategory.value = '';
-    }
-    if (el.publishBrowseStatus) {
-      el.publishBrowseStatus.textContent = '✓ Listed on Browse';
-    }
-    if (el.publishBrowseOpenLink) {
-      el.publishBrowseOpenLink.textContent = 'Open Browse ↗';
-      const tab =
-        thread && thread.listingCategory === 'club'
-          ? 'clubs'
-          : thread && thread.listingCategory === 'skills'
-            ? 'teachers'
-            : thread && thread.listingCategory === 'other'
-              ? 'other'
-              : 'donations';
-      el.publishBrowseOpenLink.href = `./directory.html?tab=${tab}`;
-    }
-    if (el.publishBrowseUnlistBtn) {
-      el.publishBrowseUnlistBtn.textContent = 'Unlist';
-    }
-    const isListed = Boolean(thread && thread.listedOnBoard);
-    if (el.publishBrowseForm) el.publishBrowseForm.hidden = isListed;
-    if (el.publishBrowseListed) el.publishBrowseListed.hidden = !isListed;
-  }
-
-  async function handlePublishToBrowse() {
-    const thread = getActiveThread();
-    if (!thread) return;
-    const cat = el.publishBrowseCategory && el.publishBrowseCategory.value;
-    if (!cat) return;
-    el.publishEasyError.hidden = true;
-
-    const firstMsg = (thread.messages || []).find((m) => m && m.kind !== 'system' && String(m.text || '').trim());
-    const firstText = firstMsg ? String(firstMsg.text).trim() : '';
-    if (!firstText) {
-      el.publishEasyError.textContent =
-        'Write at least one message in this thread first so people know what your listing is about.';
-      el.publishEasyError.hidden = false;
-      if (el.publishBrowseCategory) el.publishBrowseCategory.value = '';
-      return;
-    }
-
-    if (el.publishBrowseCategory) {
-      el.publishBrowseCategory.disabled = true;
-    }
-
-    try {
-      if (!thread.verifiable) {
-        const identity = await ensureIdentity();
-        const existingMsgs = Array.isArray(thread.messages) ? thread.messages.slice() : [];
-        thread.verifiable = true;
-        thread.genesisHash = await window.ThreadsChain.computeGenesisHash(thread);
-        thread.anchors = thread.anchors || [];
-        thread.messages = [];
-        for (const m of existingMsgs) {
-          const signed = await window.ThreadsChain.createSignedNode({
-            thread,
-            identity,
-            text: m.text || '',
-            attachments: m.attachments || [],
-            kind: m.kind || 'message',
-            ledger: m.ledger || null,
-            id: m.id || createId(),
-          });
-          thread.messages.push(signed);
-        }
-      }
-      thread.listingCategory = cat;
-      await autoListThreadOnBrowseBoard(thread, firstText);
-      render();
-      syncPublishBrowseCard(thread);
-      showToast('✓ Published to Browse!');
-    } catch (err) {
-      el.publishEasyError.textContent = (err && err.message) || 'Could not publish to Browse.';
-      el.publishEasyError.hidden = false;
-      syncPublishBrowseCard(thread);
-    }
-  }
-
-  function openPublishModal({ forceSetup = false, forceGithub = false } = {}) {
-    closeDropdowns();
-    el.publishSetupError.hidden = true;
-    el.publishActionError.hidden = true;
-    el.publishEasyError.hidden = true;
-
-    const hasGithub = Boolean(publishConfig && publishConfig.token);
-    const thread = getActiveThread();
-
-    // Always open the unified Publish & Share hub first (Browse + GitHub Pages + Action Link + HTML),
-    // unless the user explicitly clicked GitHub Pages setup or management.
-    if (!forceSetup && !forceGithub) {
-      el.publishEasyPanel.hidden = false;
-      el.publishSetupForm.hidden = true;
-      el.publishMainPanel.hidden = true;
-      if (el.easyPrivateCheckbox) el.easyPrivateCheckbox.checked = false;
-      if (el.easyPassRow) el.easyPassRow.hidden = true;
-      if (el.easyPassInput) el.easyPassInput.value = '';
-      syncPublishBrowseCard(thread);
-      el.publishModal.hidden = false;
-      return;
-    }
-
-    const needsSetup = forceSetup || !hasGithub;
-    el.publishEasyPanel.hidden = true;
-    el.publishSetupForm.hidden = !needsSetup;
-    el.publishMainPanel.hidden = needsSetup;
-
-    if (needsSetup) {
-      el.ghSiteTitle.value = (publishConfig && publishConfig.siteTitle) || 'My Threads';
-      el.ghRepoName.value = (publishConfig && publishConfig.repo) || 'threads-site';
-      if (el.ghContactInput) el.ghContactInput.value = (publishConfig && publishConfig.contactInfo) || '';
-      if (el.ghSupportInput) el.ghSupportInput.value = (publishConfig && publishConfig.supportUrl) || '';
-      el.ghTokenInput.value = (publishConfig && publishConfig.token) || '';
-      el.publishSetupSubmit.textContent = publishConfig ? 'Save & Sync Website' : 'Create My Website';
-      el.publishModal.hidden = false;
-      requestAnimationFrame(() => el.ghTokenInput.focus());
-      return;
-    }
-
-    el.publishSiteUrl.href = publishConfig.siteUrl;
-    el.publishSiteUrl.textContent = publishConfig.siteUrl.replace(/^https?:\/\//, '');
-    if (el.publishContactInput) {
-      el.publishContactInput.value = publishConfig.contactInfo || '';
-    }
-    if (el.publishSupportInput) {
-      el.publishSupportInput.value = publishConfig.supportUrl || '';
-    }
-
-    el.publishThreadSection.hidden = !thread;
-
-    if (thread) {
-      const rec = getPublishedRecord(thread.id);
-      setPublishMode(rec ? rec.mode : 'public');
-      if (rec) {
-        el.publishedResultBox.hidden = false;
-        el.publishedStatusTag.textContent =
-          rec.mode === 'private'
-            ? 'Private · Encrypted'
-            : rec.mode === 'subscribers'
-              ? '🔒 Subscribers · Encrypted'
-              : 'Public · Live';
-        el.publishedTimeLabel.textContent = `Updated ${formatListTime(rec.publishedAt)}`;
-        el.publishedUrlInput.value = rec.url;
-        el.openPublishedUrlBtn.href = rec.url;
-        el.unpublishBtn.hidden = false;
-      } else {
-        el.publishedResultBox.hidden = true;
-        el.unpublishBtn.hidden = true;
-      }
-    }
-
-    el.publishModal.hidden = false;
-  }
+  // ---------- Publish & Private Share (extracted to web/publish-controller.js) ----------
+  function getPublishedRecord(threadId) { return window.ThreadsPublishController.getPublishedRecord(threadId); }
+  function updatePublishButton(thread) { return window.ThreadsPublishController.updatePublishButton(thread); }
+  function setPublishMode(mode) { return window.ThreadsPublishController.setPublishMode(mode); }
+  function syncPublishBrowseCard(thread) { return window.ThreadsPublishController.syncPublishBrowseCard(thread); }
+  function handlePublishToBrowse() { return window.ThreadsPublishController.handlePublishToBrowse(); }
+  function openPublishModal(opts) { return window.ThreadsPublishController.openPublishModal(opts); }
+  function closePublishModal() { return window.ThreadsPublishController.closePublishModal(); }
 
   // ---------- Zero-Knowledge Live Sync & Notifications ----------
   function syncMutedChannelsToPushCache() {
@@ -5039,270 +3873,9 @@
     }
   }
 
-  async function handleEasySendVoucher() {
-    const thread = getActiveThread();
-    if (!thread) return;
-    el.publishEasyError.hidden = true;
-
-    if (!thread.verifiable) {
-      closePublishModal();
-      await requireNamedIdentity(async (identity) => {
-        try {
-          cancelEdit();
-          await window.ThreadsChain.sealThreadToChain(thread, identity);
-          const res = await window.ThreadsChain.anchorToBitcoin(thread);
-          thread.anchors.push(res.anchor);
-          await persistState();
-          renderThreadList();
-          renderActiveThread({ scrollToBottom: false });
-          await handlePassSignedThread();
-        } catch (err) {
-          showToast(err.message || 'Could not prepare signed record');
-        }
-      });
-      return;
-    }
-
-    closePublishModal();
-    await handlePassSignedThread();
-  }
-
-  async function handleEasyShareHtml() {
-    const thread = getActiveThread();
-    if (!thread) return;
-    el.publishEasyError.hidden = true;
-    const isPriv = Boolean(el.easyPrivateCheckbox && el.easyPrivateCheckbox.checked);
-    const passphrase = isPriv && el.easyPassInput ? el.easyPassInput.value.trim() : null;
-    if (isPriv && (!passphrase || passphrase.length < 4)) {
-      el.publishEasyError.textContent = 'Enter a password (at least 4 characters) or click Generate.';
-      el.publishEasyError.hidden = false;
-      return;
-    }
-    try {
-      const html = await window.ThreadsPublish.generateOfflineHtml(thread, { passphrase });
-      const slug = thread.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'thread';
-      const suffix = passphrase ? '-private' : '';
-      const outcome = await shareOrDownloadFile(
-        `${slug}${suffix}.html`,
-        html,
-        'text/html',
-        thread.title,
-        passphrase ? 'Open this password-protected webpage in any browser.' : 'Open this webpage in any browser.'
-      );
-      closePublishModal();
-      if (outcome === 'shared') showToast('Webpage shared!');
-      else if (outcome === 'downloaded') showToast('Webpage (.html) saved — send via WhatsApp or Email');
-    } catch (err) {
-      el.publishEasyError.textContent = err.message || 'Could not generate webpage.';
-      el.publishEasyError.hidden = false;
-    }
-  }
-
-  let isPublishingNow = false;
-
-  function setPublishModalBusy(busy) {
-    isPublishingNow = busy;
-    const controls = [
-      el.publishCloseBtn,
-      el.publishReconfigBtn,
-      el.publishContactInput,
-      el.publishSupportInput,
-      el.modePublicBtn,
-      el.modeSubscribersBtn,
-      el.modePrivateBtn,
-      el.sharePassphraseInput,
-      el.genPassphraseBtn,
-      el.downloadHtmlBtn,
-      el.unpublishBtn,
-      el.publishNowBtn,
-    ];
-    for (const ctrl of controls) {
-      if (ctrl) ctrl.disabled = busy;
-    }
-  }
-
-  function closePublishModal() {
-    if (isPublishingNow) return;
-    el.publishModal.hidden = true;
-  }
-
-  async function handlePublishSetupSubmit(e) {
-    e.preventDefault();
-    el.publishSetupError.hidden = true;
-    el.publishSetupSubmit.disabled = true;
-    el.publishSetupSubmit.textContent = 'Setting up GitHub Pages…';
-    try {
-      const { config, createdNewRepo } = await window.ThreadsPublish.setupSite({
-        token: el.ghTokenInput.value,
-        repo: el.ghRepoName.value,
-        siteTitle: el.ghSiteTitle.value,
-        contactInfo: el.ghContactInput ? el.ghContactInput.value.trim() : '',
-        supportUrl: el.ghSupportInput ? el.ghSupportInput.value.trim() : '',
-        existingPublished: publishConfig ? publishConfig.published : {},
-      });
-      publishConfig = config;
-      await window.ThreadsStorage.savePublishConfig(publishConfig);
-      showToast(
-        createdNewRepo
-          ? 'Website created! GitHub Pages may take ~1 min to go live.'
-          : 'Website connected!'
-      );
-      openPublishModal({ forceSetup: false });
-    } catch (err) {
-      el.publishSetupError.textContent = err.message || 'Could not set up GitHub Pages.';
-      el.publishSetupError.hidden = false;
-    } finally {
-      el.publishSetupSubmit.disabled = false;
-      el.publishSetupSubmit.textContent = publishConfig ? 'Save & Sync Website' : 'Create My Website';
-    }
-  }
-
-  async function handlePublishNow() {
-    const thread = getActiveThread();
-    if (!thread || !publishConfig) return;
-    el.publishActionError.hidden = true;
-
-    const needsPass = publishMode === 'private' || publishMode === 'subscribers';
-    const passphrase = needsPass ? el.sharePassphraseInput.value.trim() : null;
-    if (needsPass && (!passphrase || passphrase.length < 4)) {
-      el.publishActionError.textContent = 'Enter a passcode (at least 4 characters).';
-      el.publishActionError.hidden = false;
-      return;
-    }
-
-    if (publishMode === 'public' || publishMode === 'subscribers') {
-      const confirmed = window.confirm(
-        publishMode === 'subscribers'
-          ? `Publish "${thread.title}" as a 🔒 Subscribers-Only encrypted page on your website?`
-          : `Publish "${thread.title}" publicly to your GitHub Pages website?\n\nThis thread will be marked Public and new messages you send will automatically update its live webpage.`
-      );
-      if (!confirmed) return;
-    }
-
-    if (el.publishContactInput || el.publishSupportInput || publishMode === 'subscribers') {
-      publishConfig = {
-        ...publishConfig,
-        ...(el.publishContactInput ? { contactInfo: el.publishContactInput.value.trim() } : {}),
-        ...(el.publishSupportInput ? { supportUrl: el.publishSupportInput.value.trim() } : {}),
-        ...(publishMode === 'subscribers' && passphrase ? { subscriberPassphrase: passphrase } : {}),
-      };
-      await window.ThreadsStorage.savePublishConfig(publishConfig);
-    }
-
-    setPublishModalBusy(true);
-    el.publishNowBtn.textContent = needsPass ? 'Encrypting & Uploading…' : 'Publishing…';
-    let publishedOk = false;
-    try {
-      const { config, record } = await window.ThreadsPublish.publishThread(publishConfig, thread, {
-        mode: publishMode,
-        passphrase,
-      });
-      publishConfig = config;
-      await window.ThreadsStorage.savePublishConfig(publishConfig);
-      if (publishMode === 'public' || publishMode === 'subscribers') {
-        thread.published = true;
-        if (record && record.url) thread.publishedUrl = record.url;
-        await persistState();
-        renderThreadList();
-        renderActiveThread();
-      } else {
-        updatePublishButton(thread);
-      }
-      publishedOk = true;
-      openPublishModal({ forceSetup: false });
-      showToast(
-        publishMode === 'private'
-          ? '✓ Private encrypted link ready!'
-          : publishMode === 'subscribers'
-            ? '✓ Published! Listed on your homepage with 🔒 Subscribers lock.'
-            : '✓ Published! Thread is now Public and new messages will auto-update its live page.',
-        4500
-      );
-    } catch (err) {
-      el.publishActionError.textContent = err.message || 'Publish failed.';
-      el.publishActionError.hidden = false;
-    } finally {
-      setPublishModalBusy(false);
-      if (publishedOk) {
-        el.publishNowBtn.disabled = true;
-        el.publishNowBtn.textContent = publishMode === 'private' ? '✓ Shared' : '✓ Published';
-      } else {
-        setPublishMode(publishMode);
-      }
-    }
-  }
-
-  async function handleUnpublish() {
-    const thread = getActiveThread();
-    if (!thread || !publishConfig) return;
-    const confirmed = window.confirm(
-      `Remove "${thread.title}" from your published website?`
-    );
-    if (!confirmed) return;
-
-    el.unpublishBtn.disabled = true;
-    try {
-      publishConfig = await window.ThreadsPublish.unpublishThread(publishConfig, thread.id);
-      await window.ThreadsStorage.savePublishConfig(publishConfig);
-      thread.published = false;
-      delete thread.publishedUrl;
-      await persistState();
-      renderThreadList();
-      renderActiveThread();
-      updatePublishButton(thread);
-      openPublishModal({ forceSetup: false });
-      showToast('Thread unpublished');
-    } catch (err) {
-      el.publishActionError.textContent = err.message || 'Could not unpublish.';
-      el.publishActionError.hidden = false;
-    } finally {
-      el.unpublishBtn.disabled = false;
-    }
-  }
-
-  async function handleDownloadOfflineHtml() {
-    const thread = getActiveThread();
-    if (!thread) return;
-    el.publishActionError.hidden = true;
-    const passphrase = publishMode === 'private' ? el.sharePassphraseInput.value.trim() : null;
-    if (publishMode === 'private' && (!passphrase || passphrase.length < 4)) {
-      el.publishActionError.textContent = 'Enter a passphrase (at least 4 characters) to encrypt the HTML file.';
-      el.publishActionError.hidden = false;
-      return;
-    }
-    try {
-      const html = await window.ThreadsPublish.generateOfflineHtml(thread, { passphrase });
-      const slug = thread.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'thread';
-      const suffix = passphrase ? '-encrypted' : '';
-      const outcome = await shareOrDownloadFile(
-        `${slug}${suffix}.html`,
-        html,
-        'text/html',
-        thread.title,
-        passphrase ? 'Open this encrypted thread in any browser.' : 'Open this thread in any browser.'
-      );
-      if (outcome === 'shared') showToast('Shared via device share sheet');
-      else if (outcome === 'downloaded') showToast(passphrase ? 'Encrypted HTML downloaded' : 'Standalone HTML downloaded');
-    } catch (err) {
-      el.publishActionError.textContent = err.message || 'Could not generate HTML file.';
-      el.publishActionError.hidden = false;
-    }
-  }
-
-  // ---------- Lightbox ----------
-  function openLightbox(url, caption) {
-    el.lightboxImg.src = url;
-    el.lightboxImg.alt = caption;
-    el.lightboxCaption.textContent = caption;
-    el.lightboxDownload.href = url;
-    el.lightboxDownload.download = caption;
-    el.lightbox.hidden = false;
-  }
-
-  function closeLightbox() {
-    el.lightbox.hidden = true;
-    el.lightboxImg.src = '';
-  }
+  // ---------- Lightbox (extracted to web/media-controller.js) ----------
+  function openLightbox(url, caption) { return window.ThreadsMediaController.openLightbox(url, caption); }
+  function closeLightbox() { return window.ThreadsMediaController.closeLightbox(); }
 
   // ---------- Security / Encryption & Lock Screen ----------
   function openSecurityModal() {
@@ -5383,7 +3956,7 @@
     closeLightbox();
     cancelEdit();
     clearPendingAttachments();
-    if (mediaRecorder) stopRecording(false);
+    if (window.ThreadsMediaController.isRecordingAudio()) stopRecording(false);
 
     stopSyncPolling();
     clearTimeout(draftSaveTimer);
@@ -5833,19 +4406,24 @@
         showToast(`✓ Contact "${name}" added`);
       });
     }
-    if (el.vaCancelBtn && el.voucherApplyDialog) {
-      el.vaCancelBtn.addEventListener('click', () => el.voucherApplyDialog.close());
-    }
-    if (el.voucherApplyForm) {
-      el.voucherApplyForm.addEventListener('submit', handleSendVoucherApplication);
-    }
-    if (el.vaCopyBtn) {
-      el.vaCopyBtn.addEventListener('click', async () => {
-        const { json } = await buildVoucherApplicationData();
-        copyMessage(json);
-        showToast('✓ vouchers.json entry copied!');
-      });
-    }
+    // Support / Feedback / Apply-to-Become-Voucher controller
+    window.ThreadsSupport.init({
+      el,
+      getState: () => state,
+      getActiveThreadTab: () => activeThreadTab,
+      getAppBuildVersion: () => APP_BUILD_VERSION,
+      getRecentJsErrors: () => recentJsErrors,
+      maxCapturedJsErrors: MAX_CAPTURED_JS_ERRORS,
+      devFeedbackFallbackFp: DEV_FEEDBACK_FALLBACK_FP,
+      devFeedbackName: DEV_FEEDBACK_NAME,
+      getEffectiveRelayUrl,
+      ensureIdentity,
+      persistState,
+      selectThread,
+      deliverContactInvite,
+      showToast,
+      copyMessage,
+    });
     if (el.vouchersPickerCloseBtn && el.vouchersPickerDialog) {
       el.vouchersPickerCloseBtn.addEventListener('click', () => el.vouchersPickerDialog.close());
     }
@@ -5917,19 +4495,6 @@
         handleInviteVoucher();
       });
     }
-    if (el.feedbackCancelBtn && el.feedbackDialog) {
-      el.feedbackCancelBtn.addEventListener('click', () => el.feedbackDialog.close());
-    }
-    if (el.feedbackForm) {
-      el.feedbackForm.addEventListener('submit', handleSendFeedbackInThreads);
-    }
-    if (el.feedbackCopyBtn) {
-      el.feedbackCopyBtn.addEventListener('click', async () => {
-        const diag = (el.feedbackDiagPreview && el.feedbackDiagPreview.textContent) || (await buildDebugDiagnostics());
-        copyMessage(formatFeedbackPayload(diag));
-        showToast('✓ Report copied');
-      });
-    }
     if (el.emptyNewThreadBtn) {
       el.emptyNewThreadBtn.addEventListener('click', createInstantPrivateThread);
     }
@@ -5982,9 +4547,7 @@
         const row = bubble && bubble.closest('.message-row');
         const thread = getActiveThread();
         if (row && row.dataset.messageId && thread) {
-          splitNewDraft = false;
-          splitNodeId = row.dataset.messageId;
-          splitPreview = false;
+          window.ThreadsSplitEditor.setSplitNode(row.dataset.messageId, { isNewDraft: false, preview: false });
           renderSplitEditorPane(thread);
         }
       }
@@ -6017,9 +4580,7 @@
       el.newNodeBtn.addEventListener('click', () => {
         const thread = getActiveThread();
         if (!thread) return;
-        splitNewDraft = true;
-        splitNodeId = null;
-        splitPreview = false;
+        window.ThreadsSplitEditor.setSplitNode(null, { isNewDraft: true, preview: false });
         renderSplitEditorPane(thread);
       });
     }
@@ -6287,18 +4848,6 @@
         e.target.value = '';
       });
     }
-    if (el.videoRecCancelBtn) {
-      el.videoRecCancelBtn.addEventListener('click', () => stopVideoRecording(false));
-    }
-    if (el.videoRecSendBtn) {
-      el.videoRecSendBtn.addEventListener('click', () => stopVideoRecording(true));
-    }
-    if (el.videoRecDialog) {
-      el.videoRecDialog.addEventListener('cancel', (e) => {
-        e.preventDefault();
-        stopVideoRecording(false);
-      });
-    }
 
     el.messageInput.addEventListener('paste', (e) => {
       const items = e.clipboardData && e.clipboardData.files;
@@ -6527,16 +5076,60 @@
     el.unlockForm.addEventListener('submit', handleUnlockSubmit);
     el.lockResetBtn.addEventListener('click', () => clearAllData({ skipModal: true }));
 
-    // Publish & Share Modal
-    el.publishCloseBtn.addEventListener('click', closePublishModal);
-    if (el.shareCopyMsgBtn) {
-      el.shareCopyMsgBtn.addEventListener('click', () => {
-        if (el.easySharePreview && el.easySharePreview.value) copyMessage(el.easySharePreview.value);
-      });
-    }
-    if (el.easySendVoucherBtn) {
-      el.easySendVoucherBtn.addEventListener('click', handleEasySendVoucher);
-    }
+    // Media / Recorders / Lightbox controller
+    window.ThreadsMediaController.init({
+      el,
+      t,
+      maxFileSizeBytes: MAX_FILE_SIZE_BYTES,
+      getActiveThread,
+      getActiveThreadTab: () => activeThreadTab,
+      setActiveThreadTab,
+      updateSendButton,
+      sendMessageWithAttachments,
+      showToast,
+    });
+
+    // Split-Pane Markdown Editor controller
+    window.ThreadsSplitEditor.init({
+      el,
+      getActiveThreadTab: () => activeThreadTab,
+      getSigningIdentity: () => signingIdentity,
+      createAttachmentElement,
+      addPendingFiles,
+      persistState,
+      renderThreadList,
+      updateThreadTabUI,
+      renderMessages,
+      sendMessageWithAttachments,
+      checkBrowseListingEditable,
+      ensureIdentity,
+      updateBrowseListingFromRevision,
+      syncPushThread,
+      showToast,
+    });
+
+    // Publish & Private Share Modal controller
+    window.ThreadsPublishController.init({
+      el,
+      t,
+      getActiveThread,
+      getPublishConfig: () => publishConfig,
+      setPublishConfig: (cfg) => { publishConfig = cfg; },
+      closeDropdowns,
+      requireNamedIdentity,
+      cancelEdit,
+      persistState,
+      render,
+      renderThreadList,
+      renderActiveThread,
+      handlePassSignedThread,
+      shareOrDownloadFile,
+      ensureIdentity,
+      autoListThreadOnBrowseBoard,
+      unlistBrowseListing,
+      showToast,
+      copyMessage,
+    });
     if (el.easyLinkPwCheckbox) {
       el.easyLinkPwCheckbox.addEventListener('change', () => {
         el.easyLinkPwRow.hidden = !el.easyLinkPwCheckbox.checked;
@@ -6574,63 +5167,11 @@
         el.easyPassInput.value = window.ThreadsPublish.generatePassphrase();
       });
     }
-    if (el.easyShareHtmlBtn) {
-      el.easyShareHtmlBtn.addEventListener('click', handleEasyShareHtml);
-    }
-    if (el.publishBrowseCategory) {
-      el.publishBrowseCategory.addEventListener('change', handlePublishToBrowse);
-    }
-    if (el.publishBrowseUnlistBtn) {
-      el.publishBrowseUnlistBtn.addEventListener('click', async () => {
-        const thread = getActiveThread();
-        if (!thread) return;
-        const ok = await unlistBrowseListing(thread);
-        if (ok) syncPublishBrowseCard(thread);
-      });
-    }
-    el.openGhSetupBtn.addEventListener('click', () => {
-      const hasGithub = Boolean(publishConfig && publishConfig.token);
-      openPublishModal(hasGithub ? { forceGithub: true } : { forceSetup: true });
-    });
-    el.publishSetupCancel.addEventListener('click', closePublishModal);
-    el.publishSetupForm.addEventListener('submit', handlePublishSetupSubmit);
-    if (el.publishContactInput) {
-      el.publishContactInput.addEventListener('input', () => {
-        if (!isPublishingNow && el.publishNowBtn) {
-          el.publishNowBtn.disabled = false;
-          setPublishMode(publishMode);
-        }
-      });
-    }
-    if (el.publishSupportInput) {
-      el.publishSupportInput.addEventListener('input', () => {
-        if (!isPublishingNow && el.publishNowBtn) {
-          el.publishNowBtn.disabled = false;
-          setPublishMode(publishMode);
-        }
-      });
-    }
-    el.publishReconfigBtn.addEventListener('click', () => openPublishModal({ forceSetup: true }));
-    el.modePublicBtn.addEventListener('click', () => setPublishMode('public'));
-    if (el.modeSubscribersBtn) el.modeSubscribersBtn.addEventListener('click', () => setPublishMode('subscribers'));
-    el.modePrivateBtn.addEventListener('click', () => setPublishMode('private'));
-    el.genPassphraseBtn.addEventListener('click', () => {
-      el.sharePassphraseInput.value = window.ThreadsPublish.generatePassphrase();
-    });
-    el.publishNowBtn.addEventListener('click', handlePublishNow);
-    el.unpublishBtn.addEventListener('click', handleUnpublish);
-    el.downloadHtmlBtn.addEventListener('click', handleDownloadOfflineHtml);
-    el.copyPublishedUrlBtn.addEventListener('click', () => {
-      if (el.publishedUrlInput.value) copyMessage(el.publishedUrlInput.value);
-    });
-    el.publishModal.addEventListener('click', (e) => {
-      if (e.target === el.publishModal) closePublishModal();
-    });
 
     // Photo Redaction Modal (extracted to redact.js)
     if (window.ThreadsRedact) {
       window.ThreadsRedact.init({
-        getPendingAttachments: () => pendingAttachments,
+        getPendingAttachments: () => window.ThreadsMediaController.getPendingAttachments(),
         onSaved: () => renderPendingAttachments(),
         showToast,
       });
@@ -6656,12 +5197,6 @@
         }
         syncPullAllSyncedThreads({ silent: true });
       }
-    });
-
-    // Lightbox
-    el.lightboxClose.addEventListener('click', closeLightbox);
-    el.lightbox.addEventListener('click', (e) => {
-      if (e.target === el.lightbox) closeLightbox();
     });
 
     // Global clicks & keyboard shortcuts
@@ -6817,225 +5352,12 @@
     }
   }
 
-  let triggerAddToHomeScreen = () => {
-    showToast('Use your browser menu → "Add to Home Screen"');
-  };
-
-  // ---------- Mobile PWA Install Banner ----------
-  function initPwaInstallBanner() {
-    const banner = document.getElementById('pwa-install-banner');
-    if (!banner) return;
-    const titleEl = document.getElementById('pwa-banner-title');
-    const subEl = document.getElementById('pwa-banner-sub');
-    const installBtn = document.getElementById('pwa-install-btn');
-    const dismissBtn = document.getElementById('pwa-dismiss-btn');
-
-    const DISMISS_KEY = 'threads_pwa_banner_dismissed_v1';
-    const isStandalone =
-      window.matchMedia('(display-mode: standalone)').matches ||
-      Boolean(window.navigator.standalone);
-    const isIos = /iphone|ipad|ipod/i.test(window.navigator.userAgent || '');
-    const isAndroid = /android/i.test(window.navigator.userAgent || '');
-    const isMobile = isIos || isAndroid;
-
-    const tipRow = document.getElementById('home-shortcut-tip');
-    const tipText = document.getElementById('home-shortcut-tip-text');
-    const tipClose = document.getElementById('home-shortcut-tip-close');
-    const TIP_DISMISS_KEY = 'threads_shortcut_tip_dismissed_v1';
-    let tipDismissed = false;
-    try { tipDismissed = localStorage.getItem(TIP_DISMISS_KEY) === '1'; } catch { }
-    if (tipRow && tipText && !tipDismissed) {
-      const { h } = window.ThreadsUI;
-      tipText.replaceChildren();
-      if (isAndroid) {
-        tipText.append('Install app → long-press its icon → drag Quick Write to Home Screen.');
-      } else if (isIos) {
-        tipText.append(
-          'Tap ',
-          h('a', { className: 'quick-link-pill', href: './index.html?action=home' }, 'Home'),
-          ' or ',
-          h('a', { className: 'quick-link-pill', href: './index.html?action=write' }, 'Quick Write'),
-          ' → Share → Add to Home Screen.'
-        );
-      } else {
-        tipText.append(
-          'Drag ',
-          h('a', { className: 'quick-link-pill', href: './index.html?action=home' }, 'Home'),
-          ' or ',
-          h('a', { className: 'quick-link-pill', href: './index.html?action=write' }, 'Quick Write'),
-          ' to your Bookmarks Bar.'
-        );
-      }
-      tipRow.hidden = false;
-      if (tipClose) {
-        tipClose.addEventListener('click', () => {
-          tipRow.hidden = true;
-          try { localStorage.setItem(TIP_DISMISS_KEY, '1'); } catch { }
-        });
-      }
-    }
-    let deferredPrompt = null;
-
-    function updateHomeWidgetRow() {
-      if (el.homeWidgetRow) {
-        el.homeWidgetRow.hidden = isStandalone;
-      }
-    }
-
-    triggerAddToHomeScreen = async () => {
-      if (isStandalone) {
-        showToast('✓ Already added to Home Screen');
-        if (el.homeWidgetRow) el.homeWidgetRow.hidden = true;
-        return;
-      }
-      if (deferredPrompt) {
-        deferredPrompt.prompt();
-        try {
-          const choice = await deferredPrompt.userChoice;
-          if (choice && choice.outcome === 'accepted') {
-            if (el.homeWidgetRow) el.homeWidgetRow.hidden = true;
-            banner.hidden = true;
-            showToast('✓ Added to Home Screen! Long-press icon for quick shortcuts.');
-          }
-        } catch {
-          // ignore
-        }
-        deferredPrompt = null;
-        return;
-      }
-      if (isIos) {
-        showToast('Tap Share (⎋) → "Add to Home Screen", then long-press the icon for shortcuts', 5000);
-      } else {
-        showToast('Open browser menu (⋮) → "Add to Home screen" / "Install app"', 5000);
-      }
-    };
-    updateHomeWidgetRow();
-
-    function isDismissedRecently() {
-      try {
-        const ts = Number(localStorage.getItem(DISMISS_KEY) || '0');
-        return ts > 0 && Date.now() - ts < 14 * 24 * 60 * 60 * 1000;
-      } catch {
-        return false;
-      }
-    }
-
-    function updateBannerCopy() {
-      if (deferredPrompt) {
-        titleEl.textContent = 'Install Threads App';
-        subEl.textContent = 'Add to your Home Screen for fast offline access.';
-        installBtn.textContent = 'Install';
-        installBtn.hidden = false;
-      } else if (isIos && !isStandalone) {
-        titleEl.textContent = 'Install Threads on iPhone';
-        subEl.textContent = 'Tap Share (⎋) then "Add to Home Screen".';
-        installBtn.hidden = true;
-      }
-    }
-
-    function maybeShowBanner() {
-      if (isDismissedRecently() || isStandalone || !isMobile) return;
-      if (deferredPrompt || isIos) {
-        updateBannerCopy();
-        banner.hidden = false;
-      }
-    }
-
-    window.addEventListener('beforeinstallprompt', (e) => {
-      e.preventDefault();
-      deferredPrompt = e;
-      maybeShowBanner();
-    });
-
-    window.addEventListener('appinstalled', () => {
-      deferredPrompt = null;
-      banner.hidden = true;
-      if (el.homeWidgetRow) el.homeWidgetRow.hidden = true;
-    });
-
-    if (installBtn) {
-      installBtn.addEventListener('click', async () => {
-        if (!deferredPrompt) return;
-        deferredPrompt.prompt();
-        try {
-          await deferredPrompt.userChoice;
-        } catch {
-          // ignore
-        }
-        deferredPrompt = null;
-        banner.hidden = true;
-      });
-    }
-
-    if (dismissBtn) {
-      dismissBtn.addEventListener('click', () => {
-        banner.hidden = true;
-        try {
-          localStorage.setItem(DISMISS_KEY, String(Date.now()));
-        } catch {
-          // ignore
-        }
-      });
-    }
-
-    maybeShowBanner();
-  }
-
-  function initArabicTranslateTip() {
-    const tip = document.getElementById('ar-translate-tip');
-    const tipText = document.getElementById('ar-translate-tip-text');
-    const tipClose = document.getElementById('ar-translate-tip-close');
-    if (!tip || !tipText) return;
-    const DISMISS_KEY = 'threads_ar_translate_tip_dismissed_v1';
-    let dismissed = false;
-    try {
-      dismissed = localStorage.getItem(DISMISS_KEY) === '1';
-    } catch {
-      dismissed = false;
-    }
-    if (dismissed) return;
-    const langParam = (new URLSearchParams(window.location.search).get('lang') || '').toLowerCase();
-    const browserLangs = Array.isArray(navigator.languages) && navigator.languages.length
-      ? navigator.languages
-      : [navigator.language || ''];
-    const isArabic = langParam === 'ar' || browserLangs.some((l) => String(l || '').toLowerCase().startsWith('ar'));
-    if (!isArabic) return;
-    const root = document.documentElement;
-    const isAlreadyTranslated = () =>
-      root.classList.contains('translated-rtl') ||
-      root.classList.contains('translated-ltr') ||
-      (root.lang && root.lang.toLowerCase() !== 'en');
-    if (isAlreadyTranslated()) return;
-    const isIos = /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
-    tipText.textContent = isIos
-      ? 'لتعريب الواجهة: اضغط أيقونة القائمة (aA أو ⋯) ← ترجمة إلى العربية'
-      : 'لتعريب الواجهة: اضغط قائمة المتصفح (⋮) ← ترجمة';
-    tip.hidden = false;
-    if (tipClose) {
-      tipClose.addEventListener('click', () => {
-        tip.hidden = true;
-        try {
-          localStorage.setItem(DISMISS_KEY, '1');
-        } catch {
-          // ignore
-        }
-      });
-    }
-    if (typeof MutationObserver === 'function') {
-      const obs = new MutationObserver(() => {
-        if (isAlreadyTranslated()) {
-          tip.hidden = true;
-          obs.disconnect();
-        }
-      });
-      obs.observe(root, { attributes: true, attributeFilter: ['class', 'lang'] });
-    }
-  }
+  function triggerAddToHomeScreen() { return window.ThreadsPwaBanners.triggerAddToHomeScreen(); }
 
   // ---------- Init ----------
   async function init() {
     initTheme();
-    initArabicTranslateTip();
+    window.ThreadsPwaBanners.init({ el, showToast });
     if (window.ThreadsI18n) {
       window.ThreadsI18n.applyDomTranslations();
       updateLangButton();
@@ -7043,7 +5365,6 @@
     }
     bindEvents();
     registerServiceWorker();
-    initPwaInstallBanner();
     const activeDev = getActiveDevGithub();
     if (activeDev) {
       showToast(`🛠 Developer Test Mode active (@${activeDev})`, 4000);
