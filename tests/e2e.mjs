@@ -851,6 +851,32 @@ try {
   if (charlieLeaked) fail('Removed member Charlie received post-rotation secret message!');
   ok(`8. Remove member + E2EE key rotation OK (Charlie ${charlieFp} locked out, Bob updated)`);
 
+  // 9. Member Leaves Group (Bob leaves Council)
+  const bobCanLeave = await bob.evalJs(`!document.getElementById('leave-thread-btn').hidden`);
+  const aliceCanLeave = await alice.evalJs(`!document.getElementById('leave-thread-btn').hidden`);
+  if (!bobCanLeave) fail('Leave group button should be visible for non-owner Bob');
+  if (aliceCanLeave) fail('Leave group button should be hidden for owner Alice');
+
+  await bob.click('#leave-thread-btn');
+  await bob.waitFor(
+    `!document.getElementById('thread-list')?.innerText?.includes('Council')`,
+    8000,
+    'Council removed from Bob thread list after leaving'
+  );
+  await alice.waitFor(
+    `document.getElementById('messages-list')?.innerText?.includes('left the group.')`,
+    15000,
+    'Alice sees Bob left the group notice'
+  );
+  await alice.click('[data-action="add-collab"]');
+  await alice.waitFor(`document.getElementById('collab-dialog')?.open`, 5000, 'Alice opens People & Access');
+  const bobStillListed = await alice.evalJs(
+    `document.getElementById('collab-members-list')?.innerText?.toLowerCase()?.includes(${JSON.stringify(bobFp)})`
+  );
+  if (bobStillListed) fail('Bob should no longer appear in active members after leaving!');
+  await alice.evalJs(`document.getElementById('collab-dialog')?.close()`);
+  ok(`9. Member Leave Group OK (Bob ${bobFp} left & removed from active roster)`);
+
   // Verify zero uncaught page exceptions across all 4 browser contexts
   const allErrors = [
     ...alice.errors.map((e) => `Alice: ${e}`),

@@ -7,7 +7,7 @@
     'https://threads-zk-relay.xthreads.workers.dev';
   const DEV_FEEDBACK_FALLBACK_FP = 'f715-8b0d-5ca2';
   const DEV_FEEDBACK_NAME = 'Threads Support';
-  const APP_BUILD_VERSION = 'v340';
+  const APP_BUILD_VERSION = 'v341';
   const MAX_CAPTURED_JS_ERRORS = 3;
   const recentJsErrors = [];
 
@@ -344,6 +344,7 @@
     blockedCountBadge: document.getElementById('blocked-count-badge'),
     blockContactBtn: document.getElementById('block-contact-btn'),
     blockContactLabel: document.getElementById('block-contact-label'),
+    leaveThreadBtn: document.getElementById('leave-thread-btn'),
     blockedBanner: document.getElementById('blocked-banner'),
     blockedBannerText: document.getElementById('blocked-banner-text'),
     blockedUnblockBtn: document.getElementById('blocked-unblock-btn'),
@@ -1044,10 +1045,30 @@
     const removed = new Set(
       (Array.isArray(thread.removedMemberFps) ? thread.removedMemberFps : []).map(normalizeFp).filter(Boolean)
     );
+    const leftSet = new Set();
+    const lastLeaveIdx = new Map();
+    const lastActiveIdx = new Map();
+    (thread.messages || []).forEach((m, idx) => {
+      const aFp = normalizeFp(m && m.author && m.author.fingerprint);
+      if (!aFp) return;
+      if (m.kind === 'system' && typeof m.text === 'string') {
+        const lm = m.text.match(/^👋 .+ \(([a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4})\) left the group\.$/i);
+        if (lm && normalizeFp(lm[1]) === aFp) {
+          lastLeaveIdx.set(aFp, idx);
+        }
+      } else {
+        lastActiveIdx.set(aFp, idx);
+      }
+    });
+    for (const [fp, lIdx] of lastLeaveIdx.entries()) {
+      const aIdx = lastActiveIdx.has(fp) ? lastActiveIdx.get(fp) : -1;
+      if (lIdx > aIdx) leftSet.add(fp);
+    }
+
     const map = new Map();
     const add = (rawFp, fallbackName = '') => {
       const fp = normalizeFp(rawFp);
-      if (!fp || removed.has(fp) || !/^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(fp)) return;
+      if (!fp || removed.has(fp) || leftSet.has(fp) || !/^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(fp)) return;
       if (!map.has(fp)) {
         const name = fallbackName || resolveFriendlyNameForFp(thread, fp) || fp;
         map.set(fp, {
@@ -1123,6 +1144,13 @@
         pill.className = 'collab-owner-pill';
         pill.textContent = 'Owner';
         card.appendChild(pill);
+      } else if (member.isMe) {
+        const lvBtn = document.createElement('button');
+        lvBtn.type = 'button';
+        lvBtn.className = 'btn btn-danger-outline small-btn';
+        lvBtn.textContent = 'Leave';
+        lvBtn.addEventListener('click', () => leaveGroupThread(thread));
+        card.appendChild(lvBtn);
       } else if (canRemove && !member.isMe) {
         const rmBtn = document.createElement('button');
         rmBtn.type = 'button';
@@ -1224,6 +1252,60 @@
       renderActiveThread({ scrollToBottom: true });
     }
     showToast(`✓ Removed ${label} & rotated group encryption key`);
+  }
+
+  async function leaveGroupThread(thread) {
+    if (!thread) return;
+    const confirmed = window.confirm(
+      `Leave "${thread.title}"?\n\nA signed notice will be posted to the group, you will stop syncing future messages, and this thread will be removed from your device.`
+    );
+    if (!confirmed) return;
+
+    const isWritable = !(thread.sync && thread.sync.readOnly) && !(thread.verifiable && thread.sealed);
+    if (isWritable && thread.verifiable) {
+      try {
+        const ident = await ensureIdentity();
+        const myFp = normalizeFp(ident.fingerprint);
+        const myName = (ident.nameConfirmed && ident.displayName) || myFp;
+        const node = await window.ThreadsChain.createSignedNode({
+          thread,
+          identity: ident,
+          text: `👋 ${myName} (${myFp}) left the group.`,
+          attachments: [],
+          kind: 'system',
+          ledger: null,
+          id: createId(),
+        });
+        thread.messages.push(node);
+        thread.updatedAt = node.createdAt;
+        if (thread.sync && window.ThreadsSync) {
+          await window.ThreadsSync.pushThread(thread).catch(() => {});
+        }
+      } catch {
+        // still allow leaving locally even if offline
+      }
+    }
+
+    if (el.collabDialog && el.collabDialog.open) {
+      el.collabDialog.close();
+    }
+
+    const mediaIds = [];
+    for (const m of thread.messages || []) {
+      for (const a of m.attachments || []) {
+        mediaIds.push(a.id);
+      }
+    }
+    await window.ThreadsStorage.deleteMediaBatch(mediaIds);
+
+    state.threads = state.threads.filter((t) => t.id !== thread.id);
+    const next = getSortedFilteredThreads()[0];
+    state.activeThreadId = next ? next.id : null;
+    cancelEdit();
+    clearPendingAttachments();
+    await persistState();
+    render();
+    showToast(`✓ Left "${thread.title}"`);
   }
 
   async function openCollabDialog() {
@@ -1555,6 +1637,13 @@
       el.blockContactBtn.hidden = !contactFp;
       el.blockContactBtn.classList.toggle('danger', !blocked);
       if (el.blockContactLabel) el.blockContactLabel.textContent = blocked ? 'Unblock' : 'Block';
+    }
+    if (el.leaveThreadBtn) {
+      const myFpNow = normalizeFp(signingIdentity && signingIdentity.fingerprint);
+      const ownerFpNow = getThreadOwnerFp(thread);
+      el.leaveThreadBtn.hidden = !Boolean(
+        thread.isGroup && !thread.isContact && myFpNow && ownerFpNow && myFpNow !== ownerFpNow
+      );
     }
     if (el.threadView) {
       el.threadView.classList.remove('docs-mode', 'docs-inline-active');
@@ -7123,6 +7212,7 @@
           }
           continue;
         }
+        if (payload.rekey === true) continue;
 
         const pullRes = await window.ThreadsSync.pullThread({
           verifiable: true,
@@ -8762,6 +8852,7 @@
       if (action === 'pass-thread') handlePassSignedThread();
       if (action === 'pdf-report') handleOpenCertificate();
       if (action === 'toggle-block-contact') toggleBlockActiveContact();
+      if (action === 'leave-thread') leaveGroupThread(getActiveThread());
       if (action === 'delete-thread') deleteActiveThread();
     });
 
