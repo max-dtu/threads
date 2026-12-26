@@ -30,7 +30,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=threads" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="web/styles.css?v=356" />
+  <link rel="stylesheet" href="web/styles.css?v=357" />
 </head>
 
 <body>
@@ -104,6 +104,14 @@
                 <path d="M4.93 19.07a10 10 0 0 1 0-14.14"></path>
               </svg>
               <span>New Broadcast Channel</span>
+            </button>
+            <button id="discover-channels-btn" type="button" class="dropdown-item" data-action="open-discover-channels" role="menuitem">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <span>Discover Channels</span>
             </button>
             <button id="my-templates-btn" type="button" class="dropdown-item" data-action="open-templates" role="menuitem">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -377,6 +385,9 @@
                 <circle cx="12" cy="19" r="1"></circle>
               </svg>.
             </p>
+            <button id="empty-discover-btn" class="btn btn-primary small-btn empty-discover-btn" type="button">
+              📢 Discover Channels
+            </button>
           </div>
         </div>
       </section>
@@ -529,6 +540,14 @@
                   </svg>
                   Channel QR Card
                 </button>
+                <button id="channel-discover-btn" type="button" class="dropdown-item" data-action="toggle-discover-channel" role="menuitem" hidden>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+                  </svg>
+                  <span id="channel-discover-label">Publish to Discover</span>
+                </button>
                 <button id="save-template-btn" type="button" class="dropdown-item" data-action="save-template" role="menuitem">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -636,6 +655,7 @@
               creator's Donor Inbox (keeping the public chain clean &amp; spam-free).</span>
             <button id="readonly-action-btn" class="btn btn-primary small-btn" type="button" hidden></button>
             <button id="readonly-qr-btn" class="btn btn-ghost small-btn" type="button" hidden>QR Card</button>
+            <button id="readonly-discover-btn" class="btn btn-ghost small-btn" type="button" hidden>Publish to Discover</button>
           </div>
           <div id="blocked-banner" class="blocked-banner" hidden>
             <span id="blocked-banner-text">You blocked this contact. Messages and calls from them are ignored.</span>
@@ -1807,6 +1827,78 @@ height: 400
     </div>
   </div>
 
+  <!-- Discover Public Broadcast Channels Modal -->
+  <div id="discover-modal" class="modal-backdrop" hidden>
+    <div class="modal modal-wide discover-modal" role="dialog" aria-modal="true" aria-labelledby="discover-modal-title">
+      <div class="modal-header">
+        <h3 id="discover-modal-title">📢 Discover Channels</h3>
+        <div style="display:flex;align-items:center;gap:6px">
+          <button id="discover-refresh-btn" class="btn btn-ghost small-btn" type="button">Refresh</button>
+          <button id="discover-close-btn" class="icon-btn small" type="button" aria-label="Close">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div id="discover-topic-pills" class="discover-topic-pills" role="group" aria-label="Filter by topic"></div>
+        <div id="discover-channel-list" class="discover-channel-list"></div>
+        <div class="discover-starters">
+          <strong class="discover-starters-title">Start your own channel (1 tap)</strong>
+          <div class="discover-starters-grid">
+            <button class="discover-starter-btn" type="button" data-wedge="learning">
+              <strong>⚡ Daily English</strong>
+              <span>Flashcards-by-examples channel</span>
+            </button>
+            <button class="discover-starter-btn" type="button" data-wedge="community">
+              <strong>📢 Community &amp; Polls</strong>
+              <span>Statements &amp; verified voting</span>
+            </button>
+            <button class="discover-starter-btn" type="button" data-wedge="village">
+              <strong>🌿 Village Harvest</strong>
+              <span>Direct produce &amp; real prices</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Publish Broadcast Channel to Discover Modal -->
+  <div id="publish-channel-modal" class="modal-backdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="publish-channel-title">
+      <div class="modal-header">
+        <h3 id="publish-channel-title">Publish to Discover</h3>
+        <button id="publish-channel-close-btn" class="icon-btn small" type="button" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <form id="publish-channel-form" class="modal-body">
+        <p class="modal-desc">List your read-only Broadcast Channel in <strong>Discover Channels</strong> so anyone can follow in one tap.</p>
+        <label class="field-label" for="publish-channel-topic">Topic</label>
+        <select id="publish-channel-topic" class="text-input">
+          <option value="learning">Learning (English &amp; Skills)</option>
+          <option value="community">Community &amp; Media</option>
+          <option value="village">Village &amp; Trade</option>
+          <option value="other">Other</option>
+        </select>
+        <label class="field-label field-gap" for="publish-channel-desc">Short description</label>
+        <input id="publish-channel-desc" class="text-input" type="text" maxlength="200" required placeholder="e.g. Daily 5-card English practice, offline &amp; free" autocomplete="off" />
+        <div class="modal-actions">
+          <button id="publish-channel-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
+          <button id="publish-channel-submit-btn" class="btn btn-primary" type="submit">Publish Channel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Zero-Knowledge Live Sync Relay Modal -->
   <div id="sync-modal" class="modal-backdrop" hidden>
     <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="sync-modal-title">
@@ -1882,12 +1974,12 @@ height: 400
   <script src="core/config.js?v=347"></script>
   <script src="web/ui.js?v=354"></script>
   <script src="web/i18n.js?v=347"></script>
-  <script src="core/domain.js?v=356"></script>
-  <script src="core/mini-apps.js?v=352"></script>
+  <script src="core/domain.js?v=357"></script>
+  <script src="core/mini-apps.js?v=357"></script>
   <script src="core/crypto.js?v=347"></script>
   <script src="web/storage.js?v=347"></script>
   <script src="core/chain.js?v=347"></script>
-  <script src="core/sync.js?v=347"></script>
+  <script src="core/sync.js?v=357"></script>
   <script src="core/publish.js?v=347"></script>
   <script src="web/call.js?v=347"></script>
   <script src="core/qr.js?v=356"></script>
@@ -1896,16 +1988,17 @@ height: 400
   <script src="web/drawing-modal.js?v=356"></script>
   <script src="web/backup.js?v=347"></script>
   <script src="web/fund.js?v=347"></script>
-  <script src="web/message-view.js?v=356"></script>
-  <script src="web/chain-view.js?v=356"></script>
+  <script src="web/message-view.js?v=357"></script>
+  <script src="web/chain-view.js?v=357"></script>
   <script src="web/pwa-banners.js?v=348"></script>
   <script src="web/support-controller.js?v=348"></script>
   <script src="web/media-controller.js?v=356"></script>
   <script src="web/split-editor.js?v=348"></script>
   <script src="web/publish-controller.js?v=348"></script>
-  <script src="core/engine.js?v=356"></script>
+  <script src="core/engine.js?v=357"></script>
   <script src="web/slash-menu.js?v=355"></script>
-  <script src="web/app.js?v=356"></script>
+  <script src="web/discover-modal.js?v=357"></script>
+  <script src="web/app.js?v=357"></script>
 </body>
 
 </html>

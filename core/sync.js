@@ -73,10 +73,14 @@
     if (!base || !channelId || !syncKey) return { ok: false, skipped: true };
 
     const bundle = await window.ThreadsChain.exportSignedThreadBundle(thread);
-    // Strip secret writeToken from the exported bundle so read-only viewers never receive it!
-    if (bundle && bundle.thread && bundle.thread.sync) {
-      const { writeToken: _omit, ...safeSync } = bundle.thread.sync;
-      bundle.thread = { ...bundle.thread, sync: safeSync };
+    // Strip secret writeToken and sender-local myReactions from exported bundle
+    if (bundle && bundle.thread) {
+      const { myReactions: _omitMine, ...safeThread } = bundle.thread;
+      if (safeThread.sync) {
+        const { writeToken: _omit, ...safeSync } = safeThread.sync;
+        safeThread.sync = safeSync;
+      }
+      bundle.thread = safeThread;
     }
     const envelope = await window.ThreadsCrypto.encryptJSONWithRawKey(syncKey, bundle);
     const writeTokenHash = writeToken ? await window.ThreadsCrypto.sha256Hex(writeToken) : '';

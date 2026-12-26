@@ -30,6 +30,8 @@
     const list = Array.isArray(requests) ? requests : [];
     return list.filter((r) => {
       if (!r) return false;
+      if (activeSection === 'channels') return r.category === 'channel';
+      if (r.category === 'channel') return false;
       if (activeSection === 'all') return true;
       if (activeSection === 'teachers') return r.category === 'skills';
       if (activeSection === 'other') return r.category === 'other';
@@ -44,6 +46,8 @@
     const q = String(searchQuery || '').trim().toLowerCase();
     return (Array.isArray(requests) ? requests : []).filter((req) => {
       if (!req) return false;
+      if (activeSection === 'channels' && req.category !== 'channel') return false;
+      if (activeSection !== 'channels' && req.category === 'channel') return false;
       if (activeSection === 'teachers' && req.category !== 'skills') return false;
       if (activeSection === 'other' && req.category !== 'other') return false;
       if (activeSection === 'donations' && (req.category === 'skills' || req.category === 'other')) return false;

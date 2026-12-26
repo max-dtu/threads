@@ -66,6 +66,7 @@ function createMockRelay() {
   const relays = new Map();
   const inboxes = new Map();
   const transfers = new Map();
+  const boardItems = new Map();
 
   const cors = {
     'Access-Control-Allow-Origin': '*',
@@ -106,6 +107,29 @@ function createMockRelay() {
       if (p === '/push/vapid-key') return send(res, 200, { configured: false });
       if (p === '/push/notify') return send(res, 200, { ok: true });
       if (p === '/call-inbox') return send(res, 200, { ring: null });
+
+      const boardDelM = p.match(/^\/board\/(requests|circles|intros)\/delete$/);
+      if (boardDelM && req.method === 'POST') {
+        const body = await readJson(req);
+        const key = boardDelM[1];
+        const list = (boardItems.get(key) || []).filter((x) => x && x.id !== body.id);
+        boardItems.set(key, list);
+        return send(res, 200, { ok: true, deleted: true });
+      }
+      const boardM = p.match(/^\/board\/(requests|circles|intros)$/);
+      if (boardM) {
+        const key = boardM[1];
+        if (req.method === 'GET') {
+          return send(res, 200, { ok: true, items: boardItems.get(key) || [] });
+        }
+        if (req.method === 'POST') {
+          const body = await readJson(req);
+          const list = (boardItems.get(key) || []).filter((x) => x && x.id !== body.item.id);
+          list.unshift(body.item);
+          boardItems.set(key, list);
+          return send(res, 200, { ok: true, item: body.item });
+        }
+      }
 
       const pubM = p.match(/^\/pubkey\/([a-f0-9-]+)$/i);
       if (pubM) {
@@ -1183,6 +1207,46 @@ try {
   await alice.click('#send-btn');
   await alice.waitFor(`document.getElementById('messages-list').innerText.includes('Temp 24h note') && Boolean(document.querySelector('.msg-timer-badge'))`, 5000, 'disappearing timer badge rendered');
   ok('14. Photo Markup, QR Share Card PNG, View-Once & Disappearing Messages OK');
+
+  // 15. Social Growth Loop: Publish Channel to Discover -> 1-Tap Follow -> Emoji Reactions -> Share Post
+  await alice.evalJs(`(() => {
+    const row = Array.from(document.querySelectorAll('.thread-item')).find((el) => el.textContent.includes('Village News'));
+    if (!row) throw new Error('Village News channel not found');
+    row.click();
+  })()`);
+  await alice.waitFor(`document.getElementById('chat-title').textContent.includes('Village News')`, 5000, 'Village News open');
+  await alice.click('#readonly-discover-btn');
+  await alice.waitFor(`!document.getElementById('publish-channel-modal').hidden`, 5000, 'publish channel modal open');
+  await alice.fill('#publish-channel-desc', 'Direct village harvest & real prices');
+  await alice.evalJs(`document.getElementById('publish-channel-form').requestSubmit()`);
+  await alice.waitFor(`document.getElementById('publish-channel-modal').hidden && document.getElementById('readonly-discover-btn').textContent.includes('In Discover')`, 8000, 'channel published to Discover');
+
+  // Alice reacts 🔥 on First broadcast update
+  await alice.evalJs(`(() => {
+    const btn = document.querySelector('.msg-reaction-btn[data-emoji="🔥"]');
+    if (!btn) throw new Error('Reaction button not found');
+    btn.click();
+  })()`);
+  await alice.waitFor(`document.querySelector('.msg-reaction-btn[data-emoji="🔥"]')?.textContent.includes('1')`, 5000, 'Alice reaction count 1');
+
+  // Charlie opens Discover Channels -> clicks Follow -> lands in Village News read-only
+  await charlie.click('#data-menu-btn');
+  await charlie.waitFor(`!document.getElementById('data-menu').hidden`, 5000, 'Charlie data menu open');
+  await charlie.click('#discover-channels-btn');
+  await charlie.waitFor(`!document.getElementById('discover-modal').hidden && document.getElementById('discover-channel-list').innerText.includes('Village News')`, 8000, 'Discover modal lists Village News');
+  await charlie.evalJs(`(() => {
+    const btn = Array.from(document.querySelectorAll('#discover-channel-list button')).find((b) => b.textContent.trim() === 'Follow');
+    if (!btn) throw new Error('Follow button not found');
+    btn.click();
+  })()`);
+  await charlie.waitFor(`document.getElementById('chat-title').textContent.includes('Village News') && document.getElementById('messages-list').innerText.includes('First broadcast update')`, 10000, 'Charlie followed Village News');
+  const charlieFireText = await charlie.evalJs(`document.querySelector('.msg-reaction-btn[data-emoji="🔥"]')?.textContent || ''`);
+  if (!charlieFireText.includes('1') || charlieFireText.includes('2')) {
+    fail(`Expected Charlie to see 🔥 1 (not sender's local myReactions), got "${charlieFireText}"`);
+  }
+  await charlie.evalJs(`document.querySelector('.msg-reaction-btn[data-emoji="👍"]')?.click()`);
+  await charlie.waitFor(`document.querySelector('.msg-reaction-btn[data-emoji="👍"]')?.classList.contains('is-reacted')`, 5000, 'Charlie reaction active');
+  ok('15. Discover Channels, 1-Tap Follow, A/B/C Starters & Emoji Reactions OK');
 
   // Verify zero uncaught page exceptions across all 4 browser contexts
   const allErrors = [

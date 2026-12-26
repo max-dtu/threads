@@ -7,7 +7,7 @@
     'https://threads-zk-relay.xthreads.workers.dev';
   const DEV_FEEDBACK_FALLBACK_FP = 'f715-8b0d-5ca2';
   const DEV_FEEDBACK_NAME = 'Threads Support';
-  const APP_BUILD_VERSION = 'v356';
+  const APP_BUILD_VERSION = 'v357';
   const MAX_CAPTURED_JS_ERRORS = 3;
   const recentJsErrors = [];
 
@@ -404,6 +404,7 @@
     readonlyBannerText: document.getElementById('readonly-banner-text'),
     readonlyActionBtn: document.getElementById('readonly-action-btn'),
     readonlyQrBtn: document.getElementById('readonly-qr-btn'),
+    readonlyDiscoverBtn: document.getElementById('readonly-discover-btn'),
     donorInboxBox: document.getElementById('donor-inbox-box'),
     donorInboxSummary: document.getElementById('donor-inbox-summary'),
     donorInboxList: document.getElementById('donor-inbox-list'),
@@ -473,6 +474,15 @@
     broadcastCheckbox: document.getElementById('broadcast-checkbox'),
     shareChannelBtn: document.getElementById('share-channel-btn'),
     channelQrBtn: document.getElementById('channel-qr-btn'),
+    channelDiscoverBtn: document.getElementById('channel-discover-btn'),
+    channelDiscoverLabel: document.getElementById('channel-discover-label'),
+    emptyDiscoverBtn: document.getElementById('empty-discover-btn'),
+    publishChannelModal: document.getElementById('publish-channel-modal'),
+    publishChannelForm: document.getElementById('publish-channel-form'),
+    publishChannelTopic: document.getElementById('publish-channel-topic'),
+    publishChannelDesc: document.getElementById('publish-channel-desc'),
+    publishChannelCloseBtn: document.getElementById('publish-channel-close-btn'),
+    publishChannelCancelBtn: document.getElementById('publish-channel-cancel-btn'),
     disappearTimerLabel: document.getElementById('disappear-timer-label'),
     viewOnceBtn: document.getElementById('view-once-btn'),
     viewOnceModal: document.getElementById('view-once-modal'),
@@ -1338,6 +1348,12 @@
     if (el.channelQrBtn) {
       el.channelQrBtn.hidden = !Boolean(thread.isBroadcast && !(thread.sync && thread.sync.readOnly));
     }
+    if (el.channelDiscoverBtn) {
+      el.channelDiscoverBtn.hidden = !Boolean(thread.isBroadcast && !(thread.sync && thread.sync.readOnly));
+      if (el.channelDiscoverLabel) {
+        el.channelDiscoverLabel.textContent = thread.listedInDiscover ? 'Unlist from Discover' : 'Publish to Discover';
+      }
+    }
     if (el.disappearTimerLabel && window.ThreadsDomain && window.ThreadsDomain.formatDisappearLabel) {
       el.disappearTimerLabel.textContent = `Disappearing: ${window.ThreadsDomain.formatDisappearLabel(thread.disappearAfterMs)}`;
     }
@@ -1487,6 +1503,8 @@
         onOpenLightbox: openLightbox,
         onEditDrawing: handleEditDrawingAttachment,
         onOpenViewOnce: handleOpenViewOnce,
+        onReactMessage: handleReactMessage,
+        onShareBroadcastPost: handleShareBroadcastPost,
       },
     });
     renderSplitEditorPane(thread);
@@ -3034,6 +3052,7 @@
         onInviteVoucher: handleInviteVoucher,
         onShareBroadcastLink: shareBroadcastLink,
         onOpenBroadcastQr: openBroadcastQrCard,
+        onToggleDiscoverChannel: toggleDiscoverChannel,
       },
     });
 
@@ -4422,6 +4441,231 @@
     showToast('View-once message cleared');
   }
 
+  async function handleReactMessage(thread, msg, emoji) {
+    if (!thread || !msg || !emoji) return;
+    const ident = await ensureIdentity().catch(() => null);
+    const fp = normalizeFp(ident && ident.fingerprint);
+    if (!fp) return;
+    if (!thread.myReactions || typeof thread.myReactions !== 'object') thread.myReactions = {};
+    const curMine = Array.isArray(thread.myReactions[msg.id]) ? [...thread.myReactions[msg.id]] : [];
+    const isReadOnly = Boolean(thread.sync && thread.sync.readOnly);
+    if (isReadOnly) {
+      if (curMine.includes(emoji)) {
+        thread.myReactions[msg.id] = curMine.filter((x) => x !== emoji);
+      } else {
+        curMine.push(emoji);
+        thread.myReactions[msg.id] = curMine;
+        try {
+          await window.ThreadsSync.sendInboxInquiry(thread, {
+            kind: 'reaction',
+            targetId: msg.id,
+            emoji,
+            senderFp: fp,
+            senderName: (ident && ident.displayName) || 'Subscriber',
+            text: emoji,
+            createdAt: Date.now(),
+          });
+        } catch {
+          // keep optimistic local state
+        }
+      }
+      await persistState();
+      renderActiveThread({ scrollToBottom: false });
+      return;
+    }
+    const merged = window.ThreadsDomain.mergeReactionIntoCounts(
+      thread.reactionCounts,
+      thread.reactionSenders,
+      { msgId: msg.id, emoji, senderFp: fp, toggle: true }
+    );
+    thread.reactionCounts = merged.reactionCounts;
+    thread.reactionSenders = merged.reactionSenders;
+    if (merged.active) {
+      if (!curMine.includes(emoji)) curMine.push(emoji);
+    } else {
+      thread.myReactions[msg.id] = curMine.filter((x) => x !== emoji);
+    }
+    if (merged.active) thread.myReactions[msg.id] = curMine;
+    await persistState();
+    renderActiveThread({ scrollToBottom: false });
+    if (thread.sync && !thread.sync.readOnly) {
+      syncPushThread(thread);
+    }
+  }
+
+  async function handleShareBroadcastPost(thread, msg) {
+    if (!thread || !msg) return;
+    const link = await shareBroadcastLink(thread);
+    const teaser = window.ThreadsDomain.buildBroadcastPostShareText({
+      channelTitle: thread.title,
+      postText: msg.text || '',
+      liveLink: link || '',
+    });
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(teaser).catch(() => {});
+    }
+    showToast('✓ Post teaser & subscribe link copied');
+    return teaser;
+  }
+
+  function closePublishChannelModal() {
+    if (el.publishChannelModal) el.publishChannelModal.hidden = true;
+  }
+
+  async function toggleDiscoverChannel(threadArg) {
+    const thread = threadArg || getActiveThread();
+    if (!thread || !thread.isBroadcast) return;
+    if (thread.sync && thread.sync.readOnly) return;
+    const relayUrl = getEffectiveRelayUrl();
+    if (!relayUrl) {
+      showToast('Configure a Sync Relay first.');
+      openSyncModal();
+      return;
+    }
+    if (thread.listedInDiscover && thread.listingId && thread.deleteToken) {
+      try {
+        const res = await fetch(`${relayUrl.replace(/\/+$/, '')}/board/requests/delete`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: thread.listingId, deleteToken: thread.deleteToken }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        thread.listedInDiscover = false;
+        await persistState();
+        renderActiveThread({ scrollToBottom: false });
+        showToast('Removed channel from Discover');
+      } catch (err) {
+        showToast((err && err.message) || 'Could not unlist channel');
+      }
+      return;
+    }
+    if (el.publishChannelModal) {
+      if (el.publishChannelTopic) el.publishChannelTopic.value = thread.channelTopic || 'community';
+      if (el.publishChannelDesc) el.publishChannelDesc.value = thread.channelDesc || '';
+      el.publishChannelModal.hidden = false;
+      requestAnimationFrame(() => el.publishChannelDesc && el.publishChannelDesc.focus());
+    }
+  }
+
+  async function handlePublishChannelSubmit(e) {
+    e.preventDefault();
+    const thread = getActiveThread();
+    if (!thread || !thread.isBroadcast) return;
+    const relayUrl = getEffectiveRelayUrl();
+    if (!relayUrl) return;
+    const topic = (el.publishChannelTopic && el.publishChannelTopic.value) || 'community';
+    const desc = (el.publishChannelDesc && el.publishChannelDesc.value.trim()) || '';
+    const submitBtn = document.getElementById('publish-channel-submit-btn');
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      const ident = await ensureIdentity();
+      await window.ThreadsSync.ensureThreadSyncMeta(thread, relayUrl);
+      await persistState();
+      await window.ThreadsSync.pushThread(thread);
+      const baseAppUrl = `${window.location.origin}${window.location.pathname}`;
+      const liveLink = window.ThreadsSync.createLiveActionLink(baseAppUrl, thread, { includeWrite: false });
+      const { item, deleteToken } = window.ThreadsDomain.buildDiscoverChannelListing({
+        thread,
+        liveLink,
+        topic,
+        description: desc,
+        creatorName: (ident && ident.displayName && ident.displayName !== 'Me') ? ident.displayName : 'Community',
+        creatorFp: (ident && ident.fingerprint) || '',
+        deleteToken: thread.deleteToken || '',
+      });
+      const pow =
+        window.ThreadsCrypto && typeof window.ThreadsCrypto.solveListingPoW === 'function'
+          ? await window.ThreadsCrypto.solveListingPoW(item.id, 14)
+          : null;
+      const res = await fetch(`${relayUrl.replace(/\/+$/, '')}/board/requests`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ item, deleteToken, ...(pow ? { pow } : {}) }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `HTTP ${res.status}`);
+      }
+      thread.listedInDiscover = true;
+      thread.listingId = item.id;
+      thread.deleteToken = deleteToken;
+      thread.channelTopic = topic;
+      thread.channelDesc = desc;
+      await persistState();
+      closePublishChannelModal();
+      renderActiveThread({ scrollToBottom: false });
+      showToast('✓ Channel published to Discover!');
+    } catch (err) {
+      showToast((err && err.message) || 'Could not publish channel');
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  }
+
+  async function launchStarterBroadcastChannel(wedge) {
+    const map = {
+      learning: {
+        title: 'Daily English by Examples',
+        color: '#10b981',
+        topic: 'learning',
+        desc: '1 fresh everyday English example deck per day — free & offline.',
+        starter: window.ThreadsMiniApps ? window.ThreadsMiniApps.getFlashcardsAppMarkdown() : 'Day 1: "Sounds like a plan!"',
+      },
+      community: {
+        title: 'Community Updates & Polls',
+        color: '#f59e0b',
+        topic: 'community',
+        desc: 'Official updates, statements & verified community polls.',
+        starter: '# Welcome to our Broadcast Channel\n\nFollow here for weekly updates and tap **Poll** in the composer to run verified, bot-free community votes.',
+      },
+      village: {
+        title: 'Village Direct Harvest',
+        color: '#0ea5e9',
+        topic: 'village',
+        desc: 'Real harvest prices direct from local families — zero middlemen.',
+        starter: '# Direct Harvest List\n\n- **Extra Virgin Olive Oil** (5L tin) — City ref price / Direct family price\n- **Za\'atar & Sumac** — Fresh seasonal batch\n- Contact a trusted local voucher to order.',
+      },
+    };
+    const cfg = map[wedge] || map.community;
+    await requireNamedIdentity(async () => {
+      await createThread(
+        cfg.title,
+        cfg.color,
+        true,
+        {
+          id: `starter-${wedge}`,
+          name: cfg.title,
+          verifiable: true,
+          isBroadcast: true,
+          starterDraft: cfg.starter,
+          starterKind: 'message',
+        },
+        '',
+        { isBroadcast: true }
+      );
+      const cur = getActiveThread();
+      if (cur) {
+        cur.channelTopic = cfg.topic;
+        cur.channelDesc = cfg.desc;
+        await persistState();
+      }
+    });
+  }
+
+  async function followChannelFromLiveLink(liveLink) {
+    if (!liveLink || !engine) return;
+    try {
+      const res = await engine.joinLiveLink(liveLink);
+      if (res && res.thread) {
+        renderThreadList();
+        selectThread(res.thread.id);
+        showToast(`✓ Following "${res.thread.title}"`);
+      }
+    } catch (err) {
+      showToast((err && err.message) || 'Could not follow channel');
+    }
+  }
+
   // ---------- Thread Modal ----------
   function renderTemplateGrid() {
     el.templateGrid.innerHTML = '';
@@ -5052,6 +5296,7 @@
         el.announceMenu.showPopover();
       }
       if (action === 'new-broadcast-channel') openModal('create', { broadcast: true });
+      if (action === 'open-discover-channels' && window.ThreadsDiscover) window.ThreadsDiscover.open();
       if (action === 'open-templates') openModal('create', { showTemplates: true });
       if (action === 'open-my-qr-card') openMyQrCard();
       if (action === 'lock-now') lockAppNow();
@@ -5127,6 +5372,7 @@
       if (action === 'rename-thread') openModal('rename');
       if (action === 'share-broadcast-link') shareBroadcastLink(getActiveThread());
       if (action === 'open-broadcast-qr') openBroadcastQrCard(getActiveThread());
+      if (action === 'toggle-discover-channel') toggleDiscoverChannel(getActiveThread());
       if (action === 'save-template') openSaveTemplateModal();
       if (action === 'export-thread') exportActiveThreadMarkdown();
       if (action === 'export-html') handleEasyShareHtml();
@@ -5644,6 +5890,31 @@
       window.ThreadsQrCard.init({ showToast });
     }
 
+    // Discover Public Broadcast Channels Modal (extracted to discover-modal.js)
+    if (window.ThreadsDiscover) {
+      window.ThreadsDiscover.init({
+        getRelayUrl: getEffectiveRelayUrl,
+        getSubscribedChannelIds: () =>
+          (state.threads || [])
+            .filter((th) => th && th.sync && th.sync.channelId)
+            .map((th) => th.sync.channelId),
+        onFollowChannel: followChannelFromLiveLink,
+        onLaunchStarterChannel: launchStarterBroadcastChannel,
+        showToast,
+      });
+    }
+    if (el.emptyDiscoverBtn && window.ThreadsDiscover) {
+      el.emptyDiscoverBtn.addEventListener('click', () => window.ThreadsDiscover.open());
+    }
+    if (el.publishChannelCloseBtn) el.publishChannelCloseBtn.addEventListener('click', closePublishChannelModal);
+    if (el.publishChannelCancelBtn) el.publishChannelCancelBtn.addEventListener('click', closePublishChannelModal);
+    if (el.publishChannelForm) el.publishChannelForm.addEventListener('submit', handlePublishChannelSubmit);
+    if (el.publishChannelModal) {
+      el.publishChannelModal.addEventListener('click', (e) => {
+        if (e.target === el.publishChannelModal) closePublishChannelModal();
+      });
+    }
+
     // View-Once toggle & viewer modal
     if (el.viewOnceBtn) {
       el.viewOnceBtn.addEventListener('click', () => {
@@ -5712,6 +5983,10 @@
           window.ThreadsDrawing.close();
         } else if (window.ThreadsQrCard && window.ThreadsQrCard.isOpen()) {
           window.ThreadsQrCard.close();
+        } else if (window.ThreadsDiscover && window.ThreadsDiscover.isOpen()) {
+          window.ThreadsDiscover.close();
+        } else if (el.publishChannelModal && !el.publishChannelModal.hidden) {
+          closePublishChannelModal();
         } else if (el.viewOnceModal && !el.viewOnceModal.hidden) {
           closeAndClearViewOnce();
         } else if (el.saveTemplateModal && !el.saveTemplateModal.hidden) {

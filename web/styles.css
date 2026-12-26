@@ -6425,3 +6425,170 @@ body.embed-fullscreen-open {
 .msg-timer-badge {
   opacity: 0.78;
 }
+
+/* Emoji Reactions on Broadcast Channels & Groups */
+.msg-reactions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.msg-reaction-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.msg-reaction-btn:hover {
+  border-color: var(--accent);
+}
+
+.msg-reaction-btn.is-reacted {
+  border-color: var(--accent);
+  background: var(--accent-soft, rgba(16, 185, 129, 0.16));
+  color: var(--accent);
+}
+
+/* Discover Channels Modal */
+.empty-discover-btn {
+  margin-top: 14px;
+}
+
+.modal.discover-modal {
+  max-width: 680px;
+}
+
+.discover-topic-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.discover-topic-btn {
+  border: 1px solid var(--border);
+}
+
+.discover-topic-btn.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft, rgba(16, 185, 129, 0.16));
+  color: var(--accent);
+}
+
+.discover-channel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 44vh;
+  overflow-y: auto;
+  margin-bottom: 16px;
+}
+
+.discover-channel-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+}
+
+.discover-channel-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.discover-channel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.discover-topic-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.16);
+  color: #f59e0b;
+}
+
+.discover-channel-desc {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.discover-channel-meta {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.discover-empty {
+  padding: 20px 14px;
+  text-align: center;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+}
+
+.discover-starters {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.discover-starters-title {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  margin-bottom: 8px;
+}
+
+.discover-starters-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 8px;
+}
+
+.discover-starter-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.discover-starter-btn:hover {
+  border-color: var(--accent);
+}
+
+.discover-starter-btn strong {
+  font-size: 0.82rem;
+}
+
+.discover-starter-btn span {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}

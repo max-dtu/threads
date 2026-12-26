@@ -245,6 +245,7 @@
     const pubId = thread.listingId || (thread.listingCategory ? thread.id.slice(0, 8) : '');
     if (!pubId) return '';
     const cat = thread.listingCategory || '';
+    if (thread.isBroadcast || cat === 'channel') return thread.title || pubId;
     if (cat === 'skills') return `service/sell ${pubId}`;
     if (cat === 'club' || String(pubId).startsWith('circle-')) return `club ${pubId}`;
     if (cat === 'intro') return `intro ${pubId}`;
@@ -257,6 +258,7 @@
     if (thread.isContact && thread.contactMeta && thread.contactMeta.name) {
       return thread.contactMeta.name;
     }
+    if (thread.isBroadcast) return thread.title || '';
     if (thread.listingCategory || thread.listingId) {
       return formatThreadPublicIdLabel(thread) || thread.title;
     }
@@ -1183,6 +1185,99 @@
     };
   }
 
+  const REACTION_EMOJIS = ['👍', '❤️', '🔥'];
+  const CHANNEL_TOPICS = [
+    { id: 'learning', label: 'Learning' },
+    { id: 'community', label: 'Community & Media' },
+    { id: 'village', label: 'Village & Trade' },
+    { id: 'other', label: 'Other' },
+  ];
+
+  function buildDiscoverChannelListing({
+    thread,
+    liveLink,
+    topic = 'community',
+    description = '',
+    creatorName = 'Community',
+    creatorFp = '',
+    deleteToken = '',
+    today = new Date().toISOString().slice(0, 10),
+  }) {
+    const cleanTopic = CHANNEL_TOPICS.some((t) => t.id === topic) ? topic : 'other';
+    const listingId = (thread && thread.listingId) || `ch-${String((thread && thread.id) || createId()).slice(0, 8)}-${Date.now().toString(36).slice(-4)}`;
+    const title = String((thread && thread.title) || 'Broadcast Channel').trim().slice(0, 60);
+    const summary = String(description || `${title} — read-only Broadcast Channel`).trim().slice(0, 220);
+    const locLabel = String(creatorName || 'Community').trim().slice(0, 60);
+    const token = String(deleteToken || createId() + createId());
+    const item = {
+      id: listingId,
+      category: 'channel',
+      channelTopic: cleanTopic,
+      status: 'open',
+      liveLink: String(liveLink || ''),
+      createdAt: today,
+      updatedAt: today,
+      creatorName: locLabel,
+      creatorFp: normalizeFp(creatorFp),
+      en: {
+        title,
+        summary,
+        location: locLabel,
+      },
+      ar: {
+        title,
+        summary,
+        location: locLabel,
+      },
+    };
+    return { item, deleteToken: token };
+  }
+
+  function mergeReactionIntoCounts(reactionCounts, reactionSenders, { msgId, emoji, senderFp, toggle = false }) {
+    const counts = reactionCounts && typeof reactionCounts === 'object' ? { ...reactionCounts } : {};
+    const senders = reactionSenders && typeof reactionSenders === 'object' ? { ...reactionSenders } : {};
+    const safeMsgId = String(msgId || '').trim();
+    const safeEmoji = REACTION_EMOJIS.includes(emoji) ? emoji : '';
+    const safeFp = normalizeFp(senderFp);
+    if (!safeMsgId || !safeEmoji || !safeFp) {
+      return { reactionCounts: counts, reactionSenders: senders, active: false, changed: false };
+    }
+    const msgSenders = senders[safeMsgId] && typeof senders[safeMsgId] === 'object' ? { ...senders[safeMsgId] } : {};
+    const list = Array.isArray(msgSenders[safeEmoji]) ? [...msgSenders[safeEmoji]] : [];
+    const idx = list.indexOf(safeFp);
+    let active = false;
+    let changed = false;
+    if (toggle && idx >= 0) {
+      list.splice(idx, 1);
+      active = false;
+      changed = true;
+    } else if (idx < 0) {
+      list.push(safeFp);
+      active = true;
+      changed = true;
+    } else {
+      active = true;
+    }
+    msgSenders[safeEmoji] = list;
+    senders[safeMsgId] = msgSenders;
+    const msgCounts = counts[safeMsgId] && typeof counts[safeMsgId] === 'object' ? { ...counts[safeMsgId] } : {};
+    msgCounts[safeEmoji] = list.length;
+    counts[safeMsgId] = msgCounts;
+    return { reactionCounts: counts, reactionSenders: senders, active, changed };
+  }
+
+  function buildBroadcastPostShareText({ channelTitle, postText, liveLink }) {
+    const eph = parseEphemeralMeta({ text: postText || '' });
+    const stripped = String(eph.cleanText || '').replace(/```[\s\S]*?```/g, '[interactive mini-app]').replace(/\s+/g, ' ').trim();
+    const excerpt = stripped.length > 180 ? `${stripped.slice(0, 177).trim()}…` : stripped;
+    const title = String(channelTitle || 'Threads Channel').trim();
+    const link = String(liveLink || '').trim();
+    const parts = [`📢 ${title}`];
+    if (excerpt) parts.push(excerpt);
+    if (link) parts.push(`Follow free & encrypted (no signup): ${link}`);
+    return parts.join('\n\n');
+  }
+
   window.ThreadsDomain = {
     createId,
     formatBytes,
@@ -1229,6 +1324,11 @@
     parseEphemeralMeta,
     isMessageExpired,
     formatDisappearLabel,
+    REACTION_EMOJIS,
+    CHANNEL_TOPICS,
+    buildDiscoverChannelListing,
+    mergeReactionIntoCounts,
+    buildBroadcastPostShareText,
     parseUserAgentSummary,
     getDeviceSummary,
     extractVoucherFingerprints,

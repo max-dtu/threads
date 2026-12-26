@@ -1077,17 +1077,40 @@
             ) {
               try {
                 const rawInboxItems = await window.ThreadsSync.pullInboxInquiries(thread);
-                const inboxItems = rawInboxItems.filter(
-                  (item) => !(item && item.senderFp && isContactBlocked(item.senderFp))
-                );
+                const visibleInboxItems = [];
+                let reactionChanged = false;
+                for (const item of rawInboxItems) {
+                  if (!item) continue;
+                  if (item.senderFp && isContactBlocked(item.senderFp)) continue;
+                  if (item.kind === 'reaction' && item.targetId && item.emoji && item.senderFp && D().mergeReactionIntoCounts) {
+                    const merged = D().mergeReactionIntoCounts(thread.reactionCounts, thread.reactionSenders, {
+                      msgId: item.targetId,
+                      emoji: item.emoji,
+                      senderFp: item.senderFp,
+                      toggle: false,
+                    });
+                    if (merged.changed) {
+                      thread.reactionCounts = merged.reactionCounts;
+                      thread.reactionSenders = merged.reactionSenders;
+                      reactionChanged = true;
+                    }
+                    continue;
+                  }
+                  visibleInboxItems.push(item);
+                }
                 const prevLen = Array.isArray(thread.donorInbox) ? thread.donorInbox.length : 0;
-                if (inboxItems.length !== prevLen) {
-                  thread.donorInbox = inboxItems;
+                if (visibleInboxItems.length !== prevLen) {
+                  thread.donorInbox = visibleInboxItems;
                   anyChanged = true;
                   if (thread.id === st.activeThreadId) activeUpdated = true;
-                  if (inboxItems.length > prevLen && thread.id !== st.activeThreadId) {
-                    thread.unreadCount = (Number(thread.unreadCount) || 0) + (inboxItems.length - prevLen);
+                  if (visibleInboxItems.length > prevLen && thread.id !== st.activeThreadId) {
+                    thread.unreadCount = (Number(thread.unreadCount) || 0) + (visibleInboxItems.length - prevLen);
                   }
+                }
+                if (reactionChanged) {
+                  anyChanged = true;
+                  if (thread.id === st.activeThreadId) activeUpdated = true;
+                  syncPushThread(thread);
                 }
               } catch {
                 // ignore inbox poll error

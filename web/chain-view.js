@@ -126,17 +126,28 @@
           els.readonlyQrBtn.onclick = null;
         }
       }
+      if (els.readonlyDiscoverBtn) {
+        if (isBroadcastOwner && actions.onToggleDiscoverChannel) {
+          els.readonlyDiscoverBtn.textContent = thread.listedInDiscover ? '✓ In Discover (Unlist)' : 'Publish to Discover';
+          els.readonlyDiscoverBtn.hidden = false;
+          els.readonlyDiscoverBtn.onclick = () => actions.onToggleDiscoverChannel(thread);
+        } else {
+          els.readonlyDiscoverBtn.hidden = true;
+          els.readonlyDiscoverBtn.onclick = null;
+        }
+      }
     }
 
-    // Donor / Family Inbox
+    // Donor / Family Inbox (exclude silent reaction telemetry)
+    const visibleInbox = Array.isArray(inbox) ? inbox.filter((x) => x && x.kind !== 'reaction') : [];
     if (els.donorInboxBox && els.donorInboxList && els.donorInboxSummary) {
-      if (Array.isArray(inbox) && inbox.length > 0) {
+      if (visibleInbox.length > 0) {
         els.donorInboxBox.hidden = false;
         els.donorInboxSummary.textContent = isIntroListing
-          ? `📥 Incoming Family Inquiries (${inbox.length})`
-          : `📥 Incoming Donor Inquiries (${inbox.length})`;
+          ? `📥 Incoming Family Inquiries (${visibleInbox.length})`
+          : `📥 Incoming Donor Inquiries (${visibleInbox.length})`;
         els.donorInboxList.innerHTML = '';
-        for (const item of inbox) {
+        for (const item of visibleInbox) {
           const row = document.createElement('div');
           row.className = 'donor-inbox-item';
           const hdr = document.createElement('div');

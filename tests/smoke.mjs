@@ -38,6 +38,7 @@ const JS_FILES = [
   'core/intros-logic.js',
   'core/engine.js',
   'web/slash-menu.js',
+  'web/discover-modal.js',
   'web/app.js',
   'web/directory.js',
   'web/intros.js',
@@ -783,6 +784,35 @@ try {
   if (!D.getMessagePreviewText({ text: '[view-once]\nTop secret' }).includes('View-once')) {
     throw new Error('getMessagePreviewText leaked view-once plaintext');
   }
+
+  // Social growth helpers (Discover Channels + Reactions + Share Post)
+  const { item: chItem } = D.buildDiscoverChannelListing({
+    thread: { id: 'bc-12345678', title: 'Daily English' },
+    liveLink: 'https://max-dtu.github.io/threads/#live=abc',
+    topic: 'learning',
+    description: '1 deck a day',
+    creatorName: 'Alice',
+    creatorFp: 'AAAA-BBBB-CCCC',
+    today: '2026-12-26',
+  });
+  if (chItem.category !== 'channel' || chItem.channelTopic !== 'learning' || chItem.en.title !== 'Daily English') {
+    throw new Error('buildDiscoverChannelListing failed');
+  }
+  const r1 = D.mergeReactionIntoCounts({}, {}, { msgId: 'm1', emoji: '🔥', senderFp: 'AAAA-BBBB-CCCC', toggle: true });
+  const r2 = D.mergeReactionIntoCounts(r1.reactionCounts, r1.reactionSenders, { msgId: 'm1', emoji: '🔥', senderFp: 'aaaa-bbbb-cccc', toggle: false });
+  const r3 = D.mergeReactionIntoCounts(r2.reactionCounts, r2.reactionSenders, { msgId: 'm1', emoji: '🔥', senderFp: '1111-2222-3333', toggle: false });
+  const r4 = D.mergeReactionIntoCounts(r3.reactionCounts, r3.reactionSenders, { msgId: 'm1', emoji: '🔥', senderFp: '1111-2222-3333', toggle: true });
+  if (r1.reactionCounts.m1['🔥'] !== 1 || r2.reactionCounts.m1['🔥'] !== 1 || r3.reactionCounts.m1['🔥'] !== 2 || r4.reactionCounts.m1['🔥'] !== 1) {
+    throw new Error('mergeReactionIntoCounts dedupe/toggle failed');
+  }
+  const teaser = D.buildBroadcastPostShareText({
+    channelTitle: 'Daily English',
+    postText: '[expires:99999]\nToday phrase: Sounds like a plan!',
+    liveLink: 'https://max-dtu.github.io/threads/#live=xyz',
+  });
+  if (!teaser.includes('Daily English') || !teaser.includes('#live=xyz') || teaser.includes('expires:')) {
+    throw new Error('buildBroadcastPostShareText failed');
+  }
   const termOut = D.formatMessageForTerminal('Check:\n```embed\nhttps://example.com\n```\n```app\n<!-- title: Calc -->\n<p>1</p>\n```');
   if (!termOut.includes('[Embed: example.com') || !termOut.includes('[Mini-App: Calc')) {
     throw new Error(`formatMessageForTerminal failed: ${termOut}`);
@@ -807,6 +837,19 @@ try {
     { id: 'r2', category: 'skills', status: 'delivered', voucherFingerprint: 'fp-1', en: { title: 'Tutor', location: 'Homs', need: 'Arabic', summary: 'online' } },
     { id: 'r3', category: 'other', status: 'in_progress', voucherFingerprint: 'fp-2', en: { title: 'Club', location: 'Idlib', need: 'Meetup', summary: 'sat' } },
   ];
+  const reqsWithChannel = [
+    ...reqs,
+    { id: 'ch1', category: 'channel', status: 'open', en: { title: 'Daily English', location: 'Alice', summary: 'deck' } },
+  ];
+  if (B.filterSectionRequests(reqsWithChannel, 'donations').some((r) => r.id === 'ch1')) {
+    throw new Error('channel leaked into donations section');
+  }
+  if (B.filterSectionRequests(reqsWithChannel, 'other').some((r) => r.id === 'ch1')) {
+    throw new Error('channel leaked into other section');
+  }
+  if (B.filterSectionRequests(reqsWithChannel, 'channels').length !== 1) {
+    throw new Error('filterSectionRequests channels failed');
+  }
   const st = B.computeBoardStats(reqs);
   if (st.open !== 1 || st.in_progress !== 1 || st.delivered !== 1) throw new Error('computeBoardStats failed');
   if (B.filterBoardRequests(reqs, { activeSection: 'teachers' }).map((x) => x.id).join(',') !== 'r2') throw new Error('filterBoardRequests teachers failed');

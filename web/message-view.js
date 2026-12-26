@@ -93,7 +93,7 @@
           icon.innerHTML =
             '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>';
 
-          const meta = document.createElement('div');
+    const meta = document.createElement('div');
           meta.className = 'attachment-file-meta';
           const name = document.createElement('span');
           name.className = 'attachment-file-name';
@@ -438,6 +438,11 @@
       addItem('Copy', () => {
         if (actions.onCopy) actions.onCopy(eph.cleanText || msg.text);
       });
+      if (thread.isBroadcast && actions.onShareBroadcastPost) {
+        addItem('Share Post', () => {
+          actions.onShareBroadcastPost(thread, msg);
+        });
+      }
       addItem('Share (.html)', () => {
         if (actions.onShareNode) actions.onShareNode(thread, msg);
       });
@@ -566,6 +571,37 @@
       window.ThreadsChain.computeVoteSummary
     ) {
       bubble.appendChild(buildVotePanel(thread, msg, myFpLower, actions));
+    }
+
+    if (
+      (thread.isBroadcast || thread.isGroup) &&
+      !eph.viewOnce &&
+      actions.onReactMessage &&
+      (msg.kind || 'message') === 'message'
+    ) {
+      const emojis = (window.ThreadsDomain && window.ThreadsDomain.REACTION_EMOJIS) || ['👍', '❤️', '🔥'];
+      const counts = (thread.reactionCounts && thread.reactionCounts[msg.id]) || {};
+      const myList = (thread.myReactions && Array.isArray(thread.myReactions[msg.id])) ? thread.myReactions[msg.id] : [];
+      const senderMap = (thread.reactionSenders && thread.reactionSenders[msg.id]) || {};
+      const reactRow = document.createElement('div');
+      reactRow.className = 'msg-reactions-row';
+      for (const emoji of emojis) {
+        const isReacted = myList.includes(emoji);
+        const rawCount = Number(counts[emoji]) || 0;
+        const knownMe = Boolean(
+          myFpLower && Array.isArray(senderMap[emoji]) && senderMap[emoji].includes(myFpLower)
+        );
+        const displayCount = rawCount + (isReacted && !knownMe ? 1 : 0);
+        const rBtn = document.createElement('button');
+        rBtn.type = 'button';
+        rBtn.className = isReacted ? 'msg-reaction-btn is-reacted' : 'msg-reaction-btn';
+        rBtn.setAttribute('aria-pressed', isReacted ? 'true' : 'false');
+        rBtn.dataset.emoji = emoji;
+        rBtn.textContent = displayCount > 0 ? `${emoji} ${displayCount}` : emoji;
+        rBtn.addEventListener('click', () => actions.onReactMessage(thread, msg, emoji));
+        reactRow.appendChild(rBtn);
+      }
+      bubble.appendChild(reactRow);
     }
 
     const meta = document.createElement('div');
@@ -870,7 +906,7 @@
       const name = document.createElement('div');
       name.className = 'media-row-name';
       name.textContent = item.att.name || 'Document';
-      const meta = document.createElement('div');
+    const meta = document.createElement('div');
       meta.className = 'media-row-meta';
       meta.textContent = `${formatBytes(item.att.size)} · ${formatDateLabel(item.createdAt)}, ${formatTime(item.createdAt)}`;
       info.append(name, meta);
@@ -944,7 +980,7 @@
         item.att.duration !== undefined
           ? `Voice note (${formatDuration(item.att.duration)})`
           : item.att.name || 'Audio';
-      const meta = document.createElement('div');
+    const meta = document.createElement('div');
       meta.className = 'media-row-meta';
       meta.textContent = `${formatBytes(item.att.size)} · ${formatDateLabel(item.createdAt)}, ${formatTime(item.createdAt)}`;
       info.append(name, meta);
@@ -1032,7 +1068,7 @@
       }
       link.textContent = hostLabel;
 
-      const meta = document.createElement('div');
+    const meta = document.createElement('div');
       meta.className = 'media-row-meta';
       meta.textContent = `${item.url} · ${formatDateLabel(item.createdAt)}, ${formatTime(item.createdAt)}`;
       info.append(link, meta);
