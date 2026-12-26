@@ -1055,8 +1055,30 @@ try {
   })()`, 5000, 'expanded composer slash menu visible in viewport');
   await alice.evalJs(`document.getElementById('message-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`);
   await alice.waitFor(`document.getElementById('slash-menu').hidden && document.getElementById('message-input').value.includes('- [ ] First task')`, 5000, 'expanded composer slash menu inserted checklist');
-  await alice.click('#composer-expand-btn');
-  await alice.waitFor(`!document.getElementById('thread-view').classList.contains('composer-expanded')`, 5000, 'composer collapsed');
+
+  // Expanded composer /draw inserts inline media tag + shows contextual Edit/Blur bar + persists inline Edit button
+  await alice.fill('#message-input', '/draw');
+  await alice.evalJs(`document.getElementById('message-input').dispatchEvent(new Event('input', { bubbles: true }))`);
+  await alice.waitFor(`!document.getElementById('slash-menu').hidden && document.getElementById('slash-menu').innerText.includes('/draw')`, 5000, 'expanded composer slash menu /draw');
+  await alice.evalJs(`document.getElementById('message-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`);
+  await alice.waitFor(`!document.getElementById('drawing-modal').hidden`, 5000, 'drawing modal opened in expanded composer');
+  await alice.evalJs(`(() => {
+    const c = document.getElementById('drawing-canvas');
+    const r = c.getBoundingClientRect();
+    c.dispatchEvent(new PointerEvent('pointerdown', { clientX: r.left + r.width * 0.2, clientY: r.top + r.height * 0.3, button: 0, pointerId: 11, pointerType: 'mouse', bubbles: true }));
+    c.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + r.width * 0.7, clientY: r.top + r.height * 0.6, button: 0, pointerId: 11, pointerType: 'mouse', bubbles: true }));
+    c.dispatchEvent(new PointerEvent('pointerup', { clientX: r.left + r.width * 0.7, clientY: r.top + r.height * 0.6, button: 0, pointerId: 11, pointerType: 'mouse', bubbles: true }));
+  })()`);
+  await alice.click('#drawing-insert-btn');
+  await alice.waitFor(`document.getElementById('drawing-modal').hidden && document.getElementById('message-input').value.includes('](media:')`, 5000, 'expanded composer inserted inline media tag');
+  await alice.waitFor(`!document.getElementById('composer-inline-media-bar').hidden && Boolean(document.querySelector('#composer-inline-media-bar .inline-media-edit-btn')) && Boolean(document.querySelector('#composer-inline-media-bar .inline-media-blur-btn'))`, 5000, 'expanded composer inline media bar visible');
+  await alice.click('#composer-inline-media-bar .inline-media-edit-btn');
+  await alice.waitFor(`!document.getElementById('drawing-modal').hidden && document.getElementById('drawing-modal-title').textContent.includes('Edit Drawing')`, 5000, 'Edit Drawing modal opened from expanded composer bar');
+  await alice.click('#drawing-insert-btn');
+  await alice.waitFor(`document.getElementById('drawing-modal').hidden`, 5000, 'Edit Drawing modal saved');
+  await alice.click('#send-btn');
+  await alice.waitFor(`!document.getElementById('thread-view').classList.contains('composer-expanded')`, 5000, 'composer auto-collapsed after send');
+  await alice.waitFor(`Boolean(document.querySelector('#messages-list .md-inline-media-wrap .attachment-edit-drawing-btn'))`, 5000, 'rendered inline drawing has Edit button');
 
   // 13b. Open Whiteboard via /draw, use Arrow + Text tools, send, and re-edit posted drawing
   await alice.fill('#message-input', '/draw');
@@ -1192,8 +1214,10 @@ try {
     inp.files = dt.files;
     inp.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
-  await alice.waitFor(`Boolean(document.querySelector('.pending-chip-markup'))`, 5000, 'Markup button on photo chip');
-  await alice.click('.pending-chip-markup');
+  await alice.waitFor(`Boolean(document.querySelector('.pending-chip-open'))`, 5000, 'tappable thumbnail chip on photo');
+  await alice.click('.pending-chip-open');
+  await alice.waitFor(`!document.getElementById('lightbox').hidden && !document.getElementById('lightbox-edit-btn').hidden && !document.getElementById('lightbox-blur-btn').hidden && document.getElementById('lightbox-edit-btn').textContent.includes('Markup')`, 5000, 'lightbox opened with Markup and Blur buttons');
+  await alice.click('#lightbox-edit-btn');
   await alice.waitFor(`!document.getElementById('drawing-modal').hidden && document.getElementById('drawing-modal-title').textContent.includes('Markup Photo')`, 5000, 'Markup Photo modal open');
   await alice.evalJs(`(() => {
     const c = document.getElementById('drawing-canvas');
@@ -1295,6 +1319,17 @@ try {
   })()`);
   await alice.click('#drawing-insert-btn');
   await alice.waitFor(`document.getElementById('drawing-modal').hidden && document.querySelector('#split-editor-pane .docs-inline-editor').value.includes('![drawing-')`, 5000, 'drawing inserted inline into split editor');
+  await alice.evalJs(`(() => {
+    const ta = document.querySelector('#split-editor-pane .docs-inline-editor');
+    const idx = ta.value.indexOf('media:');
+    ta.setSelectionRange(idx, idx);
+    ta.dispatchEvent(new Event('click', { bubbles: true }));
+  })()`);
+  await alice.waitFor(`Boolean(document.querySelector('#split-editor-pane .inline-media-bar:not([hidden])')) && Boolean(document.querySelector('#split-editor-pane .inline-media-edit-btn')) && Boolean(document.querySelector('#split-editor-pane .inline-media-blur-btn'))`, 5000, 'split editor inline media bar visible');
+  await alice.click('#split-editor-pane .inline-media-edit-btn');
+  await alice.waitFor(`!document.getElementById('drawing-modal').hidden && document.getElementById('drawing-modal-title').textContent.includes('Edit Drawing')`, 5000, 'Edit Drawing modal opened from split editor bar');
+  await alice.click('#drawing-close-btn');
+  await alice.waitFor(`document.getElementById('drawing-modal').hidden`, 5000, 'drawing modal closed');
   ok('16. Desktop Split Editor "/" Slash Menu (/table & /draw inline) OK');
 
   // 17. WebRTC Unified Plan Bidirectional Audio SDP Check (sendrecv + Opus tuning on both sides)

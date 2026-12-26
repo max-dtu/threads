@@ -353,6 +353,7 @@
           img.loading = 'lazy';
           if (url.startsWith('media:')) {
             const mediaId = url.slice(6);
+            img.dataset.mediaId = mediaId;
             if (typeof window !== 'undefined' && typeof window.__threadsResolveMedia === 'function') {
               Promise.resolve(window.__threadsResolveMedia(mediaId))
                 .then((resolved) => { if (resolved) img.src = resolved; })

@@ -560,6 +560,12 @@
         const textEl = document.createElement('div');
         textEl.className = 'message-text';
         window.ThreadsUI.renderMarkdown(textEl, renderedText);
+        enhanceInlineDrawings(textEl, {
+          attachments: Array.isArray(msg.attachments) ? msg.attachments : [],
+          readOnly: Boolean(thread.sync && thread.sync.readOnly),
+          onOpenLightbox: actions.onOpenLightbox,
+          onEditDrawing: actions.onEditDrawing ? (targetAtt) => actions.onEditDrawing(msg, targetAtt) : null,
+        });
         bubble.appendChild(textEl);
       }
     }
@@ -1120,8 +1126,52 @@
     }
   }
 
+  function enhanceInlineDrawings(
+    container,
+    { attachments = [], readOnly = false, onEditDrawing = null, onOpenLightbox = null } = {}
+  ) {
+    if (!container || typeof container.querySelectorAll !== 'function') return;
+    const imgs = container.querySelectorAll('img.md-img[data-media-id]');
+    for (const img of imgs) {
+      if (img.closest('.md-inline-media-wrap')) continue;
+      const mediaId = img.dataset.mediaId;
+      const att = Array.isArray(attachments)
+        ? attachments.find((a) => a && a.id === mediaId)
+        : null;
+      const wrap = document.createElement('span');
+      wrap.className = 'attachment-image-wrap md-inline-media-wrap';
+      img.parentNode.insertBefore(wrap, img);
+      wrap.appendChild(img);
+
+      const canEdit = Boolean(!readOnly && att && att.drawingData && onEditDrawing);
+      img.addEventListener('click', (ev) => {
+        if (!onOpenLightbox || !img.src) return;
+        ev.stopPropagation();
+        onOpenLightbox(img.src, (att && att.name) || img.alt || 'Image', {
+          editLabel: '✎ Edit',
+          onEdit: canEdit ? () => onEditDrawing(att) : null,
+        });
+      });
+
+      if (canEdit) {
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'attachment-edit-drawing-btn';
+        editBtn.textContent = '✎ Edit';
+        editBtn.title = 'Edit drawing';
+        editBtn.setAttribute('aria-label', 'Edit drawing');
+        editBtn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          onEditDrawing(att);
+        });
+        wrap.appendChild(editBtn);
+      }
+    }
+  }
+
   window.ThreadsMessageView = {
     createAttachmentElement,
+    enhanceInlineDrawings,
     renderMessages,
     renderMediaTab,
   };

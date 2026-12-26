@@ -836,6 +836,12 @@ try {
   if (!termOut.includes('[Embed: example.com') || !termOut.includes('[Mini-App: Calc')) {
     throw new Error(`formatMessageForTerminal failed: ${termOut}`);
   }
+  const mdSample = 'Intro\n![d.png](media:abc-123) and ![e.png](media:def-456)\nPlain line';
+  if (D.extractMediaIdAtCursor(mdSample, 2) !== null) throw new Error('extractMediaIdAtCursor should return null on plain line');
+  if (D.extractMediaIdAtCursor(mdSample, mdSample.indexOf('abc-123')) !== 'abc-123') throw new Error('extractMediaIdAtCursor failed on first inline image');
+  if (D.extractMediaIdAtCursor(mdSample, mdSample.indexOf('def-456')) !== 'def-456') throw new Error('extractMediaIdAtCursor failed on second inline image');
+  if (D.extractMediaIdAtCursor(mdSample, mdSample.indexOf(' and ')) !== 'abc-123') throw new Error('extractMediaIdAtCursor failed line fallback');
+  if (D.extractMediaIdAtCursor(mdSample, mdSample.indexOf('Plain line')) !== null) throw new Error('extractMediaIdAtCursor should return null on last plain line');
 
   ok('ThreadsDomain headless logic checks OK (zero DOM required)');
 } catch (err) {

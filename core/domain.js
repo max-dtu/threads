@@ -1315,6 +1315,28 @@
     return raw.replace(new RegExp(`(a=rtpmap:${pt}\\s+opus\\/48000(?:\\/2)?)`, 'i'), `$1${eol}${fmtpLine}`);
   }
 
+  function extractMediaIdAtCursor(text, cursorPos) {
+    const str = String(text || '');
+    if (!str) return null;
+    const rawPos = typeof cursorPos === 'number' && Number.isFinite(cursorPos) ? cursorPos : str.length;
+    const pos = Math.max(0, Math.min(str.length, rawPos));
+    const lineStart = str.lastIndexOf('\n', pos - 1) + 1;
+    const nextNl = str.indexOf('\n', pos);
+    const lineEnd = nextNl === -1 ? str.length : nextNl;
+    const line = str.slice(lineStart, lineEnd);
+    const relPos = pos - lineStart;
+    const re = /!\[[^\]]*\]\(media:([^\s)]+)\)/g;
+    let firstId = null;
+    let m;
+    while ((m = re.exec(line)) !== null) {
+      if (!firstId) firstId = m[1];
+      const mStart = m.index;
+      const mEnd = m.index + m[0].length;
+      if (relPos >= mStart && relPos <= mEnd) return m[1];
+    }
+    return firstId;
+  }
+
   window.ThreadsDomain = {
     createId,
     formatBytes,
@@ -1377,6 +1399,7 @@
     normalizeEmbedUrl,
     parseEmbedBlock,
     parseMiniAppBlock,
+    extractMediaIdAtCursor,
     formatMessageForTerminal,
   };
 })();

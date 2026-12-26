@@ -6620,3 +6620,80 @@ body.embed-fullscreen-open {
   font-size: 0.72rem;
   color: var(--text-muted);
 }
+
+/* Unified Drawing / Media Editing Controls */
+.pending-chip-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: inherit;
+}
+
+.lightbox-action-btn {
+  height: 32px;
+  padding: 0 11px;
+  font-size: 0.78rem;
+}
+
+.inline-media-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  margin-bottom: 6px;
+  border-radius: 10px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+}
+
+.inline-media-bar[hidden] {
+  display: none;
+}
+
+.inline-media-bar-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.inline-media-bar-thumb {
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.inline-media-bar-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.inline-media-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.md-inline-media-wrap {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.md-inline-media-wrap .md-img {
+  cursor: zoom-in;
+}

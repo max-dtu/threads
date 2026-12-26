@@ -8,12 +8,161 @@
   let splitNewDraft = false;
   let docsAutoSaveTimer = null;
   let activeSplitSlash = null;
+  let refreshSplitInlineMediaBar = null;
 
   function destroySplitSlash() {
     if (activeSplitSlash) {
       activeSplitSlash.destroy();
       activeSplitSlash = null;
     }
+    refreshSplitInlineMediaBar = null;
+  }
+
+  function attachSplitInlineMediaBar(card, barAnchor, ta, thread, targetMsg) {
+    const inlineBar = document.createElement('div');
+    inlineBar.className = 'inline-media-bar is-split-bar';
+    inlineBar.hidden = true;
+    card.insertBefore(inlineBar, barAnchor.nextSibling);
+
+    const refresh = () => {
+      if (!hooks || !window.ThreadsDomain || !window.ThreadsDomain.extractMediaIdAtCursor) {
+        inlineBar.hidden = true;
+        return;
+      }
+      if (thread.sync && thread.sync.readOnly) {
+        inlineBar.hidden = true;
+        return;
+      }
+      const mediaId = window.ThreadsDomain.extractMediaIdAtCursor(ta.value, ta.selectionStart);
+      if (!mediaId) {
+        inlineBar.hidden = true;
+        inlineBar.replaceChildren();
+        return;
+      }
+      const realMsgId = targetMsg ? targetMsg.id : splitNodeId;
+      const realMsg = realMsgId ? thread.messages.find((x) => x.id === realMsgId) : null;
+      const att =
+        realMsg && Array.isArray(realMsg.attachments)
+          ? realMsg.attachments.find((a) => a && a.id === mediaId && a.kind === 'image')
+          : null;
+      if (!att) {
+        inlineBar.hidden = true;
+        inlineBar.replaceChildren();
+        return;
+      }
+
+      inlineBar.replaceChildren();
+      const info = document.createElement('div');
+      info.className = 'inline-media-bar-info';
+      const label = document.createElement('span');
+      label.className = 'inline-media-bar-label';
+      label.textContent = att.name || 'Image';
+      info.appendChild(label);
+
+      const actions = document.createElement('div');
+      actions.className = 'inline-media-bar-actions';
+
+      if (window.ThreadsDrawing) {
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'btn btn-primary small-btn inline-media-edit-btn';
+        editBtn.textContent = att.drawingData ? '✎ Edit Drawing' : '✎ Markup';
+        editBtn.addEventListener('click', async () => {
+          if (att.drawingData && hooks.onEditDrawing) {
+            hooks.onEditDrawing(realMsg, att);
+            return;
+          }
+          const blob = await window.ThreadsStorage.getMediaBlob(att.id);
+          if (!blob) {
+            hooks.showToast('Image data not found locally');
+            return;
+          }
+          const url = URL.createObjectURL(blob);
+          window.ThreadsDrawing.open({
+            backgroundImageUrl: url,
+            title: 'Markup Photo',
+            submitLabel: 'Apply Markup',
+            onSave: async (nextFile) => {
+              await window.ThreadsStorage.saveMedia(
+                {
+                  id: att.id,
+                  name: att.name,
+                  mime: nextFile.type || 'image/png',
+                  size: nextFile.size,
+                  kind: att.kind || 'image',
+                  inline: Boolean(att.inline),
+                },
+                nextFile
+              );
+              att.drawingData = null;
+              att.size = nextFile.size;
+              att.mime = nextFile.type || 'image/png';
+              realMsg.editedAt = Date.now();
+              thread.updatedAt = realMsg.editedAt;
+              URL.revokeObjectURL(url);
+              await hooks.persistState();
+              hooks.renderMessages(thread, { scrollToBottom: false });
+              renderSplitEditorPane(thread);
+              hooks.showToast('✓ Markup saved');
+            },
+          });
+        });
+        actions.appendChild(editBtn);
+      }
+
+      if (window.ThreadsRedact && window.ThreadsRedact.openBlob) {
+        const blurBtn = document.createElement('button');
+        blurBtn.type = 'button';
+        blurBtn.className = 'btn btn-secondary small-btn inline-media-blur-btn';
+        blurBtn.textContent = 'Blur';
+        blurBtn.addEventListener('click', async () => {
+          const blob = await window.ThreadsStorage.getMediaBlob(att.id);
+          if (!blob) {
+            hooks.showToast('Image data not found locally');
+            return;
+          }
+          const url = URL.createObjectURL(blob);
+          window.ThreadsRedact.openBlob({
+            url,
+            name: att.name,
+            mime: att.mime,
+            onSave: async (nextFile) => {
+              await window.ThreadsStorage.saveMedia(
+                {
+                  id: att.id,
+                  name: att.name,
+                  mime: nextFile.type || att.mime || 'image/png',
+                  size: nextFile.size,
+                  kind: att.kind || 'image',
+                  inline: Boolean(att.inline),
+                },
+                nextFile
+              );
+              att.drawingData = null;
+              att.size = nextFile.size;
+              att.mime = nextFile.type || att.mime || 'image/png';
+              realMsg.editedAt = Date.now();
+              thread.updatedAt = realMsg.editedAt;
+              URL.revokeObjectURL(url);
+              await hooks.persistState();
+              hooks.renderMessages(thread, { scrollToBottom: false });
+              renderSplitEditorPane(thread);
+            },
+          });
+        });
+        actions.appendChild(blurBtn);
+      }
+
+      inlineBar.append(info, actions);
+      inlineBar.hidden = false;
+    };
+
+    ta.addEventListener('input', refresh);
+    ta.addEventListener('keyup', refresh);
+    ta.addEventListener('click', refresh);
+    ta.addEventListener('focus', refresh);
+    refreshSplitInlineMediaBar = refresh;
+    refresh();
   }
 
   function attachSplitSlashMenu(card, ta, thread, targetMsg) {
@@ -76,6 +225,7 @@
               hooks.updateThreadTabUI(thread);
               hooks.renderMessages(thread, { scrollToBottom: false });
               hooks.showToast('✓ Drawing inserted');
+              if (refreshSplitInlineMediaBar) refreshSplitInlineMediaBar();
               requestAnimationFrame(() => ta.focus());
             },
           });
@@ -246,6 +396,7 @@
           : 'Start writing your first node, type / for commands...';
         card.appendChild(bar);
         card.appendChild(ta);
+        attachSplitInlineMediaBar(card, bar, ta, thread, null);
         attachSplitSlashMenu(card, ta, thread, null);
         if (!thread.verifiable) {
           ta.addEventListener('paste', (ev) => handleSplitPaneImagePaste(ev, thread, null, ta));
@@ -386,6 +537,14 @@
           if (bubbleText) {
             bubbleText.replaceChildren();
             window.ThreadsUI.renderMarkdown(bubbleText, ta.value);
+            if (window.ThreadsMessageView && window.ThreadsMessageView.enhanceInlineDrawings) {
+              window.ThreadsMessageView.enhanceInlineDrawings(bubbleText, {
+                attachments: Array.isArray(realMsg.attachments) ? realMsg.attachments : [],
+                readOnly: isReadOnlyThread,
+                onOpenLightbox: hooks.openLightbox,
+                onEditDrawing: hooks.onEditDrawing ? (att) => hooks.onEditDrawing(realMsg, att) : null,
+              });
+            }
           }
           clearTimeout(docsAutoSaveTimer);
           docsAutoSaveTimer = setTimeout(() => {
@@ -426,6 +585,7 @@
         });
       }
       card.appendChild(ta);
+      attachSplitInlineMediaBar(card, bar, ta, thread, activeMsg);
       attachSplitSlashMenu(card, ta, thread, activeMsg);
       requestAnimationFrame(() => ta.focus());
     } else if (activeMsg.text) {
@@ -433,6 +593,14 @@
       textEl.className = 'message-text';
       textEl.setAttribute('translate', 'no');
       window.ThreadsUI.renderMarkdown(textEl, activeMsg.text);
+      if (window.ThreadsMessageView && window.ThreadsMessageView.enhanceInlineDrawings) {
+        window.ThreadsMessageView.enhanceInlineDrawings(textEl, {
+          attachments: Array.isArray(activeMsg.attachments) ? activeMsg.attachments : [],
+          readOnly: isReadOnlyThread,
+          onOpenLightbox: hooks.openLightbox,
+          onEditDrawing: hooks.onEditDrawing ? (att) => hooks.onEditDrawing(activeMsg, att) : null,
+        });
+      }
       card.appendChild(textEl);
     }
 

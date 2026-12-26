@@ -12,18 +12,12 @@
   let redactSaveBtn = null;
 
   let redactTargetId = null;
+  let redactCustomTarget = null;
   let redactOriginalImg = null;
   let redactUndoStack = [];
   let isRedacting = false;
 
-  function open(pendingId) {
-    if (!hooks || !redactModal || !redactCanvas) return;
-    const list = hooks.getPendingAttachments ? hooks.getPendingAttachments() : [];
-    const item = list.find((p) => p.id === pendingId);
-    if (!item || !item.previewUrl) return;
-    redactTargetId = pendingId;
-    redactUndoStack = [];
-
+  function loadImageIntoCanvas(url) {
     const img = new Image();
     img.onload = () => {
       redactOriginalImg = img;
@@ -41,12 +35,36 @@
       ctx.drawImage(img, 0, 0, w, h);
       redactModal.hidden = false;
     };
-    img.src = item.previewUrl;
+    img.src = url;
+  }
+
+  function open(pendingId) {
+    if (!hooks || !redactModal || !redactCanvas) return;
+    const list = hooks.getPendingAttachments ? hooks.getPendingAttachments() : [];
+    const item = list.find((p) => p.id === pendingId);
+    if (!item || !item.previewUrl) return;
+    redactTargetId = pendingId;
+    redactCustomTarget = null;
+    redactUndoStack = [];
+    loadImageIntoCanvas(item.previewUrl);
+  }
+
+  function openBlob({ url, name, mime, onSave } = {}) {
+    if (!redactModal || !redactCanvas || !url) return;
+    redactTargetId = null;
+    redactCustomTarget = {
+      name: name || 'image.png',
+      mime: mime || 'image/png',
+      onSave: typeof onSave === 'function' ? onSave : null,
+    };
+    redactUndoStack = [];
+    loadImageIntoCanvas(url);
   }
 
   function close() {
     if (redactModal) redactModal.hidden = true;
     redactTargetId = null;
+    redactCustomTarget = null;
     redactOriginalImg = null;
     redactUndoStack = [];
     isRedacting = false;
@@ -149,7 +167,33 @@
   }
 
   function handleSave() {
-    if (!hooks || !redactCanvas) {
+    if (!redactCanvas) {
+      close();
+      return;
+    }
+    if (redactCustomTarget) {
+      const target = redactCustomTarget;
+      const outMime = target.mime === 'image/png' ? 'image/png' : 'image/jpeg';
+      redactCanvas.toBlob(
+        async (blob) => {
+          if (!blob) {
+            close();
+            return;
+          }
+          const newFile =
+            typeof File !== 'undefined'
+              ? new File([blob], target.name, { type: outMime })
+              : blob;
+          if (target.onSave) await Promise.resolve(target.onSave(newFile, blob));
+          close();
+          if (hooks && hooks.showToast) hooks.showToast('Privacy blur applied');
+        },
+        outMime,
+        0.92
+      );
+      return;
+    }
+    if (!hooks) {
       close();
       return;
     }
@@ -175,6 +219,7 @@
         item.mime = outMime;
         item.size = blob.size;
         item.previewUrl = URL.createObjectURL(blob);
+        item.drawingData = null;
         if (hooks.onSaved) hooks.onSaved();
         close();
         if (hooks.showToast) hooks.showToast('Privacy blur applied');
@@ -230,6 +275,7 @@
   window.ThreadsRedact = {
     init,
     open,
+    openBlob,
     close,
     isOpen,
   };

@@ -7,7 +7,7 @@
     'https://threads-zk-relay.xthreads.workers.dev';
   const DEV_FEEDBACK_FALLBACK_FP = 'f715-8b0d-5ca2';
   const DEV_FEEDBACK_NAME = 'Threads Support';
-  const APP_BUILD_VERSION = 'v363';
+  const APP_BUILD_VERSION = 'v364';
   const isFeature = (name) =>
     !(window.ThreadsConfig && typeof window.ThreadsConfig.isFeatureEnabled === 'function')
       ? true
@@ -454,6 +454,7 @@
     composerLongHints: document.getElementById('composer-long-hints'),
     composerPreview: document.getElementById('composer-preview'),
     composerPreviewBtn: document.getElementById('composer-preview-btn'),
+    composerInlineMediaBar: document.getElementById('composer-inline-media-bar'),
     sidebarToggleBtn: document.getElementById('sidebar-toggle-btn'),
     composerSummaryHint: document.getElementById('composer-summary-hint'),
     composerSlideHint: document.getElementById('composer-slide-hint'),
@@ -533,6 +534,8 @@
     lightbox: document.getElementById('lightbox'),
     lightboxImg: document.getElementById('lightbox-img'),
     lightboxCaption: document.getElementById('lightbox-caption'),
+    lightboxEditBtn: document.getElementById('lightbox-edit-btn'),
+    lightboxBlurBtn: document.getElementById('lightbox-blur-btn'),
     lightboxDownload: document.getElementById('lightbox-download'),
     lightboxClose: document.getElementById('lightbox-close'),
 
@@ -1547,6 +1550,188 @@
     return state.threads.length !== before;
   }
 
+  function isComposerExpanded() {
+    return Boolean(el.threadView && el.threadView.classList.contains('composer-expanded'));
+  }
+
+  function updateComposerInlineMediaBar() {
+    if (!el.composerInlineMediaBar) return;
+    if (!isComposerExpanded() || !el.messageInput || !window.ThreadsDomain.extractMediaIdAtCursor) {
+      el.composerInlineMediaBar.hidden = true;
+      el.composerInlineMediaBar.replaceChildren();
+      return;
+    }
+    const mediaId = window.ThreadsDomain.extractMediaIdAtCursor(el.messageInput.value, el.messageInput.selectionStart);
+    if (!mediaId) {
+      el.composerInlineMediaBar.hidden = true;
+      el.composerInlineMediaBar.replaceChildren();
+      return;
+    }
+    const pendingList = window.ThreadsMediaController ? window.ThreadsMediaController.getPendingAttachments() : [];
+    const pendingItem = pendingList.find((p) => p && p.id === mediaId && p.kind === 'image') || null;
+    let editMsg = null;
+    let editAtt = null;
+    if (!pendingItem && editingMessageId) {
+      const thread = getActiveThread();
+      editMsg = thread && thread.messages ? thread.messages.find((m) => m.id === editingMessageId) : null;
+      editAtt = editMsg && Array.isArray(editMsg.attachments)
+        ? editMsg.attachments.find((a) => a && a.id === mediaId && a.kind === 'image')
+        : null;
+    }
+    const target = pendingItem || editAtt;
+    if (!target) {
+      el.composerInlineMediaBar.hidden = true;
+      el.composerInlineMediaBar.replaceChildren();
+      return;
+    }
+
+    el.composerInlineMediaBar.replaceChildren();
+    const info = document.createElement('div');
+    info.className = 'inline-media-bar-info';
+    if (pendingItem && pendingItem.previewUrl) {
+      const thumb = document.createElement('img');
+      thumb.className = 'inline-media-bar-thumb';
+      thumb.src = pendingItem.previewUrl;
+      thumb.alt = target.name || 'Image';
+      info.appendChild(thumb);
+    }
+    const label = document.createElement('span');
+    label.className = 'inline-media-bar-label';
+    label.textContent = target.name || 'Image';
+    info.appendChild(label);
+
+    const actions = document.createElement('div');
+    actions.className = 'inline-media-bar-actions';
+
+    if (window.ThreadsDrawing) {
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'btn btn-primary small-btn inline-media-edit-btn';
+      editBtn.textContent = target.drawingData ? '✎ Edit' : '✎ Markup';
+      editBtn.addEventListener('click', async () => {
+        if (pendingItem) {
+          window.ThreadsMediaController.openPendingImageEditor(pendingItem);
+        } else if (editMsg && editAtt) {
+          if (editAtt.drawingData) {
+            handleEditDrawingAttachment(editMsg, editAtt);
+          } else {
+            const blob = await window.ThreadsStorage.getMediaBlob(editAtt.id);
+            if (!blob) {
+              showToast('Image data not found locally');
+              return;
+            }
+            const url = URL.createObjectURL(blob);
+            window.ThreadsDrawing.open({
+              backgroundImageUrl: url,
+              title: 'Markup Photo',
+              submitLabel: 'Apply Markup',
+              onSave: async (nextFile) => {
+                await window.ThreadsStorage.saveMedia(
+                  {
+                    id: editAtt.id,
+                    name: editAtt.name,
+                    mime: nextFile.type || 'image/png',
+                    size: nextFile.size,
+                    kind: editAtt.kind || 'image',
+                    inline: Boolean(editAtt.inline),
+                  },
+                  nextFile
+                );
+                editAtt.drawingData = null;
+                editAtt.size = nextFile.size;
+                editAtt.mime = nextFile.type || 'image/png';
+                editMsg.editedAt = Date.now();
+                URL.revokeObjectURL(url);
+                await persistState();
+                renderComposerPreview();
+                updateComposerInlineMediaBar();
+                showToast('✓ Markup saved');
+              },
+            });
+          }
+        }
+      });
+      actions.appendChild(editBtn);
+    }
+
+    if (window.ThreadsRedact) {
+      const blurBtn = document.createElement('button');
+      blurBtn.type = 'button';
+      blurBtn.className = 'btn btn-secondary small-btn inline-media-blur-btn';
+      blurBtn.textContent = 'Blur';
+      blurBtn.addEventListener('click', async () => {
+        if (pendingItem) {
+          window.ThreadsMediaController.openPendingImageBlur(pendingItem);
+        } else if (editMsg && editAtt && window.ThreadsRedact.openBlob) {
+          const blob = await window.ThreadsStorage.getMediaBlob(editAtt.id);
+          if (!blob) {
+            showToast('Image data not found locally');
+            return;
+          }
+          const url = URL.createObjectURL(blob);
+          window.ThreadsRedact.openBlob({
+            url,
+            name: editAtt.name,
+            mime: editAtt.mime,
+            onSave: async (nextFile) => {
+              await window.ThreadsStorage.saveMedia(
+                {
+                  id: editAtt.id,
+                  name: editAtt.name,
+                  mime: nextFile.type || editAtt.mime || 'image/png',
+                  size: nextFile.size,
+                  kind: editAtt.kind || 'image',
+                  inline: Boolean(editAtt.inline),
+                },
+                nextFile
+              );
+              editAtt.drawingData = null;
+              editAtt.size = nextFile.size;
+              editAtt.mime = nextFile.type || editAtt.mime || 'image/png';
+              editMsg.editedAt = Date.now();
+              URL.revokeObjectURL(url);
+              await persistState();
+              renderComposerPreview();
+              updateComposerInlineMediaBar();
+            },
+          });
+        }
+      });
+      actions.appendChild(blurBtn);
+    }
+
+    el.composerInlineMediaBar.append(info, actions);
+    el.composerInlineMediaBar.hidden = false;
+  }
+
+  function openComposerDrawing() {
+    if (!window.ThreadsDrawing) return;
+    if (!isComposerExpanded() || !el.messageInput) {
+      window.ThreadsDrawing.open();
+      return;
+    }
+    window.ThreadsDrawing.open({
+      onSave: (file, drawingData) => {
+        const item = window.ThreadsMediaController.addPendingInlineFile(file, drawingData);
+        if (!item) return;
+        const cur = el.messageInput.value || '';
+        const selStart = typeof el.messageInput.selectionStart === 'number' ? el.messageInput.selectionStart : cur.length;
+        const selEnd = typeof el.messageInput.selectionEnd === 'number' ? el.messageInput.selectionEnd : cur.length;
+        const mdTag = `![${item.name.replace(/[\[\]]/g, '')}](media:${item.id})`;
+        el.messageInput.value = `${cur.slice(0, selStart)}${mdTag}${cur.slice(selEnd)}`;
+        const nextPos = selStart + mdTag.length;
+        el.messageInput.setSelectionRange(nextPos, nextPos);
+        resizeComposer();
+        updateSendButton();
+        saveComposerDraft();
+        renderComposerPreview();
+        updateComposerInlineMediaBar();
+        showToast('✓ Drawing inserted');
+        requestAnimationFrame(() => el.messageInput.focus());
+      },
+    });
+  }
+
   function setComposerExpanded(expanded) {
     if (!el.threadView) return;
     el.threadView.classList.toggle('composer-expanded', Boolean(expanded));
@@ -1556,6 +1741,7 @@
       el.composerExpandBtn.setAttribute('aria-label', expanded ? 'Collapse editor' : 'Expand editor');
     }
     if (!expanded) setComposerPreview(false);
+    updateComposerInlineMediaBar();
     if (expanded && el.messageInput) el.messageInput.focus();
     updateSendButton();
   }
@@ -1583,6 +1769,22 @@
       return;
     }
     window.ThreadsUI.renderMarkdown(el.composerPreview, text);
+    if (window.ThreadsMessageView && window.ThreadsMessageView.enhanceInlineDrawings) {
+      const pendingItems = window.ThreadsMediaController ? window.ThreadsMediaController.getPendingAttachments() : [];
+      const thread = getActiveThread();
+      const editMsg = editingMessageId && thread ? thread.messages.find((m) => m.id === editingMessageId) : null;
+      const allAtts = editMsg && Array.isArray(editMsg.attachments) ? [...pendingItems, ...editMsg.attachments] : pendingItems;
+      window.ThreadsMessageView.enhanceInlineDrawings(el.composerPreview, {
+        attachments: allAtts,
+        readOnly: false,
+        onOpenLightbox: openLightbox,
+        onEditDrawing: (att) => {
+          const pend = pendingItems.find((p) => p.id === att.id);
+          if (pend) window.ThreadsMediaController.openPendingImageEditor(pend);
+          else if (editMsg) handleEditDrawingAttachment(editMsg, att);
+        },
+      });
+    }
   }
 
   // Per-thread draft autosave (stored inside the local state, so Password Lock encrypts it too)
@@ -2561,17 +2763,20 @@
       return;
     }
 
-    const entries = window.ThreadsMediaController.getPendingAttachments().map((item) => ({
-      meta: {
-        id: item.id,
-        name: item.name,
-        mime: item.mime,
-        size: item.size,
-        kind: item.kind,
-        ...(item.drawingData ? { drawingData: item.drawingData } : {}),
-      },
-      blob: item.file,
-    }));
+    const entries = window.ThreadsMediaController.getPendingAttachments()
+      .filter((item) => !item.inline || text.includes(`(media:${item.id})`))
+      .map((item) => ({
+        meta: {
+          id: item.id,
+          name: item.name,
+          mime: item.mime,
+          size: item.size,
+          kind: item.kind,
+          ...(item.inline ? { inline: true } : {}),
+          ...(item.drawingData ? { drawingData: item.drawingData } : {}),
+        },
+        blob: item.file,
+      }));
 
     const isViewOnce = Boolean(window.ThreadsEphemeral && window.ThreadsEphemeral.getViewOnce());
     const sendOptions = thread.verifiable
@@ -2643,6 +2848,10 @@
     if (window.ThreadsEphemeral) window.ThreadsEphemeral.resetViewOnce();
     resizeComposer();
     clearPendingAttachments();
+    if (el.composerInlineMediaBar) {
+      el.composerInlineMediaBar.hidden = true;
+      el.composerInlineMediaBar.replaceChildren();
+    }
 
     await sendMessageWithAttachments(outgoingText, entries, sendOptions);
     if (
@@ -3999,7 +4208,7 @@
   }
 
   // ---------- Lightbox (extracted to web/media-controller.js) ----------
-  function openLightbox(url, caption) { return window.ThreadsMediaController.openLightbox(url, caption); }
+  function openLightbox(url, caption, opts) { return window.ThreadsMediaController.openLightbox(url, caption, opts); }
   function closeLightbox() { return window.ThreadsMediaController.closeLightbox(); }
 
   // ---------- Security / Encryption & Lock Screen ----------
@@ -5305,11 +5514,15 @@
     el.messageInput.addEventListener('input', () => {
       resizeComposer();
       updateSendButton();
+      updateComposerInlineMediaBar();
       if (composerPreviewOn) {
         clearTimeout(previewRenderTimer);
         previewRenderTimer = setTimeout(renderComposerPreview, 250);
       }
     });
+    el.messageInput.addEventListener('keyup', updateComposerInlineMediaBar);
+    el.messageInput.addEventListener('click', updateComposerInlineMediaBar);
+    el.messageInput.addEventListener('focus', updateComposerInlineMediaBar);
 
     el.messageInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
@@ -5359,6 +5572,17 @@
     el.lockResetBtn.addEventListener('click', () => clearAllData({ skipModal: true }));
 
     // Media / Recorders / Lightbox controller
+    window.__threadsResolveMedia = async (mediaId) => {
+      const pending = window.ThreadsMediaController ? window.ThreadsMediaController.getPendingAttachments() : [];
+      const hit = pending.find((p) => p && p.id === mediaId);
+      if (hit && hit.previewUrl) return hit.previewUrl;
+      const blob = await window.ThreadsStorage.getMediaBlob(mediaId);
+      if (!blob) return '';
+      const url = URL.createObjectURL(blob);
+      renderedObjectUrls.add(url);
+      return url;
+    };
+
     window.ThreadsMediaController.init({
       el,
       t,
@@ -5367,6 +5591,10 @@
       getActiveThreadTab: () => activeThreadTab,
       setActiveThreadTab,
       updateSendButton,
+      onPendingMediaUpdated: () => {
+        renderComposerPreview();
+        updateComposerInlineMediaBar();
+      },
       sendMessageWithAttachments,
       showToast,
     });
@@ -5378,6 +5606,8 @@
       getSigningIdentity: () => signingIdentity,
       createAttachmentElement,
       addPendingFiles,
+      onEditDrawing: handleEditDrawingAttachment,
+      openLightbox,
       persistState,
       renderThreadList,
       updateThreadTabUI,
@@ -5454,7 +5684,11 @@
     if (window.ThreadsRedact) {
       window.ThreadsRedact.init({
         getPendingAttachments: () => window.ThreadsMediaController.getPendingAttachments(),
-        onSaved: () => renderPendingAttachments(),
+        onSaved: () => {
+          renderPendingAttachments();
+          renderComposerPreview();
+          updateComposerInlineMediaBar();
+        },
         showToast,
       });
     }
@@ -5488,7 +5722,7 @@
     }
     const drawBtn = document.getElementById('draw-btn');
     if (drawBtn && isFeature('drawing') && window.ThreadsDrawing) {
-      drawBtn.addEventListener('click', () => window.ThreadsDrawing.open());
+      drawBtn.addEventListener('click', openComposerDrawing);
     }
     const insertMiniAppIntoComposer = (markdown) => {
       if (!el.messageInput || !markdown) return;
@@ -5525,7 +5759,7 @@
         isVerifiable: () => Boolean(getActiveThread() && getActiveThread().verifiable),
         onRunCommand: (cmd, helper) => {
           if (cmd.id === 'draw' && window.ThreadsDrawing) {
-            window.ThreadsDrawing.open();
+            openComposerDrawing();
           } else if (cmd.id === 'flashcards' && window.ThreadsMiniApps) {
             insertMiniAppIntoComposer(window.ThreadsMiniApps.getFlashcardsAppMarkdown());
           } else if (cmd.id === 'whiteboard' && window.ThreadsMiniApps) {

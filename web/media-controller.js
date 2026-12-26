@@ -4,6 +4,8 @@
   // Pending composer attachments, voice/video recorders, and image lightbox controller.
   let hooks = null;
   let pendingAttachments = [];
+  let lightboxOnEdit = null;
+  let lightboxOnBlur = null;
 
   let mediaRecorder = null;
   let mediaStream = null;
@@ -67,33 +69,97 @@
     }
   }
 
+  function addPendingInlineFile(file, drawingData = null) {
+    if (!hooks || !file) return null;
+    const { createId, classifyFile } = window.ThreadsDomain;
+    const kind = classifyFile(file) || 'image';
+    const item = {
+      id: createId(),
+      file,
+      name: file.name || `drawing-${Date.now()}.png`,
+      mime: file.type || 'image/png',
+      size: file.size || 0,
+      kind,
+      inline: true,
+      previewUrl: kind === 'image' ? URL.createObjectURL(file) : null,
+      drawingData: drawingData || file._drawingData || null,
+    };
+    pendingAttachments.push(item);
+    hooks.updateSendButton();
+    return item;
+  }
+
+  function openPendingImageEditor(item) {
+    if (!item || !window.ThreadsDrawing) return;
+    if (item.drawingData) {
+      window.ThreadsDrawing.open({
+        initialData: item.drawingData,
+        title: 'Edit Drawing',
+        submitLabel: 'Save Drawing',
+        onSave: (nextFile, nextData) => {
+          if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+          item.file = nextFile;
+          item.name = nextFile.name || item.name;
+          item.size = nextFile.size || 0;
+          item.mime = nextFile.type || 'image/png';
+          item.previewUrl = URL.createObjectURL(nextFile);
+          item.drawingData = nextData;
+          renderPendingAttachments();
+          if (hooks && hooks.updateSendButton) hooks.updateSendButton();
+          if (hooks && hooks.onPendingMediaUpdated) hooks.onPendingMediaUpdated(item);
+        },
+      });
+    } else {
+      window.ThreadsDrawing.open({
+        backgroundImageUrl: item.previewUrl,
+        title: 'Markup Photo',
+        submitLabel: 'Apply Markup',
+        onSave: (nextFile) => {
+          if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+          item.file = nextFile;
+          item.name = nextFile.name || item.name;
+          item.size = nextFile.size || 0;
+          item.mime = nextFile.type || 'image/png';
+          item.previewUrl = URL.createObjectURL(nextFile);
+          item.drawingData = null;
+          renderPendingAttachments();
+          if (hooks && hooks.updateSendButton) hooks.updateSendButton();
+          if (hooks && hooks.onPendingMediaUpdated) hooks.onPendingMediaUpdated(item);
+        },
+      });
+    }
+  }
+
+  function openPendingImageBlur(item) {
+    if (!item || !window.ThreadsRedact) return;
+    window.ThreadsRedact.open(item.id);
+  }
+
   function renderPendingAttachments() {
     if (!hooks || !hooks.el.pendingAttachments) return;
-    const { el, t } = hooks;
+    const { el } = hooks;
     const { formatBytes } = window.ThreadsDomain;
     el.pendingAttachments.innerHTML = '';
-    if (pendingAttachments.length === 0) {
+    const visibleItems = pendingAttachments.filter((p) => !p.inline);
+    if (visibleItems.length === 0) {
       el.pendingAttachments.hidden = true;
       return;
     }
     el.pendingAttachments.hidden = false;
 
-    for (const item of pendingAttachments) {
+    for (const item of visibleItems) {
       const chip = document.createElement('div');
       chip.className = 'pending-chip';
 
+      const thumbOrIcon = document.createElement(item.previewUrl ? 'img' : 'div');
       if (item.previewUrl) {
-        const img = document.createElement('img');
-        img.className = 'pending-chip-thumb';
-        img.src = item.previewUrl;
-        img.alt = item.name;
-        chip.appendChild(img);
+        thumbOrIcon.className = 'pending-chip-thumb';
+        thumbOrIcon.src = item.previewUrl;
+        thumbOrIcon.alt = item.name;
       } else {
-        const icon = document.createElement('div');
-        icon.className = 'pending-chip-icon';
-        icon.innerHTML =
+        thumbOrIcon.className = 'pending-chip-icon';
+        thumbOrIcon.innerHTML =
           '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>';
-        chip.appendChild(icon);
       }
 
       const info = document.createElement('div');
@@ -117,71 +183,26 @@
         pendingAttachments = pendingAttachments.filter((p) => p.id !== item.id);
         renderPendingAttachments();
         hooks.updateSendButton();
+        if (hooks.onPendingMediaUpdated) hooks.onPendingMediaUpdated(null);
       });
 
-      if (item.kind === 'image') {
-        const blurBtn = document.createElement('button');
-        blurBtn.type = 'button';
-        blurBtn.className = 'pending-chip-blur';
-        blurBtn.textContent = t('blurBtn');
-        blurBtn.title = t('redactTitle');
-        blurBtn.addEventListener('click', () => {
-          if (window.ThreadsRedact) window.ThreadsRedact.open(item.id);
+      if (item.kind === 'image' && item.previewUrl) {
+        const openBtn = document.createElement('button');
+        openBtn.type = 'button';
+        openBtn.className = 'pending-chip-open';
+        openBtn.title = 'Tap to preview, edit, or blur';
+        openBtn.setAttribute('aria-label', `Preview, edit, or blur ${item.name}`);
+        openBtn.append(thumbOrIcon, info);
+        openBtn.addEventListener('click', () => {
+          openLightbox(item.previewUrl, item.name, {
+            editLabel: item.drawingData ? '✎ Edit' : '✎ Markup',
+            onEdit: window.ThreadsDrawing ? () => openPendingImageEditor(item) : null,
+            onBlur: window.ThreadsRedact ? () => openPendingImageBlur(item) : null,
+          });
         });
-        if (item.drawingData && window.ThreadsDrawing) {
-          const editDrawBtn = document.createElement('button');
-          editDrawBtn.type = 'button';
-          editDrawBtn.className = 'pending-chip-blur';
-          editDrawBtn.textContent = '✎';
-          editDrawBtn.title = 'Edit drawing';
-          editDrawBtn.setAttribute('aria-label', 'Edit drawing');
-          editDrawBtn.addEventListener('click', () => {
-            window.ThreadsDrawing.open({
-              initialData: item.drawingData,
-              title: 'Edit Drawing',
-              submitLabel: 'Save Drawing',
-              onSave: (nextFile, nextData) => {
-                if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
-                item.file = nextFile;
-                item.name = nextFile.name;
-                item.size = nextFile.size;
-                item.previewUrl = URL.createObjectURL(nextFile);
-                item.drawingData = nextData;
-                renderPendingAttachments();
-                hooks.updateSendButton();
-              },
-            });
-          });
-          chip.append(info, editDrawBtn, blurBtn, removeBtn);
-        } else if (window.ThreadsDrawing) {
-          const markupBtn = document.createElement('button');
-          markupBtn.type = 'button';
-          markupBtn.className = 'pending-chip-blur pending-chip-markup';
-          markupBtn.textContent = 'Markup';
-          markupBtn.title = 'Draw arrows or text on photo';
-          markupBtn.addEventListener('click', () => {
-            window.ThreadsDrawing.open({
-              backgroundImageUrl: item.previewUrl,
-              title: 'Markup Photo',
-              submitLabel: 'Apply Markup',
-              onSave: (nextFile) => {
-                if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
-                item.file = nextFile;
-                item.name = nextFile.name;
-                item.size = nextFile.size;
-                item.previewUrl = URL.createObjectURL(nextFile);
-                item.drawingData = null;
-                renderPendingAttachments();
-                hooks.updateSendButton();
-              },
-            });
-          });
-          chip.append(info, markupBtn, blurBtn, removeBtn);
-        } else {
-          chip.append(info, blurBtn, removeBtn);
-        }
+        chip.append(openBtn, removeBtn);
       } else {
-        chip.append(info, removeBtn);
+        chip.append(thumbOrIcon, info, removeBtn);
       }
       el.pendingAttachments.appendChild(chip);
     }
@@ -376,20 +397,33 @@
   }
 
   // ---------- Lightbox ----------
-  function openLightbox(url, caption) {
+  function openLightbox(url, caption, opts = {}) {
     if (!hooks || !hooks.el.lightbox) return;
     const { el } = hooks;
+    lightboxOnEdit = opts && typeof opts.onEdit === 'function' ? opts.onEdit : null;
+    lightboxOnBlur = opts && typeof opts.onBlur === 'function' ? opts.onBlur : null;
     el.lightboxImg.src = url;
     el.lightboxImg.alt = caption;
     el.lightboxCaption.textContent = caption;
     el.lightboxDownload.href = url;
     el.lightboxDownload.download = caption;
+    if (el.lightboxEditBtn) {
+      el.lightboxEditBtn.textContent = (opts && opts.editLabel) || '✎ Edit';
+      el.lightboxEditBtn.hidden = !lightboxOnEdit;
+    }
+    if (el.lightboxBlurBtn) {
+      el.lightboxBlurBtn.hidden = !lightboxOnBlur;
+    }
     el.lightbox.hidden = false;
   }
 
   function closeLightbox() {
     if (!hooks || !hooks.el.lightbox) return;
     const { el } = hooks;
+    lightboxOnEdit = null;
+    lightboxOnBlur = null;
+    if (el.lightboxEditBtn) el.lightboxEditBtn.hidden = true;
+    if (el.lightboxBlurBtn) el.lightboxBlurBtn.hidden = true;
     el.lightbox.hidden = true;
     el.lightboxImg.src = '';
   }
@@ -413,6 +447,20 @@
         stopVideoRecording(false);
       });
     }
+    if (el.lightboxEditBtn) {
+      el.lightboxEditBtn.addEventListener('click', () => {
+        const fn = lightboxOnEdit;
+        closeLightbox();
+        if (fn) fn();
+      });
+    }
+    if (el.lightboxBlurBtn) {
+      el.lightboxBlurBtn.addEventListener('click', () => {
+        const fn = lightboxOnBlur;
+        closeLightbox();
+        if (fn) fn();
+      });
+    }
     if (el.lightboxClose) {
       el.lightboxClose.addEventListener('click', closeLightbox);
     }
@@ -427,6 +475,9 @@
     init,
     getPendingAttachments,
     addPendingFiles,
+    addPendingInlineFile,
+    openPendingImageEditor,
+    openPendingImageBlur,
     renderPendingAttachments,
     clearPendingAttachments,
     startRecording,
