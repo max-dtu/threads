@@ -13,6 +13,7 @@ const JS_FILES = [
   'ui.js',
   'locations.js',
   'i18n.js',
+  'domain.js',
   'crypto.js',
   'storage.js',
   'chain.js',
@@ -23,6 +24,7 @@ const JS_FILES = [
   'redact.js',
   'backup.js',
   'fund.js',
+  'message-view.js',
   'app.js',
   'directory.js',
   'intros.js',
@@ -387,6 +389,169 @@ try {
   ok('ThreadsQR ISO matrix & SVG generation OK (contact + transfer URLs)');
 } catch (err) {
   fail(`Backup/QR unit check failed: ${err.message}`);
+}
+
+// 5e. Pure headless ThreadsDomain checks (zero DOM / document required)
+try {
+  const dWin = {};
+  new Function('window', fs.readFileSync('domain.js', 'utf8'))(dWin);
+  const D = dWin.ThreadsDomain;
+  if (!D) throw new Error('window.ThreadsDomain missing');
+
+  // Blocking & fingerprint helpers
+  if (D.normalizeFp('  ABCD-1234-EF56 ') !== 'abcd-1234-ef56') throw new Error('normalizeFp failed');
+  const contactThread = {
+    id: 'c1',
+    title: 'Raw Title',
+    isContact: true,
+    contactMeta: { name: 'Alice', publicId: 'AAAA-BBBB-CCCC' },
+    messages: [],
+    createdAt: 100,
+    updatedAt: 200,
+  };
+  if (D.getThreadContactFp(contactThread) !== 'aaaa-bbbb-cccc') throw new Error('getThreadContactFp failed');
+  if (!D.isContactBlocked([{ fp: 'aaaa-bbbb-cccc' }], 'AAAA-BBBB-CCCC')) throw new Error('isContactBlocked failed');
+  if (!D.isThreadBlocked([{ fp: 'aaaa-bbbb-cccc' }], contactThread)) throw new Error('isThreadBlocked failed');
+  if (D.isThreadBlocked([], contactThread)) throw new Error('isThreadBlocked false positive');
+
+  // Sorting & filtering
+  const list = [
+    { id: 't1', title: 'Alpha', pinned: false, createdAt: 10, updatedAt: 500, messages: [{ text: 'hello world' }] },
+    { id: 't2', title: 'Beta', pinned: true, createdAt: 10, updatedAt: 100, messages: [{ text: 'secret', attachments: [{ name: 'receipt.pdf' }] }] },
+    { id: 't3', title: 'Gamma', pinned: false, createdAt: 10, updatedAt: 900, messages: [{ text: 'notes' }] },
+  ];
+  const sorted = D.getSortedFilteredThreads(list, '');
+  if (sorted.map((x) => x.id).join(',') !== 't2,t3,t1') throw new Error('getSortedFilteredThreads sort order wrong');
+  if (D.getSortedFilteredThreads(list, 'receipt.pdf').map((x) => x.id).join(',') !== 't2') {
+    throw new Error('getSortedFilteredThreads attachment filter failed');
+  }
+  if (D.getSortedFilteredThreads(list, 'ALPHA').map((x) => x.id).join(',') !== 't1') {
+    throw new Error('getSortedFilteredThreads title filter failed');
+  }
+  if (D.getSortedFilteredThreads(list, 'hello').map((x) => x.id).join(',') !== 't1') {
+    throw new Error('getSortedFilteredThreads message text filter failed');
+  }
+
+  // Scope, display title & public ID label
+  if (D.getThreadScopeInfo(contactThread).cls !== 'is-contact') throw new Error('scope is-contact failed');
+  if (D.getThreadScopeInfo({ listedOnBoard: true }).cls !== 'is-public') throw new Error('scope is-public failed');
+  if (D.getThreadScopeInfo({ isGroup: true, sync: { passwordProtected: true } }).cls !== 'is-invite') {
+    throw new Error('scope is-invite failed');
+  }
+  if (D.getThreadScopeInfo({}).cls !== 'is-private') throw new Error('scope is-private failed');
+  if (D.getThreadDisplayTitle(contactThread) !== 'Alice') throw new Error('getThreadDisplayTitle contact failed');
+  if (D.formatThreadPublicIdLabel({ id: '12345678-x', listingCategory: 'skills' }) !== 'service/sell 12345678') {
+    throw new Error('formatThreadPublicIdLabel skills failed');
+  }
+
+  // Group member collection: owner first, removed excluded, verified leave excluded, forged leave ignored
+  const ownerFp = '1111-1111-1111';
+  const bobFp = '2222-2222-2222';
+  const charlieFp = '3333-3333-3333';
+  const daveFp = '4444-4444-4444';
+  const groupThread = {
+    id: 'g1',
+    isGroup: true,
+    ownerFp,
+    groupMemberFps: [ownerFp, bobFp, charlieFp, daveFp],
+    removedMemberFps: [charlieFp],
+    messages: [
+      { kind: 'message', author: { fingerprint: ownerFp, name: 'Owner' } },
+      { kind: 'system', text: `👋 Bob (${bobFp}) left the group.`, author: { fingerprint: bobFp, name: 'Bob' } },
+      { kind: 'system', text: `👋 Dave (${daveFp}) left the group.`, author: { fingerprint: bobFp, name: 'Bob' } },
+    ],
+  };
+  const members = D.collectThreadMembers([], groupThread, ownerFp, { nameConfirmed: true, displayName: 'Owner' });
+  const memberFps = members.map((m) => m.fp);
+  if (!members[0] || members[0].fp !== ownerFp || !members[0].isOwner) {
+    throw new Error('collectThreadMembers owner not first');
+  }
+  if (memberFps.includes(charlieFp)) throw new Error('collectThreadMembers included removed member');
+  if (memberFps.includes(bobFp)) throw new Error('collectThreadMembers included self-departed member');
+  if (!memberFps.includes(daveFp)) throw new Error('collectThreadMembers excluded member on forged leave notice');
+
+  // Browse listing field parser (EN + AR + URL validation)
+  const parsedEn = D.parseBrowseListingFields(
+    'School / Organization: Al-Noor\nCity / Area: Aleppo\nEquipment Requested: Heaters\nPrice: $100\nSchool Social: javascript:alert(1)\nVillage / Town: https://example.com/village',
+    'Fallback'
+  );
+  if (parsedEn.nameVal !== 'Al-Noor' || parsedEn.locVal !== 'Aleppo' || parsedEn.needVal !== 'Heaters' || parsedEn.priceVal !== '$100') {
+    throw new Error('parseBrowseListingFields EN failed');
+  }
+  if (parsedEn.socialVideoUrl !== '') throw new Error('parseBrowseListingFields accepted non-http URL');
+  if (parsedEn.villageGroupUrl !== 'https://example.com/village') throw new Error('parseBrowseListingFields rejected valid URL');
+  const parsedAr = D.parseBrowseListingFields('اسم المدرسة: مدرسة النور\nالمدينة: إدلب\nالمعدات المطلوبة: مدافئ', 'Fallback');
+  if (parsedAr.nameVal !== 'مدرسة النور' || parsedAr.locVal !== 'إدلب' || parsedAr.needVal !== 'مدافئ') {
+    throw new Error('parseBrowseListingFields AR failed');
+  }
+
+  // First announcement/listing node checks
+  const listingThread = {
+    id: 'l1',
+    listedOnBoard: true,
+    listingId: 'req-1',
+    listingCategory: 'donations',
+    messages: [
+      { id: 'sys-0', kind: 'system', text: 'notice' },
+      { id: 'v-0', kind: 'vote', text: 'VOTE:Yes' },
+      { id: 'rev-0', kind: 'revision', text: 'rev' },
+      { id: 'm-1', kind: 'message', text: 'first real' },
+      { id: 'm-2', kind: 'message', text: 'second real' },
+    ],
+  };
+  if (!D.isFirstAnnouncementNode(listingThread, 'm-1') || D.isFirstAnnouncementNode(listingThread, 'm-2')) {
+    throw new Error('isFirstAnnouncementNode failed');
+  }
+  if (!D.isFirstListingNode(listingThread, 'm-1') || D.isFirstListingNode(listingThread, 'sys-0')) {
+    throw new Error('isFirstListingNode failed');
+  }
+
+  // Media extraction & wiki backlinks
+  const mediaThread = {
+    id: 'm1',
+    title: 'Design Doc',
+    messages: [
+      {
+        id: 'msg-1',
+        createdAt: 1000,
+        text: 'See https://example.com/page! and ![pic](media:img-1)',
+        attachments: [
+          { id: 'img-1', kind: 'image', name: 'pic.png' },
+          { id: 'doc-1', kind: 'file', name: 'spec.pdf' },
+          { id: 'aud-1', kind: 'audio', name: 'note.webm' },
+        ],
+      },
+    ],
+  };
+  const media = D.collectThreadMedia(mediaThread);
+  if (media.gallery.length !== 1 || media.documents.length !== 1 || media.audio.length !== 1 || media.links[0].url !== 'https://example.com/page') {
+    throw new Error('collectThreadMedia failed');
+  }
+  const backlinkOther = { id: 'b1', title: 'Index', messages: [{ text: 'Check [[design doc]] later' }] };
+  const selfLink = { id: 'm1', title: 'Design Doc', messages: [{ text: '[[Design Doc]]' }] };
+  const backlinks = D.findBacklinks([selfLink, backlinkOther], mediaThread);
+  if (backlinks.length !== 1 || backlinks[0].id !== 'b1') throw new Error('findBacklinks failed');
+
+  // Attachment removal helper
+  const removed = D.removeAttachmentFromMessage(mediaThread, 'msg-1', 'img-1');
+  if (!removed || mediaThread.messages[0].attachments.length !== 2 || mediaThread.messages[0].text.includes('(media:img-1)')) {
+    throw new Error('removeAttachmentFromMessage failed');
+  }
+
+  // Trusted voucher matcher (devices[], fingerprints[], legacy fingerprint)
+  const vouchers = [
+    { legalName: 'V1', devices: [{ fingerprint: 'aa11-bb22-cc33' }] },
+    { legalName: 'V2', fingerprints: ['dd44-ee55-ff66'] },
+    { legalName: 'V3', fingerprint: '7788-99aa-bbcc' },
+  ];
+  if (D.matchTrustedVoucher(vouchers, 'AA11-BB22-CC33')?.legalName !== 'V1') throw new Error('matchTrustedVoucher devices[] failed');
+  if (D.matchTrustedVoucher(vouchers, 'dd44-ee55-ff66')?.legalName !== 'V2') throw new Error('matchTrustedVoucher fingerprints[] failed');
+  if (D.matchTrustedVoucher(vouchers, '7788-99AA-BBCC')?.legalName !== 'V3') throw new Error('matchTrustedVoucher legacy fingerprint failed');
+  if (D.matchTrustedVoucher(vouchers, '0000-0000-0000') !== null) throw new Error('matchTrustedVoucher false positive');
+
+  ok('ThreadsDomain headless logic checks OK (zero DOM required)');
+} catch (err) {
+  fail(`ThreadsDomain unit check failed: ${err.message}`);
 }
 
 // 6. Optional live Cloudflare Worker checks

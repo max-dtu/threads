@@ -7,7 +7,7 @@
     'https://threads-zk-relay.xthreads.workers.dev';
   const DEV_FEEDBACK_FALLBACK_FP = 'f715-8b0d-5ca2';
   const DEV_FEEDBACK_NAME = 'Threads Support';
-  const APP_BUILD_VERSION = 'v342';
+  const APP_BUILD_VERSION = 'v343';
   const MAX_CAPTURED_JS_ERRORS = 3;
   const recentJsErrors = [];
 
@@ -250,8 +250,6 @@
   let contactsMode = false;
   let activeThreadTab = 'messages'; // 'messages' | 'ledger' | 'gallery' | 'documents' | 'audio' | 'links'
   let editingMessageId = null;
-  let activeDocsNodeId = null;
-  let docsInlinePreview = false;
   let splitNodeId = null;
   let splitPreview = false;
   let splitNewDraft = false;
@@ -603,12 +601,29 @@
   };
 
   // ---------- Helpers ----------
-  function createId() {
-    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-      return crypto.randomUUID();
-    }
-    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
-  }
+  const {
+    createId,
+    formatBytes,
+    formatDuration,
+    classifyFile,
+    getInitials,
+    isSameDay,
+    formatTime,
+    formatDateLabel,
+    formatListTime,
+    getMessagePreviewText,
+    normalizeFp,
+    getThreadContactFp,
+    getThreadScopeInfo,
+    getThreadOwnerFp,
+    formatThreadPublicIdLabel,
+    getThreadDisplayTitle,
+    collectThreadMedia,
+    parseLabeledField,
+    parseBrowseListingFields,
+    isFirstAnnouncementNode,
+    isFirstListingNode,
+  } = window.ThreadsDomain;
 
   async function persistState() {
     try {
@@ -634,25 +649,6 @@
     updateSendButton();
   }
 
-  function formatBytes(bytes) {
-    if (!bytes || bytes < 1024) return `${bytes || 0} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  }
-
-  function formatDuration(sec) {
-    const total = Math.max(0, Math.round(sec || 0));
-    const m = Math.floor(total / 60);
-    const s = total % 60;
-    return `${m}:${String(s).padStart(2, '0')}`;
-  }
-
-  function classifyFile(file) {
-    if (file.type && file.type.startsWith('image/')) return 'image';
-    if (file.type && file.type.startsWith('audio/')) return 'audio';
-    return 'file';
-  }
-
   // ---------- Theme ----------
   function updateThemeLabel() {
     if (!el.themeMenuLabel) return;
@@ -671,77 +667,6 @@
   }
 
   // ---------- Formatting Helpers ----------
-  function getInitials(title) {
-    const cleaned = (title || '').trim();
-    if (!cleaned) return '#';
-    const words = cleaned.split(/\s+/);
-    if (words.length >= 2) {
-      return (words[0][0] + words[1][0]).toUpperCase();
-    }
-    return cleaned.slice(0, 2).toUpperCase();
-  }
-
-  function isSameDay(a, b) {
-    return (
-      a.getFullYear() === b.getFullYear() &&
-      a.getMonth() === b.getMonth() &&
-      a.getDate() === b.getDate()
-    );
-  }
-
-  function formatTime(ts) {
-    return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  }
-
-  function formatDateLabel(ts) {
-    const date = new Date(ts);
-    const now = new Date();
-    const yesterday = new Date(now);
-    yesterday.setDate(now.getDate() - 1);
-
-    if (isSameDay(date, now)) return 'Today';
-    if (isSameDay(date, yesterday)) return 'Yesterday';
-
-    const opts = { weekday: 'short', month: 'short', day: 'numeric' };
-    if (date.getFullYear() !== now.getFullYear()) {
-      opts.year = 'numeric';
-    }
-    return date.toLocaleDateString([], opts);
-  }
-
-  function formatListTime(ts) {
-    if (!ts) return '';
-    const date = new Date(ts);
-    const now = new Date();
-    const yesterday = new Date(now);
-    yesterday.setDate(now.getDate() - 1);
-
-    if (isSameDay(date, now)) return formatTime(ts);
-    if (isSameDay(date, yesterday)) return 'Yesterday';
-
-    const opts = { month: 'short', day: 'numeric' };
-    if (date.getFullYear() !== now.getFullYear()) {
-      opts.year = '2-digit';
-    }
-    return date.toLocaleDateString([], opts);
-  }
-
-  function getMessagePreviewText(msg) {
-    if (!msg) return 'No messages yet';
-    if (msg.text && msg.text.trim()) {
-      return msg.text.replace(/\s+/g, ' ');
-    }
-    const atts = msg.attachments || [];
-    if (atts.length === 0) return 'Empty message';
-    if (atts.length === 1) {
-      const a = atts[0];
-      if (a.kind === 'image') return 'Photo';
-      if (a.kind === 'audio') return `Voice note (${formatDuration(a.duration)})`;
-      return `File: ${a.name}`;
-    }
-    return `${atts.length} attachments`;
-  }
-
   const showToast = window.ThreadsUI.createToaster(el.toast);
 
   function updatePrivacyIndicators() {
@@ -770,48 +695,21 @@
   }
 
   function getSortedFilteredThreads() {
-    const q = searchQuery.trim().toLowerCase();
-    const filtered = state.threads.filter((thread) => {
-      if (!q) return true;
-      if (thread.title.toLowerCase().includes(q)) return true;
-      return thread.messages.some((m) => {
-        if (m.text && m.text.toLowerCase().includes(q)) return true;
-        return (m.attachments || []).some((a) => a.name && a.name.toLowerCase().includes(q));
-      });
-    });
-
-    return filtered.sort((a, b) => {
-      if (Boolean(a.pinned) !== Boolean(b.pinned)) {
-        return a.pinned ? -1 : 1;
-      }
-      return (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt);
-    });
+    return window.ThreadsDomain.getSortedFilteredThreads(state.threads, searchQuery);
   }
 
   // ---------- Blocked Contacts ----------
-  function normalizeFp(fp) {
-    return String(fp || '').trim().toLowerCase();
-  }
-
   function getBlockedContacts() {
     if (!Array.isArray(state.blockedContacts)) state.blockedContacts = [];
     return state.blockedContacts;
   }
 
   function isContactBlocked(fp) {
-    const norm = normalizeFp(fp);
-    if (!norm) return false;
-    return getBlockedContacts().some((b) => b && normalizeFp(b.fp) === norm);
-  }
-
-  function getThreadContactFp(thread) {
-    if (!thread || !thread.isContact || thread.isGroup || !thread.contactMeta) return '';
-    return normalizeFp(thread.contactMeta.publicId);
+    return window.ThreadsDomain.isContactBlocked(getBlockedContacts(), fp);
   }
 
   function isThreadBlocked(thread) {
-    const fp = getThreadContactFp(thread);
-    return Boolean(fp && isContactBlocked(fp));
+    return window.ThreadsDomain.isThreadBlocked(getBlockedContacts(), thread);
   }
 
   function updateBlockedContactsMenu() {
@@ -931,57 +829,11 @@
     renderActiveThread();
   }
 
-  function getThreadScopeInfo(thread) {
-    if (thread.isContact) {
-      return {
-        cls: 'is-contact',
-        color: '#6366f1',
-        icon: '👤',
-        label: '👤 Contact',
-        title: 'Direct encrypted contact thread',
-      };
-    }
-    if (thread.listedOnBoard || thread.listingCategory || thread.published) {
-      return {
-        cls: 'is-public',
-        color: '#f59e0b',
-        icon: '🌐',
-        label: '🌐 Public',
-        title: 'Publicly listed on Browse',
-      };
-    }
-    if (thread.sync || thread.joinedAsViewer || thread.isGroup) {
-      const hasPw = Boolean(thread.sync && thread.sync.passwordProtected);
-      return {
-        cls: 'is-invite',
-        color: '#3b82f6',
-        icon: hasPw ? '🔐' : '👥',
-        label: hasPw ? '🔐 Link + Password' : '👥 Invite-Only',
-        title: hasPw
-          ? 'Encrypted invite-only group protected by Link + Password'
-          : 'Encrypted invite-only group — optionally protect with Link + Password in Share',
-      };
-    }
-    return {
-      cls: 'is-private',
-      color: '#10b981',
-      icon: '🔒',
-      label: '🔒 Private',
-      title: thread.verifiable
-        ? 'Private — your messages stay only on this device (only a proof hash is anchored on-chain)'
-        : 'Private — stays only on this device',
-    };
-  }
-
   function hasParticipatedInThread(thread) {
-    if (!thread) return true;
-    if (!thread.joinedAsViewer || thread.participated) return true;
-    if (signingIdentity && signingIdentity.fingerprint) {
-      return (thread.messages || []).some(
-        (m) => m && m.author && m.author.fingerprint === signingIdentity.fingerprint
-      );
-    }
-    return false;
+    return window.ThreadsDomain.hasParticipatedInThread(
+      thread,
+      signingIdentity && signingIdentity.fingerprint
+    );
   }
 
   function renderExistingContactsPicker() {
@@ -1015,95 +867,12 @@
     }
   }
 
-  function getThreadOwnerFp(thread) {
-    if (!thread) return '';
-    if (thread.ownerFp) return normalizeFp(thread.ownerFp);
-    const first = thread.messages && thread.messages[0];
-    return normalizeFp(first && first.author && first.author.fingerprint);
-  }
-
   function resolveFriendlyNameForFp(thread, fp) {
-    const norm = normalizeFp(fp);
-    if (!norm) return '';
-    const msgs = (thread && thread.messages) || [];
-    for (let i = msgs.length - 1; i >= 0; i -= 1) {
-      const a = msgs[i] && msgs[i].author;
-      if (a && normalizeFp(a.fingerprint) === norm && a.name && normalizeFp(a.name) !== norm) {
-        return a.name;
-      }
-    }
-    const contact = (state.threads || []).find(
-      (th) => th && th.isContact && th.contactMeta && normalizeFp(th.contactMeta.publicId) === norm
-    );
-    if (contact && contact.contactMeta && contact.contactMeta.name) {
-      return contact.contactMeta.name;
-    }
-    return norm;
+    return window.ThreadsDomain.resolveFriendlyNameForFp(state.threads, thread, fp);
   }
 
   function collectThreadMembers(thread, myFp) {
-    if (!thread) return [];
-    const ownerFp = getThreadOwnerFp(thread);
-    const removed = new Set(
-      (Array.isArray(thread.removedMemberFps) ? thread.removedMemberFps : []).map(normalizeFp).filter(Boolean)
-    );
-    const leftSet = new Set();
-    const lastLeaveIdx = new Map();
-    const lastActiveIdx = new Map();
-    (thread.messages || []).forEach((m, idx) => {
-      const aFp = normalizeFp(m && m.author && m.author.fingerprint);
-      if (!aFp) return;
-      if (m.kind === 'system' && typeof m.text === 'string') {
-        const lm = m.text.match(/^👋 .+ \(([a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4})\) left the group\.$/i);
-        if (lm && normalizeFp(lm[1]) === aFp) {
-          lastLeaveIdx.set(aFp, idx);
-        }
-      } else {
-        lastActiveIdx.set(aFp, idx);
-      }
-    });
-    for (const [fp, lIdx] of lastLeaveIdx.entries()) {
-      const aIdx = lastActiveIdx.has(fp) ? lastActiveIdx.get(fp) : -1;
-      if (lIdx > aIdx) leftSet.add(fp);
-    }
-
-    const map = new Map();
-    const add = (rawFp, fallbackName = '') => {
-      const fp = normalizeFp(rawFp);
-      if (!fp || removed.has(fp) || leftSet.has(fp) || !/^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(fp)) return;
-      if (!map.has(fp)) {
-        const name = fallbackName || resolveFriendlyNameForFp(thread, fp) || fp;
-        map.set(fp, {
-          fp,
-          name,
-          isOwner: Boolean(ownerFp && fp === ownerFp),
-          isMe: Boolean(myFp && fp === myFp),
-        });
-      }
-    };
-
-    if (ownerFp) add(ownerFp);
-    if (myFp && (thread.isGroup || thread.sync)) {
-      const myName =
-        signingIdentity && signingIdentity.nameConfirmed && signingIdentity.displayName
-          ? signingIdentity.displayName
-          : resolveFriendlyNameForFp(thread, myFp);
-      add(myFp, myName);
-    }
-    for (const fp of Array.isArray(thread.groupMemberFps) ? thread.groupMemberFps : []) {
-      add(fp);
-    }
-    for (const m of thread.messages || []) {
-      if (m && m.author && m.author.fingerprint) {
-        add(m.author.fingerprint);
-      }
-    }
-
-    return Array.from(map.values()).sort((a, b) => {
-      if (a.isOwner !== b.isOwner) return a.isOwner ? -1 : 1;
-      if (a.isMe !== b.isMe) return a.isMe ? -1 : 1;
-      return a.name.localeCompare(b.name);
-    });
+    return window.ThreadsDomain.collectThreadMembers(state.threads, thread, myFp, signingIdentity);
   }
 
   async function renderCollabMembers(thread) {
@@ -1557,29 +1326,6 @@
     el.threadList.appendChild(fragment);
   }
 
-  function formatThreadPublicIdLabel(thread) {
-    if (!thread) return '';
-    const pubId = thread.listingId || (thread.listingCategory ? thread.id.slice(0, 8) : '');
-    if (!pubId) return '';
-    const cat = thread.listingCategory || '';
-    if (cat === 'skills') return `service/sell ${pubId}`;
-    if (cat === 'club' || String(pubId).startsWith('circle-')) return `club ${pubId}`;
-    if (cat === 'intro') return `intro ${pubId}`;
-    if (cat === 'other') return `other ${pubId}`;
-    return `donation ${pubId}`;
-  }
-
-  function getThreadDisplayTitle(thread) {
-    if (!thread) return '';
-    if (thread.isContact && thread.contactMeta && thread.contactMeta.name) {
-      return thread.contactMeta.name;
-    }
-    if (thread.listingCategory || thread.listingId) {
-      return formatThreadPublicIdLabel(thread) || thread.title;
-    }
-    return thread.title;
-  }
-
   function renderActiveThread({ scrollToBottom = false } = {}) {
     const thread = getActiveThread();
     syncComposerDraft();
@@ -1704,46 +1450,6 @@
     }
   }
 
-  function collectThreadMedia(thread) {
-    const gallery = [];
-    const documents = [];
-    const audio = [];
-    const links = [];
-    const urlRegex = /https?:\/\/[^\s<>"']+/gi;
-    for (let msgIdx = 0; msgIdx < thread.messages.length; msgIdx += 1) {
-      const msg = thread.messages[msgIdx];
-      for (const att of msg.attachments || []) {
-        const entry = {
-          att,
-          messageId: msg.id,
-          createdAt: msg.createdAt,
-          caption: msg.text || '',
-        };
-        if (att.kind === 'image') gallery.push(entry);
-        else if (att.kind === 'audio') audio.push(entry);
-        else documents.push(entry);
-      }
-      if (msg.text) {
-        const matches = msg.text.match(urlRegex) || [];
-        for (const rawUrl of matches) {
-          const cleanUrl = rawUrl.replace(/[.,;:!?)\]]+$/, '');
-          if (!/^https?:\/\//i.test(cleanUrl)) continue;
-          links.push({
-            url: cleanUrl,
-            messageId: msg.id,
-            createdAt: msg.createdAt,
-          });
-        }
-      }
-    }
-    // Newest first inside media tabs
-    gallery.reverse();
-    documents.reverse();
-    audio.reverse();
-    links.reverse();
-    return { gallery, documents, audio, links };
-  }
-
   function updateThreadTabUI(thread) {
     const { gallery, documents, audio, links } = collectThreadMedia(thread);
     const counts = {
@@ -1804,1110 +1510,56 @@
     return window.ThreadsFund ? window.ThreadsFund.formatNum(num) : (Number(num) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
   }
 
-  function renderMediaTab(thread, tab) {
-    revokeRenderedUrls();
-    el.mediaTabContent.innerHTML = '';
-    if (tab === 'ledger') {
-      if (window.ThreadsFund) window.ThreadsFund.renderTab(thread);
-      return;
-    }
-    const media = collectThreadMedia(thread);
-
-    if (tab === 'gallery') {
-      if (media.gallery.length === 0) {
-        renderMediaEmpty('No photos yet', 'Paste, drop, or attach images in Messages to see them here.');
-        return;
-      }
-      const grid = document.createElement('div');
-      grid.className = 'gallery-grid';
-
-      for (const item of media.gallery) {
-        const card = document.createElement('div');
-        card.className = 'gallery-card';
-
-        const thumbBtn = document.createElement('button');
-        thumbBtn.type = 'button';
-        thumbBtn.className = 'gallery-thumb-btn';
-        thumbBtn.setAttribute('aria-label', `Preview ${item.att.name}`);
-
-        const img = document.createElement('img');
-        img.className = 'gallery-thumb';
-        img.alt = item.att.name || 'Photo';
-        img.loading = 'lazy';
-        thumbBtn.appendChild(img);
-
-        const footer = document.createElement('div');
-        footer.className = 'gallery-card-footer';
-        const dateSpan = document.createElement('span');
-        dateSpan.textContent = formatListTime(item.createdAt);
-        const actions = document.createElement('div');
-        actions.className = 'gallery-card-actions';
-        const jumpBtn = document.createElement('button');
-        jumpBtn.type = 'button';
-        jumpBtn.className = 'gallery-jump-btn';
-        jumpBtn.textContent = 'Jump';
-        jumpBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          jumpToMessage(item.messageId);
-        });
-        actions.appendChild(jumpBtn);
-
-        const canDeleteAtt = !thread.verifiable && !(thread.sync && thread.sync.readOnly);
-        if (canDeleteAtt) {
-          const delBtn = document.createElement('button');
-          delBtn.type = 'button';
-          delBtn.className = 'gallery-del-btn';
-          delBtn.setAttribute('aria-label', `Delete ${item.att.name || 'photo'}`);
-          delBtn.title = 'Delete photo';
-          delBtn.innerHTML =
-            '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path></svg>';
-          delBtn.addEventListener('click', async (e) => {
-            e.stopPropagation();
-            if (!window.confirm('Delete this photo from the gallery?')) return;
-            const ownerMsg = (thread.messages || []).find((m) => m.id === item.messageId);
-            if (ownerMsg) {
-              if (Array.isArray(ownerMsg.attachments)) {
-                ownerMsg.attachments = ownerMsg.attachments.filter((a) => a.id !== item.att.id);
-              }
-              if (ownerMsg.text && ownerMsg.text.includes(`(media:${item.att.id})`)) {
-                const escapedId = item.att.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-                ownerMsg.text = ownerMsg.text
-                  .replace(new RegExp(`!\\[[^\\]\\n]*\\]\\(media:${escapedId}\\)\\n?`, 'g'), '')
-                  .trim();
-                ownerMsg.editedAt = Date.now();
-              }
-              thread.updatedAt = Date.now();
-            }
-            await window.ThreadsStorage.deleteMediaBatch([item.att.id]);
-            await persistState();
-            updateThreadTabCounts(thread);
-            renderThreadList();
-            renderMediaTab(thread, 'gallery');
-            showToast('Photo deleted');
-          });
-          actions.appendChild(delBtn);
-        }
-
-        footer.append(dateSpan, actions);
-
-        card.append(thumbBtn, footer);
-        grid.appendChild(card);
-
-        window.ThreadsStorage.getMediaBlob(item.att.id)
-          .then((blob) => {
-            if (!blob) return;
-            const url = URL.createObjectURL(blob);
-            renderedObjectUrls.add(url);
-            img.src = url;
-            thumbBtn.addEventListener('click', () =>
-              openLightbox(url, item.att.name || 'Photo')
-            );
-          })
-          .catch(() => { });
-      }
-
-      el.mediaTabContent.appendChild(grid);
-      return;
-    }
-
-    if (tab === 'documents') {
-      if (media.documents.length === 0) {
-        renderMediaEmpty('No documents yet', 'Attach PDFs, text files, or any document in Messages to see them here.');
-        return;
-      }
-      const list = document.createElement('div');
-      list.className = 'media-list';
-
-      for (const item of media.documents) {
-        const card = document.createElement('div');
-        card.className = 'media-row-card';
-
-        const main = document.createElement('div');
-        main.className = 'media-row-main';
-
-        const icon = document.createElement('div');
-        icon.className = 'media-row-icon';
-        icon.innerHTML =
-          '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>';
-
-        const info = document.createElement('div');
-        info.className = 'media-row-info';
-        const name = document.createElement('div');
-        name.className = 'media-row-name';
-        name.textContent = item.att.name || 'Document';
-        const meta = document.createElement('div');
-        meta.className = 'media-row-meta';
-        meta.textContent = `${formatBytes(item.att.size)} · ${formatDateLabel(item.createdAt)}, ${formatTime(item.createdAt)}`;
-        info.append(name, meta);
-        main.append(icon, info);
-
-        const actions = document.createElement('div');
-        actions.className = 'media-row-actions';
-
-        const downloadLink = document.createElement('a');
-        downloadLink.className = 'icon-btn';
-        downloadLink.title = 'Download';
-        downloadLink.setAttribute('aria-label', `Download ${item.att.name}`);
-        downloadLink.download = item.att.name || 'document';
-        downloadLink.innerHTML =
-          '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>';
-
-        const jumpBtn = document.createElement('button');
-        jumpBtn.type = 'button';
-        jumpBtn.className = 'jump-pill-btn';
-        jumpBtn.textContent = 'Jump';
-        jumpBtn.addEventListener('click', () => jumpToMessage(item.messageId));
-
-        actions.append(downloadLink, jumpBtn);
-        card.append(main, actions);
-        list.appendChild(card);
-
-        window.ThreadsStorage.getMediaBlob(item.att.id)
-          .then((blob) => {
-            if (!blob) return;
-            const url = URL.createObjectURL(blob);
-            renderedObjectUrls.add(url);
-            downloadLink.href = url;
-          })
-          .catch(() => { });
-      }
-
-      el.mediaTabContent.appendChild(list);
-      return;
-    }
-
-    if (tab === 'audio') {
-      if (media.audio.length === 0) {
-        renderMediaEmpty('No audio yet', 'Record a voice note or attach an audio file in Messages to see it here.');
-        return;
-      }
-      const list = document.createElement('div');
-      list.className = 'media-list';
-
-      for (const item of media.audio) {
-        const card = document.createElement('div');
-        card.className = 'media-row-card audio-card';
-
-        const top = document.createElement('div');
-        top.className = 'media-row-top';
-
-        const main = document.createElement('div');
-        main.className = 'media-row-main';
-
-        const icon = document.createElement('div');
-        icon.className = 'media-row-icon';
-        icon.innerHTML =
-          '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line></svg>';
-
-        const info = document.createElement('div');
-        info.className = 'media-row-info';
-        const name = document.createElement('div');
-        name.className = 'media-row-name';
-        name.textContent =
-          item.att.duration !== undefined
-            ? `Voice note (${formatDuration(item.att.duration)})`
-            : item.att.name || 'Audio';
-        const meta = document.createElement('div');
-        meta.className = 'media-row-meta';
-        meta.textContent = `${formatBytes(item.att.size)} · ${formatDateLabel(item.createdAt)}, ${formatTime(item.createdAt)}`;
-        info.append(name, meta);
-        main.append(icon, info);
-
-        const actions = document.createElement('div');
-        actions.className = 'media-row-actions';
-
-        const downloadLink = document.createElement('a');
-        downloadLink.className = 'icon-btn';
-        downloadLink.title = 'Download audio';
-        downloadLink.setAttribute('aria-label', `Download ${item.att.name}`);
-        downloadLink.download = item.att.name || 'audio.webm';
-        downloadLink.innerHTML =
-          '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>';
-
-        const jumpBtn = document.createElement('button');
-        jumpBtn.type = 'button';
-        jumpBtn.className = 'jump-pill-btn';
-        jumpBtn.textContent = 'Jump';
-        jumpBtn.addEventListener('click', () => jumpToMessage(item.messageId));
-
-        actions.append(downloadLink, jumpBtn);
-        top.append(main, actions);
-
-        const audio = document.createElement('audio');
-        audio.className = 'attachment-audio';
-        audio.controls = true;
-        audio.preload = 'metadata';
-
-        card.append(top, audio);
-        list.appendChild(card);
-
-        window.ThreadsStorage.getMediaBlob(item.att.id)
-          .then((blob) => {
-            if (!blob) return;
-            const url = URL.createObjectURL(blob);
-            renderedObjectUrls.add(url);
-            audio.src = url;
-            downloadLink.href = url;
-          })
-          .catch(() => { });
-      }
-
-      el.mediaTabContent.appendChild(list);
-      return;
-    }
-
-    if (tab === 'links') {
-      if (media.links.length === 0) {
-        renderMediaEmpty('No links yet', 'Any web link you share in Messages will be collected here automatically.');
-        return;
-      }
-      const list = document.createElement('div');
-      list.className = 'media-list';
-
-      for (const item of media.links) {
-        const card = document.createElement('div');
-        card.className = 'media-row-card';
-
-        const main = document.createElement('div');
-        main.className = 'media-row-main';
-
-        const icon = document.createElement('div');
-        icon.className = 'media-row-icon';
-        icon.innerHTML =
-          '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>';
-
-        const info = document.createElement('div');
-        info.className = 'media-row-info';
-        const link = document.createElement('a');
-        link.className = 'media-row-name';
-        link.href = item.url;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        link.style.color = 'var(--accent)';
-        link.style.textDecoration = 'none';
-        let hostLabel = item.url;
-        try {
-          hostLabel = new URL(item.url).hostname.replace(/^www\./, '');
-        } catch {
-          // keep full url
-        }
-        link.textContent = hostLabel;
-
-        const meta = document.createElement('div');
-        meta.className = 'media-row-meta';
-        meta.textContent = `${item.url} · ${formatDateLabel(item.createdAt)}, ${formatTime(item.createdAt)}`;
-        info.append(link, meta);
-        main.append(icon, info);
-
-        const actions = document.createElement('div');
-        actions.className = 'media-row-actions';
-
-        const openLink = document.createElement('a');
-        openLink.className = 'jump-pill-btn';
-        openLink.style.textDecoration = 'none';
-        openLink.href = item.url;
-        openLink.target = '_blank';
-        openLink.rel = 'noopener noreferrer';
-        openLink.textContent = 'Open ↗';
-
-        const jumpBtn = document.createElement('button');
-        jumpBtn.type = 'button';
-        jumpBtn.className = 'jump-pill-btn';
-        jumpBtn.textContent = 'Jump';
-        jumpBtn.addEventListener('click', () => jumpToMessage(item.messageId));
-
-        actions.append(openLink, jumpBtn);
-        card.append(main, actions);
-        list.appendChild(card);
-      }
-
-      el.mediaTabContent.appendChild(list);
-    }
+  async function deleteGalleryAttachment(thread, item) {
+    if (!window.confirm('Delete this photo from the gallery?')) return;
+    window.ThreadsDomain.removeAttachmentFromMessage(thread, item.messageId, item.att.id);
+    await window.ThreadsStorage.deleteMediaBatch([item.att.id]);
+    await persistState();
+    updateThreadTabUI(thread);
+    renderThreadList();
+    renderMediaTab(thread, 'gallery');
+    showToast('Photo deleted');
   }
 
-  function renderMediaEmpty(title, subtitle) {
-    const empty = document.createElement('div');
-    empty.className = 'media-empty';
-    const strong = document.createElement('strong');
-    strong.textContent = title;
-    const span = document.createElement('span');
-    span.textContent = subtitle;
-    empty.append(strong, span);
-    el.mediaTabContent.appendChild(empty);
+  function renderMediaTab(thread, tab) {
+    revokeRenderedUrls();
+    window.ThreadsMessageView.renderMediaTab({
+      container: el.mediaTabContent,
+      thread,
+      tab,
+      renderedObjectUrls,
+      actions: {
+        onJumpToMessage: jumpToMessage,
+        onOpenLightbox: openLightbox,
+        onDeleteGalleryAttachment: deleteGalleryAttachment,
+      },
+    });
   }
 
   function renderMessages(thread, { scrollToBottom = false } = {}) {
     revokeRenderedUrls();
-    el.messagesList.innerHTML = '';
-
-    if (thread.messages.length === 0) {
-      const empty = document.createElement('div');
-      empty.className = 'messages-empty';
-      const strong = document.createElement('strong');
-      strong.textContent = `Start "${thread.title}"`;
-      const p = document.createElement('span');
-      p.textContent = 'Send text, photos, files, or voice notes. Everything stays privately on this device.';
-      empty.append(strong, p);
-      el.messagesList.appendChild(empty);
-      renderSplitEditorPane(thread);
-      return;
-    }
-
-    const fragment = document.createDocumentFragment();
-    let lastDateKey = null;
-    let prevTs = 0;
-    const displayMessages =
-      thread.verifiable && window.ThreadsChain && window.ThreadsChain.resolveRevisions
-        ? window.ThreadsChain.resolveRevisions(thread.messages)
-        : thread.messages;
-    const starredSet = new Set(Array.isArray(thread.starredIds) ? thread.starredIds : []);
-    const tagNeedle = activeTagFilter ? activeTagFilter.toLowerCase() : '';
-    const renderList = displayMessages.filter((m) => {
-      if (filterStarredOnly && starredSet.size > 0 && !starredSet.has(m.id)) return false;
-      if (tagNeedle && !String(m.text || '').toLowerCase().includes(tagNeedle)) return false;
-      return true;
+    window.ThreadsMessageView.renderMessages({
+      container: el.messagesList,
+      thread,
+      threads: state.threads,
+      signingIdentity,
+      activeTagFilter,
+      filterStarredOnly,
+      splitNodeId,
+      renderedObjectUrls,
+      actions: {
+        onToggleStar: toggleStarMessage,
+        onCopy: copyMessage,
+        onShareNode: shareSingleNode,
+        onEdit: startEditMessage,
+        onDelete: deleteMessage,
+        onCastVote: castSignedVote,
+        onSetQuorum: promptSetQuorum,
+        onSelectThread: selectThread,
+        onOpenLightbox: openLightbox,
+      },
     });
-    const myFpLower = (signingIdentity && signingIdentity.fingerprint ? signingIdentity.fingerprint : '').toLowerCase();
-    const ownerFpLower = (
-      thread.ownerFp ||
-      (displayMessages[0] && displayMessages[0].author && displayMessages[0].author.fingerprint) ||
-      ''
-    ).toLowerCase();
-    const isReadOnlyThread = Boolean(thread.sync && thread.sync.readOnly);
-    const canEditVerifiable =
-      thread.verifiable &&
-      !isReadOnlyThread &&
-      (thread.collabMode === 'edit' || (myFpLower && ownerFpLower && myFpLower === ownerFpLower));
-    const showCollabRoles = Boolean(thread.verifiable && ownerFpLower && (thread.sync || thread.collabMode || thread.ownerFp));
-
-    // Google Docs vertical node tabs layout
-    if (false && thread.docsMode && displayMessages.length > 0) {
-      const nodeTabTitle = (m, idx) => {
-        const lines = String(m.text || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-        const h = lines.find((l) => /^#{1,6}\s+/.test(l));
-        const raw = (h ? h.replace(/^#{1,6}\s+/, '') : lines[0] || '').replace(/[*_`~]/g, '').trim();
-        return raw ? (raw.length > 28 ? `${raw.slice(0, 28)}…` : raw) : `Node ${idx + 1}`;
-      };
-      if (!activeDocsNodeId || !displayMessages.some((m) => m.id === activeDocsNodeId)) {
-        activeDocsNodeId = displayMessages[displayMessages.length - 1].id;
-      }
-      const layout = document.createElement('div');
-      layout.className = 'docs-layout';
-
-      const tabsCol = document.createElement('nav');
-      tabsCol.className = 'docs-tabs-col';
-      tabsCol.setAttribute('aria-label', 'Document nodes');
-
-      displayMessages.forEach((m, idx) => {
-        const isTabActive = m.id === activeDocsNodeId;
-        const tabRow = document.createElement('div');
-        tabRow.className = `docs-node-tab-row${isTabActive ? ' is-active' : ''}`;
-
-        const tabBtn = document.createElement('button');
-        tabBtn.type = 'button';
-        tabBtn.className = 'docs-node-tab';
-        const numSpan = document.createElement('span');
-        numSpan.className = 'docs-node-tab-num';
-        numSpan.textContent = `${idx + 1}.`;
-        const titleSpan = document.createElement('span');
-        titleSpan.className = 'docs-node-tab-title';
-        titleSpan.textContent = nodeTabTitle(m, idx);
-        tabBtn.append(numSpan, titleSpan);
-        tabBtn.addEventListener('click', () => {
-          activeDocsNodeId = m.id;
-          docsInlinePreview = false;
-          renderMessages(thread, { scrollToBottom: false });
-        });
-
-        const popId = `docs-node-menu-${idx}`;
-        const moreBtn = document.createElement('button');
-        moreBtn.type = 'button';
-        moreBtn.className = 'docs-node-more-btn';
-        moreBtn.setAttribute('popovertarget', popId);
-        moreBtn.setAttribute('aria-label', 'Node options');
-        moreBtn.title = 'Node options';
-        moreBtn.textContent = '⋮';
-
-        const pop = document.createElement('div');
-        pop.id = popId;
-        pop.className = 'docs-node-menu';
-        pop.setAttribute('popover', '');
-        pop.setAttribute('role', 'menu');
-
-        const metaDiv = document.createElement('div');
-        metaDiv.className = 'docs-node-menu-meta';
-        let metaText = `Node #${m.index || idx + 1} · ${formatDateLabel(m.createdAt)} ${formatTime(m.createdAt)}`;
-        if (m.editedAt) metaText += m.editedBy ? ` · edited by ${m.editedBy}` : ' · edited';
-        metaDiv.textContent = metaText;
-        if (showCollabRoles && m.author) {
-          const isOwn = String(m.author.fingerprint || '').toLowerCase() === ownerFpLower;
-          const rp = document.createElement('span');
-          rp.className = isOwn ? 'role-pill-owner' : 'role-pill-collab';
-          rp.style.marginLeft = '6px';
-          rp.textContent = isOwn ? 'Owner' : 'Collaborator';
-          metaDiv.appendChild(rp);
-        }
-        pop.appendChild(metaDiv);
-
-        const addMenuItem = (label, fn, isDanger = false) => {
-          const b = document.createElement('button');
-          b.type = 'button';
-          b.className = `dropdown-item${isDanger ? ' danger' : ''}`;
-          b.setAttribute('role', 'menuitem');
-          b.textContent = label;
-          b.addEventListener('click', () => {
-            if (pop.hidePopover) pop.hidePopover();
-            fn();
-          });
-          pop.appendChild(b);
-        };
-
-        if (m.text) {
-          if (!thread.verifiable || canEditVerifiable) {
-            addMenuItem('Edit', () => {
-              activeDocsNodeId = m.id;
-              startEditMessage(m);
-            });
-          }
-          addMenuItem('Copy', () => copyMessage(m.text));
-          addMenuItem('Share (.html)', () => shareSingleNode(thread, m));
-        }
-        if (!thread.verifiable) {
-          addMenuItem('Delete', () => deleteMessage(m.id), true);
-        }
-
-        tabRow.append(tabBtn, moreBtn, pop);
-        tabsCol.appendChild(tabRow);
-      });
-
-      if (!isReadOnlyThread) {
-        const newBtn = document.createElement('button');
-        newBtn.type = 'button';
-        newBtn.className = 'docs-new-node-btn';
-        newBtn.textContent = '+ New Node';
-        newBtn.addEventListener('click', async () => {
-          if (!thread.verifiable) {
-            const now = Date.now();
-            const fresh = { id: createId(), text: '', createdAt: now, attachments: [] };
-            thread.messages.push(fresh);
-            thread.updatedAt = now;
-            activeDocsNodeId = fresh.id;
-            docsInlinePreview = false;
-            await persistState();
-            renderThreadList();
-            renderMessages(thread, { scrollToBottom: false });
-          } else {
-            cancelEdit();
-            el.messageInput.focus();
-          }
-        });
-        tabsCol.appendChild(newBtn);
-      }
-
-      const activeMsg = displayMessages.find((m) => m.id === activeDocsNodeId) || displayMessages[0];
-      const pageCol = document.createElement('div');
-      pageCol.className = 'docs-page-col';
-      const card = document.createElement('article');
-      card.className = 'docs-page-card';
-      if (showCollabRoles && activeMsg.author) {
-        const fp = String(activeMsg.author.fingerprint || '').toLowerCase();
-        if (fp) card.classList.add(fp === ownerFpLower ? 'is-owner' : 'is-collab');
-      }
-
-      if (Array.isArray(activeMsg.attachments) && activeMsg.attachments.length > 0) {
-        const attWrap = document.createElement('div');
-        attWrap.className = 'message-attachments';
-        for (const att of activeMsg.attachments) {
-          attWrap.appendChild(createAttachmentElement(att));
-        }
-        card.appendChild(attWrap);
-      }
-
-      const canInlineEdit = !thread.verifiable || canEditVerifiable;
-      if (canInlineEdit) {
-        const modeBar = document.createElement('div');
-        modeBar.className = 'docs-inline-bar';
-
-        const prevBtn = document.createElement('button');
-        prevBtn.type = 'button';
-        prevBtn.className = 'docs-inline-pill';
-        prevBtn.setAttribute('aria-pressed', docsInlinePreview ? 'true' : 'false');
-        prevBtn.textContent = docsInlinePreview ? 'Write' : 'Preview';
-        prevBtn.addEventListener('click', () => {
-          docsInlinePreview = !docsInlinePreview;
-          renderMessages(thread, { scrollToBottom: false });
-        });
-        modeBar.appendChild(prevBtn);
-
-        let saveRevBtn = null;
-        if (thread.verifiable) {
-          saveRevBtn = document.createElement('button');
-          saveRevBtn.type = 'button';
-          saveRevBtn.className = 'btn btn-primary small-btn';
-          saveRevBtn.textContent = 'Save Revision';
-          saveRevBtn.hidden = true;
-          modeBar.appendChild(saveRevBtn);
-        }
-
-        card.appendChild(modeBar);
-
-        if (docsInlinePreview) {
-          const textEl = document.createElement('div');
-          textEl.className = 'message-text';
-          textEl.setAttribute('translate', 'no');
-          window.ThreadsUI.renderMarkdown(textEl, activeMsg.text || '');
-          card.appendChild(textEl);
-        } else {
-          const ta = document.createElement('textarea');
-          ta.className = 'docs-inline-editor';
-          ta.setAttribute('translate', 'no');
-          ta.value = activeMsg.text || '';
-          ta.placeholder = 'Start writing... (Markdown, $math$, ```mermaid, Quiz:)';
-          ta.addEventListener('input', () => {
-            if (!thread.verifiable) {
-              const realMsg = thread.messages.find((x) => x.id === activeMsg.id);
-              if (!realMsg) return;
-              realMsg.text = ta.value;
-              realMsg.editedAt = Date.now();
-              thread.updatedAt = realMsg.editedAt;
-              const activeTabTitle = tabsCol.querySelector('.docs-node-tab-row.is-active .docs-node-tab-title');
-              if (activeTabTitle) {
-                const idx = displayMessages.indexOf(activeMsg);
-                activeTabTitle.textContent = nodeTabTitle(realMsg, idx >= 0 ? idx : 0);
-              }
-              clearTimeout(docsAutoSaveTimer);
-              docsAutoSaveTimer = setTimeout(() => {
-                persistState();
-                renderThreadList();
-              }, 400);
-            } else if (saveRevBtn) {
-              saveRevBtn.hidden = ta.value === (activeMsg.text || '');
-            }
-          });
-          if (saveRevBtn) {
-            saveRevBtn.addEventListener('click', async () => {
-              const ident = await ensureIdentity();
-              const revCheck = await checkBrowseListingEditable(thread, activeMsg.id);
-              if (revCheck.locked) {
-                showToast('Announcement can only be edited while it is open');
-                return;
-              }
-              const revNode = await window.ThreadsChain.createSignedNode({
-                thread,
-                identity: ident,
-                text: ta.value,
-                kind: 'revision',
-                revises: activeMsg.id,
-                id: createId(),
-              });
-              thread.messages.push(revNode);
-              thread.updatedAt = revNode.createdAt;
-              await persistState();
-              if (thread.sync) syncPushThread(thread);
-              const syncedBrowse = await updateBrowseListingFromRevision(thread, activeMsg.id, ta.value, revCheck.existing);
-              renderThreadList();
-              renderMessages(thread, { scrollToBottom: false });
-              if (syncedBrowse.published) showToast('✓ Revision saved & published to Browse!');
-              else if (syncedBrowse.updated) showToast('✓ Signed revision saved & Browse card updated');
-              else if (!syncedBrowse.failed) showToast('✓ Signed revision saved');
-            });
-          }
-          card.appendChild(ta);
-          requestAnimationFrame(() => ta.focus());
-        }
-      } else if (activeMsg.text) {
-        const textEl = document.createElement('div');
-        textEl.className = 'message-text';
-        window.ThreadsUI.renderMarkdown(textEl, activeMsg.text);
-        card.appendChild(textEl);
-      }
-
-      pageCol.appendChild(card);
-      layout.append(tabsCol, pageCol);
-      el.messagesList.appendChild(layout);
-      return;
-    }
-
-    for (let msgIdx = 0; msgIdx < renderList.length; msgIdx += 1) {
-      const msg = renderList[msgIdx];
-      const dateObj = new Date(msg.createdAt);
-      const dateKey = `${dateObj.getFullYear()}-${dateObj.getMonth()}-${dateObj.getDate()}`;
-
-      if (dateKey !== lastDateKey) {
-        const divider = document.createElement('div');
-        divider.className = 'date-divider';
-        const pill = document.createElement('span');
-        pill.textContent = formatDateLabel(msg.createdAt);
-        divider.appendChild(pill);
-        fragment.appendChild(divider);
-        lastDateKey = dateKey;
-        prevTs = 0;
-      }
-
-      const isGrouped = prevTs > 0 && msg.createdAt - prevTs < 3 * 60 * 1000 && !thread.verifiable;
-      prevTs = msg.createdAt;
-
-      if (thread.verifiable && msg.kind === 'cosign' && msg.author) {
-        const csRow = document.createElement('div');
-        csRow.className = 'cosign-row';
-        csRow.dataset.messageId = msg.id;
-        const card = document.createElement('div');
-        card.className = 'cosign-card';
-        const rolePart = msg.author.role ? ` (${msg.author.role})` : '';
-        const upToMatch = String(msg.text || '').match(/#(\d+)/);
-        const upTo = upToMatch ? Number(upToMatch[1]) : Math.max(0, (msg.index || 1) - 1);
-        const coversPart = upTo > 0 ? ` (covers up to #${upTo})` : '';
-        card.title = `Verification ID: ${msg.author.fingerprint}`;
-        card.textContent = `✓ Signed by ${msg.author.name}${rolePart}${coversPart} · ${formatTime(msg.createdAt)}`;
-        csRow.appendChild(card);
-        fragment.appendChild(csRow);
-        continue;
-      }
-
-      if (thread.verifiable && msg.kind === 'challenge' && msg.author) {
-        const chRow = document.createElement('div');
-        chRow.className = 'cosign-row';
-        chRow.dataset.messageId = msg.id;
-        const card = document.createElement('div');
-        card.className = 'challenge-card';
-        const strong = document.createElement('strong');
-        strong.textContent = `Proof Requested · Entry #${msg.index}`;
-        const span = document.createElement('span');
-        const rolePart = msg.author.role ? ` (${msg.author.role})` : '';
-        span.textContent = `${msg.text} — asked by ${msg.author.name}${rolePart} · ${formatTime(msg.createdAt)}`;
-        card.append(strong, span);
-        chRow.appendChild(card);
-        fragment.appendChild(chRow);
-        continue;
-      }
-
-      if (thread.verifiable && msg.kind === 'system') {
-        const isCallLog = typeof msg.text === 'string' && msg.text.trim().startsWith('📞');
-        const isSkills = thread.listingCategory === 'skills';
-        const isClub = thread.listingCategory === 'club';
-        const isOther = thread.listingCategory === 'other';
-        const isIntro = thread.listingCategory === 'intro';
-        const browseHref = isIntro
-          ? './intros.html'
-          : isSkills
-            ? './directory.html?tab=teachers'
-            : isClub
-              ? './directory.html?tab=clubs'
-              : isOther
-                ? './directory.html?tab=other'
-                : './directory.html?tab=donations';
-
-        const fbRow = document.createElement('div');
-        fbRow.className = 'message-row is-other is-system-feedback';
-        fbRow.dataset.messageId = msg.id;
-
-        const fbBubble = document.createElement('div');
-        fbBubble.className = 'message-bubble is-system-feedback';
-
-        const fbAuthor = document.createElement('div');
-        fbAuthor.className = 'message-author';
-        fbAuthor.textContent = isCallLog
-          ? 'Threads · Call'
-          : isIntro
-            ? 'Threads · Family Introductions'
-            : 'Threads · Browse';
-
-        const fbText = document.createElement('div');
-        fbText.className = 'message-text';
-        fbText.dir = /[\u0600-\u06FF]/.test(msg.text || '') ? 'rtl' : 'auto';
-        fbText.textContent = msg.text;
-
-        const fbActionWrap = document.createElement('div');
-        fbActionWrap.className = 'system-feedback-actions';
-        const fbLink = document.createElement('a');
-        fbLink.className = 'system-feedback-link';
-        fbLink.href = browseHref;
-        fbLink.textContent = isIntro ? 'View in Family Introductions →' : 'View on Browse →';
-        fbActionWrap.appendChild(fbLink);
-
-        const fbMeta = document.createElement('div');
-        fbMeta.className = 'message-meta';
-        if (msg.index) {
-          const nodeTag = document.createElement('span');
-          nodeTag.textContent = `#${msg.index}`;
-          nodeTag.title = `Entry hash: ${msg.nodeHash || ''}`;
-          fbMeta.appendChild(nodeTag);
-        }
-        const fbTime = document.createElement('span');
-        fbTime.textContent = formatTime(msg.createdAt);
-        fbMeta.appendChild(fbTime);
-
-        const isPendingNotice = typeof msg.text === 'string' && msg.text.trim().startsWith('⏳');
-        const showBoardLink = !isCallLog && !isPendingNotice && (!isIntro || Boolean(thread.listedOnBoard));
-        if (showBoardLink) {
-          fbBubble.append(fbAuthor, fbText, fbActionWrap, fbMeta);
-        } else {
-          fbBubble.append(fbAuthor, fbText, fbMeta);
-        }
-        fbRow.appendChild(fbBubble);
-        fragment.appendChild(fbRow);
-        continue;
-      }
-
-      const row = document.createElement('div');
-      row.className = 'message-row';
-      if (isGrouped) row.classList.add('is-grouped');
-      if (
-        thread.verifiable &&
-        msg.author &&
-        signingIdentity &&
-        msg.author.fingerprint !== signingIdentity.fingerprint
-      ) {
-        row.classList.add('is-other');
-      }
-      row.dataset.messageId = msg.id;
-
-      // Single "…" (More) popover menu per node
-      const isStarred = starredSet.has(msg.id);
-      const actions = document.createElement('div');
-      actions.className = 'message-actions';
-      const hasAnyAction = true;
-      if (hasAnyAction) {
-        const popId = `msg-more-menu-${msgIdx}`;
-        const moreBtn = document.createElement('button');
-        moreBtn.type = 'button';
-        moreBtn.className = 'msg-action-btn';
-        moreBtn.setAttribute('popovertarget', popId);
-        moreBtn.setAttribute('aria-label', 'Node options');
-        moreBtn.title = 'More';
-        moreBtn.textContent = '⋮';
-
-        const pop = document.createElement('div');
-        pop.id = popId;
-        pop.className = 'docs-node-menu';
-        pop.setAttribute('popover', '');
-        pop.setAttribute('role', 'menu');
-
-        const addItem = (label, fn, isDanger = false) => {
-          const b = document.createElement('button');
-          b.type = 'button';
-          b.className = `dropdown-item${isDanger ? ' danger' : ''}`;
-          b.setAttribute('role', 'menuitem');
-          b.textContent = label;
-          b.addEventListener('click', (ev) => {
-            ev.stopPropagation();
-            if (pop.hidePopover) pop.hidePopover();
-            fn();
-          });
-          pop.appendChild(b);
-        };
-
-        addItem(isStarred ? '☆ Unstar' : '★ Star', () => toggleStarMessage(thread, msg.id));
-        if (msg.text) {
-          addItem('Copy', () => copyMessage(msg.text));
-          addItem('Share (.html)', () => shareSingleNode(thread, msg));
-          if (!thread.verifiable || canEditVerifiable) {
-            addItem(thread.verifiable ? 'Edit (signed revision)' : 'Edit', () => startEditMessage(msg));
-          }
-        }
-        if (!thread.verifiable) {
-          addItem('Delete', () => deleteMessage(msg.id), true);
-        }
-
-        actions.append(moreBtn, pop);
-      }
-
-      // Bubble
-      const bubble = document.createElement('article');
-      bubble.className = 'message-bubble';
-      if (msg.kind === 'decision') bubble.classList.add('is-decision');
-      if (msg.kind === 'poll') bubble.classList.add('is-decision');
-      if (isStarred) bubble.classList.add('is-starred');
-      if (actions.childElementCount > 0) bubble.appendChild(actions);
-
-      if (thread.verifiable && msg.author) {
-        const msgAuthorFp = String(msg.author.fingerprint || '').toLowerCase();
-        const isMsgOwner = Boolean(showCollabRoles && msgAuthorFp && msgAuthorFp === ownerFpLower);
-        if (showCollabRoles && msgAuthorFp) {
-          bubble.classList.add(isMsgOwner ? 'is-owner' : 'is-collab');
-        }
-        const authorLine = document.createElement('div');
-        authorLine.className = 'message-author';
-        authorLine.title = `Verification ID: ${msg.author.fingerprint}`;
-        const authorName = document.createElement('span');
-        authorName.textContent = msg.author.role
-          ? `${msg.author.name} · ${msg.author.role}`
-          : msg.author.name;
-        authorLine.appendChild(authorName);
-        if (showCollabRoles && msgAuthorFp) {
-          const rolePill = document.createElement('span');
-          rolePill.className = isMsgOwner ? 'role-pill-owner' : 'role-pill-collab';
-          rolePill.textContent = isMsgOwner ? 'Owner' : 'Collaborator';
-          authorLine.appendChild(rolePill);
-        }
-        bubble.appendChild(authorLine);
-      }
-
-      if (msg.kind === 'ledger' && msg.ledger) {
-        const badge = document.createElement('div');
-        const isOut = msg.ledger.direction === 'out';
-        badge.className = `bubble-kind-badge ${isOut ? 'is-out' : 'is-in'}`;
-        const sign = isOut ? '-' : '+';
-        const refPart = msg.ledger.ref ? ` · ${msg.ledger.ref}` : '';
-        badge.textContent = `${sign}${Number(msg.ledger.amount).toFixed(2)} ${msg.ledger.currency}${refPart}`;
-        bubble.appendChild(badge);
-      } else if (msg.kind === 'decision') {
-        const badge = document.createElement('div');
-        badge.className = 'bubble-kind-badge is-decision';
-        badge.textContent = 'Agreement / Decision';
-        bubble.appendChild(badge);
-      } else if (msg.kind === 'poll') {
-        const badge = document.createElement('div');
-        badge.className = 'bubble-kind-badge is-poll';
-        badge.textContent = 'Vote / Poll';
-        bubble.appendChild(badge);
-      }
-
-      if (Array.isArray(msg.attachments) && msg.attachments.length > 0) {
-        const inlineText = String(msg.text || '');
-        const nonInlineAtts = msg.attachments.filter(
-          (att) => !att.inline && !inlineText.includes(`(media:${att.id})`)
-        );
-        if (nonInlineAtts.length > 0) {
-          const attWrap = document.createElement('div');
-          attWrap.className = 'message-attachments';
-          for (const att of nonInlineAtts) {
-            attWrap.appendChild(createAttachmentElement(att));
-          }
-          bubble.appendChild(attWrap);
-        }
-      }
-
-      const renderedText =
-        msg.kind === 'poll' && window.ThreadsChain && window.ThreadsChain.parsePollConfig
-          ? window.ThreadsChain.parsePollConfig(msg.text || '').promptText
-          : msg.text;
-      if (renderedText) {
-        const textEl = document.createElement('div');
-        textEl.className = 'message-text';
-        window.ThreadsUI.renderMarkdown(textEl, renderedText);
-        bubble.appendChild(textEl);
-      }
-
-      if (
-        thread.verifiable &&
-        msg.kind === 'poll' &&
-        window.ThreadsChain &&
-        window.ThreadsChain.computeVoteSummary
-      ) {
-        const vs = window.ThreadsChain.computeVoteSummary(msg, thread.quorumSize || 0);
-        const myVote = vs.voters.find((v) => String(v.fingerprint || '').toLowerCase() === myFpLower);
-        const myChoiceLower = myVote ? String(myVote.choice || '').toLowerCase() : '';
-        const canVote = !(thread.sync && thread.sync.readOnly) && !thread.sealed;
-
-        const votePanel = document.createElement('div');
-        votePanel.className = 'vote-panel';
-
-        if (vs.isYesNoAbstain) {
-          const btnRow = document.createElement('div');
-          btnRow.className = 'vote-btn-row';
-          const defs = [
-            ['Yes', `✓ Yes (${vs.yes})`, 'is-yes'],
-            ['No', `✕ No (${vs.no})`, 'is-no'],
-            ['Abstain', `○ Abstain (${vs.abstain})`, 'is-abstain'],
-          ];
-          for (const [choice, label, cls] of defs) {
-            const isChosen = myChoiceLower === choice.toLowerCase();
-            const vBtn = document.createElement('button');
-            vBtn.type = 'button';
-            vBtn.className = `vote-btn ${cls}${isChosen ? ' is-chosen' : ''}`;
-            vBtn.disabled = !canVote;
-            vBtn.setAttribute('aria-pressed', isChosen ? 'true' : 'false');
-            vBtn.textContent = label;
-            vBtn.addEventListener('click', () => castSignedVote(thread, msg.id, choice));
-            btnRow.appendChild(vBtn);
-          }
-          votePanel.appendChild(btnRow);
-
-          if (vs.total > 0) {
-            const bar = document.createElement('div');
-            bar.className = 'vote-bar';
-            if (vs.yes > 0) {
-              const s = document.createElement('div');
-              s.className = 'vote-bar-yes';
-              s.style.width = `${(vs.yes / vs.total) * 100}%`;
-              bar.appendChild(s);
-            }
-            if (vs.no > 0) {
-              const s = document.createElement('div');
-              s.className = 'vote-bar-no';
-              s.style.width = `${(vs.no / vs.total) * 100}%`;
-              bar.appendChild(s);
-            }
-            if (vs.abstain > 0) {
-              const s = document.createElement('div');
-              s.className = 'vote-bar-abstain';
-              s.style.width = `${(vs.abstain / vs.total) * 100}%`;
-              bar.appendChild(s);
-            }
-            votePanel.appendChild(bar);
-          }
-        } else {
-          const customList = document.createElement('div');
-          customList.className = 'vote-custom-list';
-          for (const opt of vs.counts) {
-            const isChosen = myChoiceLower === opt.label.toLowerCase();
-            const optBtn = document.createElement('button');
-            optBtn.type = 'button';
-            optBtn.className = `vote-option-btn${isChosen ? ' is-chosen' : ''}`;
-            optBtn.disabled = !canVote;
-            optBtn.setAttribute('aria-pressed', isChosen ? 'true' : 'false');
-
-            const fill = document.createElement('span');
-            fill.className = 'vote-option-fill';
-            fill.style.width = `${opt.pct}%`;
-            fill.setAttribute('aria-hidden', 'true');
-
-            const lbl = document.createElement('span');
-            lbl.className = 'vote-option-label';
-            lbl.setAttribute('translate', 'no');
-            lbl.textContent = `${isChosen ? '✓ ' : ''}${opt.label}`;
-
-            const stat = document.createElement('span');
-            stat.className = 'vote-option-stat';
-            stat.setAttribute('translate', 'no');
-            stat.textContent = vs.total > 0 ? `${opt.count} (${opt.pct}%)` : '0';
-
-            optBtn.append(fill, lbl, stat);
-            optBtn.addEventListener('click', () => castSignedVote(thread, msg.id, opt.label));
-            customList.appendChild(optBtn);
-          }
-          votePanel.appendChild(customList);
-        }
-
-        const metaRow = document.createElement('div');
-        metaRow.className = 'vote-meta-row';
-        if (vs.quorumSize > 0) {
-          const qBadge = document.createElement('span');
-          qBadge.className = `vote-quorum-badge ${vs.quorumMet ? 'is-met' : 'is-pending'}`;
-          qBadge.textContent = vs.quorumMet
-            ? `✓ Quorum met (${vs.total}/${vs.quorumSize})`
-            : `Quorum: ${vs.total}/${vs.quorumSize}`;
-          metaRow.appendChild(qBadge);
-        }
-        if (canVote && !vs.quorumSize) {
-          const qBtn = document.createElement('button');
-          qBtn.type = 'button';
-          qBtn.className = 'vote-quorum-btn';
-          qBtn.textContent = 'Set Quorum';
-          qBtn.addEventListener('click', () => promptSetQuorum(thread));
-          metaRow.appendChild(qBtn);
-        }
-        if (metaRow.childNodes.length > 0) votePanel.appendChild(metaRow);
-
-        if (vs.total > 0) {
-          const roll = document.createElement('details');
-          roll.className = 'vote-roll';
-          const sum = document.createElement('summary');
-          sum.textContent = `${vs.total} verified ${vs.total === 1 ? 'vote' : 'votes'}`;
-          roll.appendChild(sum);
-          for (const v of vs.voters) {
-            const vr = document.createElement('div');
-            vr.className = 'vote-roll-row';
-            const who = document.createElement('span');
-            who.setAttribute('translate', 'no');
-            who.textContent = `${v.name} (${v.fingerprint})`;
-            const tag = document.createElement('span');
-            const lc = String(v.choice || '').toLowerCase();
-            const pillCls =
-              vs.isYesNoAbstain && (lc === 'yes' || lc === 'no' || lc === 'abstain')
-                ? `is-${lc}`
-                : 'is-custom';
-            tag.className = `vote-choice-pill ${pillCls}`;
-            tag.setAttribute('translate', 'no');
-            tag.textContent = v.choice;
-            const hashSpan = document.createElement('span');
-            hashSpan.className = 'vote-hash-chip';
-            hashSpan.setAttribute('translate', 'no');
-            hashSpan.textContent = v.nodeHash ? `${v.nodeHash.slice(0, 8)}…` : '';
-            vr.append(who, tag, hashSpan);
-            roll.appendChild(vr);
-          }
-          votePanel.appendChild(roll);
-        }
-
-        bubble.appendChild(votePanel);
-      }
-
-      const meta = document.createElement('div');
-      meta.className = 'message-meta';
-      if (isStarred) {
-        const starBadge = document.createElement('span');
-        starBadge.className = 'msg-star-badge';
-        starBadge.title = 'Starred';
-        starBadge.textContent = '★';
-        meta.appendChild(starBadge);
-      }
-      if (thread.verifiable && msg.index) {
-        const nodeTag = document.createElement('span');
-        nodeTag.textContent = `#${msg.index}`;
-        nodeTag.title = `Entry hash: ${msg.nodeHash || ''}`;
-        meta.appendChild(nodeTag);
-      }
-      if (msg.editedAt) {
-        const edited = document.createElement('span');
-        edited.textContent = msg.editedBy ? `edited by ${msg.editedBy}` : 'edited';
-        if (msg.revisionCount) {
-          edited.title = `${msg.revisionCount} signed ${msg.revisionCount === 1 ? 'revision' : 'revisions'} · ${formatTime(msg.editedAt)}`;
-        }
-        meta.appendChild(edited);
-      }
-      const timeEl = document.createElement('span');
-      timeEl.textContent = formatTime(msg.createdAt);
-      meta.appendChild(timeEl);
-
-      if (msg.id === splitNodeId) row.classList.add('is-split-active');
-      bubble.appendChild(meta);
-      row.appendChild(bubble);
-      fragment.appendChild(row);
-    }
-
-    el.messagesList.appendChild(fragment);
     renderSplitEditorPane(thread);
-
-    // Automatic backlinks ("Mentioned in: ...") for [[Wiki-links]]
-    const curTitleLower = getThreadDisplayTitle(thread).trim().toLowerCase();
-    const rawTitleLower = String(thread.title || '').trim().toLowerCase();
-    if (curTitleLower || rawTitleLower) {
-      const backlinks = (state.threads || []).filter((other) => {
-        if (!other || other.id === thread.id) return false;
-        return (other.messages || []).some((m) => {
-          if (!m || !m.text || !m.text.includes('[[')) return false;
-          const matches = m.text.match(/\[\[[^\]\n]+\]\]/g) || [];
-          return matches.some((tok) => {
-            const inner = tok.slice(2, -2).trim().toLowerCase();
-            return inner && (inner === curTitleLower || inner === rawTitleLower);
-          });
-        });
-      });
-      if (backlinks.length > 0) {
-        const { h } = window.ThreadsUI;
-        el.messagesList.appendChild(
-          h(
-            'div',
-            { className: 'backlinks-bar' },
-            h('span', { className: 'backlinks-label' }, 'Mentioned in:'),
-            ...backlinks.map((b) =>
-              h(
-                'button',
-                {
-                  type: 'button',
-                  className: 'backlink-chip',
-                  onclick: () => selectThread(b.id),
-                },
-                getThreadDisplayTitle(b)
-              )
-            )
-          )
-        );
-      }
-    }
-
     if (scrollToBottom) {
       requestAnimationFrame(() => {
         el.messagesContainer.scrollTop = el.messagesContainer.scrollHeight;
@@ -2916,103 +1568,10 @@
   }
 
   function createAttachmentElement(att) {
-    const holder = document.createElement('div');
-    holder.className = 'attachment-item';
-
-    window.ThreadsStorage.getMediaBlob(att.id)
-      .then((blob) => {
-        if (!blob) {
-          holder.textContent = `[Missing attachment: ${att.name}]`;
-          return;
-        }
-        const url = URL.createObjectURL(blob);
-        renderedObjectUrls.add(url);
-
-        if (att.kind === 'image') {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'attachment-image-btn';
-          btn.setAttribute('aria-label', `Preview ${att.name}`);
-          const img = document.createElement('img');
-          img.className = 'attachment-image';
-          img.src = url;
-          img.alt = att.name || 'Attached image';
-          img.loading = 'lazy';
-          btn.appendChild(img);
-          btn.addEventListener('click', () => openLightbox(url, att.name || 'Image'));
-          holder.appendChild(btn);
-        } else if (att.kind === 'audio') {
-          const wrap = document.createElement('div');
-          wrap.className = 'attachment-audio-wrap';
-
-          const label = document.createElement('div');
-          label.className = 'attachment-audio-label';
-          label.innerHTML =
-            '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path></svg>';
-          const titleSpan = document.createElement('span');
-          titleSpan.textContent =
-            att.duration !== undefined
-              ? `Voice note · ${formatDuration(att.duration)}`
-              : att.name || 'Audio';
-          label.appendChild(titleSpan);
-
-          const audio = document.createElement('audio');
-          audio.className = 'attachment-audio';
-          audio.controls = true;
-          audio.preload = 'metadata';
-          audio.src = url;
-
-          wrap.append(label, audio);
-          holder.appendChild(wrap);
-        } else if (att.kind === 'video' || (att.mime && att.mime.startsWith('video/'))) {
-          const video = document.createElement('video');
-          video.className = 'attachment-video';
-          video.controls = true;
-          video.playsInline = true;
-          video.preload = 'metadata';
-          video.src = url;
-          holder.appendChild(video);
-        } else {
-          const link = document.createElement('a');
-          link.className = 'attachment-file';
-          link.href = url;
-          link.download = att.name || 'attachment';
-
-          const icon = document.createElement('div');
-          icon.className = 'attachment-file-icon';
-          icon.innerHTML =
-            '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>';
-
-          const meta = document.createElement('div');
-          meta.className = 'attachment-file-meta';
-          const name = document.createElement('span');
-          name.className = 'attachment-file-name';
-          name.textContent = att.name || 'File';
-          const size = document.createElement('span');
-          size.className = 'attachment-file-size';
-          size.textContent = formatBytes(att.size);
-          meta.append(name, size);
-
-          link.append(icon, meta);
-          holder.appendChild(link);
-        }
-      })
-      .catch(() => {
-        holder.textContent = `[Could not load ${att.name}]`;
-      });
-
-    return holder;
-  }
-
-  function createActionBtn(label, svgMarkup, onClick, isDanger = false) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `msg-action-btn${isDanger ? ' danger' : ''}`;
-    btn.title = label;
-    btn.setAttribute('aria-label', label);
-    btn.innerHTML = svgMarkup;
-    btn.addEventListener('click', onClick);
-    return btn;
+    return window.ThreadsMessageView.createAttachmentElement(att, {
+      renderedObjectUrls,
+      onOpenLightbox: openLightbox,
+    });
   }
 
   // ---------- Pending Attachments in Composer ----------
@@ -3450,7 +2009,7 @@
     }
     await persistState();
     renderThreadList();
-    updateThreadTabCounts(thread);
+    updateThreadTabUI(thread);
     renderMessages(thread, { scrollToBottom: false });
     showToast(`✓ Pasted as Markdown & added to Gallery`);
   }
@@ -4343,38 +2902,13 @@
     renderActiveThread({ scrollToBottom: true });
   }
 
-  function parseLabeledField(text, patterns) {
-    const lines = String(text || '').split(/\r?\n/);
-    for (const line of lines) {
-      for (const re of patterns) {
-        const m = line.match(re);
-        if (m && m[1] && m[1].trim()) return m[1].trim();
-      }
-    }
-    return '';
-  }
-
   function loadTrustedVouchers() {
     return window.ThreadsUI.loadTrustedVouchers();
   }
 
   async function findTrustedVoucher(fingerprint) {
-    const norm = String(fingerprint || '').trim().toUpperCase();
-    if (!norm) return null;
     const list = await loadTrustedVouchers();
-    return (
-      list.find((v) => {
-        if (!v) return false;
-        const fps = Array.isArray(v.devices)
-          ? v.devices.map((d) => d && d.fingerprint).filter(Boolean)
-          : Array.isArray(v.fingerprints)
-            ? v.fingerprints
-            : v.fingerprint
-              ? [v.fingerprint]
-              : [];
-        return fps.some((f) => String(f || '').trim().toUpperCase() === norm);
-      }) || null
-    );
+    return window.ThreadsDomain.matchTrustedVoucher(list, fingerprint);
   }
 
   function getActiveDevGithub() {
@@ -4389,62 +2923,6 @@
     } catch {
       return '';
     }
-  }
-
-  function parseBrowseListingFields(text, fallbackTitle, locationOverride = '') {
-    const nameVal =
-      parseLabeledField(text, [
-        /^Family Code[^:]*:\s*(.+)$/i,
-        /^رمز الأسرة[^:]*:\s*(.+)$/i,
-        /^Seller\s*\/\s*Teacher[^:]*:\s*(.+)$/i,
-        /^اسم البائع[^:]*:\s*(.+)$/i,
-        /^School\s*\/\s*Organization[^:]*:\s*(.+)$/i,
-        /^اسم المدرسة[^:]*:\s*(.+)$/i,
-        /^Club\s*\/\s*Group[^:]*:\s*(.+)$/i,
-        /^اسم النادي[^:]*:\s*(.+)$/i,
-        /^Title\s*\/\s*Topic[^:]*:\s*(.+)$/i,
-        /^العنوان[^:]*:\s*(.+)$/i,
-        /^Circle\s*\/\s*Cooperative[^:]*:\s*(.+)$/i,
-      ]) || fallbackTitle;
-    const locVal =
-      (locationOverride || '').trim() ||
-      parseLabeledField(text, [/^City\s*\/\s*Area[^:]*:\s*(.+)$/i, /^المدينة[^:]*:\s*(.+)$/i, /^الموقع[^:]*:\s*(.+)$/i, /^Location[^:]*:\s*(.+)$/i]) ||
-      'Local / Online';
-    const needVal =
-      parseLabeledField(text, [
-        /^Household[^:]*:\s*(.+)$/i,
-        /^الاحتياجات الشهرية[^:]*:\s*(.+)$/i,
-        /^Service or Product[^:]*:\s*(.+)$/i,
-        /^الخدمة أو المنتج[^:]*:\s*(.+)$/i,
-        /^Equipment Requested[^:]*:\s*(.+)$/i,
-        /^المعدات المطلوبة[^:]*:\s*(.+)$/i,
-        /^Topic\s*\/\s*Activity[^:]*:\s*(.+)$/i,
-        /^المجال[^:]*:\s*(.+)$/i,
-        /^Details[^:]*:\s*(.+)$/i,
-        /^التفاصيل[^:]*:\s*(.+)$/i,
-        /^Goal[^:]*:\s*(.+)$/i,
-        /^الهدف[^:]*:\s*(.+)$/i,
-      ]) || nameVal;
-    const priceVal = parseLabeledField(text, [/^Price[^:]*:\s*(.+)$/i, /^السعر[^:]*:\s*(.+)$/i]);
-    const voucherVal =
-      parseLabeledField(text, [
-        /^Trusted Female Voucher[^:]*:\s*(.+)$/i,
-        /^الجهة الضامنة[^:]*:\s*(.+)$/i,
-        /^Local Voucher[^:]*:\s*(.+)$/i,
-      ]) ||
-      'Pending local voucher sign-off';
-    const rawSocialUrl = parseLabeledField(text, [
-      /^School Social[^:]*:\s*(.+)$/i,
-      /^رابط صفحة المدرسة[^:]*:\s*(.+)$/i,
-      /^رابط فيديو من داخل المدرسة[^:]*:\s*(.+)$/i,
-    ]);
-    const rawVillageUrl = parseLabeledField(text, [
-      /^Village\s*\/\s*Town[^:]*:\s*(.+)$/i,
-      /^رابط مجموعة القرية[^:]*:\s*(.+)$/i,
-    ]);
-    const socialVideoUrl = /^https?:\/\/\S+$/i.test(rawSocialUrl) ? rawSocialUrl : '';
-    const villageGroupUrl = /^https?:\/\/\S+$/i.test(rawVillageUrl) ? rawVillageUrl : '';
-    return { nameVal, locVal, needVal, priceVal, voucherVal, socialVideoUrl, villageGroupUrl };
   }
 
   async function castSignedVote(thread, motionId, choice) {
@@ -4491,19 +2969,6 @@
     if (thread.sync && !thread.sync.readOnly) syncPushThread(thread);
     renderMessages(thread, { scrollToBottom: false });
     showToast(thread.quorumSize ? `Quorum set to ${thread.quorumSize}` : 'Quorum cleared');
-  }
-
-  function isFirstAnnouncementNode(thread, nodeId) {
-    if (!thread || !nodeId || !thread.listingCategory) return false;
-    if (thread.listingCategory === 'intro') return false;
-    const firstNode = (thread.messages || []).find(
-      (m) => m && m.kind !== 'revision' && m.kind !== 'system' && m.kind !== 'vote'
-    );
-    return Boolean(firstNode && firstNode.id === nodeId);
-  }
-
-  function isFirstListingNode(thread, nodeId) {
-    return Boolean(thread && thread.listedOnBoard && thread.listingId && isFirstAnnouncementNode(thread, nodeId));
   }
 
   async function checkBrowseListingEditable(thread, nodeId) {
