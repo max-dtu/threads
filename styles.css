@@ -2260,6 +2260,64 @@ dialog.native-dialog::backdrop {
   background: var(--danger-hover);
 }
 
+.btn-danger {
+  background: var(--danger);
+  color: #ffffff;
+  border: 1px solid var(--danger);
+}
+
+.btn-danger:hover {
+  filter: brightness(0.92);
+}
+
+.erase-warning-list {
+  margin: 0 0 14px;
+  padding-inline-start: 18px;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.erase-warning-list li {
+  margin-bottom: 4px;
+}
+
+.erase-backup-box {
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  margin-bottom: 14px;
+}
+
+.erase-backup-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.erase-backup-actions .btn {
+  flex: 1 1 140px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  justify-content: center;
+}
+
+.erase-backup-status {
+  margin: 8px 0 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.erase-backup-status.is-ok {
+  color: var(--accent);
+}
+
+.erase-backup-status.is-err {
+  color: var(--danger);
+}
+
 .lock-screen {
   position: fixed;
   inset: 0;

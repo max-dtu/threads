@@ -139,10 +139,72 @@
     };
   }
 
+  async function buildKeyOnlyPayload() {
+    const identity = await hooks.ensureIdentity();
+    return {
+      exportedAt: new Date().toISOString(),
+      app: 'Threads',
+      version: 3,
+      identityOnly: true,
+      identity: { ...identity },
+      threads: [],
+      blockedContacts: [],
+      media: [],
+    };
+  }
+
+  async function downloadBackupWithOptionalPass({ keyOnly = false, passphrase = '' } = {}) {
+    if (passphrase && passphrase.length < 4) {
+      throw new Error('Passphrase must be at least 4 characters.');
+    }
+    const payload = keyOnly
+      ? await buildKeyOnlyPayload()
+      : await buildBackupPayload({ includeMedia: true });
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    const prefix = keyOnly ? 'threads-key' : 'threads-backup';
+    if (passphrase) {
+      const encrypted = await window.ThreadsCrypto.encryptJSONWithPassphrase(passphrase, payload);
+      hooks.downloadFile(
+        `${prefix}-${dateStamp}.encrypted.json`,
+        JSON.stringify(encrypted, null, 2),
+        'application/json;charset=utf-8'
+      );
+    } else {
+      hooks.downloadFile(
+        `${prefix}-${dateStamp}.json`,
+        JSON.stringify(payload, null, 2),
+        'application/json;charset=utf-8'
+      );
+    }
+    markBackupSavedNow();
+    return { encrypted: Boolean(passphrase), keyOnly };
+  }
+
   async function applyBackupPayload(parsed, { sourceLabel = 'backup' } = {}) {
     if (!parsed || !Array.isArray(parsed.threads)) {
       throw new Error('Invalid backup format.');
     }
+    const hasIdentity = Boolean(
+      parsed.identity &&
+        typeof parsed.identity === 'object' &&
+        typeof parsed.identity.fingerprint === 'string' &&
+        parsed.identity.publicJwk &&
+        parsed.identity.privateJwk
+    );
+
+    if (parsed.identityOnly === true && hasIdentity) {
+      const ok = window.confirm(
+        `Restore your identity key (${parsed.identity.fingerprint}) from ${sourceLabel}? Your existing local threads will be kept.`
+      );
+      if (!ok) return false;
+      await window.ThreadsStorage.saveIdentity(parsed.identity);
+      hooks.setIdentity(parsed.identity);
+      markBackupSavedNow();
+      hooks.render();
+      hooks.showToast(`✓ Identity key restored (${parsed.identity.fingerprint})`);
+      return true;
+    }
+
     const state = hooks.getState();
     const colors = hooks.getColors();
     const sanitized = parsed.threads
@@ -166,14 +228,6 @@
             ...(Array.isArray(m.attachments) ? { attachments: m.attachments } : {}),
           })),
       }));
-
-    const hasIdentity = Boolean(
-      parsed.identity &&
-        typeof parsed.identity === 'object' &&
-        typeof parsed.identity.fingerprint === 'string' &&
-        parsed.identity.publicJwk &&
-        parsed.identity.privateJwk
-    );
 
     if (state.threads.length > 0 || hasIdentity) {
       const replace = window.confirm(
@@ -655,6 +709,46 @@
     }
   }
 
+  function openEraseDataDialog() {
+    if (!els.eraseDialog) return;
+    if (els.eraseBackupPass) els.eraseBackupPass.value = '';
+    if (els.eraseBackupStatus) {
+      els.eraseBackupStatus.hidden = true;
+      els.eraseBackupStatus.textContent = '';
+      els.eraseBackupStatus.className = 'erase-backup-status';
+    }
+    if (els.eraseConfirmBtn) {
+      els.eraseConfirmBtn.disabled = false;
+      els.eraseConfirmBtn.textContent = 'Erase Everything';
+    }
+    els.eraseDialog.showModal();
+  }
+
+  async function handleEraseBackupClick(keyOnly) {
+    const pass = (els.eraseBackupPass && els.eraseBackupPass.value) || '';
+    const statusEl = els.eraseBackupStatus;
+    if (statusEl) {
+      statusEl.hidden = true;
+      statusEl.className = 'erase-backup-status';
+    }
+    try {
+      await downloadBackupWithOptionalPass({ keyOnly, passphrase: pass });
+      if (statusEl) {
+        statusEl.textContent = keyOnly
+          ? '✓ Identity key backup saved (safe to erase)'
+          : '✓ Full backup saved (safe to erase)';
+        statusEl.classList.add('is-ok');
+        statusEl.hidden = false;
+      }
+    } catch (err) {
+      if (statusEl) {
+        statusEl.textContent = (err && err.message) || 'Could not save backup.';
+        statusEl.classList.add('is-err');
+        statusEl.hidden = false;
+      }
+    }
+  }
+
   function init(configHooks) {
     hooks = configHooks;
     els = {
@@ -695,6 +789,13 @@
       transferReceiveError: document.getElementById('transfer-receive-error'),
       transferReceiveBtn: document.getElementById('transfer-receive-btn'),
       transferCloseBtn: document.getElementById('device-transfer-close-btn'),
+      eraseDialog: document.getElementById('erase-data-dialog'),
+      eraseBackupPass: document.getElementById('erase-backup-pass'),
+      eraseBackupKeyBtn: document.getElementById('erase-backup-key-btn'),
+      eraseBackupAllBtn: document.getElementById('erase-backup-all-btn'),
+      eraseBackupStatus: document.getElementById('erase-backup-status'),
+      eraseCancelBtn: document.getElementById('erase-cancel-btn'),
+      eraseConfirmBtn: document.getElementById('erase-confirm-btn'),
     };
 
     if (els.reminderSaveBtn) {
@@ -757,6 +858,25 @@
     if (els.transferDialog) {
       els.transferDialog.addEventListener('close', () => stopTransferCountdown());
     }
+    if (els.eraseBackupKeyBtn) {
+      els.eraseBackupKeyBtn.addEventListener('click', () => handleEraseBackupClick(true));
+    }
+    if (els.eraseBackupAllBtn) {
+      els.eraseBackupAllBtn.addEventListener('click', () => handleEraseBackupClick(false));
+    }
+    if (els.eraseCancelBtn && els.eraseDialog) {
+      els.eraseCancelBtn.addEventListener('click', () => els.eraseDialog.close());
+    }
+    if (els.eraseConfirmBtn && els.eraseDialog) {
+      els.eraseConfirmBtn.addEventListener('click', async () => {
+        els.eraseConfirmBtn.disabled = true;
+        els.eraseConfirmBtn.textContent = 'Erasing…';
+        els.eraseDialog.close();
+        if (hooks && hooks.performEraseAllData) {
+          await hooks.performEraseAllData();
+        }
+      });
+    }
   }
 
   window.ThreadsBackup = {
@@ -768,5 +888,6 @@
     importAllData,
     openEmergencyKeyCard,
     openDeviceTransferDialog,
+    openEraseDataDialog,
   };
 })();

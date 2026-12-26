@@ -7,7 +7,7 @@
     'https://threads-zk-relay.xthreads.workers.dev';
   const DEV_FEEDBACK_FALLBACK_FP = 'f715-8b0d-5ca2';
   const DEV_FEEDBACK_NAME = 'Threads Support';
-  const APP_BUILD_VERSION = 'v337';
+  const APP_BUILD_VERSION = 'v338';
   const MAX_CAPTURED_JS_ERRORS = 3;
   const recentJsErrors = [];
 
@@ -8327,17 +8327,8 @@
     URL.revokeObjectURL(url);
   }
 
-  async function clearAllData() {
+  async function performEraseAllData() {
     const listedThreads = (state.threads || []).filter((t) => t && t.listedOnBoard && t.listingId && t.deleteToken);
-    const confirmed = window.confirm(
-      'Erase all local data? This cannot be undone.\n\n' +
-      '• Deletes all local threads, contacts, files & your Public ID\n' +
-      '• Unlists your open Browse listings\n' +
-      '• In-progress / delivered donations stay public for transparency\n' +
-      '• Copies synced to other devices remain on their devices'
-    );
-    if (!confirmed) return;
-
     for (const th of listedThreads) {
       await unlistBrowseListing(th, { skipConfirm: true });
     }
@@ -8362,6 +8353,28 @@
     }
     render();
     showToast('All local data erased');
+  }
+
+  async function clearAllData({ skipModal = false } = {}) {
+    if (
+      !skipModal &&
+      window.ThreadsStorage.isUnlocked() &&
+      window.ThreadsBackup &&
+      window.ThreadsBackup.openEraseDataDialog
+    ) {
+      window.ThreadsBackup.openEraseDataDialog();
+      return;
+    }
+
+    const confirmed = window.confirm(
+      'Erase all local data? This cannot be undone.\n\n' +
+      '• Deletes all local threads, contacts, files & your Public ID\n' +
+      '• Unlists your open Browse listings\n' +
+      '• In-progress / delivered donations stay public for transparency\n' +
+      '• Copies synced to other devices remain on their devices'
+    );
+    if (!confirmed) return;
+    await performEraseAllData();
   }
 
   // ---------- Thread Modal ----------
@@ -8730,6 +8743,7 @@
         restartSyncPolling,
         render,
         showToast,
+        performEraseAllData,
       });
     }
     if (el.vouchersCopyInviteBtn && el.vouchersPickerDialog) {
@@ -9344,7 +9358,7 @@
     });
 
     el.unlockForm.addEventListener('submit', handleUnlockSubmit);
-    el.lockResetBtn.addEventListener('click', clearAllData);
+    el.lockResetBtn.addEventListener('click', () => clearAllData({ skipModal: true }));
 
     // Publish & Share Modal
     el.publishCloseBtn.addEventListener('click', closePublishModal);
