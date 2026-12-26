@@ -1071,7 +1071,7 @@ try {
   })()`);
   await alice.click('#drawing-insert-btn');
   await alice.waitFor(`document.getElementById('drawing-modal').hidden && document.getElementById('message-input').value.includes('](media:')`, 5000, 'expanded composer inserted inline media tag');
-  await alice.waitFor(`!document.getElementById('composer-inline-media-bar').hidden && Boolean(document.querySelector('#composer-inline-media-bar .inline-media-edit-btn')) && Boolean(document.querySelector('#composer-inline-media-bar .inline-media-blur-btn'))`, 5000, 'expanded composer inline media bar visible');
+  await alice.waitFor(`!document.getElementById('composer-inline-media-bar').hidden && Boolean(document.querySelector('#composer-inline-media-bar .inline-media-edit-btn'))`, 5000, 'expanded composer inline media bar visible');
   await alice.click('#composer-inline-media-bar .inline-media-edit-btn');
   await alice.waitFor(`!document.getElementById('drawing-modal').hidden && document.getElementById('drawing-modal-title').textContent.includes('Edit Drawing')`, 5000, 'Edit Drawing modal opened from expanded composer bar');
   await alice.click('#drawing-insert-btn');
@@ -1096,7 +1096,7 @@ try {
   })()`);
   await alice.waitFor(`document.getElementById('message-input').value.includes('![pasted.png|240x160 (1.50:1)](media:')`, 5000, 'expanded composer pasted image as inline markdown with dimensions');
   await alice.waitFor(`document.getElementById('pending-attachments').hidden`, 5000, 'no top chip clutter in expanded composer');
-  await alice.waitFor(`!document.getElementById('composer-inline-media-bar').hidden && document.querySelector('#composer-inline-media-bar .inline-media-edit-btn').textContent.includes('Markup') && Boolean(document.querySelector('#composer-inline-media-bar .inline-media-blur-btn'))`, 5000, 'expanded composer inline bar shows Markup and Blur for pasted photo');
+  await alice.waitFor(`!document.getElementById('composer-inline-media-bar').hidden && document.querySelector('#composer-inline-media-bar .inline-media-edit-btn').textContent.includes('Edit / Blur')`, 5000, 'expanded composer inline bar shows Edit / Blur for pasted photo');
 
   await alice.click('#send-btn');
   await alice.waitFor(`!document.getElementById('thread-view').classList.contains('composer-expanded')`, 5000, 'composer auto-collapsed after send');
@@ -1238,9 +1238,16 @@ try {
   })()`);
   await alice.waitFor(`Boolean(document.querySelector('.pending-chip-open'))`, 5000, 'tappable thumbnail chip on photo');
   await alice.click('.pending-chip-open');
-  await alice.waitFor(`!document.getElementById('lightbox').hidden && !document.getElementById('lightbox-edit-btn').hidden && !document.getElementById('lightbox-blur-btn').hidden && document.getElementById('lightbox-edit-btn').textContent.includes('Markup')`, 5000, 'lightbox opened with Markup and Blur buttons');
-  await alice.click('#lightbox-edit-btn');
-  await alice.waitFor(`!document.getElementById('drawing-modal').hidden && document.getElementById('drawing-modal-title').textContent.includes('Markup Photo')`, 5000, 'Markup Photo modal open');
+  await alice.waitFor(`!document.getElementById('drawing-modal').hidden && document.getElementById('lightbox').hidden && document.getElementById('drawing-modal-title').textContent.includes('Markup Photo') && Boolean(document.querySelector('.drawing-tool-btn[data-tool="blur"]'))`, 5000, 'thumbnail opens Markup Photo modal directly with Blur tool');
+  await alice.click('.drawing-tool-btn[data-tool="blur"]');
+  await alice.evalJs(`(() => {
+    const c = document.getElementById('drawing-canvas');
+    const r = c.getBoundingClientRect();
+    c.dispatchEvent(new PointerEvent('pointerdown', { clientX: r.left + r.width * 0.25, clientY: r.top + r.height * 0.3, button: 0, pointerId: 14, pointerType: 'mouse', bubbles: true }));
+    c.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + r.width * 0.65, clientY: r.top + r.height * 0.4, button: 0, pointerId: 14, pointerType: 'mouse', bubbles: true }));
+    c.dispatchEvent(new PointerEvent('pointerup', { clientX: r.left + r.width * 0.65, clientY: r.top + r.height * 0.4, button: 0, pointerId: 14, pointerType: 'mouse', bubbles: true }));
+  })()`);
+  await alice.click('.drawing-tool-btn[data-tool="pen"]');
   await alice.evalJs(`(() => {
     const c = document.getElementById('drawing-canvas');
     const r = c.getBoundingClientRect();
@@ -1347,7 +1354,7 @@ try {
     ta.setSelectionRange(idx, idx);
     ta.dispatchEvent(new Event('click', { bubbles: true }));
   })()`);
-  await alice.waitFor(`Boolean(document.querySelector('#split-editor-pane .inline-media-bar:not([hidden])')) && Boolean(document.querySelector('#split-editor-pane .inline-media-edit-btn')) && Boolean(document.querySelector('#split-editor-pane .inline-media-blur-btn'))`, 5000, 'split editor inline media bar visible');
+  await alice.waitFor(`Boolean(document.querySelector('#split-editor-pane .inline-media-bar:not([hidden])')) && Boolean(document.querySelector('#split-editor-pane .inline-media-edit-btn'))`, 5000, 'split editor inline media bar visible');
   await alice.click('#split-editor-pane .inline-media-edit-btn');
   await alice.waitFor(`!document.getElementById('drawing-modal').hidden && document.getElementById('drawing-modal-title').textContent.includes('Edit Drawing')`, 5000, 'Edit Drawing modal opened from split editor bar');
   await alice.click('#drawing-close-btn');

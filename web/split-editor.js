@@ -66,7 +66,7 @@
         const editBtn = document.createElement('button');
         editBtn.type = 'button';
         editBtn.className = 'btn btn-primary small-btn inline-media-edit-btn';
-        editBtn.textContent = att.drawingData ? '✎ Edit Drawing' : '✎ Markup';
+        editBtn.textContent = att.drawingData ? '✎ Edit Drawing' : '✎ Edit / Blur';
         editBtn.addEventListener('click', async () => {
           if (att.drawingData && hooks.onEditDrawing) {
             hooks.onEditDrawing(realMsg, att);
@@ -108,49 +108,6 @@
           });
         });
         actions.appendChild(editBtn);
-      }
-
-      if (window.ThreadsRedact && window.ThreadsRedact.openBlob) {
-        const blurBtn = document.createElement('button');
-        blurBtn.type = 'button';
-        blurBtn.className = 'btn btn-secondary small-btn inline-media-blur-btn';
-        blurBtn.textContent = 'Blur';
-        blurBtn.addEventListener('click', async () => {
-          const blob = await window.ThreadsStorage.getMediaBlob(att.id);
-          if (!blob) {
-            hooks.showToast('Image data not found locally');
-            return;
-          }
-          const url = URL.createObjectURL(blob);
-          window.ThreadsRedact.openBlob({
-            url,
-            name: att.name,
-            mime: att.mime,
-            onSave: async (nextFile) => {
-              await window.ThreadsStorage.saveMedia(
-                {
-                  id: att.id,
-                  name: att.name,
-                  mime: nextFile.type || att.mime || 'image/png',
-                  size: nextFile.size,
-                  kind: att.kind || 'image',
-                  inline: Boolean(att.inline),
-                },
-                nextFile
-              );
-              att.drawingData = null;
-              att.size = nextFile.size;
-              att.mime = nextFile.type || att.mime || 'image/png';
-              realMsg.editedAt = Date.now();
-              thread.updatedAt = realMsg.editedAt;
-              URL.revokeObjectURL(url);
-              await hooks.persistState();
-              hooks.renderMessages(thread, { scrollToBottom: false });
-              renderSplitEditorPane(thread);
-            },
-          });
-        });
-        actions.appendChild(blurBtn);
       }
 
       inlineBar.append(info, actions);

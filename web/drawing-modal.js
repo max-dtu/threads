@@ -139,6 +139,82 @@
     target.restore();
   }
 
+  function pixelateAtPoint(targetCtx, cx, cy, brushSize) {
+    const radius = Math.max(14, Math.round((Number(brushSize) || 4) * 4.5));
+    const blockSize = Math.max(8, Math.round(radius / 2.2));
+    const x0 = Math.max(0, Math.floor((cx - radius) / blockSize) * blockSize);
+    const y0 = Math.max(0, Math.floor((cy - radius) / blockSize) * blockSize);
+    const x1 = Math.min(canvasW, Math.ceil((cx + radius) / blockSize) * blockSize);
+    const y1 = Math.min(canvasH, Math.ceil((cy + radius) / blockSize) * blockSize);
+    const rw = x1 - x0;
+    const rh = y1 - y0;
+    if (rw <= 0 || rh <= 0) return;
+
+    const imgData = targetCtx.getImageData(x0, y0, rw, rh);
+    const data = imgData.data;
+
+    for (let by = 0; by < rh; by += blockSize) {
+      for (let bx = 0; bx < rw; bx += blockSize) {
+        const centerX = x0 + bx + blockSize / 2;
+        const centerY = y0 + by + blockSize / 2;
+        if (Math.hypot(centerX - cx, centerY - cy) > radius) continue;
+
+        let r = 0;
+        let g = 0;
+        let b = 0;
+        let count = 0;
+        const maxY = Math.min(rh, by + blockSize);
+        const maxX = Math.min(rw, bx + blockSize);
+        for (let py = by; py < maxY; py += 1) {
+          for (let px = bx; px < maxX; px += 1) {
+            const idx = (py * rw + px) * 4;
+            r += data[idx];
+            g += data[idx + 1];
+            b += data[idx + 2];
+            count += 1;
+          }
+        }
+        if (count === 0) continue;
+        r = Math.round(r / count);
+        g = Math.round(g / count);
+        b = Math.round(b / count);
+
+        for (let py = by; py < maxY; py += 1) {
+          for (let px = bx; px < maxX; px += 1) {
+            const idx = (py * rw + px) * 4;
+            data[idx] = r;
+            data[idx + 1] = g;
+            data[idx + 2] = b;
+          }
+        }
+      }
+    }
+    targetCtx.putImageData(imgData, x0, y0);
+  }
+
+  function applyBlurStroke(targetCtx, s) {
+    const pts = s && Array.isArray(s.points) ? s.points : [];
+    if (pts.length === 0) return;
+    const brushSize = Number(s.size) || 4;
+    const radius = Math.max(14, Math.round(brushSize * 4.5));
+    const step = Math.max(4, radius * 0.5);
+    pixelateAtPoint(targetCtx, pts[0][0], pts[0][1], brushSize);
+    for (let i = 1; i < pts.length; i += 1) {
+      const [x0, y0] = pts[i - 1];
+      const [x1, y1] = pts[i];
+      const dist = Math.hypot(x1 - x0, y1 - y0);
+      if (dist > step) {
+        const count = Math.ceil(dist / step);
+        for (let k = 1; k <= count; k += 1) {
+          const t = k / count;
+          pixelateAtPoint(targetCtx, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, brushSize);
+        }
+      } else {
+        pixelateAtPoint(targetCtx, x1, y1, brushSize);
+      }
+    }
+  }
+
   function redraw() {
     if (!ctx || !inkCtx) return;
     ctx.fillStyle = '#ffffff';
@@ -174,8 +250,16 @@
     }
 
     inkCtx.clearRect(0, 0, canvasW, canvasH);
-    for (const s of strokes) drawStroke(inkCtx, s);
-    if (activeStroke) drawStroke(inkCtx, activeStroke);
+    const list = activeStroke ? [...strokes, activeStroke] : strokes;
+    for (const s of list) {
+      if (s && s.tool === 'blur') {
+        ctx.drawImage(inkCanvas, 0, 0);
+        inkCtx.clearRect(0, 0, canvasW, canvasH);
+        applyBlurStroke(ctx, s);
+      } else {
+        drawStroke(inkCtx, s);
+      }
+    }
     ctx.drawImage(inkCanvas, 0, 0);
   }
 
@@ -238,7 +322,7 @@
     if (textInput && !textInput.hidden) {
       textInput.style.color = color;
     }
-    if (tool === 'eraser') setTool('pen');
+    if (tool === 'eraser' || tool === 'blur') setTool('pen');
   }
 
   function setGrid(enabled) {
@@ -389,7 +473,7 @@
     if (!canvas || !hooks) return;
     if (pendingTextPos) hideTextInput({ commit: true });
     if (bgImage && strokes.length === 0) {
-      if (hooks.showToast) hooks.showToast('Draw or add text first');
+      if (hooks.showToast) hooks.showToast('Draw, add text, or blur first');
       return;
     }
     if (!bgImage && strokes.length === 0 && !showGrid) {
@@ -399,7 +483,8 @@
     redraw();
     const savedOnSave = activeOnSave;
     const isPhotoMarkup = Boolean(bgImage);
-    const drawingData = isPhotoMarkup
+    const hasBlur = strokes.some((s) => s && s.tool === 'blur');
+    const drawingData = (isPhotoMarkup || hasBlur)
       ? null
       : {
         version: 1,
@@ -439,7 +524,7 @@
     modalTitleEl = document.getElementById('drawing-modal-title');
     canvas = document.getElementById('drawing-canvas');
     if (!canvas) return;
-    ctx = canvas.getContext('2d');
+    ctx = canvas.getContext('2d', { willReadFrequently: true });
     inkCanvas = document.createElement('canvas');
     inkCtx = inkCanvas.getContext('2d');
     resizeCanvases(DEFAULT_CANVAS_W, DEFAULT_CANVAS_H);

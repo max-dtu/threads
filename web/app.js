@@ -7,7 +7,7 @@
     'https://threads-zk-relay.xthreads.workers.dev';
   const DEV_FEEDBACK_FALLBACK_FP = 'f715-8b0d-5ca2';
   const DEV_FEEDBACK_NAME = 'Threads Support';
-  const APP_BUILD_VERSION = 'v365';
+  const APP_BUILD_VERSION = 'v366';
   const isFeature = (name) =>
     !(window.ThreadsConfig && typeof window.ThreadsConfig.isFeatureEnabled === 'function')
       ? true
@@ -1607,7 +1607,7 @@
       const editBtn = document.createElement('button');
       editBtn.type = 'button';
       editBtn.className = 'btn btn-primary small-btn inline-media-edit-btn';
-      editBtn.textContent = target.drawingData ? '✎ Edit' : '✎ Markup';
+      editBtn.textContent = target.drawingData ? '✎ Edit' : '✎ Edit / Blur';
       editBtn.addEventListener('click', async () => {
         if (pendingItem) {
           window.ThreadsMediaController.openPendingImageEditor(pendingItem);
@@ -1652,52 +1652,6 @@
         }
       });
       actions.appendChild(editBtn);
-    }
-
-    if (window.ThreadsRedact) {
-      const blurBtn = document.createElement('button');
-      blurBtn.type = 'button';
-      blurBtn.className = 'btn btn-secondary small-btn inline-media-blur-btn';
-      blurBtn.textContent = 'Blur';
-      blurBtn.addEventListener('click', async () => {
-        if (pendingItem) {
-          window.ThreadsMediaController.openPendingImageBlur(pendingItem);
-        } else if (editMsg && editAtt && window.ThreadsRedact.openBlob) {
-          const blob = await window.ThreadsStorage.getMediaBlob(editAtt.id);
-          if (!blob) {
-            showToast('Image data not found locally');
-            return;
-          }
-          const url = URL.createObjectURL(blob);
-          window.ThreadsRedact.openBlob({
-            url,
-            name: editAtt.name,
-            mime: editAtt.mime,
-            onSave: async (nextFile) => {
-              await window.ThreadsStorage.saveMedia(
-                {
-                  id: editAtt.id,
-                  name: editAtt.name,
-                  mime: nextFile.type || editAtt.mime || 'image/png',
-                  size: nextFile.size,
-                  kind: editAtt.kind || 'image',
-                  inline: Boolean(editAtt.inline),
-                },
-                nextFile
-              );
-              editAtt.drawingData = null;
-              editAtt.size = nextFile.size;
-              editAtt.mime = nextFile.type || editAtt.mime || 'image/png';
-              editMsg.editedAt = Date.now();
-              URL.revokeObjectURL(url);
-              await persistState();
-              renderComposerPreview();
-              updateComposerInlineMediaBar();
-            },
-          });
-        }
-      });
-      actions.appendChild(blurBtn);
     }
 
     el.composerInlineMediaBar.append(info, actions);

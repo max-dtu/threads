@@ -190,15 +190,15 @@
         const openBtn = document.createElement('button');
         openBtn.type = 'button';
         openBtn.className = 'pending-chip-open';
-        openBtn.title = 'Tap to preview, edit, or blur';
-        openBtn.setAttribute('aria-label', `Preview, edit, or blur ${item.name}`);
+        openBtn.title = window.ThreadsDrawing ? 'Tap to edit or blur' : 'Tap to preview';
+        openBtn.setAttribute('aria-label', window.ThreadsDrawing ? `Edit or blur ${item.name}` : `Preview ${item.name}`);
         openBtn.append(thumbOrIcon, info);
         openBtn.addEventListener('click', () => {
-          openLightbox(item.previewUrl, item.name, {
-            editLabel: item.drawingData ? '✎ Edit' : '✎ Markup',
-            onEdit: window.ThreadsDrawing ? () => openPendingImageEditor(item) : null,
-            onBlur: window.ThreadsRedact ? () => openPendingImageBlur(item) : null,
-          });
+          if (window.ThreadsDrawing) {
+            openPendingImageEditor(item);
+          } else {
+            openLightbox(item.previewUrl, item.name);
+          }
         });
         chip.append(openBtn, removeBtn);
       } else {
