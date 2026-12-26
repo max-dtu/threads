@@ -6076,7 +6076,6 @@ a.btn {
   justify-content: space-between;
   gap: 8px;
   padding: 8px 10px;
-  border-bottom: 1px solid var(--border);
   background: var(--bg-input);
   flex-wrap: wrap;
 }
@@ -6134,36 +6133,8 @@ a.btn {
   color: #fff;
 }
 
-.md-embed-gate {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 20px 14px;
-  text-align: center;
-}
-
-.md-embed-note {
-  font-size: 0.76rem;
-  color: var(--text-muted);
-  max-width: 360px;
-  line-height: 1.4;
-}
-
-.md-embed-run-btn {
-  padding: 7px 14px;
-  border-radius: var(--radius-sm, 6px);
-  border: none;
-  background: var(--accent);
-  color: #fff;
-  font-size: 0.82rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.md-embed-run-btn:hover {
-  filter: brightness(1.06);
+.md-embed-body {
+  border-top: 1px solid var(--border);
 }
 
 .md-embed-frame {
@@ -6182,7 +6153,7 @@ a.btn {
 .md-embed-source {
   max-height: 380px;
   overflow: auto;
-  border-bottom: 1px solid var(--border);
+  border-top: 1px solid var(--border);
   background: var(--bg-app, var(--bg-input));
 }
 

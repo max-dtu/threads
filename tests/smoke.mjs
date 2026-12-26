@@ -275,23 +275,27 @@ try {
   const appCards = embedRoot.children.filter((c) => c.className === 'md-embed-card is-app');
   if (webCards.length !== 2) throw new Error(`Expected 2 valid web embed cards (rejecting javascript:), got ${webCards.length}`);
   if (appCards.length !== 1) throw new Error(`Expected 1 offline mini-app card, got ${appCards.length}`);
-  // Click-to-load/run: zero <iframe> before user clicks
+  // Click-to-load/run: zero <iframe> and hidden body before user clicks
   if (embedRoot.toString().includes('<iframe>')) throw new Error('Embed iframe loaded automatically before user click');
-  // Click Run on mini-app -> strict sandbox="allow-scripts" ONLY (NO allow-same-origin!)
+  // Click single header Run button on mini-app -> strict sandbox="allow-scripts" ONLY (NO allow-same-origin!)
+  const appHeadActions = appCards[0].children[0].children[1];
+  const appRunBtn = appHeadActions.children.find((b) => String(b.className || '').includes('md-embed-run-btn'));
   const appBody = appCards[0].children[2];
-  const appRunBtn = appBody.children[0].children[1];
+  if (!appRunBtn || !appBody.hidden) throw new Error('Mini-app header Run button missing or body not collapsed initially');
   appRunBtn.listeners.click();
   const appIframe = appBody.children[0];
-  if (!appIframe || appIframe.tag !== 'iframe') throw new Error('Mini-app iframe did not mount on Run click');
+  if (appBody.hidden || !appIframe || appIframe.tag !== 'iframe') throw new Error('Mini-app iframe did not mount on Run click');
   if (appIframe.attrs.sandbox !== 'allow-scripts' || appIframe.attrs.sandbox.includes('allow-same-origin')) {
     throw new Error(`Unsafe mini-app sandbox: ${appIframe.attrs.sandbox}`);
   }
-  // Click Load on web embed -> referrerpolicy="no-referrer"
+  // Click single header Load button on web embed -> referrerpolicy="no-referrer"
+  const webHeadActions = webCards[0].children[0].children[1];
+  const webLoadBtn = webHeadActions.children.find((b) => String(b.className || '').includes('md-embed-run-btn'));
   const webBody = webCards[0].children[1];
-  const webLoadBtn = webBody.children[0].children[1];
+  if (!webLoadBtn || !webBody.hidden) throw new Error('Web embed header Load button missing or body not collapsed initially');
   webLoadBtn.listeners.click();
   const webIframe = webBody.children[0];
-  if (!webIframe || webIframe.tag !== 'iframe' || webIframe.attrs.referrerpolicy !== 'no-referrer') {
+  if (webBody.hidden || !webIframe || webIframe.tag !== 'iframe' || webIframe.attrs.referrerpolicy !== 'no-referrer') {
     throw new Error('Website embed iframe missing no-referrer or failed to mount');
   }
 

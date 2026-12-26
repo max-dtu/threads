@@ -422,7 +422,7 @@
       const hostEl = document.createElement('div');
       hostEl.className = 'md-embed-host';
       hostEl.setAttribute('translate', 'no');
-      hostEl.textContent = parsed.host;
+      hostEl.textContent = `${parsed.host} · External site`;
       meta.append(titleEl, hostEl);
 
       const actions = document.createElement('div');
@@ -447,31 +447,18 @@
 
       const toggleBtn = document.createElement('button');
       toggleBtn.type = 'button';
-      toggleBtn.className = 'md-embed-btn is-primary';
+      toggleBtn.className = 'md-embed-btn is-primary md-embed-run-btn';
       toggleBtn.textContent = '▶ Load';
+      toggleBtn.title = 'External site — clicking Load connects to this site';
 
       actions.append(expandBtn, openLink, toggleBtn);
       head.append(meta, actions);
 
       const body = document.createElement('div');
       body.className = 'md-embed-body';
+      body.hidden = true;
 
       let loaded = false;
-      const renderGate = () => {
-        const gate = document.createElement('div');
-        gate.className = 'md-embed-gate';
-        const note = document.createElement('span');
-        note.className = 'md-embed-note';
-        note.textContent = `External site (${parsed.host}). Click to load — your IP will be visible to this site.`;
-        const loadBtn = document.createElement('button');
-        loadBtn.type = 'button';
-        loadBtn.className = 'md-embed-run-btn';
-        loadBtn.textContent = '▶ Load Embed';
-        loadBtn.addEventListener('click', () => setLoaded(true));
-        gate.append(note, loadBtn);
-        body.replaceChildren(gate);
-      };
-
       const setLoaded = (on) => {
         loaded = on;
         if (on) {
@@ -483,6 +470,7 @@
           iframe.setAttribute('referrerpolicy', 'no-referrer');
           iframe.setAttribute('loading', 'lazy');
           iframe.style.height = `${parsed.height}px`;
+          body.hidden = false;
           body.replaceChildren(iframe);
           toggleBtn.textContent = 'Close';
           expandBtn.hidden = false;
@@ -491,12 +479,12 @@
           expandBtn.textContent = 'Expand';
           expandBtn.hidden = true;
           toggleBtn.textContent = '▶ Load';
-          renderGate();
+          body.hidden = true;
+          body.replaceChildren();
         }
       };
 
       toggleBtn.addEventListener('click', () => setLoaded(!loaded));
-      renderGate();
       card.append(head, body);
       return card;
     };
@@ -515,7 +503,7 @@
       titleEl.textContent = `⚡ ${parsed.title}`;
       const hostEl = document.createElement('div');
       hostEl.className = 'md-embed-host';
-      hostEl.textContent = 'Offline Mini-App · Sandboxed';
+      hostEl.textContent = 'Offline · Strict sandbox';
       meta.append(titleEl, hostEl);
 
       const actions = document.createElement('div');
@@ -551,31 +539,18 @@
 
       const toggleBtn = document.createElement('button');
       toggleBtn.type = 'button';
-      toggleBtn.className = 'md-embed-btn is-primary';
+      toggleBtn.className = 'md-embed-btn is-primary md-embed-run-btn';
       toggleBtn.textContent = '▶ Run';
+      toggleBtn.title = 'Runs in a strict sandbox (no access to keys or messages)';
 
       actions.append(codeBtn, expandBtn, toggleBtn);
       head.append(meta, actions);
 
       const body = document.createElement('div');
       body.className = 'md-embed-body';
+      body.hidden = true;
 
       let running = false;
-      const renderGate = () => {
-        const gate = document.createElement('div');
-        gate.className = 'md-embed-gate';
-        const note = document.createElement('span');
-        note.className = 'md-embed-note';
-        note.textContent = 'Offline mini-app. Runs in a strict sandbox (no access to your keys or messages).';
-        const runBtn = document.createElement('button');
-        runBtn.type = 'button';
-        runBtn.className = 'md-embed-run-btn';
-        runBtn.textContent = '▶ Run Mini-App';
-        runBtn.addEventListener('click', () => setRunning(true));
-        gate.append(note, runBtn);
-        body.replaceChildren(gate);
-      };
-
       const setRunning = (on) => {
         running = on;
         if (on) {
@@ -588,6 +563,7 @@
           iframe.setAttribute('srcdoc', parsed.srcdoc);
           iframe.srcdoc = parsed.srcdoc;
           iframe.style.height = `${parsed.height}px`;
+          body.hidden = false;
           body.replaceChildren(iframe);
           toggleBtn.textContent = '■ Stop';
           expandBtn.hidden = false;
@@ -596,12 +572,12 @@
           expandBtn.textContent = 'Expand';
           expandBtn.hidden = true;
           toggleBtn.textContent = '▶ Run';
-          renderGate();
+          body.hidden = true;
+          body.replaceChildren();
         }
       };
 
       toggleBtn.addEventListener('click', () => setRunning(!running));
-      renderGate();
       card.append(head, sourceWrap, body);
       return card;
     };
