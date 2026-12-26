@@ -1445,6 +1445,20 @@ body:has(> #app) > .app {
   text-align: right;
 }
 
+.composer-help-pop .help-example {
+  margin: 4px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  overflow-x: auto;
+  user-select: all;
+  color: var(--text-primary);
+}
+
 .composer-tool-btn[aria-pressed="true"] {
   color: var(--accent);
   background: var(--accent-soft, rgba(16, 185, 129, 0.14));

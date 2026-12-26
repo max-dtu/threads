@@ -30,7 +30,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=threads" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="web/styles.css?v=349" />
+  <link rel="stylesheet" href="web/styles.css?v=350" />
 </head>
 
 <body>
@@ -777,12 +777,23 @@
                       <div class="help-row"><code>| A | B |</code><span>Table</span></div>
                       <div class="help-row"><code>$x^2$</code><span>Math ($$ ... $$ on its own line)</span></div>
                       <div class="help-row"><code>```mermaid</code><span>Diagram</span></div>
-                      <div class="help-row"><code>```embed</code><span>Embed website (or [embed](https://...))</span></div>
-                      <div class="help-row"><code>```app</code><span>Offline sandboxed HTML/JS mini-app</span></div>
                       <div class="help-row"><code>![image.png|1386x1090 (1.27:1)]()</code><span>Resize: change first
                           number only (keeps ratio)</span></div>
                       <div class="help-row"><code>[[Thread name]]</code><span>Link to another thread</span></div>
                       <div class="help-row"><code>#tag</code><span>Tag (click to filter)</span></div>
+                      <strong class="help-title">Embeds &amp; Mini-Apps</strong>
+                      <div class="help-row"><code>[embed:Title](https://...)</code><span>Quick website embed</span></div>
+                      <pre class="help-example">```embed
+url: https://example.com
+title: My Web App
+height: 400
+```</pre>
+                      <pre class="help-example">```app
+&lt;!-- title: Counter --&gt;
+&lt;!-- height: 220 --&gt;
+&lt;button id="b"&gt;0&lt;/button&gt;
+&lt;script&gt;b.onclick=()=>b.textContent++&lt;/script&gt;
+```</pre>
                       <strong class="help-title">For published pages</strong>
                       <div class="help-row"><code>Summary:</code><span>Shown in Summary view</span></div>
                       <div class="help-row"><code>Slide:</code><span>Teacher slide (hidden in Book)</span></div>
@@ -1669,7 +1680,7 @@
   <script src="web/split-editor.js?v=348"></script>
   <script src="web/publish-controller.js?v=348"></script>
   <script src="core/engine.js?v=347"></script>
-  <script src="web/app.js?v=349"></script>
+  <script src="web/app.js?v=350"></script>
 </body>
 
 </html>
