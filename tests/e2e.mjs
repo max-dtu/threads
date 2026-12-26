@@ -1076,6 +1076,28 @@ try {
   await alice.waitFor(`!document.getElementById('drawing-modal').hidden && document.getElementById('drawing-modal-title').textContent.includes('Edit Drawing')`, 5000, 'Edit Drawing modal opened from expanded composer bar');
   await alice.click('#drawing-insert-btn');
   await alice.waitFor(`document.getElementById('drawing-modal').hidden`, 5000, 'Edit Drawing modal saved');
+
+  // Expanded composer pasting an image inserts inline Markdown with dimensions (no top chip)
+  await alice.evalJs(`(async () => {
+    const c = document.createElement('canvas');
+    c.width = 240; c.height = 160;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#10b981'; ctx.fillRect(0, 0, 240, 160);
+    const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+    const f = new File([blob], 'pasted.png', { type: 'image/png' });
+    const ta = document.getElementById('message-input');
+    ta.value += '\\n';
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+    const ev = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(ev, 'clipboardData', {
+      value: { items: [{ kind: 'file', type: 'image/png', getAsFile: () => f }], files: [f] },
+    });
+    ta.dispatchEvent(ev);
+  })()`);
+  await alice.waitFor(`document.getElementById('message-input').value.includes('![pasted.png|240x160 (1.50:1)](media:')`, 5000, 'expanded composer pasted image as inline markdown with dimensions');
+  await alice.waitFor(`document.getElementById('pending-attachments').hidden`, 5000, 'no top chip clutter in expanded composer');
+  await alice.waitFor(`!document.getElementById('composer-inline-media-bar').hidden && document.querySelector('#composer-inline-media-bar .inline-media-edit-btn').textContent.includes('Markup') && Boolean(document.querySelector('#composer-inline-media-bar .inline-media-blur-btn'))`, 5000, 'expanded composer inline bar shows Markup and Blur for pasted photo');
+
   await alice.click('#send-btn');
   await alice.waitFor(`!document.getElementById('thread-view').classList.contains('composer-expanded')`, 5000, 'composer auto-collapsed after send');
   await alice.waitFor(`Boolean(document.querySelector('#messages-list .md-inline-media-wrap .attachment-edit-drawing-btn'))`, 5000, 'rendered inline drawing has Edit button');

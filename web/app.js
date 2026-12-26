@@ -7,7 +7,7 @@
     'https://threads-zk-relay.xthreads.workers.dev';
   const DEV_FEEDBACK_FALLBACK_FP = 'f715-8b0d-5ca2';
   const DEV_FEEDBACK_NAME = 'Threads Support';
-  const APP_BUILD_VERSION = 'v364';
+  const APP_BUILD_VERSION = 'v365';
   const isFeature = (name) =>
     !(window.ThreadsConfig && typeof window.ThreadsConfig.isFeatureEnabled === 'function')
       ? true
@@ -1704,6 +1704,74 @@
     el.composerInlineMediaBar.hidden = false;
   }
 
+  async function insertInlineImagesIntoComposer(imageFiles, { toastText } = {}) {
+    const thread = getActiveThread();
+    if (!thread) {
+      showToast('Select or create a thread first');
+      return;
+    }
+    if (!el.messageInput || !window.ThreadsMediaController) return;
+    const files = Array.from(imageFiles || []).filter(Boolean);
+    if (files.length === 0) return;
+    const mdTags = [];
+    for (const file of files) {
+      if (file.size > MAX_FILE_SIZE_BYTES) {
+        showToast(`"${file.name}" exceeds 50 MB limit`);
+        continue;
+      }
+      const item = window.ThreadsMediaController.addPendingInlineFile(file);
+      if (!item) continue;
+      let dimTag = '';
+      try {
+        const bmp = typeof createImageBitmap === 'function' ? await createImageBitmap(file) : null;
+        if (bmp && bmp.width && bmp.height) {
+          const w = bmp.width;
+          const h = bmp.height;
+          if (bmp.close) bmp.close();
+          const ratio = (w / h).toFixed(2).replace(/\.00$/, '');
+          dimTag = `|${w}x${h} (${ratio}:1)`;
+        }
+      } catch {
+        // ignore if image dimensions cannot be read
+      }
+      const safeName = (item.name || 'image.png').replace(/[\[\]]/g, '');
+      mdTags.push(`![${safeName}${dimTag}](media:${item.id})`);
+    }
+    if (mdTags.length === 0) return;
+    const cur = el.messageInput.value || '';
+    const selStart = typeof el.messageInput.selectionStart === 'number' ? el.messageInput.selectionStart : cur.length;
+    const selEnd = typeof el.messageInput.selectionEnd === 'number' ? el.messageInput.selectionEnd : cur.length;
+    const insertText = mdTags.join('\n');
+    el.messageInput.value = `${cur.slice(0, selStart)}${insertText}${cur.slice(selEnd)}`;
+    const nextPos = selStart + insertText.length;
+    el.messageInput.setSelectionRange(nextPos, nextPos);
+    resizeComposer();
+    updateSendButton();
+    saveComposerDraft();
+    renderComposerPreview();
+    updateComposerInlineMediaBar();
+    showToast(toastText || '✓ Image inserted as Markdown');
+    requestAnimationFrame(() => el.messageInput.focus());
+  }
+
+  async function handleComposerFiles(fileList, { toastText } = {}) {
+    const files = Array.from(fileList || []).filter(Boolean);
+    if (files.length === 0) return;
+    if (!isComposerExpanded()) {
+      addPendingFiles(files);
+      return;
+    }
+    const { classifyFile } = window.ThreadsDomain;
+    const imageFiles = [];
+    const otherFiles = [];
+    for (const file of files) {
+      if (classifyFile(file) === 'image') imageFiles.push(file);
+      else otherFiles.push(file);
+    }
+    if (otherFiles.length > 0) addPendingFiles(otherFiles);
+    if (imageFiles.length > 0) await insertInlineImagesIntoComposer(imageFiles, { toastText });
+  }
+
   function openComposerDrawing() {
     if (!window.ThreadsDrawing) return;
     if (!isComposerExpanded() || !el.messageInput) {
@@ -2752,6 +2820,28 @@
       }
       const msg = thread.messages.find((m) => m.id === editingMessageId);
       if (msg) {
+        const inlinePending = window.ThreadsMediaController
+          ? window.ThreadsMediaController.getPendingAttachments().filter(
+              (item) => item && item.inline && text.includes(`(media:${item.id})`)
+            )
+          : [];
+        if (inlinePending.length > 0) {
+          if (!Array.isArray(msg.attachments)) msg.attachments = [];
+          for (const item of inlinePending) {
+            const meta = {
+              id: item.id,
+              name: item.name,
+              mime: item.mime,
+              size: item.size,
+              kind: item.kind,
+              inline: true,
+              ...(item.drawingData ? { drawingData: item.drawingData } : {}),
+            };
+            await window.ThreadsStorage.saveMedia(meta, item.file);
+            msg.attachments.push(meta);
+          }
+          clearPendingAttachments();
+        }
         msg.text = text;
         msg.editedAt = Date.now();
         await persistState();
@@ -5320,13 +5410,13 @@
     // Attachments & Voice
     el.attachBtn.addEventListener('click', () => el.attachFileInput.click());
     el.attachFileInput.addEventListener('change', (e) => {
-      addPendingFiles(e.target.files);
+      handleComposerFiles(e.target.files);
       e.target.value = '';
     });
     if (el.cameraBtn && el.cameraFileInput) {
       el.cameraBtn.addEventListener('click', () => el.cameraFileInput.click());
       el.cameraFileInput.addEventListener('change', (e) => {
-        addPendingFiles(e.target.files);
+        handleComposerFiles(e.target.files);
         e.target.value = '';
       });
     }
@@ -5341,10 +5431,18 @@
     }
 
     el.messageInput.addEventListener('paste', (e) => {
-      const items = e.clipboardData && e.clipboardData.files;
-      if (items && items.length > 0) {
+      const cd = e.clipboardData;
+      if (!cd) return;
+      const itemFiles = cd.items
+        ? Array.from(cd.items)
+            .filter((it) => it && it.kind === 'file')
+            .map((it) => it.getAsFile())
+            .filter(Boolean)
+        : [];
+      const pastedFiles = itemFiles.length > 0 ? itemFiles : (cd.files ? Array.from(cd.files).filter(Boolean) : []);
+      if (pastedFiles.length > 0) {
         e.preventDefault();
-        addPendingFiles(items);
+        handleComposerFiles(pastedFiles, { toastText: '✓ Pasted as Markdown' });
       }
     });
 
@@ -5375,7 +5473,7 @@
       dragDepth = 0;
       el.dropOverlay.hidden = true;
       if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-        addPendingFiles(e.dataTransfer.files);
+        handleComposerFiles(e.dataTransfer.files);
       }
     });
 
