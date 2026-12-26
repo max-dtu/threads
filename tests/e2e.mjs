@@ -1153,6 +1153,19 @@ try {
   await alice.click('#messages-list .md-media-txt-toggle');
   await alice.waitFor(`Boolean(document.querySelector('#messages-list .md-media-txt-preview:not([hidden])')) && document.querySelector('#messages-list .md-media-txt-preview').textContent.includes('4242')`, 5000, 'inline txt preview loads file contents');
 
+  // /code slash command -> Jupyter-style runnable JS cell -> Run -> Clear
+  await alice.fill('#message-input', '/code');
+  await alice.evalJs(`document.getElementById('message-input').dispatchEvent(new Event('input', { bubbles: true }))`);
+  await alice.waitFor(`!document.getElementById('slash-menu').hidden && document.getElementById('slash-menu').innerText.includes('/code')`, 5000, 'slash menu /code');
+  await alice.evalJs(`document.getElementById('message-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`);
+  await alice.waitFor(`document.getElementById('message-input').value.includes('\`\`\`js')`, 5000, '/code inserted js cell');
+  await alice.click('#send-btn');
+  await alice.waitFor(`Boolean(document.querySelector('#messages-list .md-code-run-btn'))`, 5000, 'rendered runnable JS code cell');
+  await alice.click('#messages-list .md-code-run-btn');
+  await alice.waitFor(`Boolean(document.querySelector('#messages-list .md-code-output:not([hidden])')) && document.querySelector('#messages-list .md-code-output').textContent.includes('Sum: 20') && document.querySelector('#messages-list .md-code-output').textContent.includes('Out: 5')`, 6000, 'JS code cell inline output');
+  await alice.click('#messages-list .md-code-clear-btn');
+  await alice.waitFor(`document.querySelector('#messages-list .md-code-output').hidden`, 3000, 'JS code cell output cleared');
+
   // 13b. Open Whiteboard via /draw, use Arrow + Text tools, send, and re-edit posted drawing
   await alice.fill('#message-input', '/draw');
   await alice.evalJs(`document.getElementById('message-input').dispatchEvent(new Event('input', { bubbles: true }))`);

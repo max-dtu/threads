@@ -327,7 +327,17 @@ try {
     throw new Error('Inline TXT preview toggle missing');
   }
 
-  ok('ThreadsUI.renderMarkdown (MD, TeX MathML, Quiz, Embeds, Mini-Apps, Inline Media, XSS) OK');
+  // Test Jupyter-style runnable JS code cell (no auto-run iframe)
+  const codeRoot = mkNode('div');
+  renderMarkdown(codeRoot, '```js\n2 + 3\n```');
+  const codeNodes = walkNodes(codeRoot);
+  if (!codeNodes.some((n) => String(n.className || '').includes('md-code-cell'))) throw new Error('Code cell missing');
+  if (!codeNodes.some((n) => String(n.className || '').includes('md-code-run-btn'))) throw new Error('Code cell Run button missing');
+  const codeOut = codeNodes.find((n) => String(n.className || '').includes('md-code-output'));
+  if (!codeOut || !codeOut.hidden) throw new Error('Code cell output should start hidden');
+  if (codeNodes.some((n) => n.tag === 'iframe')) throw new Error('Code cell must not auto-mount iframe before Run click');
+
+  ok('ThreadsUI.renderMarkdown (MD, TeX MathML, Quiz, Embeds, Mini-Apps, Inline Media, Code Cells, XSS) OK');
 } catch (err) {
   fail(`renderMarkdown unit check failed: ${err.message}`);
 }
@@ -873,6 +883,10 @@ try {
   if (D.formatInlineMediaMarkdown('photo.png', 'id1', { mediaType: 'image', dimTag: '|100x50 (2:1)' }) !== '![photo.png|100x50 (2:1)](media:id1)') throw new Error('formatInlineMediaMarkdown image failed');
   if (D.formatInlineMediaMarkdown('clip.mp4', 'id2', { mediaType: 'video' }) !== '![clip.mp4](media:id2)') throw new Error('formatInlineMediaMarkdown video failed');
   if (D.formatInlineMediaMarkdown('spec.pdf', 'id3', { mediaType: 'pdf' }) !== '[spec.pdf](media:id3)') throw new Error('formatInlineMediaMarkdown pdf failed');
+  const codeSrc = D.buildCodeCellSrcdoc('console.log("</script>")', 'run-1');
+  if (!codeSrc.includes("default-src 'none'") || !codeSrc.includes('\\u003c/script') || !codeSrc.includes('run-1')) {
+    throw new Error('buildCodeCellSrcdoc CSP or escaping failed');
+  }
 
   ok('ThreadsDomain headless logic checks OK (zero DOM required)');
 } catch (err) {

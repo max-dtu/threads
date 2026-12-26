@@ -1340,6 +1340,77 @@
     return `[${safeName}](media:${mediaId})`;
   }
 
+  function buildCodeCellSrcdoc(code, runId) {
+    const safeCode = JSON.stringify(String(code || ''))
+      .replace(/</g, '\\u003c')
+      .replace(/>/g, '\\u003e')
+      .replace(/\u2028/g, '\\u2028')
+      .replace(/\u2029/g, '\\u2029');
+    const safeRunId = JSON.stringify(String(runId || ''))
+      .replace(/</g, '\\u003c')
+      .replace(/>/g, '\\u003e');
+    return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval';"></head><body><script>(function(){
+  const RUN_ID = ${safeRunId};
+  const CODE = ${safeCode};
+  const logs = [];
+  const MAX_LOGS = 200;
+  function fmt(v) {
+    if (typeof v === 'string') return v;
+    if (v === undefined) return 'undefined';
+    if (v === null) return 'null';
+    if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'bigint' || typeof v === 'symbol') return String(v);
+    if (typeof v === 'function') return '[Function' + (v.name ? ': ' + v.name : '') + ']';
+    if (v instanceof Error) return (v.name || 'Error') + ': ' + (v.message || '');
+    try {
+      const seen = new WeakSet();
+      const s = JSON.stringify(v, function(k, val) {
+        if (typeof val === 'bigint') return val.toString() + 'n';
+        if (typeof val === 'object' && val !== null) {
+          if (seen.has(val)) return '[Circular]';
+          seen.add(val);
+        }
+        return val;
+      }, 2);
+      if (typeof s === 'string') return s.length > 4000 ? s.slice(0, 4000) + '…' : s;
+    } catch {}
+    try { return String(v); } catch { return '[Unprintable]'; }
+  }
+  function pushLog(level, args) {
+    if (logs.length >= MAX_LOGS) return;
+    logs.push({ level, text: Array.prototype.map.call(args, fmt).join(' ') });
+  }
+  console.log = function() { pushLog('log', arguments); };
+  console.info = function() { pushLog('log', arguments); };
+  console.warn = function() { pushLog('warn', arguments); };
+  console.error = function() { pushLog('error', arguments); };
+  console.table = function(data) { pushLog('log', [data]); };
+  const t0 = Date.now();
+  function send(payload) {
+    parent.postMessage(Object.assign({ __threadsCodeRun: RUN_ID, logs, ms: Date.now() - t0 }, payload), '*');
+  }
+  (async function() {
+    try {
+      let res;
+      try {
+        res = (0, eval)(CODE);
+      } catch (err) {
+        if (err && err.name === 'SyntaxError' && /\\bawait\\b/.test(CODE)) {
+          const AsyncFn = Object.getPrototypeOf(async function(){}).constructor;
+          res = await (new AsyncFn(CODE))();
+        } else {
+          throw err;
+        }
+      }
+      if (res && typeof res.then === 'function') res = await res;
+      const hasResult = res !== undefined;
+      send({ status: 'ok', hasResult, result: hasResult ? fmt(res) : '' });
+    } catch (err) {
+      send({ status: 'error', hasResult: false, result: '', error: fmt(err) });
+    }
+  })();
+})();<\\/script></body></html>`.replace('<\\/script>', '</script>');
+  }
+
   function extractMediaIdAtCursor(text, cursorPos) {
     const str = String(text || '');
     if (!str) return null;
@@ -1424,6 +1495,7 @@
     normalizeEmbedUrl,
     parseEmbedBlock,
     parseMiniAppBlock,
+    buildCodeCellSrcdoc,
     classifyMediaByNameOrMime,
     formatInlineMediaMarkdown,
     extractMediaIdAtCursor,

@@ -6828,3 +6828,123 @@ body.embed-fullscreen-open {
 .md-media-txt-preview[hidden] {
   display: none;
 }
+
+/* Jupyter-Style Runnable JS Code Cells */
+.md-code-cell {
+  margin: 8px 0;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  overflow: hidden;
+}
+
+.md-code-cell-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-surface, var(--bg-panel));
+}
+
+.md-code-lang {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.md-code-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.md-code-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.md-code-btn[hidden] {
+  display: none;
+}
+
+.md-code-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.md-code-btn.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.md-code-btn.is-primary:hover {
+  filter: brightness(1.06);
+  color: #fff;
+}
+
+.md-code-cell > pre {
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  padding: 10px 12px;
+}
+
+.md-code-output {
+  border-top: 1px solid var(--border);
+  padding: 8px 12px;
+  background: var(--bg-surface, var(--bg-panel));
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.md-code-output[hidden] {
+  display: none;
+}
+
+.md-code-out-line {
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text-primary);
+}
+
+.md-code-out-line.is-warn {
+  color: #d97706;
+}
+
+.md-code-out-line.is-err,
+.md-code-out-err {
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--danger, #ef4444);
+}
+
+.md-code-out-result {
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.md-code-out-meta {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}

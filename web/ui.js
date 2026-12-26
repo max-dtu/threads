@@ -768,6 +768,170 @@
       return card;
     };
 
+    const buildCodeCell = (codeText, lang) => {
+      const cell = document.createElement('div');
+      cell.className = 'md-code-cell';
+
+      const head = document.createElement('div');
+      head.className = 'md-code-cell-head';
+
+      const langBadge = document.createElement('span');
+      langBadge.className = 'md-code-lang';
+      langBadge.textContent = lang === 'javascript' ? 'JS' : (lang || 'JS').toUpperCase();
+
+      const actions = document.createElement('div');
+      actions.className = 'md-code-actions';
+
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'md-code-btn';
+      copyBtn.textContent = 'Copy';
+      copyBtn.addEventListener('click', () => {
+        if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(codeText).then(() => {
+            copyBtn.textContent = 'Copied';
+            setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1400);
+          }).catch(() => {});
+        }
+      });
+
+      const clearBtn = document.createElement('button');
+      clearBtn.type = 'button';
+      clearBtn.className = 'md-code-btn md-code-clear-btn';
+      clearBtn.textContent = 'Clear';
+      clearBtn.hidden = true;
+
+      const runBtn = document.createElement('button');
+      runBtn.type = 'button';
+      runBtn.className = 'md-code-btn is-primary md-code-run-btn';
+      runBtn.textContent = '▶ Run';
+      runBtn.title = 'Runs offline in a strict sandbox (no access to keys, messages, or network)';
+
+      actions.append(copyBtn, clearBtn, runBtn);
+      head.append(langBadge, actions);
+
+      const code = document.createElement('code');
+      code.textContent = codeText;
+      const pre = document.createElement('pre');
+      pre.appendChild(code);
+
+      const outputEl = document.createElement('div');
+      outputEl.className = 'md-code-output';
+      outputEl.hidden = true;
+
+      const runnerHost = document.createElement('div');
+      runnerHost.className = 'md-code-runner-host';
+      runnerHost.hidden = true;
+
+      let activeCleanup = null;
+      const stopRun = (stoppedMsg) => {
+        if (activeCleanup) {
+          const fn = activeCleanup;
+          activeCleanup = null;
+          fn();
+        }
+        runBtn.textContent = '▶ Run';
+        if (stoppedMsg) {
+          outputEl.replaceChildren();
+          const line = document.createElement('div');
+          line.className = 'md-code-out-err';
+          line.textContent = stoppedMsg;
+          outputEl.appendChild(line);
+          outputEl.hidden = false;
+          clearBtn.hidden = false;
+        }
+      };
+
+      clearBtn.addEventListener('click', () => {
+        stopRun('');
+        outputEl.replaceChildren();
+        outputEl.hidden = true;
+        clearBtn.hidden = true;
+      });
+
+      runBtn.addEventListener('click', () => {
+        if (activeCleanup) {
+          stopRun('Stopped');
+          return;
+        }
+        if (typeof window === 'undefined' || typeof document === 'undefined') return;
+        const runId = `code-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        const srcdoc =
+          window.ThreadsDomain && window.ThreadsDomain.buildCodeCellSrcdoc
+            ? window.ThreadsDomain.buildCodeCellSrcdoc(codeText, runId)
+            : '';
+        if (!srcdoc) return;
+
+        const iframe = document.createElement('iframe');
+        iframe.title = 'Code cell sandbox';
+        // STRICT sandbox: allow-scripts ONLY (no allow-same-origin, CSP blocks network!)
+        iframe.setAttribute('sandbox', 'allow-scripts');
+        iframe.setAttribute('referrerpolicy', 'no-referrer');
+        iframe.setAttribute('srcdoc', srcdoc);
+        iframe.srcdoc = srcdoc;
+        iframe.hidden = true;
+
+        const onMsg = (ev) => {
+          if (ev.source !== iframe.contentWindow) return;
+          const d = ev.data;
+          if (!d || d.__threadsCodeRun !== runId) return;
+          stopRun('');
+          outputEl.replaceChildren();
+          const logs = Array.isArray(d.logs) ? d.logs : [];
+          for (const entry of logs) {
+            const line = document.createElement('div');
+            line.className =
+              entry.level === 'error'
+                ? 'md-code-out-line is-err'
+                : entry.level === 'warn'
+                  ? 'md-code-out-line is-warn'
+                  : 'md-code-out-line';
+            line.textContent = String(entry.text ?? '');
+            outputEl.appendChild(line);
+          }
+          if (d.status === 'error') {
+            const errEl = document.createElement('div');
+            errEl.className = 'md-code-out-err';
+            errEl.textContent = String(d.error || 'Runtime error');
+            outputEl.appendChild(errEl);
+          } else if (d.hasResult) {
+            const resEl = document.createElement('div');
+            resEl.className = 'md-code-out-result';
+            resEl.textContent = `Out: ${String(d.result ?? '')}`;
+            outputEl.appendChild(resEl);
+          } else if (logs.length === 0) {
+            const emptyEl = document.createElement('div');
+            emptyEl.className = 'md-code-out-meta';
+            emptyEl.textContent = '(no output)';
+            outputEl.appendChild(emptyEl);
+          }
+          const metaEl = document.createElement('div');
+          metaEl.className = 'md-code-out-meta';
+          metaEl.textContent = `Done in ${Number(d.ms) || 0} ms`;
+          outputEl.appendChild(metaEl);
+          outputEl.hidden = false;
+          clearBtn.hidden = false;
+        };
+
+        const timer = setTimeout(() => {
+          stopRun('Error: Execution timed out (4s limit)');
+        }, 4000);
+
+        activeCleanup = () => {
+          clearTimeout(timer);
+          window.removeEventListener('message', onMsg);
+          runnerHost.replaceChildren();
+        };
+
+        window.addEventListener('message', onMsg);
+        runnerHost.replaceChildren(iframe);
+        runBtn.textContent = '■ Stop';
+      });
+
+      cell.append(head, pre, outputEl, runnerHost);
+      return cell;
+    };
+
     const normalized = String(text || '')
       .replace(/\r\n?/g, '\n')
       .replace(/\\\\([\[\]()])/g, '\\$1');
@@ -804,6 +968,8 @@
                   source: codeText,
                 };
           container.appendChild(buildMiniAppCard(parsedApp));
+        } else if (lang === 'js' || lang === 'javascript' || lang === 'run') {
+          container.appendChild(buildCodeCell(codeText, lang));
         } else if (lang === 'mermaid') {
           const wrap = document.createElement('div');
           wrap.className = 'md-mermaid';
