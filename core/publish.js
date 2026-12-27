@@ -380,7 +380,45 @@ audio{width:100%;min-width:220px;height:36px}
 .entry-badge.dec{background:rgba(99,102,241,.16);color:#4f46e5}
 .bubble.decision{border:1.5px solid #6366f1}
 @media(prefers-color-scheme:dark){.entry-badge.in{color:#34d399}.entry-badge.out{color:#f87171}.entry-badge.dec{color:#a5b4fc}}
-@media print{.topbar,.tabs,.search-bar,.lb{display:none!important}body{background:#fff;color:#111}.wrap{max-width:100%;padding:0}.bubble,.hero,.vbar,.ledger-bar{box-shadow:none;break-inside:avoid}}
+.md-embed-card{margin:10px 0;border-radius:12px;border:1px solid var(--border);background:var(--bg);overflow:hidden}
+.md-embed-card.is-expanded{position:fixed;inset:0;z-index:9999;margin:0;border-radius:0;display:flex;flex-direction:column;background:var(--surface)}
+.md-embed-card.is-expanded .md-embed-body,.md-embed-card.is-expanded .md-embed-frame{flex:1;height:100%!important}
+.md-embed-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-bottom:1px solid var(--border);background:var(--surface);flex-wrap:wrap}
+.md-embed-meta{min-width:0;flex:1}.md-embed-title{font-size:.86rem;font-weight:700;color:var(--text)}.md-embed-host{font-size:.72rem;color:var(--muted)}
+.md-embed-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.md-embed-btn{display:inline-flex;align-items:center;height:26px;padding:0 9px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:.74rem;font-weight:600;text-decoration:none;cursor:pointer}
+.md-embed-btn.is-primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.md-embed-frame{display:block;width:100%;border:0;background:#fff}
+.md-embed-source{padding:8px 12px;border-bottom:1px solid var(--border);background:var(--bg);overflow:auto;max-height:240px}
+.md-embed-source pre{margin:0;font-size:.76rem}
+.md-code-cell{margin:10px 0;border-radius:10px;border:1px solid var(--border);background:var(--bg);overflow:hidden}
+.md-code-cell-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 10px;border-bottom:1px solid var(--border);background:var(--surface)}
+.md-code-lang{font-size:.68rem;font-weight:700;letter-spacing:.05em;color:var(--muted)}
+.md-code-actions{display:flex;align-items:center;gap:5px}
+.md-code-btn{display:inline-flex;align-items:center;height:24px;padding:0 8px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--text);font-size:.72rem;font-weight:600;cursor:pointer}
+.md-code-btn.is-primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.md-code-cell>pre{margin:0;border:0;border-radius:0;background:transparent;padding:10px 12px}
+.md-code-output{border-top:1px solid var(--border);padding:8px 12px;background:var(--surface);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.78rem;line-height:1.45;display:flex;flex-direction:column;gap:3px}
+.md-code-out-line{white-space:pre-wrap;word-break:break-word;color:var(--text)}.md-code-out-line.is-warn{color:#d97706}
+.md-code-out-line.is-err,.md-code-out-err{white-space:pre-wrap;word-break:break-word;color:#dc2626}
+.md-code-out-result{white-space:pre-wrap;word-break:break-word;color:var(--accent);font-weight:600}.md-code-out-meta{font-size:.68rem;color:var(--muted);margin-top:2px}
+.md-media-block{display:block;margin:8px 0;max-width:100%}
+.md-media-video{display:block;width:100%;max-width:560px;max-height:360px;border-radius:10px;background:#000}
+.md-media-audio-wrap,.md-media-file-card{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-radius:10px;background:var(--bg);border:1px solid var(--border);max-width:520px}
+.md-media-audio-label{font-size:.78rem;font-weight:600;color:var(--text)}.md-media-audio{width:100%;height:36px}
+.md-media-file-row{display:flex;align-items:center;gap:8px;min-width:0}
+.md-media-badge{display:inline-flex;align-items:center;padding:2px 6px;border-radius:6px;background:rgba(16,185,129,.14);color:var(--accent);font-size:.68rem;font-weight:700;flex-shrink:0}
+.md-media-file-name{flex:1;min-width:0;font-size:.82rem;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.md-media-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.md-media-btn{display:inline-flex;align-items:center;height:26px;padding:0 9px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:.74rem;font-weight:600;text-decoration:none;cursor:pointer}
+.md-media-txt-preview{margin:0;padding:8px 10px;max-height:240px;overflow:auto;border-radius:8px;background:var(--surface);border:1px solid var(--border);font-size:.76rem;white-space:pre-wrap;word-break:break-word;color:var(--text)}
+.md-link-card{display:flex;align-items:center;gap:10px;margin:6px 0;padding:9px 12px;max-width:440px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);text-decoration:none}
+.md-link-card:hover{border-color:var(--accent)}.md-link-card-icon{font-size:1.05rem;flex-shrink:0}
+.md-link-card-body{display:flex;flex-direction:column;min-width:0;flex:1;gap:2px}
+.md-link-card-title{font-size:.84rem;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.md-link-card-sub{font-size:.72rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.md-link-card-open{font-size:.74rem;font-weight:600;color:var(--accent);flex-shrink:0}
+@media print{.topbar,.tabs,.search-bar,.lb,.md-code-actions,.md-embed-actions{display:none!important}body{background:#fff;color:#111}.wrap{max-width:100%;padding:0}.bubble,.hero,.vbar,.ledger-bar{box-shadow:none;break-inside:avoid}}
 `;
 
   function formatContactHtml(contactInfo) {
@@ -582,7 +620,7 @@ ${
         repoUrl
           ? ` · <a href="${escapeHtml(repoUrl)}" target="_blank" rel="noopener noreferrer">Source code</a>`
           : ''
-      }</span></footer></div>`
+      } · <a href="https://max-dtu.github.io/threads/" target="_blank" rel="noopener noreferrer">Made with Threads</a></span></footer></div>`
     : ''
 }
 <div id="lb" class="lb" hidden><img id="lb-img" alt="" /></div>
@@ -590,8 +628,31 @@ ${
 const DATA = ${safeEmbedJson(embeddedData)};
 const SHOW_BACK = ${showBackLink ? 'true' : 'false'};
 const WIKI_MAP = ${safeEmbedJson(wikiMap)};
-${window.ThreadsUI && window.ThreadsUI.renderMarkdown ? window.ThreadsUI.renderMarkdown.toString() : 'function renderMarkdown(c,t){c.textContent=t;}'}
-${window.ThreadsUI && window.ThreadsUI.exportLedgerCsv ? window.ThreadsUI.exportLedgerCsv.toString() : 'function exportLedgerCsv(){}'}
+${(() => {
+  const safeFn = (fn) => (fn ? fn.toString().replace(/<\/script>/gi, '<\\/script>') : '');
+  const D = (typeof window !== 'undefined' && window.ThreadsDomain) || {};
+  const parts = [];
+  if (D.normalizeEmbedUrl) parts.push(safeFn(D.normalizeEmbedUrl));
+  if (D.parseEmbedBlock) parts.push(safeFn(D.parseEmbedBlock));
+  if (D.classifyBareLink) parts.push(safeFn(D.classifyBareLink));
+  if (D.parseMiniAppBlock) parts.push(safeFn(D.parseMiniAppBlock));
+  if (D.buildCodeCellSrcdoc) parts.push(safeFn(D.buildCodeCellSrcdoc));
+  if (D.classifyMediaByNameOrMime) parts.push(safeFn(D.classifyMediaByNameOrMime));
+  const exportsList = [
+    D.normalizeEmbedUrl && 'normalizeEmbedUrl',
+    D.parseEmbedBlock && 'parseEmbedBlock',
+    D.classifyBareLink && 'classifyBareLink',
+    D.parseMiniAppBlock && 'parseMiniAppBlock',
+    D.buildCodeCellSrcdoc && 'buildCodeCellSrcdoc',
+    D.classifyMediaByNameOrMime && 'classifyMediaByNameOrMime',
+  ].filter(Boolean);
+  if (exportsList.length > 0) {
+    parts.push(`window.ThreadsDomain={${exportsList.join(',')}};`);
+  }
+  return parts.join('\n');
+})()}
+${window.ThreadsUI && window.ThreadsUI.renderMarkdown ? window.ThreadsUI.renderMarkdown.toString().replace(/<\/script>/gi, '<\\/script>') : 'function renderMarkdown(c,t){c.textContent=t;}'}
+${window.ThreadsUI && window.ThreadsUI.exportLedgerCsv ? window.ThreadsUI.exportLedgerCsv.toString().replace(/<\/script>/gi, '<\\/script>') : 'function exportLedgerCsv(){}'}
 function b64ToBytes(b){const s=atob(b),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u;}
 async function decryptPayload(pass){
   const km=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),{name:'PBKDF2'},false,['deriveKey']);
@@ -637,6 +698,7 @@ async function verifyChainClient(b){
 
 function renderBundle(b){
   window.__threadsResolveMedia=(id)=>dataUri(b.media,id);
+  window.__threadsResolveMediaBlob=(id)=>{const m=b.media&&b.media[id];if(!m)return null;return new Blob([b64ToBytes(m.base64)],{type:m.mime||'application/octet-stream'});};
   document.title=b.title;
   const root=document.getElementById('reader');root.hidden=false;root.innerHTML='';
   let viewMode='book',slideIdx=0,sumMode='author',slideMode='author';

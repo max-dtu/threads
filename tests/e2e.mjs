@@ -1184,6 +1184,21 @@ try {
   await alice.click('#messages-list .md-code-clear-btn');
   await alice.waitFor(`document.querySelector('#messages-list .md-code-output').hidden`, 3000, 'JS code cell output cleared');
 
+  // Share (.html) standalone export bundles v1.1.x helpers, styles & attribution
+  const htmlExportOk = await alice.evalJs(`(async () => {
+    const html = await window.ThreadsPublish.generateOfflineHtml({
+      id: 'exp-1', title: 'Test Export', color: '#10b981', verifiable: false,
+      createdAt: Date.now(), updatedAt: Date.now(),
+      messages: [{ id: 'm1', text: '\`\`\`js\\n1+1\\n\`\`\`\\n\\nhttps://tafsir.app', createdAt: Date.now(), attachments: [] }],
+    }, { passphrase: null });
+    return html.includes('buildCodeCellSrcdoc') &&
+      html.includes('__threadsResolveMediaBlob') &&
+      html.includes('.md-code-cell') &&
+      html.includes('.md-link-card') &&
+      html.includes('Made with Threads');
+  })()`);
+  if (!htmlExportOk) fail('generateOfflineHtml missing v1.1.x helpers/styles/attribution');
+
   // 13b. Open Whiteboard via /draw, use Arrow + Text tools, send, and re-edit posted drawing
   await alice.fill('#message-input', '/draw');
   await alice.evalJs(`document.getElementById('message-input').dispatchEvent(new Event('input', { bubbles: true }))`);
