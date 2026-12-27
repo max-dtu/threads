@@ -17,6 +17,7 @@
     { id: 'checklist', label: '/checklist', icon: '☑', desc: 'Checkable task list' },
     { id: 'math', label: '/math', icon: '∑', desc: 'TeX equation block ($$ ... $$)' },
     { id: 'poll', label: '/poll', icon: '🗳', desc: 'Signed group vote poll', verifiableOnly: true },
+    { id: 'checkin', label: '/checkin', icon: '📋', desc: 'Attendance check-in poll (exportable CSV)', verifiableOnly: true },
     { id: 'ledger', label: '/ledger', icon: '💰', desc: 'Signed Ledger +/- entry', verifiableOnly: true },
     { id: 'decision', label: '/decision', icon: '✓', desc: 'Signed Agreement / Decision', verifiableOnly: true },
   ];

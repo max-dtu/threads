@@ -11,6 +11,7 @@
     qrCards: true,
     slashMenu: true,
     templates: true,
+    classroom: true,
   };
 
   function isFeatureEnabled(name) {

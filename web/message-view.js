@@ -327,6 +327,24 @@
       });
       metaRow.appendChild(qBtn);
     }
+    if (actions.onProjectPoll) {
+      const projBtn = document.createElement('button');
+      projBtn.type = 'button';
+      projBtn.className = 'vote-quorum-btn vote-project-btn';
+      projBtn.textContent = '📺 Project';
+      projBtn.title = 'Open full-screen lecture hall poll view with QR code';
+      projBtn.addEventListener('click', () => actions.onProjectPoll(thread, msg));
+      metaRow.appendChild(projBtn);
+    }
+    if (actions.onExportPollCsv && vs.total > 0) {
+      const csvBtn = document.createElement('button');
+      csvBtn.type = 'button';
+      csvBtn.className = 'vote-quorum-btn vote-csv-btn';
+      csvBtn.textContent = '↓ CSV';
+      csvBtn.title = 'Export votes / attendance as CSV';
+      csvBtn.addEventListener('click', () => actions.onExportPollCsv(thread, msg));
+      metaRow.appendChild(csvBtn);
+    }
     if (metaRow.childNodes.length > 0) votePanel.appendChild(metaRow);
 
     if (vs.total > 0) {

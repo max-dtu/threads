@@ -417,6 +417,16 @@
       anchors: Array.from(anchorMap.values()),
     };
 
+    const incomingAvatarTs = Number(incoming.avatarUpdatedAt) || 0;
+    const existingAvatarTs = Number(existing.avatarUpdatedAt) || 0;
+    if (incomingAvatarTs > existingAvatarTs) {
+      merged.avatarUpdatedAt = incomingAvatarTs;
+      if (incoming.avatar) merged.avatar = incoming.avatar;
+      else delete merged.avatar;
+      if (incoming.avatarColor) merged.avatarColor = incoming.avatarColor;
+      else delete merged.avatarColor;
+    }
+
     return { action: 'merge', thread: merged, verification, addedCount };
   }
 

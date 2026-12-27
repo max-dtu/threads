@@ -42,6 +42,7 @@ const JS_FILES = [
   'web/discover-modal.js',
   'web/ephemeral-controller.js',
   'web/broadcast-controller.js',
+  'web/classroom-controller.js',
   'web/app.js',
   'web/directory.js',
   'web/intros.js',
@@ -917,6 +918,63 @@ try {
   if (!codeSrc.includes("default-src 'none'") || !codeSrc.includes('\\u003c/script') || !codeSrc.includes('run-1')) {
     throw new Error('buildCodeCellSrcdoc CSP or escaping failed');
   }
+  const csvOut = D.buildPollResultsCsv('CS 101, Fall', 'Are you "here"?', {
+    voters: [{ name: 'Alice, A', fingerprint: 'aaaa-bbbb-cccc', choice: 'Present', votedAt: 1700000000000, nodeHash: 'hash1' }],
+    counts: [{ label: 'Present', count: 1, pct: 100 }],
+  });
+  if (!csvOut.includes('"CS 101, Fall"') || !csvOut.includes('"Are you ""here""?"') || !csvOut.includes('Present,1,100%')) {
+    throw new Error(`buildPollResultsCsv escaping/format failed: ${csvOut}`);
+  }
+  const pack = D.buildClassroomPackSpec('Math 201', 'Prof. Ada', '1111-2222-3333');
+  const assignSpec = Array.isArray(pack) ? pack.find((p) => p.role === 'assignments') : null;
+  const qaSpec = Array.isArray(pack) ? pack.find((p) => p.role === 'qa') : null;
+  const notesSpec = Array.isArray(pack) ? pack.find((p) => p.role === 'notes') : null;
+  if (
+    !Array.isArray(pack) ||
+    pack.length !== 4 ||
+    !pack[0].isBroadcast ||
+    !assignSpec ||
+    !assignSpec.isBroadcast ||
+    !assignSpec.verifiable ||
+    !String(assignSpec.starterMessages?.[0]?.text || '').includes('1111-2222-3333') ||
+    !qaSpec ||
+    qaSpec.collabMode !== 'append' ||
+    !notesSpec ||
+    notesSpec.verifiable !== false
+  ) {
+    throw new Error('buildClassroomPackSpec returned unexpected structure');
+  }
+  if (D.sanitizeAvatarColor('#10B981') !== '#10b981' || D.sanitizeAvatarColor('url(x)') !== null || D.sanitizeAvatarColor('#123') !== null) {
+    throw new Error('sanitizeAvatarColor validation failed');
+  }
+  if (D.sanitizeThreadAvatar({ kind: 'emoji', value: ' 📚 ' })?.value !== '📚') {
+    throw new Error('sanitizeThreadAvatar emoji failed');
+  }
+  if (!D.sanitizeThreadAvatar({ kind: 'image', dataUrl: 'data:image/png;base64,iVBORw0KGgo=' })) {
+    throw new Error('sanitizeThreadAvatar valid PNG failed');
+  }
+  if (D.sanitizeThreadAvatar({ kind: 'image', dataUrl: 'data:image/svg+xml;base64,PHN2Zz4=' }) !== null) {
+    throw new Error('sanitizeThreadAvatar must reject SVG');
+  }
+  if (D.sanitizeThreadAvatar({ kind: 'image', dataUrl: 'javascript:alert(1)' }) !== null) {
+    throw new Error('sanitizeThreadAvatar must reject javascript URL');
+  }
+  if (D.sanitizeThreadAvatar({ kind: 'image', dataUrl: 'data:image/jpeg;base64,' + 'A'.repeat(80001) }) !== null) {
+    throw new Error('sanitizeThreadAvatar must reject oversized image');
+  }
+  const avatarCases = [
+    ['📚 Course 101', '📚 Course 101'],
+    ['📚 Course 101 — Lecture Notes', '📚 Course 101'],
+    ['💬 CS — Q&A & Live Polls', '💬 CS Q&A'],
+    ['Community Relief Fund', 'Community Relief'],
+    ['Sandbox', 'Sandbox'],
+    ['📚', '📚'],
+    ['', '#'],
+  ];
+  for (const [inp, exp] of avatarCases) {
+    const got = D.getAvatarLabel(inp);
+    if (got !== exp) throw new Error(`getAvatarLabel(${JSON.stringify(inp)}) => ${JSON.stringify(got)}, expected ${JSON.stringify(exp)}`);
+  }
 
   ok('ThreadsDomain headless logic checks OK (zero DOM required)');
 } catch (err) {
@@ -1021,6 +1079,7 @@ try {
   const pubkeys = new Map();
   const dms = new Map();
   const channels = new Map();
+  const relayGetLog = [];
   const RELAY = 'https://mock-relay.local';
 
   const mockJsonRes = (data, status = 200) => ({
@@ -1057,6 +1116,7 @@ try {
 
     if (u.pathname.startsWith('/relay/')) {
       const ch = decodeURIComponent(u.pathname.slice('/relay/'.length));
+      if (method === 'GET') relayGetLog.push(ch);
       if (method === 'POST') {
         const cur = channels.get(ch);
         const version = cur ? cur.version + 1 : 1;
@@ -1163,6 +1223,30 @@ try {
   );
   if (aliceMembers.some((m) => m.fp === bobId.fingerprint.toLowerCase())) {
     throw new Error('Bob still in Alice group roster after headless leaveGroup');
+  }
+
+  // Unpushed local threads & owned Broadcast Channels must NOT spam GET /relay/:id (saves KV reads & 404s)
+  alice.engine.getState().threads.push(
+    {
+      id: 'local-unpushed-1',
+      title: 'Unpushed Local',
+      verifiable: true,
+      messages: [],
+      sync: { relayUrl: RELAY, channelId: '0'.repeat(64), syncKey: 'k1', writeToken: 'w1', readOnly: false, lastVersion: 0 },
+    },
+    {
+      id: 'owned-broadcast-1',
+      title: 'My Broadcast',
+      verifiable: true,
+      isBroadcast: true,
+      messages: [],
+      sync: { relayUrl: RELAY, channelId: '1'.repeat(64), syncKey: 'k2', writeToken: 'w2', readOnly: false, lastVersion: 0 },
+    }
+  );
+  relayGetLog.length = 0;
+  await alice.engine.syncPullAll();
+  if (relayGetLog.includes('0'.repeat(64)) || relayGetLog.includes('1'.repeat(64))) {
+    throw new Error(`Unexpected GET /relay for unpushed/owned-broadcast channel: ${relayGetLog.join(', ')}`);
   }
 
   ok('ThreadsEngine headless 2-party Node E2E OK (DM, block/unblock, group poll/vote, leave)');

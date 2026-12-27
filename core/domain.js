@@ -42,6 +42,24 @@
     return cleaned.slice(0, 2).toUpperCase();
   }
 
+  function getAvatarLabel(title) {
+    const cleaned = (title || '').trim();
+    if (!cleaned) return '#';
+    const tokens = cleaned.split(/\s+/);
+    const out = [];
+    let words = 0;
+    for (const tok of tokens) {
+      if (/[\p{L}\p{N}]/u.test(tok)) {
+        out.push(tok);
+        words += 1;
+        if (words >= 2) break;
+      } else if (/\p{Extended_Pictographic}/u.test(tok)) {
+        out.push(tok);
+      }
+    }
+    return out.length ? out.join(' ') : cleaned.slice(0, 12);
+  }
+
   function isSameDay(a, b) {
     return (
       a.getFullYear() === b.getFullYear() &&
@@ -718,29 +736,59 @@
     return { transferId, transferKey };
   }
 
+  function sanitizeAvatarColor(raw) {
+    if (typeof raw !== 'string') return null;
+    const trimmed = raw.trim().toLowerCase();
+    return /^#[0-9a-f]{6}$/.test(trimmed) ? trimmed : null;
+  }
+
+  function sanitizeThreadAvatar(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    if (raw.kind === 'emoji') {
+      if (typeof raw.value !== 'string') return null;
+      const value = raw.value.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 8);
+      return value ? { kind: 'emoji', value } : null;
+    }
+    if (raw.kind === 'image') {
+      if (typeof raw.dataUrl !== 'string' || raw.dataUrl.length > 80000) return null;
+      if (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(raw.dataUrl)) return null;
+      return { kind: 'image', dataUrl: raw.dataUrl };
+    }
+    return null;
+  }
+
   function sanitizeBackupThreads(rawThreads, defaultColor = '#10b981', idFn = createId, nowMs = Date.now()) {
     const list = Array.isArray(rawThreads) ? rawThreads : [];
     return list
       .filter((t) => t && typeof t.title === 'string' && Array.isArray(t.messages))
-      .map((t) => ({
-        ...t,
-        id: typeof t.id === 'string' ? t.id : idFn(),
-        title: t.title.slice(0, 60),
-        color: typeof t.color === 'string' ? t.color : defaultColor,
-        pinned: Boolean(t.pinned),
-        createdAt: Number(t.createdAt) || nowMs,
-        updatedAt: Number(t.updatedAt) || nowMs,
-        messages: t.messages
-          .filter((m) => m && (typeof m.text === 'string' || Array.isArray(m.attachments)))
-          .map((m) => ({
-            ...m,
-            id: typeof m.id === 'string' ? m.id : idFn(),
-            text: typeof m.text === 'string' ? m.text : '',
-            createdAt: Number(m.createdAt) || nowMs,
-            ...(m.editedAt ? { editedAt: Number(m.editedAt) } : {}),
-            ...(Array.isArray(m.attachments) ? { attachments: m.attachments } : {}),
-          })),
-      }));
+      .map((t) => {
+        const cleanAvatar = sanitizeThreadAvatar(t.avatar);
+        const cleanAvatarColor = sanitizeAvatarColor(t.avatarColor);
+        const avatarUpdatedAt = Number(t.avatarUpdatedAt) || 0;
+        const { avatar: _a, avatarColor: _ac, avatarUpdatedAt: _au, ...rest } = t;
+        return {
+          ...rest,
+          id: typeof t.id === 'string' ? t.id : idFn(),
+          title: t.title.slice(0, 60),
+          color: typeof t.color === 'string' ? t.color : defaultColor,
+          ...(cleanAvatar ? { avatar: cleanAvatar } : {}),
+          ...(cleanAvatarColor ? { avatarColor: cleanAvatarColor } : {}),
+          ...(avatarUpdatedAt > 0 ? { avatarUpdatedAt } : {}),
+          pinned: Boolean(t.pinned),
+          createdAt: Number(t.createdAt) || nowMs,
+          updatedAt: Number(t.updatedAt) || nowMs,
+          messages: t.messages
+            .filter((m) => m && (typeof m.text === 'string' || Array.isArray(m.attachments)))
+            .map((m) => ({
+              ...m,
+              id: typeof m.id === 'string' ? m.id : idFn(),
+              text: typeof m.text === 'string' ? m.text : '',
+              createdAt: Number(m.createdAt) || nowMs,
+              ...(m.editedAt ? { editedAt: Number(m.editedAt) } : {}),
+              ...(Array.isArray(m.attachments) ? { attachments: m.attachments } : {}),
+            })),
+        };
+      });
   }
 
   function sanitizeBlockedContacts(rawList, nowMs = Date.now()) {
@@ -1471,6 +1519,113 @@
 })();<\\/script></body></html>`.replace('<\\/script>', '</script>');
   }
 
+  function csvCell(val) {
+    const s = String(val ?? '');
+    if (/[",\r\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+    return s;
+  }
+
+  function buildPollResultsCsv(threadTitle, promptText, voteSummary) {
+    const vs = voteSummary && typeof voteSummary === 'object' ? voteSummary : { voters: [], counts: [] };
+    const title = String(threadTitle || 'Poll');
+    const question = String(promptText || '');
+    const rows = [
+      ['Course / Thread', 'Question', 'Voter', 'Verification ID', 'Choice', 'Timestamp', 'Signature Hash']
+        .map(csvCell)
+        .join(','),
+    ];
+    for (const v of Array.isArray(vs.voters) ? vs.voters : []) {
+      const tsRaw = v.votedAt || v.createdAt || '';
+      const ts = tsRaw ? new Date(tsRaw).toISOString() : '';
+      rows.push(
+        [
+          title,
+          question,
+          v.name || '',
+          v.fingerprint || '',
+          v.choice || '',
+          ts,
+          v.nodeHash || '',
+        ]
+          .map(csvCell)
+          .join(',')
+      );
+    }
+    rows.push('');
+    rows.push(['Option', 'Votes', 'Percent'].map(csvCell).join(','));
+    for (const opt of Array.isArray(vs.counts) ? vs.counts : []) {
+      rows.push([opt.label || '', Number(opt.count) || 0, `${Number(opt.pct) || 0}%`].map(csvCell).join(','));
+    }
+    return rows.join('\n');
+  }
+
+  function buildClassroomPackSpec(courseName, instructorName = '', instructorFp = '') {
+    const course = String(courseName || 'Course 101').trim().slice(0, 60) || 'Course 101';
+    const teacher = String(instructorName || '').trim().slice(0, 60);
+    const fp = normalizeFp(instructorFp || '');
+    const byLine = teacher ? `Instructor: ${teacher}\n` : '';
+    const handInLine = fp
+      ? `- **Private Hand-In:** DM your solution to \`${fp}\` (encrypted, signed & timestamped — classmates cannot see your work).\n`
+      : `- **Private Hand-In:** DM your solution to the instructor's Contact thread (encrypted, signed & timestamped — classmates cannot see your work).\n`;
+    return [
+      {
+        role: 'announcements',
+        title: `📢 ${course} — Announcements`,
+        color: '#2563eb',
+        verifiable: true,
+        isBroadcast: true,
+        starterMessages: [
+          {
+            kind: 'message',
+            text: `# Welcome to ${course}\n${byLine}\nRead-only course announcements channel. Students can follow without creating an account.\n\n- **Schedule:** Add lecture times here\n- **Office Hours:** Add time & room / link here\n- **Syllabus / Materials:** Drop PDFs or links inline with \`/insert\``,
+          },
+        ],
+      },
+      {
+        role: 'assignments',
+        title: `📝 ${course} — Assignments & Labs`,
+        color: '#f59e0b',
+        verifiable: true,
+        isBroadcast: true,
+        starterMessages: [
+          {
+            kind: 'message',
+            text: `# Lab 1 / Mandatory Assignment — ${course}\n${byLine}\nRead-only exercise sheet. Only the instructor can post tasks, rubrics, and solutions here.\n\n- **Due:** Add deadline (date & time)\n${handInLine}- **Files:** Attach PDFs or starter notebooks inline with \`/insert\`.\n\n## Tasks\n- [ ] Task 1: Describe exercise 1\n- [ ] Task 2: Describe exercise 2\n\n\`\`\`js\n// Starter code — edit & run right inside the thread\nfunction solve(input) {\n  return input;\n}\nconsole.log("Sample output:", solve([1, 2, 3]));\n\`\`\``,
+          },
+        ],
+      },
+      {
+        role: 'qa',
+        title: `💬 ${course} — Q&A & Live Polls`,
+        color: '#10b981',
+        verifiable: true,
+        collabMode: 'append',
+        starterMessages: [
+          {
+            kind: 'message',
+            text: `# ${course} — Q&A & Live Polls\nUse tags like #week1, #lab, or #exam so questions stay organized.\n\n- Teachers: type \`/checkin\` for attendance polls, or tap **📺 Project** on any poll for lecture-hall view + QR code.\n- Export results anytime with **↓ CSV**.`,
+          },
+          {
+            kind: 'poll',
+            text: '[vote-options:Got it!|Need another example|Slow down]\nQuick Lecture Check: How is the pace so far?',
+          },
+        ],
+      },
+      {
+        role: 'notes',
+        title: `📚 ${course} — Lecture Notes`,
+        color: '#6366f1',
+        verifiable: false,
+        starterMessages: [
+          {
+            kind: 'message',
+            text: `# Lecture 1 — ${course}\n\nSummary: Replace this starter note with your lecture slides, math, drawings (\`/draw\`), PDFs (\`/insert\`), and runnable code (\`/code\`).\n\n$$\nf(x) = \\sum_{i=1}^{n} w_i x_i + b\n$$\n\n\`\`\`js\nconst scores = [82, 91, 76, 95];\nconst avg = scores.reduce((a, b) => a + b, 0) / scores.length;\nconsole.log("Class average:", avg.toFixed(1));\navg\n\`\`\`\n\nQuiz: Do students need an account to join this course?\n- [ ] Yes, institutional email required\n- [x] No — scan the Slide-1 QR code and participate right away`,
+          },
+        ],
+      },
+    ];
+  }
+
   function extractMediaIdAtCursor(text, cursorPos) {
     const str = String(text || '');
     if (!str) return null;
@@ -1499,6 +1654,7 @@
     formatDuration,
     classifyFile,
     getInitials,
+    getAvatarLabel,
     isSameDay,
     formatTime,
     formatDateLabel,
@@ -1532,6 +1688,8 @@
     formatBackupAge,
     computeBackupReminderState,
     parseTransferCode,
+    sanitizeAvatarColor,
+    sanitizeThreadAvatar,
     sanitizeBackupThreads,
     sanitizeBlockedContacts,
     sanitizeCustomTemplates,
@@ -1557,6 +1715,8 @@
     classifyBareLink,
     parseMiniAppBlock,
     buildCodeCellSrcdoc,
+    buildPollResultsCsv,
+    buildClassroomPackSpec,
     classifyMediaByNameOrMime,
     formatInlineMediaMarkdown,
     extractMediaIdAtCursor,

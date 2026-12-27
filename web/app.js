@@ -7,7 +7,11 @@
     'https://threads-zk-relay.xthreads.workers.dev';
   const DEV_FEEDBACK_FALLBACK_FP = 'f715-8b0d-5ca2';
   const DEV_FEEDBACK_NAME = 'Threads Support';
-  const APP_BUILD_VERSION = 'v374';
+  const APP_BUILD_VERSION = 'v385';
+  const tOr = (key, fallback) => {
+    const v = t(key);
+    return v && v !== key ? v : fallback;
+  };
   const isFeature = (name) =>
     !(window.ThreadsConfig && typeof window.ThreadsConfig.isFeatureEnabled === 'function')
       ? true
@@ -89,6 +93,15 @@
       starterDraft: '',
     },
     {
+      id: 'classroom_pack',
+      name: '🎓 Classroom / Course Pack',
+      subtitle: 'Announcements + Q&A/Polls + Lecture Notes + Slide-1 QR',
+      defaultTitle: 'Course 101',
+      color: '#2563eb',
+      verifiable: true,
+      isClassroomPack: true,
+    },
+    {
       id: 'donation',
       name: 'Start a Donation Fund',
       nameAr: 'إنشاء صندوق تبرعات',
@@ -102,66 +115,6 @@
         'Fund Charter & Rules:\nGoal:\nHow funds will be spent:\nAudit / Co-Sign schedule:',
       starterDraftAr:
         'ميثاق وقواعد الصندوق:\nالهدف:\nكيفية صرف الأموال:\nجدول التدقيق والتوقيع المشترك:',
-    },
-    {
-      id: 'family_essentials',
-      name: 'Request Anonymous Family Support',
-      nameAr: 'طلب دعم أسري بسرّية',
-      subtitle: 'Via voucher · no real names or photos',
-      subtitleAr: 'عبر جهة ضامنة · بدون أسماء حقيقية أو صور',
-      defaultTitle: 'Family Essentials (Anonymous)',
-      color: '#ec4899',
-      verifiable: true,
-      starterKind: 'decision',
-      starterDraft:
-        'Family Code (NO real name, e.g. Family #F-101): \nCity / Area (no street address): \nHousehold & Monthly Essentials (e.g. Mother of 3 · Rent & Groceries · $120/mo): \nTrusted Female Voucher / Cooperative / NGO: \nLocal Vendor (Grocery / Pharmacy / Landlord — optional): \nPrivacy Rule: Zero real names, zero face photos; all donor contact is mediated by the voucher.',
-      starterDraftAr:
-        'رمز الأسرة (بدون اسم حقيقي، مثلاً أسرة #F-101): \nالمدينة / المنطقة (بدون عنوان تفصيلي): \nالاحتياجات الشهرية الأساسية (مثلاً أم لـ ٣ أطفال · إيجار ومواد غذائية · $120/شهرياً): \nالجهة الضامنة / الجمعية النسائية الموثوقة: \nالمورّد المحلي (بقالة / صيدلية / مالك المنزل — اختياري): \nقاعدة الخصوصية: بدون أسماء حقيقية أو صور وجوه، وجميع تواصل المتبرعين يتم عبر الجهة الضامنة فقط.',
-    },
-    {
-      id: 'agreement',
-      name: 'Write a Contract / Agreement',
-      nameAr: 'كتابة عقد / اتفاق',
-      subtitle: 'Shared terms & signatures',
-      subtitleAr: 'الشروط المشتركة والتوقيعات',
-      defaultTitle: 'Contract / Agreement',
-      color: '#6366f1',
-      verifiable: true,
-      starterKind: 'decision',
-      starterDraft:
-        'Contract / Agreement Title: \nParties & Witnesses: \nAgreed Terms: \nAmount / Payment Schedule: \nEffective Date & Deadline: ',
-      starterDraftAr:
-        'عنوان العقد / الاتفاق: \nالأطراف والشهود: \nالشروط المتفق عليها: \nالمبلغ / جدول الدفعات: \nتاريخ البدء والموعد النهائي: ',
-    },
-    {
-      id: 'governance',
-      name: 'Log Group Decisions',
-      nameAr: 'توثيق قرارات المجموعة',
-      subtitle: 'Meeting rules & member votes',
-      subtitleAr: 'قواعد الاجتماعات وتصويت الأعضاء',
-      defaultTitle: 'Group Decisions Log',
-      color: '#0ea5e9',
-      verifiable: true,
-      starterKind: 'decision',
-      starterDraft:
-        'Charter / Quorum Rules:\nVoting Members:\nFirst Motion / Decision:',
-      starterDraftAr:
-        'الميثاق / قواعد النصاب:\nالأعضاء المصوّتون:\nالمقترح / القرار الأول:',
-    },
-    {
-      id: 'care',
-      name: 'Track Family Care',
-      nameAr: 'متابعة الرعاية الأسرية',
-      subtitle: 'Medications, schedule & notes',
-      subtitleAr: 'الأدوية والمواعيد والملاحظات',
-      defaultTitle: 'Family Care Log',
-      color: '#ec4899',
-      verifiable: true,
-      starterKind: 'message',
-      starterDraft:
-        'Baseline Care Summary:\nMedications & Schedule:\nAllergies & Emergency Contacts:',
-      starterDraftAr:
-        'ملخص الرعاية الأساسي:\nالأدوية ومواعيدها:\nالحساسية وأرقام الطوارئ:',
     },
     {
       id: 'aid',
@@ -223,21 +176,6 @@
       starterDraftAr:
         'العنوان / الموضوع: \nالموقع (المدينة / أونلاين): \nالتفاصيل: \nكيفية التواصل / الخطوات التالية: ',
     },
-    {
-      id: 'evidence',
-      name: 'Record Evidence / Witness',
-      nameAr: 'توثيق دليل / شهادة',
-      subtitle: 'Timestamped proof & attachments',
-      subtitleAr: 'إثبات مؤرّخ ومرفقات',
-      defaultTitle: 'Witness Record',
-      color: '#f59e0b',
-      verifiable: true,
-      starterKind: 'message',
-      starterDraft:
-        'Date & Location: \nObservation / Summary: \nLink to Google Drive Folder (optional — or attach key files directly): ',
-      starterDraftAr:
-        'التاريخ والموقع: \nالملاحظة / الملخّص: \nرابط مجلد Google Drive (اختياري — أو أرفق الملفات الأساسية مباشرة): ',
-    },
   ];
 
   // ---------- State ----------
@@ -261,6 +199,10 @@
   let modalMode = 'create'; // 'create' | 'rename'
   let modalSelectedColor = COLORS[0];
   let modalSelectedTemplate = 'blank';
+  let modalAvatar = null;
+  let modalAvatarColor = null;
+  let modalAvatarScopeColor = '#10b981';
+  const AVATAR_EMOJI_PRESETS = ['📚', '💼', '🏠', '💡', '❤️', '🎵', '🎓', '🌍', '⚡', '🛠️', '📝', '🎯'];
   let pendingAfterIdentity = null;
   let toastTimer = null;
 
@@ -352,6 +294,8 @@
     vaCancelBtn: document.getElementById('va-cancel-btn'),
     vaSubmitBtn: document.getElementById('va-submit-btn'),
     emptyNewThreadBtn: document.getElementById('empty-new-thread-btn'),
+    searchWrap: document.getElementById('search-wrap'),
+    railSearchBtn: document.getElementById('rail-search-btn'),
     threadSearch: document.getElementById('thread-search'),
     threadList: document.getElementById('thread-list'),
 
@@ -455,7 +399,7 @@
     composerPreview: document.getElementById('composer-preview'),
     composerPreviewBtn: document.getElementById('composer-preview-btn'),
     composerInlineMediaBar: document.getElementById('composer-inline-media-bar'),
-    sidebarToggleBtn: document.getElementById('sidebar-toggle-btn'),
+    splitResizer: document.getElementById('split-resizer'),
     composerSummaryHint: document.getElementById('composer-summary-hint'),
     composerSlideHint: document.getElementById('composer-slide-hint'),
     composerQuizHint: document.getElementById('composer-quiz-hint'),
@@ -470,6 +414,14 @@
     templatePickerGroup: document.getElementById('template-picker-group'),
     templateGrid: document.getElementById('template-grid'),
     threadNameInput: document.getElementById('thread-name-input'),
+    avatarPickerGroup: document.getElementById('avatar-picker-group'),
+    threadAvatarPreview: document.getElementById('thread-avatar-preview'),
+    threadAvatarFile: document.getElementById('thread-avatar-file'),
+    threadAvatarUploadBtn: document.getElementById('thread-avatar-upload-btn'),
+    threadAvatarResetBtn: document.getElementById('thread-avatar-reset-btn'),
+    avatarEmojiPresets: document.getElementById('avatar-emoji-presets'),
+    threadAvatarEmojiInput: document.getElementById('thread-avatar-emoji-input'),
+    colorPickerGroup: document.getElementById('color-picker-group'),
     colorSwatches: document.getElementById('color-swatches'),
     verifiableToggleWrap: document.getElementById('verifiable-toggle-wrap'),
     verifiableCheckbox: document.getElementById('verifiable-checkbox'),
@@ -625,6 +577,7 @@
     formatDuration,
     classifyFile,
     getInitials,
+    getAvatarLabel,
     isSameDay,
     formatTime,
     formatDateLabel,
@@ -1115,12 +1068,15 @@
   function renderThreadList() {
     if (window.ThreadsBackup) window.ThreadsBackup.updateBackupReminder();
     const threads = getSortedFilteredThreads();
+    if (el.railSearchBtn) {
+      el.railSearchBtn.classList.toggle('is-active', Boolean(searchQuery.trim()));
+    }
     el.threadList.innerHTML = '';
 
     if (threads.length === 0) {
       if (searchQuery.trim()) {
         const empty = document.createElement('div');
-        empty.className = 'thread-list-empty';
+        empty.className = 'thread-list-empty is-no-matches';
         empty.textContent = t('noMatches');
         el.threadList.appendChild(empty);
         return;
@@ -1166,11 +1122,19 @@
       if (isSelected) btn.classList.add('is-selected');
 
       const scope = getThreadScopeInfo(thread);
+      const contactFp = getThreadContactFp(thread);
+      const blocked = Boolean(contactFp && isContactBlocked(contactFp));
       const avatar = document.createElement('div');
       avatar.className = 'avatar';
-      avatar.style.backgroundColor = scope.color;
       const displayTitle = getThreadDisplayTitle(thread);
-      avatar.textContent = getInitials(displayTitle);
+      btn.title = `${displayTitle} · ${blocked ? '🚫 Blocked' : scope.label}`;
+      btn.setAttribute('aria-label', displayTitle);
+      applyThreadAvatar(avatar, {
+        avatar: thread.avatar,
+        avatarColor: thread.avatarColor,
+        scopeColor: scope.color,
+        title: displayTitle,
+      });
 
       const body = document.createElement('div');
       body.className = 'thread-item-body';
@@ -1240,6 +1204,20 @@
 
       body.append(top, bottom);
       btn.append(avatar, body);
+      if (thread.unreadCount > 0) {
+        const rub = document.createElement('span');
+        rub.className = `rail-unread-badge${thread.muted ? ' is-muted' : ''}`;
+        rub.setAttribute('aria-hidden', 'true');
+        rub.textContent = thread.unreadCount > 99 ? '99+' : String(thread.unreadCount);
+        btn.appendChild(rub);
+      }
+
+      const rsb = document.createElement('span');
+      rsb.className = `rail-scope-badge ${scope.cls}${blocked ? ' is-blocked' : ''}`;
+      rsb.setAttribute('aria-hidden', 'true');
+      rsb.textContent = blocked ? '🚫' : scope.icon;
+      rsb.title = blocked ? 'Blocked contact' : scope.title;
+      btn.appendChild(rsb);
 
       btn.addEventListener('click', () => selectThread(thread.id));
       fragment.appendChild(btn);
@@ -1278,8 +1256,12 @@
     const displayTitle = getThreadDisplayTitle(thread);
     const contactFp = getThreadContactFp(thread);
     const blocked = Boolean(contactFp && isContactBlocked(contactFp));
-    el.chatAvatar.style.backgroundColor = scope.color;
-    el.chatAvatar.textContent = getInitials(displayTitle);
+    applyThreadAvatar(el.chatAvatar, {
+      avatar: thread.avatar,
+      avatarColor: thread.avatarColor,
+      scopeColor: scope.color,
+      title: displayTitle,
+    });
     el.chatTitle.textContent = displayTitle;
 
     if (el.chatScopeBadge) {
@@ -1504,6 +1486,8 @@
         onDelete: deleteMessage,
         onCastVote: castSignedVote,
         onSetQuorum: promptSetQuorum,
+        onProjectPoll: (th, m) => window.ThreadsClassroom && window.ThreadsClassroom.openPollProjector(th, m),
+        onExportPollCsv: (th, m) => window.ThreadsClassroom && window.ThreadsClassroom.exportPollCsv(th, m),
         onSelectThread: selectThread,
         onOpenLightbox: openLightbox,
         onEditDrawing: handleEditDrawingAttachment,
@@ -1512,6 +1496,9 @@
         onShareBroadcastPost: handleShareBroadcastPost,
       },
     });
+    if (window.ThreadsClassroom && window.ThreadsClassroom.refreshProjectorIfOpen) {
+      window.ThreadsClassroom.refreshProjectorIfOpen(thread);
+    }
     renderSplitEditorPane(thread);
     if (scrollToBottom) {
       requestAnimationFrame(() => {
@@ -1993,10 +1980,22 @@
               : `donation ${preListingId}`
       : title.trim();
 
+    const cleanInitAvatar =
+      window.ThreadsDomain && window.ThreadsDomain.sanitizeThreadAvatar
+        ? window.ThreadsDomain.sanitizeThreadAvatar(opts && opts.avatar)
+        : null;
+    const cleanInitAvatarColor =
+      window.ThreadsDomain && window.ThreadsDomain.sanitizeAvatarColor
+        ? window.ThreadsDomain.sanitizeAvatarColor(opts && opts.avatarColor)
+        : null;
+
     const thread = {
       id: threadId,
       title: initialTitle,
       color: color || COLORS[0],
+      ...(cleanInitAvatar ? { avatar: cleanInitAvatar } : {}),
+      ...(cleanInitAvatarColor ? { avatarColor: cleanInitAvatarColor } : {}),
+      ...(cleanInitAvatar || cleanInitAvatarColor ? { avatarUpdatedAt: now } : {}),
       pinned: false,
       verifiable: effectiveVerifiable,
       ...(isBroadcast ? { isBroadcast: true } : {}),
@@ -2070,7 +2069,7 @@
       el.messageInput.dir = isAr ? 'rtl' : 'auto';
       resizeComposer();
       updateSendButton();
-      const tplLabel = (isAr && template.nameAr) || t(`tpl_${template.id}_name`) || template.name;
+      const tplLabel = (isAr && template.nameAr) || tOr(`tpl_${template.id}_name`, template.name);
       showToast(isAr ? `تم تجهيز "${tplLabel}" — املأ الحقول واضغط إرسال` : `"${tplLabel}" initialized — edit & send`);
     }
     el.messageInput.focus();
@@ -2109,11 +2108,14 @@
     }
   }
 
-  async function renameActiveThread(newTitle, newColor) {
+  async function renameActiveThread(newTitle, newColor, { avatar, avatarColor } = {}) {
     const thread = getActiveThread();
     if (!thread) return;
-    await engine.renameThread(thread.id, { title: newTitle, color: newColor });
+    await engine.renameThread(thread.id, { title: newTitle, color: newColor, avatar, avatarColor });
     render();
+    if (thread.sync && !thread.sync.readOnly && typeof syncPushThread === 'function') {
+      syncPushThread(thread);
+    }
     showToast('Thread updated');
   }
 
@@ -4654,9 +4656,19 @@
   // ---------- Thread Modal ----------
   function renderTemplateGrid() {
     el.templateGrid.innerHTML = '';
-    const TOP_BAR_TPL_IDS = new Set(['blank', 'aid', 'skills', 'intro']);
-    for (const tpl of getAllTemplates()) {
-      if (!tpl.custom && TOP_BAR_TPL_IDS.has(tpl.id)) continue;
+    const customList = Array.isArray(state.customTemplates) ? state.customTemplates : [];
+    if (customList.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'template-empty-state';
+      const title = document.createElement('strong');
+      title.textContent = 'No saved templates yet';
+      const hint = document.createElement('span');
+      hint.textContent = 'Open any thread → ⋮ → Save as Template to reuse its layout anytime.';
+      empty.append(title, hint);
+      el.templateGrid.appendChild(empty);
+      return;
+    }
+    for (const tpl of customList) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'template-card';
@@ -4666,30 +4678,31 @@
       if (selected) btn.classList.add('is-selected');
 
       const title = document.createElement('strong');
-      title.textContent = tpl.custom ? tpl.name : (t(`tpl_${tpl.id}_name`) || tpl.name);
+      title.textContent = tpl.name;
       const sub = document.createElement('span');
-      sub.textContent = tpl.custom ? tpl.subtitle : (t(`tpl_${tpl.id}_sub`) || tpl.subtitle);
+      sub.textContent = tpl.subtitle || '';
       btn.append(title, sub);
 
-      if (tpl.custom) {
-        const delBtn = document.createElement('span');
-        delBtn.className = 'template-card-del';
-        delBtn.setAttribute('role', 'button');
-        delBtn.setAttribute('tabindex', '0');
-        delBtn.setAttribute('aria-label', `Delete template ${tpl.name}`);
-        delBtn.textContent = '×';
-        delBtn.addEventListener('click', async (ev) => {
-          ev.stopPropagation();
-          state.customTemplates = (state.customTemplates || []).filter((x) => x.id !== tpl.id);
-          if (modalSelectedTemplate === tpl.id) modalSelectedTemplate = 'blank';
-          await persistState();
-          renderTemplateGrid();
-        });
-        btn.appendChild(delBtn);
-      }
+      const delBtn = document.createElement('span');
+      delBtn.className = 'template-card-del';
+      delBtn.setAttribute('role', 'button');
+      delBtn.setAttribute('tabindex', '0');
+      delBtn.setAttribute('aria-label', `Delete template ${tpl.name}`);
+      delBtn.textContent = '×';
+      delBtn.addEventListener('click', async (ev) => {
+        ev.stopPropagation();
+        state.customTemplates = (state.customTemplates || []).filter((x) => x.id !== tpl.id);
+        if (modalSelectedTemplate === tpl.id) {
+          const nextFirst = state.customTemplates[0];
+          modalSelectedTemplate = nextFirst ? nextFirst.id : 'blank';
+        }
+        await persistState();
+        renderTemplateGrid();
+      });
+      btn.appendChild(delBtn);
 
       btn.addEventListener('click', () => {
-        const prevTpl = getAllTemplates().find((t) => t.id === modalSelectedTemplate);
+        const prevTpl = customList.find((t) => t.id === modalSelectedTemplate);
         const currentVal = el.threadNameInput.value.trim();
         modalSelectedTemplate = tpl.id;
         modalSelectedColor = tpl.color;
@@ -4708,6 +4721,126 @@
     }
   }
 
+  function applyThreadAvatar(targetEl, { avatar, avatarColor, scopeColor, title } = {}) {
+    if (!targetEl) return;
+    targetEl.textContent = '';
+    targetEl.classList.remove('has-avatar-img', 'has-avatar-emoji', 'has-avatar-label', 'is-short', 'is-medium', 'is-long');
+    const bg =
+      (window.ThreadsDomain && window.ThreadsDomain.sanitizeAvatarColor && window.ThreadsDomain.sanitizeAvatarColor(avatarColor)) ||
+      scopeColor ||
+      '#10b981';
+    targetEl.style.backgroundColor = bg;
+    const clean =
+      window.ThreadsDomain && window.ThreadsDomain.sanitizeThreadAvatar
+        ? window.ThreadsDomain.sanitizeThreadAvatar(avatar)
+        : null;
+    if (clean && clean.kind === 'image') {
+      const img = document.createElement('img');
+      img.className = 'avatar-img';
+      img.alt = '';
+      img.src = clean.dataUrl;
+      targetEl.appendChild(img);
+      targetEl.classList.add('has-avatar-img');
+    } else if (clean && clean.kind === 'emoji') {
+      targetEl.textContent = clean.value;
+      targetEl.classList.add('has-avatar-emoji');
+    } else {
+      const label = getAvatarLabel(title || '');
+      const span = document.createElement('span');
+      span.className = 'avatar-label-text';
+      span.textContent = label;
+      targetEl.appendChild(span);
+      targetEl.classList.add(
+        'has-avatar-label',
+        label.length <= 4 ? 'is-short' : label.length <= 10 ? 'is-medium' : 'is-long'
+      );
+    }
+  }
+
+  function compressAvatarImageFile(file) {
+    return new Promise((resolve, reject) => {
+      if (!file || !String(file.type || '').startsWith('image/')) {
+        reject(new Error('Please choose an image file.'));
+        return;
+      }
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const side = Math.min(img.naturalWidth || img.width, img.naturalHeight || img.height);
+          const sx = Math.max(0, ((img.naturalWidth || img.width) - side) / 2);
+          const sy = Math.max(0, ((img.naturalHeight || img.height) - side) / 2);
+          const canvas = document.createElement('canvas');
+          canvas.width = 128;
+          canvas.height = 128;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, sx, sy, side, side, 0, 0, 128, 128);
+          let dataUrl = canvas.toDataURL('image/webp', 0.82);
+          if (!dataUrl.startsWith('data:image/webp') || dataUrl.length > 70000) {
+            dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+          }
+          if (dataUrl.length > 80000) {
+            dataUrl = canvas.toDataURL('image/jpeg', 0.62);
+          }
+          if (dataUrl.length > 80000) {
+            throw new Error('Image is too large for an avatar. Try a simpler photo.');
+          }
+          resolve({ kind: 'image', dataUrl });
+        } catch (err) {
+          reject(err);
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error('Could not read that image.'));
+      };
+      img.src = url;
+    });
+  }
+
+  function renderAvatarPreview() {
+    if (!el.threadAvatarPreview) return;
+    applyThreadAvatar(el.threadAvatarPreview, {
+      avatar: modalAvatar,
+      avatarColor: modalAvatarColor,
+      scopeColor: modalAvatarScopeColor,
+      title: (el.threadNameInput && el.threadNameInput.value.trim()) || 'T',
+    });
+    if (el.threadAvatarResetBtn) {
+      el.threadAvatarResetBtn.hidden = !modalAvatar && !modalAvatarColor;
+    }
+  }
+
+  function renderAvatarPresets() {
+    if (!el.avatarEmojiPresets) return;
+    el.avatarEmojiPresets.innerHTML = '';
+    const activeEmoji = modalAvatar && modalAvatar.kind === 'emoji' ? modalAvatar.value : '';
+    for (const emoji of AVATAR_EMOJI_PRESETS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'avatar-emoji-btn';
+      btn.textContent = emoji;
+      btn.setAttribute('aria-label', `Use icon ${emoji}`);
+      const selected = emoji === activeEmoji;
+      btn.setAttribute('aria-pressed', String(selected));
+      if (selected) btn.classList.add('is-selected');
+      btn.addEventListener('click', () => {
+        if (modalAvatar && modalAvatar.kind === 'emoji' && modalAvatar.value === emoji) {
+          modalAvatar = null;
+          if (el.threadAvatarEmojiInput) el.threadAvatarEmojiInput.value = '';
+        } else {
+          modalAvatar = { kind: 'emoji', value: emoji };
+          if (el.threadAvatarEmojiInput) el.threadAvatarEmojiInput.value = emoji;
+        }
+        renderAvatarPresets();
+        renderAvatarPreview();
+      });
+      el.avatarEmojiPresets.appendChild(btn);
+    }
+  }
+
   function renderColorSwatches() {
     el.colorSwatches.innerHTML = '';
     for (const color of COLORS) {
@@ -4716,43 +4849,80 @@
       btn.className = 'swatch';
       btn.style.backgroundColor = color;
       btn.setAttribute('role', 'radio');
-      const selected = color === modalSelectedColor;
+      const selected = color.toLowerCase() === (modalAvatarColor || '').toLowerCase();
       btn.setAttribute('aria-checked', String(selected));
       btn.setAttribute('aria-label', `Color ${color}`);
       if (selected) btn.classList.add('is-selected');
       btn.addEventListener('click', () => {
-        modalSelectedColor = color;
+        if (selected) {
+          modalAvatarColor = null;
+        } else {
+          modalAvatarColor = color;
+          modalSelectedColor = color;
+        }
         renderColorSwatches();
+        renderAvatarPreview();
       });
       el.colorSwatches.appendChild(btn);
     }
   }
 
-  function openModal(mode, { showTemplates = false, broadcast = false } = {}) {
+  function openModal(mode, { showTemplates = false, broadcast = false, classroom = false, donation = false } = {}) {
     closeDropdowns();
     modalMode = mode;
+    if (el.threadAvatarFile) el.threadAvatarFile.value = '';
     if (mode === 'rename') {
       const thread = getActiveThread();
       if (!thread) return;
       el.modalTitle.textContent = t('modalRenameThread');
       el.modalSubmitBtn.textContent = t('save');
-      el.threadNameInput.value = thread.title;
+      el.threadNameInput.value = getThreadDisplayTitle(thread);
       modalSelectedColor = thread.color || COLORS[0];
+      modalAvatar = thread.avatar ? { ...thread.avatar } : null;
+      modalAvatarColor = thread.avatarColor || null;
+      modalAvatarScopeColor = getThreadScopeInfo(thread).color;
+      if (el.threadAvatarEmojiInput) {
+        el.threadAvatarEmojiInput.value = modalAvatar && modalAvatar.kind === 'emoji' ? modalAvatar.value : '';
+      }
+      if (el.avatarPickerGroup) el.avatarPickerGroup.hidden = false;
+      if (el.colorPickerGroup) el.colorPickerGroup.hidden = false;
       el.templatePickerGroup.hidden = true;
       el.verifiableToggleWrap.hidden = true;
       if (el.broadcastToggleWrap) el.broadcastToggleWrap.hidden = true;
     } else {
-      el.modalTitle.textContent = broadcast
-        ? 'New Broadcast Channel'
-        : showTemplates
-          ? t('starterTemplate')
-          : t('modalNewThread');
+      el.modalTitle.textContent = classroom
+        ? 'New Course Pack'
+        : donation
+          ? 'Start a Donation Fund'
+          : broadcast
+            ? 'New Broadcast Channel'
+            : showTemplates
+              ? 'My Templates'
+              : t('modalNewThread');
       el.modalSubmitBtn.textContent = t('create');
-      if (showTemplates) {
+      modalAvatar = null;
+      modalAvatarColor = null;
+      modalAvatarScopeColor = broadcast ? '#f59e0b' : '#10b981';
+      if (el.threadAvatarEmojiInput) el.threadAvatarEmojiInput.value = '';
+      if (el.avatarPickerGroup) el.avatarPickerGroup.hidden = Boolean(classroom);
+      if (el.colorPickerGroup) el.colorPickerGroup.hidden = Boolean(classroom);
+      if (classroom) {
+        modalSelectedTemplate = 'classroom_pack';
+        el.threadNameInput.value = 'Course 101';
+        modalSelectedColor = '#2563eb';
+        el.verifiableCheckbox.checked = true;
+        if (el.broadcastCheckbox) el.broadcastCheckbox.checked = false;
+      } else if (donation) {
+        modalSelectedTemplate = 'donation';
+        el.threadNameInput.value = 'Community Relief Fund';
+        modalSelectedColor = '#10b981';
+        el.verifiableCheckbox.checked = true;
+        if (el.broadcastCheckbox) el.broadcastCheckbox.checked = false;
+      } else if (showTemplates) {
         const firstCustom = Array.isArray(state.customTemplates) && state.customTemplates[0];
-        modalSelectedTemplate = firstCustom ? firstCustom.id : 'family_essentials';
-        const defaultTpl = getAllTemplates().find((x) => x.id === modalSelectedTemplate);
-        el.threadNameInput.value = (defaultTpl && (defaultTpl.defaultTitle || defaultTpl.name)) || '';
+        modalSelectedTemplate = firstCustom ? firstCustom.id : 'blank';
+        const defaultTpl = firstCustom || null;
+        el.threadNameInput.value = defaultTpl ? (defaultTpl.defaultTitle || defaultTpl.name || '') : '';
         modalSelectedColor = (defaultTpl && defaultTpl.color) || COLORS[0];
         el.verifiableCheckbox.checked = Boolean(defaultTpl && (defaultTpl.verifiable || defaultTpl.isBroadcast));
         if (el.broadcastCheckbox) el.broadcastCheckbox.checked = Boolean(defaultTpl && defaultTpl.isBroadcast);
@@ -4764,11 +4934,13 @@
         if (el.broadcastCheckbox) el.broadcastCheckbox.checked = Boolean(broadcast);
       }
       el.templatePickerGroup.hidden = !showTemplates;
-      el.verifiableToggleWrap.hidden = false;
-      if (el.broadcastToggleWrap) el.broadcastToggleWrap.hidden = false;
+      el.verifiableToggleWrap.hidden = Boolean(classroom);
+      if (el.broadcastToggleWrap) el.broadcastToggleWrap.hidden = Boolean(classroom || donation);
       if (showTemplates) renderTemplateGrid();
     }
+    renderAvatarPresets();
     renderColorSwatches();
+    renderAvatarPreview();
     el.modalBackdrop.hidden = false;
     requestAnimationFrame(() => {
       el.threadNameInput.focus();
@@ -4786,18 +4958,38 @@
     if (!name) return;
 
     if (modalMode === 'rename') {
-      renameActiveThread(name, modalSelectedColor);
+      renameActiveThread(name, modalSelectedColor, {
+        avatar: modalAvatar,
+        avatarColor: modalAvatarColor,
+      });
     } else {
       const tpl = getAllTemplates().find((t) => t.id === modalSelectedTemplate) || null;
+      if (tpl && tpl.isClassroomPack && window.ThreadsClassroom) {
+        closeModal();
+        requireNamedIdentity(async () => {
+          await window.ThreadsClassroom.createClassroomPack(name, modalSelectedColor);
+        });
+        return;
+      }
       const isBroadcast = Boolean((el.broadcastCheckbox && el.broadcastCheckbox.checked) || (tpl && tpl.isBroadcast));
       const isVerifiable = Boolean(el.verifiableCheckbox.checked || isBroadcast);
+      const chosenAvatar = modalAvatar;
+      const chosenAvatarColor = modalAvatarColor;
       closeModal();
       if (isVerifiable) {
         requireNamedIdentity(async () => {
-          await createThread(name, modalSelectedColor, true, tpl, '', { isBroadcast });
+          await createThread(name, modalSelectedColor, true, tpl, '', {
+            isBroadcast,
+            avatar: chosenAvatar,
+            avatarColor: chosenAvatarColor,
+          });
         });
       } else {
-        createThread(name, modalSelectedColor, false, tpl, '', { isBroadcast: false });
+        createThread(name, modalSelectedColor, false, tpl, '', {
+          isBroadcast: false,
+          avatar: chosenAvatar,
+          avatarColor: chosenAvatarColor,
+        });
       }
       return;
     }
@@ -4824,7 +5016,7 @@
   async function startFromTemplate(templateId, draftLang = '') {
     const tpl = THREAD_TEMPLATES.find((x) => x.id === templateId);
     if (!tpl) return;
-    await createThread(tpl.defaultTitle || t(`tpl_${tpl.id}_name`), tpl.color, tpl.verifiable, tpl, draftLang);
+    await createThread(tpl.defaultTitle || tOr(`tpl_${tpl.id}_name`, tpl.name), tpl.color, tpl.verifiable, tpl, draftLang);
   }
 
   // ---------- Events ----------
@@ -5107,9 +5299,50 @@
       el.quickDonationBtn.addEventListener('click', () => startFromTemplate('aid'));
     }
 
+    const setRailSearchOpen = (open) => {
+      if (!el.searchWrap || !el.railSearchBtn) return;
+      el.searchWrap.classList.toggle('is-open', Boolean(open));
+      el.railSearchBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open && el.threadSearch) {
+        el.threadSearch.focus();
+        el.threadSearch.select();
+      }
+    };
+
+    if (el.railSearchBtn) {
+      el.railSearchBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const next = !(el.searchWrap && el.searchWrap.classList.contains('is-open'));
+        setRailSearchOpen(next);
+      });
+    }
+
+    document.addEventListener('click', (e) => {
+      if (el.searchWrap && el.searchWrap.classList.contains('is-open') && !el.searchWrap.contains(e.target)) {
+        setRailSearchOpen(false);
+      }
+    });
+
     el.threadSearch.addEventListener('input', (e) => {
       searchQuery = e.target.value;
       renderThreadList();
+    });
+
+    el.threadSearch.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (el.searchWrap && el.searchWrap.classList.contains('is-open')) {
+          e.preventDefault();
+          e.stopPropagation();
+          setRailSearchOpen(false);
+        }
+      } else if (e.key === 'Enter' && searchQuery.trim()) {
+        const first = getSortedFilteredThreads()[0];
+        if (first) {
+          e.preventDefault();
+          selectThread(first.id);
+          setRailSearchOpen(false);
+        }
+      }
     });
 
     el.messagesList.addEventListener('click', (e) => {
@@ -5197,11 +5430,6 @@
       });
     }
 
-    if (el.sidebarToggleBtn) {
-      el.sidebarToggleBtn.addEventListener('click', () => {
-        el.app.classList.toggle('sidebar-collapsed');
-      });
-    }
     el.backBtn.addEventListener('click', () => {
       filterStarredOnly = false;
       activeTagFilter = '';
@@ -5281,6 +5509,8 @@
         el.announceMenu.showPopover();
       }
       if (action === 'new-broadcast-channel') openModal('create', { broadcast: true });
+      if (action === 'new-classroom-pack') openModal('create', { classroom: true });
+      if (action === 'new-donation-fund') openModal('create', { donation: true });
       if (action === 'open-discover-channels' && window.ThreadsDiscover) window.ThreadsDiscover.open();
       if (action === 'open-templates') openModal('create', { showTemplates: true });
       if (action === 'open-my-qr-card') openMyQrCard();
@@ -5685,6 +5915,52 @@
     el.modalBackdrop.addEventListener('click', (e) => {
       if (e.target === el.modalBackdrop) closeModal();
     });
+    if (el.chatAvatar) {
+      el.chatAvatar.addEventListener('click', () => {
+        if (getActiveThread()) openModal('rename');
+      });
+    }
+    if (el.threadNameInput) {
+      el.threadNameInput.addEventListener('input', () => {
+        if (!modalAvatar) renderAvatarPreview();
+      });
+    }
+    if (el.threadAvatarEmojiInput) {
+      el.threadAvatarEmojiInput.addEventListener('input', (e) => {
+        const val = String(e.target.value || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 8);
+        modalAvatar = val ? { kind: 'emoji', value: val } : null;
+        renderAvatarPresets();
+        renderAvatarPreview();
+      });
+    }
+    if (el.threadAvatarUploadBtn && el.threadAvatarFile) {
+      el.threadAvatarUploadBtn.addEventListener('click', () => el.threadAvatarFile.click());
+      el.threadAvatarFile.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        try {
+          modalAvatar = await compressAvatarImageFile(file);
+          if (el.threadAvatarEmojiInput) el.threadAvatarEmojiInput.value = '';
+          renderAvatarPresets();
+          renderAvatarPreview();
+        } catch (err) {
+          showToast((err && err.message) || 'Could not process avatar image.');
+        } finally {
+          e.target.value = '';
+        }
+      });
+    }
+    if (el.threadAvatarResetBtn) {
+      el.threadAvatarResetBtn.addEventListener('click', () => {
+        modalAvatar = null;
+        modalAvatarColor = null;
+        if (el.threadAvatarEmojiInput) el.threadAvatarEmojiInput.value = '';
+        if (el.threadAvatarFile) el.threadAvatarFile.value = '';
+        renderAvatarPresets();
+        renderColorSwatches();
+        renderAvatarPreview();
+      });
+    }
 
     // Security Modal & Lock Screen
     el.securityEnableForm.addEventListener('submit', handleEnableEncryption);
@@ -5845,6 +6121,7 @@
     hideIfOff('#discover-channels-btn', 'discover');
     hideIfOff('#empty-discover-btn', 'discover');
     hideIfOff('#new-broadcast-btn', 'broadcast');
+    hideIfOff('#new-classroom-btn', 'classroom');
     hideIfOff('#broadcast-toggle-wrap', 'broadcast');
     hideIfOff('#save-template-btn', 'templates');
     hideIfOff('#my-templates-btn', 'templates');
@@ -5903,6 +6180,10 @@
             insertMiniAppIntoComposer(window.ThreadsMiniApps.getFlashcardsAppMarkdown());
           } else if (cmd.id === 'whiteboard' && window.ThreadsMiniApps) {
             insertMiniAppIntoComposer(window.ThreadsMiniApps.getWhiteboardAppMarkdown());
+          } else if (cmd.id === 'checkin') {
+            setComposerKind('poll');
+            if (el.pollOptionsInput) el.pollOptionsInput.value = 'Present, Late, Remote';
+            helper.insertAtCursor('Attendance Check-In — ');
           } else if (cmd.id === 'poll' || cmd.id === 'ledger' || cmd.id === 'decision') {
             setComposerKind(cmd.id);
           } else {
@@ -5929,6 +6210,71 @@
     // QR Share Card Modal (extracted to qr-card.js)
     if (isFeature('qrCards') && window.ThreadsQrCard) {
       window.ThreadsQrCard.init({ showToast });
+    }
+
+    // Classroom / Course Pack & Live Poll Projector Mode (extracted to classroom-controller.js)
+    if (isFeature('classroom') && window.ThreadsClassroom) {
+      window.ThreadsClassroom.init({
+        getThreadById: (id) => (state.threads || []).find((th) => th && th.id === id) || null,
+        getThreadDisplayTitle,
+        getEffectiveRelayUrl,
+        ensureIdentity,
+        prepareThreadForCollab,
+        syncPullThread: async (th) => {
+          if (window.ThreadsSync && window.ThreadsSync.pullThread && th && th.sync) {
+            await window.ThreadsSync.pullThread(th);
+            await persistState();
+            renderActiveThread({ scrollToBottom: false });
+          }
+        },
+        createClassroomThread: async (spec, color) => {
+          const now = Date.now();
+          const thread = {
+            id: createId(),
+            title: spec.title,
+            color: color || spec.color || '#2563eb',
+            pinned: false,
+            verifiable: Boolean(spec.verifiable),
+            ...(spec.isBroadcast ? { isBroadcast: true } : {}),
+            ...(spec.collabMode ? { collabMode: spec.collabMode } : {}),
+            createdAt: now,
+            updatedAt: now,
+            messages: [],
+          };
+          if (thread.verifiable) {
+            const ident = await ensureIdentity();
+            if (ident && ident.fingerprint) thread.ownerFp = normalizeFp(ident.fingerprint);
+            thread.genesisHash = await window.ThreadsChain.computeGenesisHash(thread);
+            thread.anchors = [];
+            for (const m of spec.starterMessages || []) {
+              const node = await window.ThreadsChain.createSignedNode({
+                thread,
+                identity: ident,
+                text: m.text,
+                kind: m.kind || 'message',
+                id: createId(),
+              });
+              thread.messages.push(node);
+              thread.updatedAt = node.createdAt;
+            }
+          } else {
+            (spec.starterMessages || []).forEach((m, idx) => {
+              thread.messages.push({
+                id: createId(),
+                text: m.text,
+                createdAt: now + idx,
+                attachments: [],
+              });
+            });
+          }
+          state.threads.unshift(thread);
+          return thread;
+        },
+        persistState,
+        renderThreadList,
+        selectThread,
+        showToast,
+      });
     }
 
     // Discover Public Broadcast Channels Modal (extracted to discover-modal.js)
@@ -6036,6 +6382,8 @@
           window.ThreadsDrawing.close();
         } else if (window.ThreadsQrCard && window.ThreadsQrCard.isOpen()) {
           window.ThreadsQrCard.close();
+        } else if (window.ThreadsClassroom && window.ThreadsClassroom.isProjectorOpen()) {
+          window.ThreadsClassroom.closePollProjector();
         } else if (window.ThreadsDiscover && window.ThreadsDiscover.isOpen()) {
           window.ThreadsDiscover.close();
         } else if (el.publishChannelModal && !el.publishChannelModal.hidden) {
@@ -6046,6 +6394,8 @@
           closeSaveTemplateModal();
         } else if (!el.identityModal.hidden) {
           closeIdentityModal();
+        } else if (el.searchWrap && el.searchWrap.classList.contains('is-open')) {
+          setRailSearchOpen(false);
         } else if (!el.dataMenu.hidden || !el.threadMenu.hidden) {
           closeDropdowns();
         } else if (editingMessageId) {
@@ -6054,6 +6404,7 @@
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && el.lockScreen.hidden) {
         e.preventDefault();
+        setRailSearchOpen(true);
         el.threadSearch.focus();
         el.threadSearch.select();
       }
@@ -6182,9 +6533,149 @@
 
   function triggerAddToHomeScreen() { return window.ThreadsPwaBanners.triggerAddToHomeScreen(); }
 
+  function initPaneResizers() {
+    const PANE_KEY = 'threads_pane_widths_v2';
+    const SPLIT_DEFAULT = 500;
+    const SPLIT_MIN = 240;
+    const SPLIT_MAX = 820;
+    const SNAP_COLLAPSE_PX = 110;
+    const SPLIT_EDITOR_MIN = 260;
+
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    const isRtl = () => document.documentElement.dir === 'rtl';
+
+    let prefs = {
+      splitChatWidth: SPLIT_DEFAULT,
+      splitChatCollapsed: false,
+    };
+
+    try {
+      const saved = JSON.parse(localStorage.getItem(PANE_KEY) || 'null');
+      if (saved && typeof saved === 'object') {
+        if (Number.isFinite(saved.splitChatWidth)) {
+          prefs.splitChatWidth = clamp(Math.round(saved.splitChatWidth), SPLIT_MIN, SPLIT_MAX);
+        }
+        prefs.splitChatCollapsed = Boolean(saved.splitChatCollapsed);
+      }
+    } catch {
+      // ignore restricted storage
+    }
+
+    const savePrefs = () => {
+      try {
+        localStorage.setItem(PANE_KEY, JSON.stringify(prefs));
+      } catch {
+        // ignore restricted storage
+      }
+    };
+
+    const applyPrefs = () => {
+      if (el.chatWorkspace) {
+        el.chatWorkspace.style.setProperty('--split-chat-width', `${prefs.splitChatWidth}px`);
+        el.chatWorkspace.classList.toggle('chat-col-collapsed', Boolean(prefs.splitChatCollapsed));
+      }
+    };
+
+    applyPrefs();
+
+    const attachDrag = (handle, { onMove, onEnd, onDblClick, onKeyStep }) => {
+      if (!handle) return;
+      let activeId = null;
+
+      handle.addEventListener('pointerdown', (ev) => {
+        if (ev.button !== 0 && ev.pointerType === 'mouse') return;
+        ev.preventDefault();
+        activeId = ev.pointerId;
+        handle.classList.add('is-dragging');
+        document.body.classList.add('is-resizing-panes');
+        try {
+          handle.setPointerCapture(ev.pointerId);
+        } catch {
+          // ignore if synthetic pointer
+        }
+      });
+
+      handle.addEventListener('pointermove', (ev) => {
+        if (activeId === null || ev.pointerId !== activeId) return;
+        onMove(ev);
+      });
+
+      const finish = (ev) => {
+        if (activeId === null) return;
+        if (ev && ev.pointerId !== activeId) return;
+        const pid = activeId;
+        activeId = null;
+        handle.classList.remove('is-dragging');
+        document.body.classList.remove('is-resizing-panes');
+        try {
+          handle.releasePointerCapture(pid);
+        } catch {
+          // ignore
+        }
+        if (onEnd) onEnd();
+      };
+
+      handle.addEventListener('pointerup', finish);
+      handle.addEventListener('pointercancel', finish);
+      handle.addEventListener('dblclick', (ev) => {
+        ev.preventDefault();
+        if (onDblClick) onDblClick();
+      });
+      handle.addEventListener('keydown', (ev) => {
+        if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
+          ev.preventDefault();
+          const dir = ev.key === 'ArrowRight' ? 1 : -1;
+          const step = ev.shiftKey ? 40 : 16;
+          onKeyStep(isRtl() ? -dir * step : dir * step);
+        }
+      });
+    };
+
+    attachDrag(el.splitResizer, {
+      onMove(ev) {
+        if (!el.chatWorkspace) return;
+        const rect = el.chatWorkspace.getBoundingClientRect();
+        const raw = isRtl() ? rect.right - ev.clientX : ev.clientX - rect.left;
+        const maxW = Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, Math.round(rect.width - SPLIT_EDITOR_MIN)));
+        if (raw < SNAP_COLLAPSE_PX) {
+          prefs.splitChatCollapsed = true;
+        } else {
+          prefs.splitChatCollapsed = false;
+          prefs.splitChatWidth = clamp(Math.round(raw), SPLIT_MIN, maxW);
+        }
+        applyPrefs();
+      },
+      onEnd: savePrefs,
+      onDblClick() {
+        if (prefs.splitChatCollapsed) {
+          prefs.splitChatCollapsed = false;
+          prefs.splitChatWidth = clamp(prefs.splitChatWidth || SPLIT_DEFAULT, SPLIT_MIN, SPLIT_MAX);
+        } else {
+          prefs.splitChatWidth = SPLIT_DEFAULT;
+        }
+        applyPrefs();
+        savePrefs();
+      },
+      onKeyStep(delta) {
+        if (prefs.splitChatCollapsed && delta > 0) {
+          prefs.splitChatCollapsed = false;
+          prefs.splitChatWidth = clamp(prefs.splitChatWidth || SPLIT_DEFAULT, SPLIT_MIN, SPLIT_MAX);
+        } else if (!prefs.splitChatCollapsed) {
+          const maxW = el.chatWorkspace
+            ? Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, Math.round(el.chatWorkspace.getBoundingClientRect().width - SPLIT_EDITOR_MIN)))
+            : SPLIT_MAX;
+          prefs.splitChatWidth = clamp(prefs.splitChatWidth + delta, SPLIT_MIN, maxW);
+        }
+        applyPrefs();
+        savePrefs();
+      },
+    });
+  }
+
   // ---------- Init ----------
   async function init() {
     initTheme();
+    initPaneResizers();
     window.ThreadsPwaBanners.init({ el, showToast });
     if (window.ThreadsI18n) {
       window.ThreadsI18n.applyDomTranslations();

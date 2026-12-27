@@ -1231,7 +1231,14 @@ try {
   await alice.click('#drawing-insert-btn');
   await alice.waitFor(`document.getElementById('drawing-modal').hidden`, 5000, 're-edited drawing saved');
 
-  // 13c. Save as Template -> verify appears in Templates modal & creates cloned thread
+  // 13c. Verify empty Templates state first, then Save as Template -> appears & clones
+  await alice.click('#data-menu-btn');
+  await alice.waitFor(`!document.getElementById('data-menu').hidden`, 5000, 'data menu open for empty templates');
+  await alice.click('#my-templates-btn');
+  await alice.waitFor(`!document.getElementById('thread-modal').hidden && document.getElementById('template-grid').innerText.includes('No saved templates yet')`, 5000, 'empty templates state shown');
+  await alice.click('#modal-close-btn');
+  await alice.waitFor(`document.getElementById('thread-modal').hidden`, 5000, 'templates modal closed');
+
   await alice.click('#thread-menu-btn');
   await alice.waitFor(`!document.getElementById('thread-menu').hidden`, 5000, 'thread menu open');
   await alice.click('#save-template-btn');
@@ -1492,7 +1499,124 @@ try {
     window.__splitInsertInput.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
   await alice.waitFor(`document.querySelector('#split-editor-pane .docs-inline-editor').value.includes('![upload.png|180x120 (1.50:1)](media:') && document.querySelector('#split-editor-pane .docs-inline-editor').value.includes('[notes.txt](media:')`, 5000, 'split editor /insert uploaded PNG and TXT inline');
-  ok('16. Desktop Split Editor "/" Slash Menu (/table, /draw & /insert inline) OK');
+
+  // Compact desktop rail sidebar, search flyout, wider default chat-col & split resizer
+  const resizerCheck = await alice.evalJs(`(() => {
+    const toggleBtn = document.getElementById('sidebar-toggle-btn');
+    const sr = document.getElementById('sidebar-resizer');
+    const sp = document.getElementById('split-resizer');
+    const sidebar = document.querySelector('.sidebar');
+    const sidebarHeader = document.querySelector('.sidebar-header');
+    const railSearchBtn = document.getElementById('rail-search-btn');
+    const searchWrap = document.getElementById('search-wrap');
+    const threadSearch = document.getElementById('thread-search');
+    const ws = document.getElementById('chat-workspace');
+    const chatCol = ws && ws.querySelector('.chat-col');
+    if (toggleBtn) return { ok: false, reason: 'sidebar-toggle-btn still exists' };
+    if (sr) return { ok: false, reason: 'sidebar-resizer should be removed' };
+    if (!sp || !sidebar || !sidebarHeader || !railSearchBtn || !searchWrap || !threadSearch || !ws || !chatCol) {
+      return { ok: false, reason: 'missing layout elements' };
+    }
+    const sidebarW = Math.round(sidebar.getBoundingClientRect().width);
+    const headerDir = getComputedStyle(sidebarHeader).flexDirection;
+    if (sidebarW > 72) return { ok: false, reason: 'sidebar too wide: ' + sidebarW };
+    if (headerDir !== 'column') return { ok: false, reason: 'sidebar header not column: ' + headerDir };
+
+    // Rail search flyout open & Escape close
+    if (railSearchBtn.getBoundingClientRect().width <= 0) return { ok: false, reason: 'rail-search-btn not visible' };
+    railSearchBtn.click();
+    const searchOpened = searchWrap.classList.contains('is-open') && document.activeElement === threadSearch;
+    threadSearch.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    const searchClosed = !searchWrap.classList.contains('is-open');
+
+    // Wider default split chat-col on landing
+    const defaultChatW = Math.round(chatCol.getBoundingClientRect().width);
+    const spRect = sp.getBoundingClientRect();
+    if (spRect.width <= 0) return { ok: false, reason: 'split-resizer not visible' };
+    if (getComputedStyle(sp).cursor !== 'col-resize') return { ok: false, reason: 'cursor not col-resize' };
+
+    const wsRect = ws.getBoundingClientRect();
+    sp.dispatchEvent(new PointerEvent('pointerdown', { clientX: spRect.left + spRect.width / 2, button: 0, pointerId: 42, pointerType: 'mouse', bubbles: true }));
+    sp.dispatchEvent(new PointerEvent('pointermove', { clientX: wsRect.left + 560, button: 0, pointerId: 42, pointerType: 'mouse', bubbles: true }));
+    sp.dispatchEvent(new PointerEvent('pointerup', { clientX: wsRect.left + 560, button: 0, pointerId: 42, pointerType: 'mouse', bubbles: true }));
+    const cw = ws.style.getPropertyValue('--split-chat-width');
+    const saved = JSON.parse(localStorage.getItem('threads_pane_widths_v2') || '{}');
+    return {
+      ok: searchOpened && searchClosed && defaultChatW >= 480 && cw === '560px' && saved.splitChatWidth === 560,
+      sidebarW, headerDir, searchOpened, searchClosed, defaultChatW, cw, saved,
+    };
+  })()`);
+  if (!resizerCheck.ok) {
+    fail(`Desktop rail & pane resizer check failed: ${JSON.stringify(resizerCheck)}`);
+  }
+
+  // Custom thread avatars: emoji + color, photo upload, and reset
+  await alice.click('#chat-avatar');
+  await alice.waitFor(`!document.getElementById('thread-modal').hidden`, 5000, 'thread modal open from header avatar');
+  await alice.evalJs(`(() => {
+    const emojiBtn = Array.from(document.querySelectorAll('#avatar-emoji-presets .avatar-emoji-btn')).find((b) => b.textContent.trim() === '📚');
+    if (!emojiBtn) throw new Error('📚 preset button not found');
+    emojiBtn.click();
+    const swatch = document.querySelector('#color-swatches .swatch');
+    if (!swatch) throw new Error('color swatch not found');
+    swatch.click();
+  })()`);
+  await alice.click('#modal-submit-btn');
+  await alice.waitFor(
+    `document.getElementById('thread-modal').hidden && document.getElementById('chat-avatar').textContent.trim() === '📚' && document.querySelector('.thread-item.is-selected .avatar')?.textContent.trim() === '📚'`,
+    5000,
+    'emoji avatar saved and rendered in header and rail'
+  );
+  const avatarBgCheck = await alice.evalJs(`({
+    headerBg: document.getElementById('chat-avatar').style.backgroundColor,
+    railBg: document.querySelector('.thread-item.is-selected .avatar')?.style.backgroundColor,
+  })`);
+  if (!avatarBgCheck.headerBg || avatarBgCheck.headerBg !== avatarBgCheck.railBg) {
+    fail(`Custom avatar color mismatch: ${JSON.stringify(avatarBgCheck)}`);
+  }
+
+  await alice.click('#chat-avatar');
+  await alice.waitFor(`!document.getElementById('thread-modal').hidden`, 5000, 'thread modal open for photo avatar');
+  await alice.evalJs(`(async () => {
+    const c = document.createElement('canvas');
+    c.width = 200; c.height = 120;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#0ea5e9'; ctx.fillRect(0, 0, 200, 120);
+    ctx.fillStyle = '#facc15'; ctx.fillRect(60, 20, 80, 80);
+    const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+    const f = new File([blob], 'avatar.png', { type: 'image/png' });
+    const dt = new DataTransfer(); dt.items.add(f);
+    const input = document.getElementById('thread-avatar-file');
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await alice.waitFor(`Boolean(document.querySelector('#thread-avatar-preview img.avatar-img'))`, 5000, 'avatar photo preview rendered');
+  await alice.click('#modal-submit-btn');
+  await alice.waitFor(
+    `document.getElementById('thread-modal').hidden && (document.querySelector('#chat-avatar img.avatar-img')?.getAttribute('src') || '').startsWith('data:image/') && (document.querySelector('.thread-item.is-selected .avatar img.avatar-img')?.getAttribute('src') || '').startsWith('data:image/')`,
+    5000,
+    'photo avatar saved and rendered in header and rail'
+  );
+  const railScopeCheck = await alice.evalJs(`(() => {
+    const b = document.querySelector('.thread-item.is-selected .rail-scope-badge');
+    return b ? { w: b.getBoundingClientRect().width, text: b.textContent.trim() } : null;
+  })()`);
+  if (!railScopeCheck || railScopeCheck.w <= 0 || railScopeCheck.text !== '🔒') {
+    fail(`Expected visible 🔒 rail scope badge on custom photo avatar, got ${JSON.stringify(railScopeCheck)}`);
+  }
+
+  await alice.click('#chat-avatar');
+  await alice.waitFor(`!document.getElementById('thread-modal').hidden && !document.getElementById('thread-avatar-reset-btn').hidden`, 5000, 'reset button visible');
+  await alice.click('#thread-avatar-reset-btn');
+  await alice.fill('#thread-name-input', '📚 Course 101 — Lecture Notes');
+  await alice.click('#modal-submit-btn');
+  await alice.waitFor(
+    `document.getElementById('thread-modal').hidden && !document.querySelector('#chat-avatar img') && document.getElementById('chat-avatar').textContent.trim() === '📚 Course 101' && document.querySelector('.thread-item.is-selected .avatar')?.textContent.trim() === '📚 Course 101'`,
+    5000,
+    'avatar reset back to 2-word label ignoring icon'
+  );
+
+  ok('16. Desktop Rail Sidebar, Search Flyout, Split Editor "/" Slash Menu, Resizable Chat Col & Custom Avatars OK');
 
   // 17. WebRTC Unified Plan Bidirectional Audio SDP Check (sendrecv + Opus tuning on both sides)
   const sdpCheck = await alice.evalJs(`(async () => {
@@ -1528,6 +1652,43 @@ try {
     fail(`WebRTC SDP not cleanly bidirectional/tuned: ${JSON.stringify(sdpCheck)}`);
   }
   ok('17. WebRTC Unified Plan Bidirectional Audio SDP (single sendrecv m=audio + Opus FEC/DTX) OK');
+
+  // 18. Classroom / Course Pack + Slide-1 QR + Live Poll Projector Mode + CSV Export & /checkin
+  await alice.click('#data-menu-btn');
+  await alice.waitFor(`!document.getElementById('data-menu').hidden`, 3000, 'data menu open for classroom pack');
+  await alice.click('#new-classroom-btn');
+  await alice.waitFor(`!document.getElementById('thread-modal').hidden`, 5000, 'course pack modal open');
+  await alice.fill('#thread-name-input', 'Algorithms 101');
+  await alice.click('#modal-submit-btn');
+  await alice.waitFor(
+    `(() => {
+      const txt = document.getElementById('thread-list').innerText;
+      return txt.includes('Algorithms 101 — Announcements') && txt.includes('Algorithms 101 — Assignments & Labs') && txt.includes('Algorithms 101 — Q&A & Live Polls') && txt.includes('Algorithms 101 — Lecture Notes');
+    })()`,
+    8000,
+    '4 course pack threads created'
+  );
+  await alice.waitFor(`document.getElementById('chat-title').textContent.includes('Algorithms 101 — Q&A & Live Polls')`, 5000, 'Q&A thread active');
+  // Close Slide-1 QR modal if it opened (relay connected in E2E)
+  await alice.evalJs(`if (window.ThreadsQrCard && window.ThreadsQrCard.isOpen()) window.ThreadsQrCard.close();`);
+  await alice.waitFor(`Boolean(document.querySelector('#messages-list .vote-option-btn'))`, 5000, 'starter classroom poll visible');
+  await alice.click('#messages-list .vote-option-btn');
+  await alice.waitFor(`Boolean(document.querySelector('#messages-list .vote-project-btn')) && Boolean(document.querySelector('#messages-list .vote-csv-btn'))`, 5000, 'Project and CSV buttons visible after vote');
+  await alice.click('#messages-list .vote-project-btn');
+  await alice.waitFor(
+    `!document.getElementById('poll-projector-modal').hidden && document.getElementById('projector-title').textContent.includes('How is the pace so far?') && document.getElementById('projector-bars').innerText.includes('100%') && document.getElementById('projector-bars').innerText.includes('Got it!')`,
+    6000,
+    'live poll projector modal displays vote results'
+  );
+  await alice.waitFor(`!document.getElementById('projector-qr-canvas').hidden && document.getElementById('projector-qr-canvas').width > 0`, 6000, 'projector QR code rendered');
+  await alice.click('#projector-close-btn');
+  await alice.waitFor(`document.getElementById('poll-projector-modal').hidden`, 3000, 'projector modal closed');
+  await alice.fill('#message-input', '/checkin');
+  await alice.evalJs(`document.getElementById('message-input').dispatchEvent(new Event('input', { bubbles: true }))`);
+  await alice.waitFor(`!document.getElementById('slash-menu').hidden && document.getElementById('slash-menu').innerText.includes('/checkin')`, 5000, 'slash menu /checkin');
+  await alice.evalJs(`document.getElementById('message-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`);
+  await alice.waitFor(`document.getElementById('poll-options-input').value.includes('Present, Late, Remote')`, 5000, '/checkin configured attendance poll');
+  ok('18. Classroom Course Pack, Slide-1 QR, Live Poll Projector Mode, CSV & /checkin OK');
 
   // Verify zero uncaught page exceptions across all 4 browser contexts
   const allErrors = [

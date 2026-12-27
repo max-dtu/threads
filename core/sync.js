@@ -125,7 +125,7 @@
 
     const url = `${base}/relay/${encodeURIComponent(channelId)}?since=${encodeURIComponent(lastVersion || 0)}`;
     const res = await fetch(url);
-    if (res.status === 404) return { changed: false };
+    if (res.status === 404) return { changed: false, notFound: true };
     if (!res.ok) return { changed: false };
 
     const data = await res.json().catch(() => null);

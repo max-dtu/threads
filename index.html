@@ -30,7 +30,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=threads" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="web/styles.css?v=372" />
+  <link rel="stylesheet" href="web/styles.css?v=384" />
 </head>
 
 <body>
@@ -104,6 +104,22 @@
                 <path d="M4.93 19.07a10 10 0 0 1 0-14.14"></path>
               </svg>
               <span>New Broadcast Channel</span>
+            </button>
+            <button id="new-classroom-btn" type="button" class="dropdown-item" data-action="new-classroom-pack" role="menuitem">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M22 10v6M2 10l10-5 10 5-10 5z"></path>
+                <path d="M6 12v5c3 3 9 3 12 0v-5"></path>
+              </svg>
+              <span>New Course Pack</span>
+            </button>
+            <button id="new-fund-btn" type="button" class="dropdown-item" data-action="new-donation-fund" role="menuitem">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="12" y1="1" x2="12" y2="23"></line>
+                <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+              </svg>
+              <span>Start a Donation Fund</span>
             </button>
             <button id="discover-channels-btn" type="button" class="dropdown-item" data-action="open-discover-channels" role="menuitem">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -319,14 +335,24 @@
         </div>
       </div>
 
-      <div class="search-wrap">
-        <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-          stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="11" cy="11" r="8"></circle>
-          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-        </svg>
-        <input id="thread-search" class="search-input" type="search" data-i18n-placeholder="searchPlaceholder"
-          placeholder="Search threads or messages..." autocomplete="off" aria-label="Search threads or messages" />
+      <div id="search-wrap" class="search-wrap">
+        <button id="rail-search-btn" class="icon-btn rail-search-btn" type="button"
+          aria-label="Search threads or messages" aria-expanded="false" title="Search threads or messages">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+        </button>
+        <div class="search-input-box">
+          <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input id="thread-search" class="search-input" type="search" data-i18n-placeholder="searchPlaceholder"
+            placeholder="Search threads or messages..." autocomplete="off" aria-label="Search threads or messages" />
+        </div>
       </div>
 
       <div id="thread-list" class="thread-list" role="listbox" aria-label="Thread list"></div>
@@ -402,15 +428,8 @@
                 <polyline points="15 18 9 12 15 6"></polyline>
               </svg>
             </button>
-            <button id="sidebar-toggle-btn" class="icon-btn sidebar-toggle-btn" type="button"
-              aria-label="Toggle threads list" title="Toggle threads list">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                stroke-linecap="round" stroke-linejoin="round">
-                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-                <line x1="9" y1="3" x2="9" y2="21"></line>
-              </svg>
-            </button>
-            <div id="chat-avatar" class="avatar" aria-hidden="true"></div>
+            <button id="chat-avatar" class="avatar chat-avatar-btn" type="button"
+              title="Change thread avatar" aria-label="Change thread avatar"></button>
             <div class="chat-meta">
               <div class="chat-title-row">
                 <h2 id="chat-title" class="chat-title"></h2>
@@ -941,6 +960,8 @@ height: 400
               </form>
             </footer>
           </div>
+          <div id="split-resizer" class="pane-resizer pane-resizer-split" role="separator" aria-orientation="vertical"
+            aria-label="Resize editor split" title="Drag to resize (double-click to reset)" tabindex="0"></div>
           <aside id="split-editor-pane" class="split-editor-pane" aria-label="Node editor" hidden></aside>
         </div>
       </section>
@@ -969,7 +990,24 @@ height: 400
         <input id="thread-name-input" class="text-input" type="text" data-i18n-placeholder="threadNamePlaceholder"
           placeholder="e.g. Ideas, Groceries, Reading List" maxlength="60" required autocomplete="off" />
 
-        <div class="color-picker-group" hidden>
+        <div id="avatar-picker-group" class="avatar-picker-group">
+          <span class="field-label">Avatar</span>
+          <div class="avatar-picker-top">
+            <div id="thread-avatar-preview" class="avatar avatar-preview" aria-hidden="true"></div>
+            <div class="avatar-picker-actions">
+              <input id="thread-avatar-file" type="file" accept="image/*" hidden />
+              <button id="thread-avatar-upload-btn" class="btn btn-secondary small-btn" type="button">Upload photo</button>
+              <button id="thread-avatar-reset-btn" class="btn btn-ghost small-btn" type="button" hidden>Reset</button>
+            </div>
+          </div>
+          <div class="avatar-emoji-row">
+            <div id="avatar-emoji-presets" class="avatar-emoji-presets" role="group" aria-label="Quick icons"></div>
+            <input id="thread-avatar-emoji-input" class="text-input avatar-emoji-input" type="text" maxlength="8"
+              placeholder="Emoji" aria-label="Custom emoji or icon" autocomplete="off" />
+          </div>
+        </div>
+
+        <div id="color-picker-group" class="color-picker-group">
           <span class="field-label" data-i18n="accentLabel">Accent</span>
           <div id="color-swatches" class="color-swatches" role="radiogroup" aria-label="Thread color"></div>
         </div>
@@ -1942,6 +1980,31 @@ height: 400
   <input id="import-file-input" type="file" accept="application/json,.json" hidden />
   <input id="import-vthread-input" type="file" accept="application/json,.json,.vthread.json" hidden />
 
+  <div id="poll-projector-modal" class="poll-projector-modal" role="dialog" aria-modal="true" aria-labelledby="projector-title" hidden>
+    <div class="projector-header">
+      <div class="projector-title-wrap">
+        <span class="projector-badge">LIVE CLASSROOM POLL</span>
+        <h2 id="projector-title" class="projector-title">Live Poll</h2>
+        <div id="projector-total" class="projector-total">0 responses</div>
+      </div>
+      <div class="projector-actions">
+        <button id="projector-refresh-btn" class="btn btn-secondary small-btn" type="button">↻ Refresh</button>
+        <button id="projector-csv-btn" class="btn btn-secondary small-btn" type="button">↓ Export CSV</button>
+        <button id="projector-close-btn" class="btn btn-ghost small-btn" type="button">✕ Close</button>
+      </div>
+    </div>
+    <div class="projector-grid">
+      <div id="projector-bars" class="projector-bars"></div>
+      <aside class="projector-qr-panel">
+        <div class="projector-qr-frame">
+          <canvas id="projector-qr-canvas" class="projector-qr-canvas" width="320" height="320" hidden></canvas>
+        </div>
+        <p id="projector-qr-hint" class="projector-qr-hint">Scan with phone camera to vote live (no signup)</p>
+        <button id="projector-copy-btn" class="btn btn-primary small-btn" type="button" disabled>Copy Join Link</button>
+      </aside>
+    </div>
+  </div>
+
   <!-- Mobile PWA Install Banner (shown only on installable mobile browsers) -->
   <div id="pwa-install-banner" class="pwa-install-banner" role="region" aria-label="Install Threads" hidden>
     <div class="pwa-banner-text">
@@ -1976,15 +2039,15 @@ height: 400
   <!-- Subtle toast notification -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="core/config.js?v=362"></script>
+  <script src="core/config.js?v=375"></script>
   <script src="web/ui.js?v=373"></script>
-  <script src="web/i18n.js?v=347"></script>
-  <script src="core/domain.js?v=372"></script>
+  <script src="web/i18n.js?v=378"></script>
+  <script src="core/domain.js?v=385"></script>
   <script src="core/mini-apps.js?v=357"></script>
   <script src="core/crypto.js?v=347"></script>
   <script src="web/storage.js?v=367"></script>
-  <script src="core/chain.js?v=347"></script>
-  <script src="core/sync.js?v=357"></script>
+  <script src="core/chain.js?v=382"></script>
+  <script src="core/sync.js?v=376"></script>
   <script src="core/publish.js?v=374"></script>
   <script src="web/call.js?v=362"></script>
   <script src="web/push.js?v=362"></script>
@@ -1994,19 +2057,20 @@ height: 400
   <script src="web/drawing-modal.js?v=366"></script>
   <script src="web/backup.js?v=347"></script>
   <script src="web/fund.js?v=347"></script>
-  <script src="web/message-view.js?v=364"></script>
+  <script src="web/message-view.js?v=375"></script>
   <script src="web/chain-view.js?v=357"></script>
   <script src="web/pwa-banners.js?v=348"></script>
   <script src="web/support-controller.js?v=348"></script>
   <script src="web/media-controller.js?v=370"></script>
   <script src="web/split-editor.js?v=370"></script>
   <script src="web/publish-controller.js?v=348"></script>
-  <script src="core/engine.js?v=357"></script>
-  <script src="web/slash-menu.js?v=371"></script>
+  <script src="core/engine.js?v=382"></script>
+  <script src="web/slash-menu.js?v=375"></script>
   <script src="web/discover-modal.js?v=357"></script>
   <script src="web/ephemeral-controller.js?v=362"></script>
   <script src="web/broadcast-controller.js?v=362"></script>
-  <script src="web/app.js?v=374"></script>
+  <script src="web/classroom-controller.js?v=385"></script>
+  <script src="web/app.js?v=385"></script>
 </body>
 
 </html>

@@ -184,7 +184,7 @@
     }
 
     // ---------- Thread Lifecycle ----------
-    async function renameThread(threadId, { title, color } = {}) {
+    async function renameThread(threadId, { title, color, avatar, avatarColor } = {}) {
       const thread = getThread(threadId);
       if (!thread) return null;
       if (typeof title === 'string') {
@@ -197,6 +197,22 @@
         }
       }
       if (color) thread.color = color;
+      if (avatar !== undefined) {
+        const cleanAvatar = window.ThreadsDomain && window.ThreadsDomain.sanitizeThreadAvatar
+          ? window.ThreadsDomain.sanitizeThreadAvatar(avatar)
+          : null;
+        if (cleanAvatar) thread.avatar = cleanAvatar;
+        else delete thread.avatar;
+        thread.avatarUpdatedAt = Date.now();
+      }
+      if (avatarColor !== undefined) {
+        const cleanColor = window.ThreadsDomain && window.ThreadsDomain.sanitizeAvatarColor
+          ? window.ThreadsDomain.sanitizeAvatarColor(avatarColor)
+          : null;
+        if (cleanColor) thread.avatarColor = cleanColor;
+        else delete thread.avatarColor;
+        thread.avatarUpdatedAt = Date.now();
+      }
       await persistState();
       return thread;
     }
@@ -977,6 +993,8 @@
       return addedAny;
     }
 
+    const relayNotFoundBackoff = new Map();
+
     async function syncPushThread(thread) {
       if (!thread || !thread.verifiable || !thread.sync || !window.ThreadsSync) return;
       try {
@@ -984,6 +1002,7 @@
         if (res && res.conflict) {
           await syncPullAll({ silent: false });
         } else if (res && res.ok) {
+          if (thread.sync.channelId) relayNotFoundBackoff.delete(thread.sync.channelId);
           await persistState();
         }
       } catch {
@@ -991,7 +1010,7 @@
       }
     }
 
-    async function syncPullAll({ silent = true } = {}) {
+    async function syncPullAll({ silent = true, force = false } = {}) {
       if (syncInFlight || !window.ThreadsSync) return;
       const st = getState();
       const syncedThreads = (st.threads || [])
@@ -1070,7 +1089,15 @@
               }
             }
 
+            const hasRemoteActivity = Boolean(
+              Number(thread.sync.lastVersion) > 0 ||
+                thread.sync.readOnly ||
+                thread.isContact ||
+                thread.isGroup
+            );
+
             if (
+              hasRemoteActivity &&
               !thread.sync.readOnly &&
               thread.sync.writeToken &&
               window.ThreadsSync.pullInboxInquiries
@@ -1117,7 +1144,31 @@
               }
             }
 
+            // Owned read-only Broadcast Channels and unpushed local threads have no remote updates to pull
+            if (thread.isBroadcast && !thread.sync.readOnly) continue;
+            if (!hasRemoteActivity) continue;
+
+            const chId = thread.sync.channelId;
+            if (!force && chId) {
+              const backoff = relayNotFoundBackoff.get(chId);
+              if (backoff && Date.now() < backoff.nextAllowedAt) continue;
+            }
+
             const res = await window.ThreadsSync.pullThread(thread);
+            if (res && res.notFound && chId) {
+              const prev = relayNotFoundBackoff.get(chId);
+              const misses = (prev ? prev.misses : 0) + 1;
+              const isPeerThread = Boolean(thread.isContact || thread.isGroup);
+              if (!isPeerThread || misses >= 2) {
+                const exp = Math.min((isPeerThread ? misses - 2 : misses - 1), 5);
+                const delayMs = Math.min(300000, 15000 * Math.pow(2, exp));
+                relayNotFoundBackoff.set(chId, { misses, nextAllowedAt: Date.now() + delayMs });
+              } else {
+                relayNotFoundBackoff.set(chId, { misses, nextAllowedAt: 0 });
+              }
+              continue;
+            }
+            if (chId) relayNotFoundBackoff.delete(chId);
             if (!res || !res.changed || !res.bundle) continue;
 
             // Re-check block status after await (closes in-flight block/sync race)
