@@ -467,7 +467,7 @@
     };
 
     const inlineRe =
-      /(\$\$[^$]+\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?!\s)[^$\n]+?(?<!\s)\$|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*[^*\n]+\*|`[^`\n]+`|\[\[[^\]\n]+\]\]|!\[[^\]\n]*\]\((?:https?:\/\/|media:)[^\s)]+\)|\[[^\]\n]+\]\((?:https?:\/\/|media:)[^\s)]+\)|https?:\/\/[^\s<]+|(?<![\p{L}\p{N}_])#[\p{L}][\p{L}\p{N}_-]{1,30}(?![\p{L}\p{N}_-]))/gu;
+      /(\$\$[^$]+\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?!\s)[^$\n]+?(?<!\s)\$|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*[^*\n]+\*|`[^`\n]+`|\{\{[^}\n]+\}\}|\[\[[^\]\n]+\]\]|!\[[^\]\n]*\]\((?:https?:\/\/|media:)[^\s)]+\)|\[[^\]\n]+\]\((?:https?:\/\/|media:)[^\s)]+\)|https?:\/\/[^\s<]+|(?<![\p{L}\p{N}_])#[\p{L}][\p{L}\p{N}_-]{1,30}(?![\p{L}\p{N}_-]))/gu;
     function appendInline(parent, str) {
       const re = new RegExp(inlineRe.source, 'gu');
       let last = 0;
@@ -497,6 +497,23 @@
           const el = document.createElement('code');
           el.textContent = tok.slice(1, -1);
           parent.appendChild(el);
+        } else if (tok.startsWith('{{')) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'md-cloze';
+          btn.setAttribute('aria-expanded', 'false');
+          btn.title = 'Click to reveal';
+          const inner = document.createElement('span');
+          inner.className = 'md-cloze-text';
+          appendInline(inner, tok.slice(2, -2));
+          btn.appendChild(inner);
+          btn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            const revealed = btn.classList.toggle('is-revealed');
+            btn.setAttribute('aria-expanded', revealed ? 'true' : 'false');
+            btn.title = revealed ? 'Click to hide' : 'Click to reveal';
+          });
+          parent.appendChild(btn);
         } else if (tok.startsWith('[[')) {
           const target = tok.slice(2, -2).trim();
           const a = document.createElement('a');
@@ -1338,12 +1355,119 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  function initArabicTranslateTip() {
+    const tip = document.getElementById('ar-translate-tip');
+    const tipText = document.getElementById('ar-translate-tip-text');
+    const tipClose = document.getElementById('ar-translate-tip-close');
+    if (!tip || !tipText) return;
+    const DISMISS_KEY = 'threads_ar_translate_tip_dismissed_v1';
+    let dismissed = false;
+    try {
+      dismissed = localStorage.getItem(DISMISS_KEY) === '1';
+    } catch {
+      dismissed = false;
+    }
+    if (dismissed) return;
+    const langParam = (new URLSearchParams(window.location.search).get('lang') || '').toLowerCase();
+    const browserLangs = Array.isArray(navigator.languages) && navigator.languages.length
+      ? navigator.languages
+      : [navigator.language || ''];
+    const isArabic = langParam === 'ar' || browserLangs.some((l) => String(l || '').toLowerCase().startsWith('ar'));
+    if (!isArabic) return;
+    const root = document.documentElement;
+    const isAlreadyTranslated = () =>
+      root.classList.contains('translated-rtl') ||
+      root.classList.contains('translated-ltr') ||
+      (root.lang && root.lang.toLowerCase() !== 'en');
+    if (isAlreadyTranslated()) return;
+    const isIos = /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    tipText.textContent = isIos
+      ? 'لتعريب الواجهة: اضغط أيقونة القائمة (aA أو ⋯) ← ترجمة إلى العربية'
+      : 'لتعريب الواجهة: اضغط قائمة المتصفح (⋮) ← ترجمة';
+    tip.hidden = false;
+    if (tipClose) {
+      tipClose.addEventListener('click', () => {
+        tip.hidden = true;
+        try {
+          localStorage.setItem(DISMISS_KEY, '1');
+        } catch {
+          // ignore
+        }
+      });
+    }
+    if (typeof MutationObserver === 'function') {
+      const obs = new MutationObserver(() => {
+        if (isAlreadyTranslated()) {
+          tip.hidden = true;
+          obs.disconnect();
+        }
+      });
+      obs.observe(root, { attributes: true, attributeFilter: ['class', 'lang'] });
+    }
+  }
+
+  function attachPaneResizer(handle, { onMove, onEnd, onDblClick, onKeyStep } = {}) {
+    if (!handle) return;
+    const isRtl = () => document.documentElement.dir === 'rtl';
+    let activeId = null;
+
+    handle.addEventListener('pointerdown', (ev) => {
+      if (ev.button !== 0 && ev.pointerType === 'mouse') return;
+      ev.preventDefault();
+      activeId = ev.pointerId;
+      handle.classList.add('is-dragging');
+      document.body.classList.add('is-resizing-panes');
+      try {
+        handle.setPointerCapture(ev.pointerId);
+      } catch {
+        // ignore synthetic pointers
+      }
+    });
+
+    handle.addEventListener('pointermove', (ev) => {
+      if (activeId === null || ev.pointerId !== activeId) return;
+      if (typeof onMove === 'function') onMove(ev);
+    });
+
+    const finish = (ev) => {
+      if (activeId === null) return;
+      if (ev && ev.pointerId !== activeId) return;
+      const pid = activeId;
+      activeId = null;
+      handle.classList.remove('is-dragging');
+      document.body.classList.remove('is-resizing-panes');
+      try {
+        handle.releasePointerCapture(pid);
+      } catch {
+        // ignore
+      }
+      if (typeof onEnd === 'function') onEnd();
+    };
+
+    handle.addEventListener('pointerup', finish);
+    handle.addEventListener('pointercancel', finish);
+    handle.addEventListener('dblclick', (ev) => {
+      ev.preventDefault();
+      if (typeof onDblClick === 'function') onDblClick();
+    });
+    handle.addEventListener('keydown', (ev) => {
+      if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
+        ev.preventDefault();
+        const dir = ev.key === 'ArrowRight' ? 1 : -1;
+        const step = ev.shiftKey ? 40 : 16;
+        if (typeof onKeyStep === 'function') onKeyStep(isRtl() ? -dir * step : dir * step);
+      }
+    });
+  }
+
   window.ThreadsUI = {
     h,
     renderMarkdown,
     exportLedgerCsv,
     initTheme,
     toggleTheme,
+    initArabicTranslateTip,
+    attachPaneResizer,
     createToaster,
     formatTime,
     loadTrustedVouchers,

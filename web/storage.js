@@ -32,8 +32,9 @@
     memMeta.set(key, value);
     try {
       localStorage.setItem(FALLBACK_META_PREFIX + key, JSON.stringify(value));
+      return true;
     } catch {
-      // ignore
+      return false;
     }
   }
 
@@ -80,7 +81,15 @@
             db.createObjectStore('media', { keyPath: 'id' });
           }
         };
-        req.onsuccess = () => resolve(req.result);
+        req.onsuccess = () => {
+          const db = req.result;
+          db.onclose = () => { dbPromise = null; };
+          db.onversionchange = () => {
+            try { db.close(); } catch { /* ignore */ }
+            dbPromise = null;
+          };
+          resolve(db);
+        };
         req.onerror = () => {
           useFallback = true;
           resolve(null);
@@ -107,21 +116,59 @@
     });
   }
 
-  function idbPut(storeName, value, key) {
-    return openDB().then((db) => {
-      if (!db) {
-        if (storeName === 'meta') fallbackMetaPut(key, value);
-        else if (value && value.id) memMedia.set(value.id, value);
-        return undefined;
-      }
-      return new Promise((resolve, reject) => {
+  function putWithDb(db, storeName, value, key) {
+    return new Promise((resolve, reject) => {
+      try {
         const tx = db.transaction(storeName, 'readwrite');
         const store = tx.objectStore(storeName);
         const req = key !== undefined ? store.put(value, key) : store.put(value);
         req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
-      });
+        req.onerror = () => reject(req.error || new Error('IndexedDB write failed'));
+        tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'));
+      } catch (err) {
+        reject(err);
+      }
     });
+  }
+
+  async function idbPut(storeName, value, key) {
+    const fallbackWrite = () => {
+      if (storeName === 'meta') {
+        return fallbackMetaPut(key, value);
+      }
+      if (value && value.id) {
+        memMedia.set(value.id, value);
+        return true;
+      }
+      return false;
+    };
+    const db = await openDB();
+    if (!db) {
+      fallbackWrite();
+      return undefined;
+    }
+    try {
+      return await putWithDb(db, storeName, value, key);
+    } catch (firstErr) {
+      dbPromise = null;
+      const retryDb = await openDB();
+      if (retryDb) {
+        try {
+          return await putWithDb(retryDb, storeName, value, key);
+        } catch (retryErr) {
+          if (storeName === 'meta' && fallbackMetaPut(key, value)) {
+            useFallback = true;
+            return undefined;
+          }
+          throw retryErr || firstErr;
+        }
+      }
+      if (storeName === 'meta' && fallbackMetaPut(key, value)) {
+        useFallback = true;
+        return undefined;
+      }
+      throw firstErr;
+    }
   }
 
   function idbDelete(storeName, key) {
@@ -180,6 +227,8 @@
       drafts: {},
       draftMedia: {},
       blockedContacts: [],
+      studyAnnotations: {},
+      customTemplates: [],
     };
   }
 
@@ -208,6 +257,8 @@
       drafts: raw.drafts && typeof raw.drafts === 'object' ? raw.drafts : {},
       draftMedia: raw.draftMedia && typeof raw.draftMedia === 'object' ? raw.draftMedia : {},
       blockedContacts: sanitizeBlockedContacts(raw.blockedContacts),
+      studyAnnotations: raw.studyAnnotations && typeof raw.studyAnnotations === 'object' ? raw.studyAnnotations : {},
+      customTemplates: Array.isArray(raw.customTemplates) ? raw.customTemplates : [],
     };
   }
 
@@ -330,12 +381,13 @@
 
   // ---------- State Read/Write ----------
   async function saveState(stateObj) {
+    const safeState = JSON.parse(JSON.stringify(stateObj));
     if (isEncryptionEnabled()) {
       if (!activeKey) throw new Error('Vault is locked');
-      const encrypted = await window.ThreadsCrypto.encryptJSON(activeKey, stateObj);
+      const encrypted = await window.ThreadsCrypto.encryptJSON(activeKey, safeState);
       await idbPut('meta', encrypted, 'state');
     } else {
-      await idbPut('meta', stateObj, 'state');
+      await idbPut('meta', safeState, 'state');
     }
   }
 

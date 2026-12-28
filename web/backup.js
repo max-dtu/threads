@@ -93,6 +93,7 @@
       identity: identity ? { ...identity } : null,
       threads: state.threads,
       blockedContacts: hooks.getBlockedContacts(),
+      studyAnnotations: (state && state.studyAnnotations) || {},
       media,
     };
   }
@@ -187,6 +188,10 @@
     if (sanitizedBlocked !== null) {
       state.blockedContacts = sanitizedBlocked;
     }
+    state.studyAnnotations =
+      window.ThreadsDomain && window.ThreadsDomain.sanitizeStudyAnnotations
+        ? window.ThreadsDomain.sanitizeStudyAnnotations(parsed.studyAnnotations)
+        : {};
     state.activeThreadId = sanitized[0] ? sanitized[0].id : null;
     hooks.cancelEdit();
     hooks.clearPendingAttachments();

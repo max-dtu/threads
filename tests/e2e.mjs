@@ -1535,12 +1535,25 @@ try {
     if (spRect.width <= 0) return { ok: false, reason: 'split-resizer not visible' };
     if (getComputedStyle(sp).cursor !== 'col-resize') return { ok: false, reason: 'cursor not col-resize' };
 
+    // Study sidebar & resizer removed; unified My Notebook modal trigger present in header
+    const studyBtn = document.getElementById('study-sidebar-btn');
+    const studyCloseBtn = document.getElementById('study-sidebar-close-btn');
+    const studySb = document.getElementById('study-sidebar');
+    const studyResizer = document.getElementById('study-resizer');
+    const nbBtn = document.getElementById('study-notebook-btn');
+    if (studyBtn) return { ok: false, reason: 'study-sidebar-btn should be removed' };
+    if (studyCloseBtn) return { ok: false, reason: 'study-sidebar-close-btn should be removed' };
+    if (studySb) return { ok: false, reason: 'study-sidebar should be removed' };
+    if (studyResizer) return { ok: false, reason: 'study-resizer should be removed' };
+    if (!nbBtn || nbBtn.getBoundingClientRect().width <= 0) return { ok: false, reason: 'study-notebook-btn missing or hidden' };
+
     const wsRect = ws.getBoundingClientRect();
     sp.dispatchEvent(new PointerEvent('pointerdown', { clientX: spRect.left + spRect.width / 2, button: 0, pointerId: 42, pointerType: 'mouse', bubbles: true }));
     sp.dispatchEvent(new PointerEvent('pointermove', { clientX: wsRect.left + 560, button: 0, pointerId: 42, pointerType: 'mouse', bubbles: true }));
     sp.dispatchEvent(new PointerEvent('pointerup', { clientX: wsRect.left + 560, button: 0, pointerId: 42, pointerType: 'mouse', bubbles: true }));
     const cw = ws.style.getPropertyValue('--split-chat-width');
     const saved = JSON.parse(localStorage.getItem('threads_pane_widths_v2') || '{}');
+
     return {
       ok: searchOpened && searchClosed && defaultChatW >= 480 && cw === '560px' && saved.splitChatWidth === 560,
       sidebarW, headerDir, searchOpened, searchClosed, defaultChatW, cw, saved,
@@ -1616,6 +1629,19 @@ try {
     'avatar reset back to 2-word label ignoring icon'
   );
 
+  // Collapse bubbles must affect ONLY .chat-col, never #split-editor-pane preview
+  await alice.click('#split-editor-pane .docs-inline-pill');
+  await alice.waitFor(`Boolean(document.querySelector('#split-editor-pane .message-text'))`, 5000, 'split editor preview visible');
+  await alice.click('#collapse-bubbles-btn');
+  const collapseScopeCheck = await alice.evalJs(`({
+    chatMaxH: getComputedStyle(document.querySelector('#messages-list .message-text')).maxHeight,
+    splitMaxH: getComputedStyle(document.querySelector('#split-editor-pane .message-text')).maxHeight,
+  })`);
+  if (collapseScopeCheck.chatMaxH === 'none' || collapseScopeCheck.splitMaxH !== 'none') {
+    fail(`Collapse bubbles leaked into split editor preview: ${JSON.stringify(collapseScopeCheck)}`);
+  }
+  await alice.click('#collapse-bubbles-btn');
+
   ok('16. Desktop Rail Sidebar, Search Flyout, Split Editor "/" Slash Menu, Resizable Chat Col & Custom Avatars OK');
 
   // 17. WebRTC Unified Plan Bidirectional Audio SDP Check (sendrecv + Opus tuning on both sides)
@@ -1663,10 +1689,10 @@ try {
   await alice.waitFor(
     `(() => {
       const txt = document.getElementById('thread-list').innerText;
-      return txt.includes('Algorithms 101 — Announcements') && txt.includes('Algorithms 101 — Assignments & Labs') && txt.includes('Algorithms 101 — Q&A & Live Polls') && txt.includes('Algorithms 101 — Lecture Notes');
+      return txt.includes('Algorithms 101 — Announcements') && txt.includes('Algorithms 101 — Lectures & Labs') && txt.includes('Algorithms 101 — Q&A & Live Polls');
     })()`,
     8000,
-    '4 course pack threads created'
+    '3 merged course pack threads created'
   );
   await alice.waitFor(`document.getElementById('chat-title').textContent.includes('Algorithms 101 — Q&A & Live Polls')`, 5000, 'Q&A thread active');
   // Close Slide-1 QR modal if it opened (relay connected in E2E)
@@ -1688,7 +1714,651 @@ try {
   await alice.waitFor(`!document.getElementById('slash-menu').hidden && document.getElementById('slash-menu').innerText.includes('/checkin')`, 5000, 'slash menu /checkin');
   await alice.evalJs(`document.getElementById('message-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`);
   await alice.waitFor(`document.getElementById('poll-options-input').value.includes('Present, Late, Remote')`, 5000, '/checkin configured attendance poll');
-  ok('18. Classroom Course Pack, Slide-1 QR, Live Poll Projector Mode, CSV & /checkin OK');
+
+  // Private Student Study Layer on merged Lectures & Labs broadcast thread
+  await alice.evalJs(`(() => {
+    const row = Array.from(document.querySelectorAll('.thread-item')).find((el) => el.textContent.includes('Lectures & Labs'));
+    if (!row) throw new Error('Lectures & Labs thread item not found');
+    row.click();
+  })()`);
+  await alice.waitFor(`document.getElementById('chat-title').textContent.includes('Lectures & Labs') && document.querySelectorAll('#messages-list .message-row').length === 2`, 5000, 'Lectures & Labs thread open with 2 starter nodes');
+  const broadcastFundHidden = await alice.evalJs(`document.getElementById('tab-ledger')?.hidden === true`);
+  if (!broadcastFundHidden) fail('Fund tab should be hidden on broadcast lecture threads without ledger entries');
+
+  // 1) Highlight selected text via floating #study-hl-bar
+  await alice.evalJs(`(() => {
+    const textEl = document.querySelector('#messages-list .message-row .message-text');
+    const walker = document.createTreeWalker(textEl, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      const idx = node.nodeValue.indexOf('lecture slides');
+      if (idx !== -1 && !node.parentElement.closest('code, pre, button')) {
+        const range = document.createRange();
+        range.setStart(node, idx);
+        range.setEnd(node, idx + 'lecture slides'.length);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        document.getElementById('messages-list').dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+        return true;
+      }
+    }
+    throw new Error('Could not find "lecture slides" text node');
+  })()`);
+  await alice.waitFor(`!document.getElementById('study-hl-bar').hidden`, 5000, 'floating highlight bar visible');
+  await alice.click('#study-hl-bar .study-hl-color-btn[data-color="yellow"]');
+  await alice.waitFor(`document.querySelector('#messages-list mark.study-hl.is-yellow')?.textContent === 'lecture slides'`, 5000, 'yellow highlight applied');
+  const hlToast = await alice.evalJs(`document.getElementById('toast')?.textContent || ''`);
+  if (hlToast.includes('Could not save locally')) {
+    fail(`Highlight triggered local storage error toast: ${hlToast}`);
+  }
+
+  // 2) Open unified My Notebook modal -> Highlights tab & verify no sidebar or inline study boxes
+  await alice.click('#study-notebook-btn');
+  await alice.waitFor(`!document.getElementById('study-sheet-modal').hidden && document.getElementById('study-sheet-title').textContent.trim() === 'My Notebook'`, 5000, 'My Notebook modal opened from header icon');
+  await alice.click('#study-sheet-tabs .study-sheet-tab[data-tab-id="highlights"]');
+  await alice.waitFor(
+    `!document.getElementById('study-sheet-highlights').hidden && Boolean(document.querySelector('#study-sheet-highlights .study-hl-card.is-yellow'))`,
+    5000,
+    'Highlights tab shows yellow highlight card'
+  );
+  const inlineStudyLeak = await alice.evalJs(`Boolean(document.querySelector('#messages-list .study-layer-wrap, #split-editor-pane .study-layer-wrap, #study-sidebar'))`);
+  if (inlineStudyLeak) fail('No study sidebar or inline study boxes should exist');
+
+  // Verify vertical tabs (no slide tab) & clean Highlights tab (no Needs Review / Got it / Progress / Slide Picker)
+  const tabLayoutCheck = await alice.evalJs(`(() => {
+    const tabs = document.getElementById('study-sheet-tabs');
+    const hl = document.getElementById('study-sheet-highlights');
+    return {
+      isVertical: getComputedStyle(tabs).flexDirection === 'column',
+      noSlideTab: !tabs.querySelector('[data-tab-id="slide"]'),
+      hasCheatsheet: Boolean(tabs.querySelector('[data-tab-id="cheatsheet"]')),
+      hasHighlights: Boolean(tabs.querySelector('[data-tab-id="highlights"]')),
+      noMasteryChips: !hl.querySelector('.study-chip-btn'),
+      noProgressBar: !hl.querySelector('.study-progress-wrap'),
+      noSlidePicker: !hl.querySelector('.study-sb-node-select'),
+    };
+  })()`);
+  if (
+    !tabLayoutCheck.isVertical || !tabLayoutCheck.noSlideTab || !tabLayoutCheck.hasCheatsheet ||
+    !tabLayoutCheck.hasHighlights || !tabLayoutCheck.noMasteryChips || !tabLayoutCheck.noProgressBar ||
+    !tabLayoutCheck.noSlidePicker
+  ) {
+    fail(`Vertical notebook / clean Highlights tab check failed: ${JSON.stringify(tabLayoutCheck)}`);
+  }
+
+  // 3) Remove highlight via Highlights tab & verify clean empty hint; mark Needs Review via node ⋮ menu
+  await alice.waitFor(`Boolean(document.querySelector('#study-sheet-highlights .study-hl-card .study-hl-del-btn'))`, 5000, 'highlight delete button visible');
+  await alice.click('#study-sheet-highlights .study-hl-card .study-hl-del-btn');
+  await alice.waitFor(
+    `!document.querySelector('#messages-list mark.study-hl') && document.getElementById('study-sheet-highlights').innerText.trim() === 'Select any text in the slide to highlight it in yellow, green, blue, or pink.'`,
+    5000,
+    'highlight removed cleanly and Highlights tab shows only hint text'
+  );
+  await alice.click('#study-sheet-close-btn');
+
+  // 4) Mark Lecture 1 Needs Review via node ⋮ menu & test filter dropdown
+  await alice.click('#messages-list .message-row .msg-action-btn');
+  await alice.waitFor(`Boolean(document.querySelector('#messages-list .message-row .docs-node-menu'))`, 4000, 'message context menu present');
+  await alice.evalJs(`(() => {
+    const item = Array.from(document.querySelectorAll('#messages-list .message-row .docs-node-menu button')).find((b) => b.textContent.includes('Needs Review'));
+    if (!item) throw new Error('Mark Needs Review item missing');
+    item.click();
+  })()`);
+  await alice.waitFor(`!document.getElementById('study-filter-wrap').hidden`, 5000, 'study filter dropdown visible');
+  await alice.evalJs(`(() => {
+    const sel = document.getElementById('study-filter-select');
+    sel.value = 'review';
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await alice.waitFor(`document.getElementById('study-filter-select').value === 'review' && !document.getElementById('study-filter-clear').hidden && document.querySelectorAll('#messages-list .message-row').length === 1`, 5000, 'filtered to Needs Review node only');
+  await alice.click('#study-filter-clear');
+  await alice.waitFor(`document.getElementById('study-filter-select').value === 'all' && document.querySelectorAll('#messages-list .message-row').length === 2`, 5000, 'study filter reset to All');
+
+  // 5) Highlight inside Desktop Right Reading Pane (#split-editor-pane Preview) & see card in Highlights tab
+  await alice.click('#messages-list .message-row .message-bubble');
+  await alice.waitFor(`!document.getElementById('split-editor-pane').hidden && Boolean(document.querySelector('#split-editor-pane .docs-inline-pill'))`, 5000, 'split editor opened on Lecture 1');
+  await alice.click('#split-editor-pane .docs-inline-pill');
+  await alice.waitFor(`Boolean(document.querySelector('#split-editor-pane .docs-page-card .message-text'))`, 5000, 'right pane preview visible');
+  await alice.evalJs(`(() => {
+    const textEl = document.querySelector('#split-editor-pane .docs-page-card .message-text');
+    const walker = document.createTreeWalker(textEl, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      const idx = node.nodeValue.indexOf('lecture slides');
+      if (idx !== -1 && !node.parentElement.closest('code, pre, button')) {
+        const range = document.createRange();
+        range.setStart(node, idx);
+        range.setEnd(node, idx + 'lecture slides'.length);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        document.getElementById('split-editor-pane').dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+        return true;
+      }
+    }
+    throw new Error('Could not find "lecture slides" in right reading pane');
+  })()`);
+  await alice.waitFor(`!document.getElementById('study-hl-bar').hidden`, 5000, 'highlight bar visible from right reading pane');
+  await alice.click('#study-hl-bar .study-hl-color-btn[data-color="green"]');
+  await alice.waitFor(`document.querySelector('#split-editor-pane mark.study-hl.is-green')?.textContent === 'lecture slides'`, 5000, 'green highlight applied in reading pane');
+  // Click highlight mark -> 📝 Note -> inline note editor opens inside Highlights tab
+  await alice.click('#split-editor-pane mark.study-hl.is-green');
+  await alice.waitFor(`!document.getElementById('study-hl-bar').hidden && !document.querySelector('#study-hl-bar .study-hl-note-btn').hidden`, 5000, 'highlight bar Note button visible on existing mark');
+  await alice.click('#study-hl-bar .study-hl-note-btn');
+  await alice.waitFor(
+    `!document.getElementById('study-sheet-modal').hidden && !document.getElementById('study-sheet-highlights').hidden && Boolean(document.querySelector('#study-sheet-highlights .study-hl-note-input'))`,
+    5000,
+    'Highlights tab opened with inline note editor for green highlight'
+  );
+  await alice.fill('#study-sheet-highlights .study-hl-note-input', 'Ask TA about this slide formula');
+  await alice.click('#study-sheet-highlights .study-hl-note-save-btn');
+  await alice.waitFor(
+    `document.querySelector('#study-sheet-highlights .study-hl-card.is-green .study-hl-card-note')?.textContent.includes('Ask TA about this slide formula')`,
+    5000,
+    'highlight note saved and shown under green highlight in Highlights tab'
+  );
+
+  // 5b) Highlights color filter bar: add a second (yellow) highlight and filter by color
+  await alice.evalJs(`(() => {
+    const textEl = document.querySelector('#split-editor-pane .docs-page-card .message-text');
+    const walker = document.createTreeWalker(textEl, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      const idx = node.nodeValue.indexOf('Algorithms 101');
+      if (idx !== -1 && !node.parentElement.closest('code, pre, button, mark')) {
+        const range = document.createRange();
+        range.setStart(node, idx);
+        range.setEnd(node, idx + 'Algorithms 101'.length);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        document.getElementById('split-editor-pane').dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+        return true;
+      }
+    }
+    throw new Error('Could not find "Algorithms 101" in right reading pane');
+  })()`);
+  await alice.waitFor(`!document.getElementById('study-hl-bar').hidden`, 5000, 'highlight bar visible for yellow highlight');
+  await alice.click('#study-hl-bar .study-hl-color-btn[data-color="yellow"]');
+  await alice.waitFor(
+    `document.querySelector('#study-sheet-highlights .study-hl-filter-chip[data-hl-filter="all"]')?.textContent.includes('2') && document.querySelector('#study-sheet-highlights .study-hl-filter-chip[data-hl-filter="green"]') && document.querySelector('#study-sheet-highlights .study-hl-filter-chip[data-hl-filter="yellow"]')`,
+    5000,
+    'Highlights color filter bar shows All (2), green, and yellow chips'
+  );
+  await alice.click('#study-sheet-highlights .study-hl-filter-chip[data-hl-filter="green"]');
+  await alice.waitFor(
+    `document.querySelectorAll('#study-sheet-highlights .study-hl-card').length === 1 && Boolean(document.querySelector('#study-sheet-highlights .study-hl-card.is-green'))`,
+    5000,
+    'green filter shows only green highlight card'
+  );
+  await alice.click('#study-sheet-highlights .study-hl-filter-chip[data-hl-filter="all"]');
+  await alice.waitFor(
+    `document.querySelectorAll('#study-sheet-highlights .study-hl-card').length === 2`,
+    5000,
+    'All filter restores both highlight cards'
+  );
+  // 5b2) Noted vs colored distinction: 📝 Notes (1) filter, .has-note styling & inline note preview on click
+  await alice.waitFor(
+    `Boolean(document.querySelector('#split-editor-pane mark.study-hl.is-green.has-note')) && Boolean(document.querySelector('#study-sheet-highlights .study-hl-card.is-green.has-note .study-hl-note-icon')) && Boolean(document.querySelector('#study-sheet-highlights .study-hl-filter-chip[data-hl-filter="noted"]')?.textContent.includes('1'))`,
+    5000,
+    'noted highlight shows distinct .has-note mark, note icon callout, and Notes (1) filter chip'
+  );
+  await alice.click('#split-editor-pane mark.study-hl.is-green.has-note');
+  await alice.waitFor(
+    `!document.getElementById('study-hl-bar').hidden && !document.getElementById('study-hl-bar-note').hidden && document.getElementById('study-hl-bar-note').textContent.includes('Ask TA about this slide formula')`,
+    5000,
+    'clicking noted highlight shows saved note right inside popover'
+  );
+  await alice.evalJs(`window.ThreadsStudyLayer.hideToolbar()`);
+  await alice.click('#study-sheet-highlights .study-hl-filter-chip[data-hl-filter="noted"]');
+  await alice.waitFor(
+    `document.querySelectorAll('#study-sheet-highlights .study-hl-card').length === 1 && Boolean(document.querySelector('#study-sheet-highlights .study-hl-card.is-green.has-note'))`,
+    5000,
+    'Notes filter shows only noted highlights'
+  );
+  await alice.click('#study-sheet-highlights .study-hl-filter-chip[data-hl-filter="all"]');
+  await alice.waitFor(
+    `document.querySelectorAll('#study-sheet-highlights .study-hl-card').length === 2`,
+    5000,
+    'All filter restored after Notes filter'
+  );
+  // 5c) Default highlight color names & rename UX
+  const defaultNamesOk = await alice.evalJs(`(() => {
+    const g = document.querySelector('#study-sheet-highlights .study-hl-filter-chip[data-hl-filter="green"]')?.textContent || '';
+    const y = document.querySelector('#study-sheet-highlights .study-hl-filter-chip[data-hl-filter="yellow"]')?.textContent || '';
+    return g.includes('Definition') && y.includes('Key Idea');
+  })()`);
+  if (!defaultNamesOk) fail('Default highlight color names missing on filter chips');
+  await alice.click('#study-hl-labels-btn');
+  await alice.waitFor(`Boolean(document.querySelector('#study-sheet-highlights .study-hl-labels-editor'))`, 5000, 'highlight color rename editor opened');
+  await alice.fill('#study-sheet-highlights .study-hl-label-input[data-color="green"]', 'Formula');
+  await alice.fill('#study-sheet-highlights .study-hl-label-input[data-color="yellow"]', 'Theorem');
+  await alice.click('#study-sheet-highlights .study-hl-labels-save-btn');
+  await alice.waitFor(
+    `(() => {
+      const g = document.querySelector('#study-sheet-highlights .study-hl-filter-chip[data-hl-filter="green"]')?.textContent || '';
+      const y = document.querySelector('#study-sheet-highlights .study-hl-filter-chip[data-hl-filter="yellow"]')?.textContent || '';
+      const barBtn = document.querySelector('#study-hl-bar .study-hl-color-btn[data-color="green"]');
+      return g.includes('Formula') && y.includes('Theorem') && Boolean(barBtn && barBtn.title.includes('Formula'));
+    })()`,
+    5000,
+    'custom highlight color names updated on chips and floating toolbar tooltip'
+  );
+
+  // 6) Docs stats pill, floating nested Outline rail, Flashcards drill & Printable Cheatsheet PDF
+  const docsSuiteCheck = await alice.evalJs(`(() => {
+    const statsText = document.querySelector('#split-editor-pane .docs-stats-pill')?.textContent || '';
+    const rail = document.querySelector('#split-editor-pane .doc-outline-rail');
+    const h1Tick = rail && rail.querySelector('.doc-outline-tick.is-depth-1');
+    const outlineText = rail?.querySelector('.doc-outline-popover .doc-outline-list')?.textContent || '';
+    return {
+      statsOk: /\\d+ words/.test(statsText) && statsText.includes('min'),
+      railOk: Boolean(rail && !rail.hidden && h1Tick && outlineText.includes('Lecture 1 — Algorithms 101')),
+      statsText, outlineText,
+    };
+  })()`);
+  if (!docsSuiteCheck.statsOk || !docsSuiteCheck.railOk) {
+    fail(`Docs stats / floating outline check failed: ${JSON.stringify(docsSuiteCheck)}`);
+  }
+  await alice.click('#study-sheet-highlights .study-flashcards-btn');
+  await alice.waitFor(`!document.getElementById('study-flashcards-modal').hidden && document.querySelector('#study-fc-body .flashcard-box')?.innerText.includes('lecture slides')`, 5000, 'flashcards modal opened');
+  await alice.click('#study-fc-body .flashcard-box');
+  await alice.waitFor(`document.querySelector('#study-fc-body .flashcard-box')?.innerText.includes('Ask TA about this slide formula')`, 5000, 'flashcard flipped to highlight note');
+  await alice.click('#study-fc-body .study-fc-ok-btn');
+  await alice.click('#study-fc-close-btn');
+  await alice.waitFor(
+    `document.getElementById('study-flashcards-modal').hidden && !document.getElementById('study-sheet-modal').hidden && document.querySelector('#study-sheet-highlights .study-flashcards-btn')?.textContent.includes('1 due · 2')`,
+    5000,
+    'flashcards closed and SRS due count updated to 1 due · 2'
+  );
+
+  await alice.click('#study-sheet-tabs .study-sheet-tab[data-tab-id="cheatsheet"]');
+  await alice.waitFor(
+    `!document.getElementById('study-sheet-modal').hidden && document.getElementById('study-sheet-title').textContent.trim() === 'My Notebook' && Boolean(document.querySelector('#study-sheet-tabs .study-sheet-tab[data-tab-id="cheatsheet"].is-active')) && !document.getElementById('study-sheet-cheatsheet-bar').hidden && !document.getElementById('study-sheet-import-btn').hidden && Boolean(document.querySelector('#study-sheet-modal .study-sheet-main #study-sheet-import-btn')) && !document.querySelector('#study-sheet-drag-bar #study-sheet-import-btn') && document.getElementById('study-sheet-editor').value === ''`,
+    5000,
+    'My Notebook switched to built-in Cheatsheet tab blank with import button inside Cheatsheet row'
+  );
+  const sheetResizeCheck = await alice.evalJs(`(() => {
+    const modal = document.getElementById('study-sheet-modal');
+    const dialog = modal.querySelector('.study-sheet-modal');
+    const dragBar = document.getElementById('study-sheet-drag-bar');
+    const workspace = dialog.querySelector('.study-sheet-workspace');
+    const tabsBar = document.getElementById('study-sheet-tabs');
+    const ed = document.getElementById('study-sheet-editor');
+    const copyGone = !document.getElementById('study-sheet-copy-btn');
+    const isVertical = getComputedStyle(tabsBar).flexDirection === 'column';
+    const modalStyle = getComputedStyle(modal);
+    const noBlur = modalStyle.backdropFilter === 'none' || !modalStyle.backdropFilter;
+    const passThrough = modalStyle.pointerEvents === 'none';
+    const dialogResize = getComputedStyle(dialog).resize;
+    const beforeEdH = Math.round(parseFloat(getComputedStyle(ed).height));
+    const wideBarH = Math.round(parseFloat(getComputedStyle(dragBar).height));
+    dialog.style.width = '880px';
+    dialog.style.height = '560px';
+    const tabsW = Math.round(parseFloat(getComputedStyle(tabsBar).width));
+    const afterEdW = Math.round(parseFloat(getComputedStyle(ed).width));
+    const afterEdH = Math.round(parseFloat(getComputedStyle(ed).height));
+    const afterBarW = Math.round(parseFloat(getComputedStyle(dragBar).width));
+    const wsH = Math.round(parseFloat(getComputedStyle(workspace).height));
+    // Narrowing wraps the top row cleanly without horizontal overflow
+    dialog.style.width = '300px';
+    const narrowBarH = Math.round(parseFloat(getComputedStyle(dragBar).height));
+    const noOverflow = dragBar.scrollWidth <= dragBar.clientWidth + 2;
+    dialog.style.width = '';
+    dialog.style.height = '';
+    // Drag window by header bar
+    const startRect = dialog.getBoundingClientRect();
+    const barRect = dragBar.getBoundingClientRect();
+    const sx = barRect.left + 40;
+    const sy = barRect.top + barRect.height / 2;
+    dragBar.dispatchEvent(new PointerEvent('pointerdown', { clientX: sx, clientY: sy, button: 0, pointerId: 91, pointerType: 'mouse', bubbles: true }));
+    dragBar.dispatchEvent(new PointerEvent('pointermove', { clientX: sx + 120, clientY: sy + 60, button: 0, pointerId: 91, pointerType: 'mouse', bubbles: true }));
+    dragBar.dispatchEvent(new PointerEvent('pointerup', { clientX: sx + 120, clientY: sy + 60, button: 0, pointerId: 91, pointerType: 'mouse', bubbles: true }));
+    const endRect = dialog.getBoundingClientRect();
+    const movedOk = Math.round(endRect.left - startRect.left) >= 100 && Math.round(endRect.top - startRect.top) >= 40;
+    const stayedOpen = !modal.hidden;
+    return {
+      ok: copyGone && isVertical && noBlur && passThrough && dialogResize === 'both'
+        && afterEdW + tabsW >= 868 && afterEdH > beforeEdH + 30 && afterBarW >= 870 && wsH >= afterEdH
+        && narrowBarH > wideBarH && noOverflow && movedOk && stayedOpen,
+      copyGone, isVertical, noBlur, passThrough, dialogResize,
+      tabsW, beforeEdH, afterEdW, afterEdH, afterBarW, wsH, wideBarH, narrowBarH, noOverflow, movedOk, stayedOpen,
+    };
+  })()`);
+  if (!sheetResizeCheck.ok) {
+    fail(`Cheatsheet textarea resize check failed: ${JSON.stringify(sheetResizeCheck)}`);
+  }
+  await alice.fill('#study-sheet-editor', '# My Midterm Cheat Sheet\n\nKey bound: $O(n \\log n)$ · Recall: {{O(n log n)}}');
+  await alice.waitFor(
+    `document.querySelector('#study-sheet-tabs .study-sheet-tab-outline')?.textContent.includes('My Midterm Cheat Sheet')`,
+    5000,
+    'live nested outline rendered under active Cheatsheet tab'
+  );
+  await alice.click('#study-sheet-import-btn');
+  await alice.waitFor(
+    `document.getElementById('study-sheet-editor').value.includes('My Midterm Cheat Sheet') && document.getElementById('study-sheet-editor').value.includes('**[Formula]**') && document.getElementById('study-sheet-editor').value.includes('**[Theorem]**') && document.getElementById('study-sheet-editor').value.includes('lecture slides') && document.getElementById('study-sheet-editor').value.includes('Ask TA about this slide formula') && document.querySelector('#study-sheet-tabs .study-sheet-tab-outline')?.textContent.includes('Lecture 1 — Algorithms 101')`,
+    5000,
+    'study sheet imported highlights with custom color names and updated per-tab outline'
+  );
+  await alice.click('#study-sheet-mode-btn');
+  await alice.waitFor(
+    `!document.getElementById('study-sheet-preview').hidden && document.getElementById('study-sheet-preview').innerText.includes('My Midterm Cheat Sheet') && document.getElementById('study-sheet-preview').innerText.includes('lecture slides') && Boolean(document.querySelector('#study-sheet-preview button.md-cloze[aria-expanded="false"]'))`,
+    5000,
+    'study sheet preview rendered custom text, imported highlights, and blurred cloze blank'
+  );
+  await alice.click('#study-sheet-preview button.md-cloze');
+  await alice.waitFor(
+    `document.querySelector('#study-sheet-preview button.md-cloze')?.classList.contains('is-revealed') && document.querySelector('#study-sheet-preview button.md-cloze')?.getAttribute('aria-expanded') === 'true'`,
+    5000,
+    'clicking cloze blank revealed hidden answer'
+  );
+  await alice.evalJs(`(() => {
+    window.__pdfPrinted = 0;
+    const orig = HTMLIFrameElement.prototype;
+    const desc = Object.getOwnPropertyDescriptor(orig, 'contentWindow');
+    const origGet = desc.get;
+    Object.defineProperty(orig, 'contentWindow', {
+      configurable: true,
+      get() {
+        const w = origGet.call(this);
+        if (w && this.classList && this.classList.contains('pdf-print-frame')) {
+          return new Proxy(w, {
+            get(target, prop) {
+              if (prop === 'print') return () => { window.__pdfPrinted += 1; };
+              if (prop === 'focus') return () => {};
+              if (prop === 'addEventListener') return () => {};
+              const v = target[prop];
+              return typeof v === 'function' ? v.bind(target) : v;
+            },
+          });
+        }
+        return w;
+      },
+    });
+  })()`);
+  await alice.click('#study-sheet-pdf-btn');
+  await alice.waitFor(`window.__pdfPrinted === 1`, 5000, 'PDF print frame invoked cleanly');
+  await alice.click('#study-sheet-close-btn');
+  await alice.waitFor(`document.getElementById('study-sheet-modal').hidden`, 3000, 'study sheet modal closed');
+  await alice.click('#study-notebook-btn');
+  await alice.waitFor(
+    `!document.getElementById('study-sheet-modal').hidden && document.getElementById('study-sheet-editor').value.includes('My Midterm Cheat Sheet')`,
+    5000,
+    'custom study sheet persisted on reopen'
+  );
+  // 6b) Slash command (/table), image paste + hydrated preview, live side-by-side Preview when wide & geometry/last-tab persistence
+  await alice.evalJs(`(() => {
+    const ed = document.getElementById('study-sheet-editor');
+    ed.focus();
+    ed.value = ed.value + '\\n\\n/table';
+    ed.setSelectionRange(ed.value.length, ed.value.length);
+    ed.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await alice.waitFor(
+    `!document.getElementById('study-sheet-slash-menu').hidden && document.getElementById('study-sheet-slash-menu').textContent.includes('/table')`,
+    5000,
+    'slash command menu opened inside My Notebook'
+  );
+  await alice.evalJs(`(() => {
+    const ed = document.getElementById('study-sheet-editor');
+    ed.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  })()`);
+  await alice.waitFor(
+    `document.getElementById('study-sheet-editor').value.includes('| Column A | Column B |')`,
+    5000,
+    '/table inserted Markdown table into My Notebook'
+  );
+  // /audio slash command & voice memo insertion (stubbed MediaRecorder)
+  await alice.evalJs(`(() => {
+    window.__origGetUserMedia = navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
+    window.__origMediaRecorder = window.MediaRecorder;
+    if (!navigator.mediaDevices) {
+      Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: {} });
+    }
+    navigator.mediaDevices.getUserMedia = async () => ({ getTracks: () => [{ stop() {} }] });
+    window.MediaRecorder = class {
+      constructor() { this.state = 'inactive'; this.mimeType = 'audio/webm'; }
+      start() { this.state = 'recording'; }
+      stop() {
+        this.state = 'inactive';
+        if (this.ondataavailable) this.ondataavailable({ data: new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'audio/webm' }) });
+        if (this.onstop) this.onstop();
+      }
+      static isTypeSupported() { return true; }
+    };
+    const ed = document.getElementById('study-sheet-editor');
+    ed.focus();
+    ed.value = ed.value + '\\n\\n/aud';
+    ed.setSelectionRange(ed.value.length, ed.value.length);
+    ed.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await alice.waitFor(`!document.getElementById('study-sheet-slash-menu').hidden && document.getElementById('study-sheet-slash-menu').textContent.includes('/audio')`, 5000, '/audio slash command visible');
+  await alice.evalJs(`document.getElementById('study-sheet-editor').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`);
+  await alice.waitFor(`Boolean(document.querySelector('#study-sheet-modal .md-audio-rec-bar .md-audio-stop-btn'))`, 5000, 'inline audio recording bar appeared');
+  await alice.click('#study-sheet-modal .md-audio-rec-bar .md-audio-stop-btn');
+  await alice.waitFor(`document.getElementById('study-sheet-editor').value.includes('voice-memo-') && document.getElementById('study-sheet-editor').value.includes('](media:')`, 5000, 'voice memo saved and inserted as inline audio markdown');
+  await alice.evalJs(`(() => {
+    if (window.__origGetUserMedia !== undefined) navigator.mediaDevices.getUserMedia = window.__origGetUserMedia;
+    if (window.__origMediaRecorder !== undefined) window.MediaRecorder = window.__origMediaRecorder;
+  })()`);
+  // Paste 1x1 PNG image on a new line after the table into #study-sheet-editor
+  await alice.evalJs(`(() => {
+    const b64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+    const file = new File([bytes], 'paste-dot.png', { type: 'image/png' });
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    const ed = document.getElementById('study-sheet-editor');
+    ed.focus();
+    ed.value = ed.value + '\\n\\n';
+    ed.setSelectionRange(ed.value.length, ed.value.length);
+    const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+    ed.dispatchEvent(ev);
+  })()`);
+  await alice.waitFor(
+    `document.getElementById('study-sheet-editor').value.includes('](media:')`,
+    5000,
+    'pasted image saved offline and inserted as media: markdown tag'
+  );
+  // Resize wide (>= 840px) and toggle live side-by-side Preview
+  await alice.evalJs(`(() => {
+    const dialog = document.querySelector('#study-sheet-modal .study-sheet-modal');
+    dialog.style.width = '900px';
+    dialog.style.height = '560px';
+  })()`);
+  await alice.click('#study-sheet-mode-btn');
+  await alice.waitFor(
+    `(() => {
+      const main = document.querySelector('#study-sheet-modal .study-sheet-main');
+      const ed = document.getElementById('study-sheet-editor');
+      const prev = document.getElementById('study-sheet-preview');
+      const img = prev.querySelector('img.md-img[data-media-id]');
+      return main.classList.contains('is-side-by-side') && !ed.hidden && !prev.hidden && Boolean(img && img.getAttribute('src'));
+    })()`,
+    5000,
+    'wide My Notebook entered live side-by-side Preview with hydrated pasted image'
+  );
+  // Append text cleanly inside browser context to verify live update
+  await alice.evalJs(`(() => {
+    const ed = document.getElementById('study-sheet-editor');
+    ed.value = ed.value + '\\n\\nLIVE_PREVIEW_SYNC_OK';
+    ed.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await alice.waitFor(
+    `document.getElementById('study-sheet-preview').innerText.includes('LIVE_PREVIEW_SYNC_OK')`,
+    5000,
+    'side-by-side preview live-updated while typing'
+  );
+  // Ensure redundant minimize button & pill were removed
+  const noMinimizeCheck = await alice.evalJs(`!document.getElementById('study-sheet-minimize-btn') && !document.getElementById('study-sheet-minimized-pill')`);
+  if (!noMinimizeCheck) fail('Redundant minimize button or pill still exists');
+  // Resize, collapse, and double-click restore the tabs sidebar inside My Notebook
+  const tabsResizeCheck = await alice.evalJs(`(() => {
+    const ws = document.querySelector('#study-sheet-modal .study-sheet-workspace');
+    const tabs = document.getElementById('study-sheet-tabs');
+    const handle = document.getElementById('study-sheet-tabs-resizer');
+    if (!ws || !tabs || !handle) return { ok: false, reason: 'missing handle' };
+    const wsRect = ws.getBoundingClientRect();
+    const hRect = handle.getBoundingClientRect();
+    const beforeW = Math.round(tabs.getBoundingClientRect().width);
+    const sx = hRect.left + hRect.width / 2;
+    const sy = hRect.top + hRect.height / 2;
+    handle.dispatchEvent(new PointerEvent('pointerdown', { clientX: sx, clientY: sy, button: 0, pointerId: 77, pointerType: 'mouse', bubbles: true }));
+    handle.dispatchEvent(new PointerEvent('pointermove', { clientX: sx + 80, clientY: sy, button: 0, pointerId: 77, pointerType: 'mouse', bubbles: true }));
+    handle.dispatchEvent(new PointerEvent('pointerup', { clientX: sx + 80, clientY: sy, button: 0, pointerId: 77, pointerType: 'mouse', bubbles: true }));
+    const widerW = Math.round(tabs.getBoundingClientRect().width);
+    const saved = JSON.parse(localStorage.getItem('threads_study_modal_v1') || '{}');
+    // Drag near left edge to collapse
+    const hRect2 = handle.getBoundingClientRect();
+    handle.dispatchEvent(new PointerEvent('pointerdown', { clientX: hRect2.left + 2, clientY: sy, button: 0, pointerId: 78, pointerType: 'mouse', bubbles: true }));
+    handle.dispatchEvent(new PointerEvent('pointermove', { clientX: wsRect.left + 12, clientY: sy, button: 0, pointerId: 78, pointerType: 'mouse', bubbles: true }));
+    handle.dispatchEvent(new PointerEvent('pointerup', { clientX: wsRect.left + 12, clientY: sy, button: 0, pointerId: 78, pointerType: 'mouse', bubbles: true }));
+    const collapsed = ws.classList.contains('tabs-collapsed');
+    // Double-click restores, second double-click resets width to 192px
+    handle.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+    const restored = !ws.classList.contains('tabs-collapsed');
+    handle.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+    const resetW = Math.round(tabs.getBoundingClientRect().width);
+    return { ok: widerW >= beforeW + 60 && saved.tabsWidth >= beforeW + 60 && collapsed && restored && Math.abs(resetW - 192) <= 2, beforeW, widerW, savedW: saved.tabsWidth, collapsed, restored, resetW };
+  })()`);
+  if (!tabsResizeCheck.ok) fail(`Study modal tabs sidebar resize check failed: ${JSON.stringify(tabsResizeCheck)}`);
+  // Verify mobile CSS media query rules exist for full-screen sheet & horizontal tabs
+  const mobileCssCheck = await alice.evalJs(`(() => {
+    let hasFullScreen = false;
+    let hasHorizontalTabs = false;
+    for (const sheet of Array.from(document.styleSheets)) {
+      let rules;
+      try { rules = sheet.cssRules; } catch { continue; }
+      for (const rule of Array.from(rules || [])) {
+        if (rule.conditionText && rule.conditionText.includes('768px')) {
+          const txt = rule.cssText || '';
+          if (txt.includes('.study-sheet-modal') && txt.includes('100dvh')) hasFullScreen = true;
+          if (txt.includes('.study-sheet-tabs') && txt.includes('row')) hasHorizontalTabs = true;
+        }
+      }
+    }
+    return { hasFullScreen, hasHorizontalTabs };
+  })()`);
+  if (!mobileCssCheck.hasFullScreen || !mobileCssCheck.hasHorizontalTabs) {
+    fail(`Mobile study sheet CSS rules missing: ${JSON.stringify(mobileCssCheck)}`);
+  }
+  // Add a custom tab with +, type in it, close while active & verify last-tab + geometry persistence, then remove it
+  await alice.click('#study-sheet-add-tab-btn');
+  await alice.waitFor(
+    `document.querySelector('#study-sheet-tabs .study-sheet-tab.is-active')?.textContent.includes('Note 1') && document.getElementById('study-sheet-cheatsheet-bar').hidden && document.getElementById('study-sheet-import-btn').hidden`,
+    5000,
+    'custom tab Note 1 created and active'
+  );
+  await alice.fill('#study-sheet-editor', '# Week 8\n\n## Sorting\n\nCustom scratchpad formulas');
+  await alice.waitFor(
+    `(() => {
+      const out = document.querySelector('#study-sheet-tabs .study-sheet-tab-outline');
+      return Boolean(out && out.querySelector('.is-depth-1')?.textContent.includes('Week 8') && out.querySelector('.is-depth-2')?.textContent.includes('Sorting'));
+    })()`,
+    5000,
+    'custom tab live nested outline shows Week 8 and Sorting'
+  );
+  await alice.click('#study-sheet-close-btn');
+  await alice.waitFor(`document.getElementById('study-sheet-modal').hidden`, 3000, 'modal closed on Note 1');
+  const persistedPrefs = await alice.evalJs(`JSON.parse(localStorage.getItem('threads_study_modal_v1') || '{}')`);
+  if (!Number.isFinite(persistedPrefs.width) || persistedPrefs.width < 880 || !Number.isFinite(persistedPrefs.height) || !Number.isFinite(persistedPrefs.left) || !Number.isFinite(persistedPrefs.top)) {
+    fail(`Study modal geometry not persisted properly: ${JSON.stringify(persistedPrefs)}`);
+  }
+  await alice.click('#study-notebook-btn');
+  await alice.waitFor(
+    `document.querySelector('#study-sheet-tabs .study-sheet-tab.is-active')?.textContent.includes('Note 1') && document.getElementById('study-sheet-editor').value.includes('Custom scratchpad formulas')`,
+    5000,
+    'last active tab Note 1 and content automatically restored on reopen'
+  );
+  // Cross-tab & highlights search inside My Notebook
+  await alice.click('#study-sheet-search-btn');
+  await alice.waitFor(`Boolean(document.getElementById('study-sheet-search-input'))`, 5000, 'notebook search input opened');
+  await alice.fill('#study-sheet-search-input', 'Ask TA');
+  await alice.waitFor(`document.getElementById('study-sheet-search-results')?.textContent.includes('Ask TA') && Boolean(document.querySelector('#study-sheet-search-results .study-sheet-search-item[data-hit-kind="highlight"]'))`, 5000, 'notebook search found highlight note match');
+  await alice.click('#study-sheet-search-results .study-sheet-search-item[data-hit-kind="highlight"]');
+  await alice.waitFor(`!document.getElementById('study-sheet-highlights').hidden`, 5000, 'clicking highlight search result jumped to Highlights tab');
+  await alice.click('#study-sheet-search-btn');
+  await alice.fill('#study-sheet-search-input', 'Sorting');
+  await alice.waitFor(`document.getElementById('study-sheet-search-results')?.textContent.includes('Note 1')`, 5000, 'notebook search found custom tab match');
+  await alice.click('#study-sheet-search-results .study-sheet-search-item');
+  await alice.waitFor(`document.querySelector('#study-sheet-tabs .study-sheet-tab.is-active')?.textContent.includes('Note 1')`, 5000, 'clicking tab search result jumped to Note 1');
+  // Export .md & Share tab to thread
+  await alice.click('#study-sheet-share-btn');
+  await alice.waitFor(
+    `!document.getElementById('study-sheet-share-menu').hidden && Boolean(document.getElementById('study-sheet-download-md-btn')) && Boolean(document.getElementById('study-sheet-copy-md-btn')) && Boolean(document.querySelector('#study-sheet-share-menu .study-sheet-share-thread-btn'))`,
+    5000,
+    'share menu opened with Download .md, Copy Markdown, and thread targets'
+  );
+  await alice.click('#study-sheet-share-menu .study-sheet-share-thread-btn');
+  await alice.waitFor(`document.getElementById('study-sheet-share-menu').hidden`, 5000, 'share menu closed after sharing tab to thread');
+  await alice.click('#study-sheet-tabs .study-sheet-tab[data-tab-id="cheatsheet"]');
+  await alice.waitFor(`document.getElementById('study-sheet-editor').value.includes('My Midterm Cheat Sheet')`, 5000, 'switched back to Cheatsheet tab');
+  // Cancel warning keeps tab, confirming deletes it
+  await alice.evalJs(`(() => {
+    window.__origConfirmTab = window.confirm;
+    window.__tabDelWarn = '';
+    window.confirm = (msg) => { window.__tabDelWarn = String(msg || ''); return false; };
+    const tab = Array.from(document.querySelectorAll('#study-sheet-tabs .study-sheet-tab')).find((t) => t.textContent.includes('Note 1'));
+    tab.querySelector('.study-sheet-tab-menu-btn').click();
+  })()`);
+  await alice.waitFor(`Boolean(document.querySelector('#study-sheet-tabs .study-sheet-tab-menu:not([hidden]) .study-sheet-tab-del-btn'))`, 5000, 'custom tab ⋮ menu opened');
+  await alice.click('#study-sheet-tabs .study-sheet-tab-menu:not([hidden]) .study-sheet-tab-del-btn');
+  await alice.waitFor(
+    `window.__tabDelWarn.includes('Note 1') && window.__tabDelWarn.includes('word') && Array.from(document.querySelectorAll('#study-sheet-tabs .study-sheet-tab')).some((t) => t.textContent.includes('Note 1'))`,
+    5000,
+    'cancelling delete warning preserved Note 1 tab'
+  );
+  await alice.evalJs(`(() => {
+    window.confirm = (msg) => { window.__tabDelWarn = String(msg || ''); return true; };
+    const tab = Array.from(document.querySelectorAll('#study-sheet-tabs .study-sheet-tab')).find((t) => t.textContent.includes('Note 1'));
+    tab.querySelector('.study-sheet-tab-menu-btn').click();
+  })()`);
+  await alice.waitFor(`Boolean(document.querySelector('#study-sheet-tabs .study-sheet-tab-menu:not([hidden]) .study-sheet-tab-del-btn'))`, 5000, 'custom tab ⋮ menu reopened for confirm');
+  await alice.click('#study-sheet-tabs .study-sheet-tab-menu:not([hidden]) .study-sheet-tab-del-btn');
+  await alice.waitFor(`!Array.from(document.querySelectorAll('#study-sheet-tabs .study-sheet-tab')).some((t) => t.textContent.includes('Note 1'))`, 5000, 'custom tab deleted cleanly after confirmation');
+  await alice.evalJs(`if (window.__origConfirmTab) { window.confirm = window.__origConfirmTab; delete window.__origConfirmTab; }`);
+  await alice.click('#study-sheet-close-btn');
+  await alice.waitFor(`document.getElementById('study-sheet-modal').hidden`, 3000, 'study sheet modal closed after reopen check');
+
+  // Switch to Lab 1 (has # Lab 1 and ## Tasks) and verify nested - ticks & popover reveal
+  await alice.evalJs(`(() => {
+    const rows = document.querySelectorAll('#messages-list .message-row');
+    if (rows.length > 1) rows[1].querySelector('.message-bubble').click();
+  })()`);
+  await alice.waitFor(`Boolean(document.querySelector('#split-editor-pane .doc-outline-tick.is-depth-2'))`, 5000, 'Lab 1 nested subheading tick rendered');
+  const nestedTickCheck = await alice.evalJs(`(() => {
+    const rail = document.querySelector('#split-editor-pane .doc-outline-rail');
+    const ticks = rail.querySelector('.doc-outline-ticks');
+    const t1 = rail.querySelector('.doc-outline-tick.is-depth-1');
+    const t2 = rail.querySelector('.doc-outline-tick.is-depth-2');
+    const pop = rail.querySelector('.doc-outline-popover');
+    const t1Style = getComputedStyle(t1);
+    const t2Style = getComputedStyle(t2);
+    const w1 = parseFloat(t1Style.width);
+    const w2 = parseFloat(t2Style.width);
+    const ml1 = parseFloat(t1Style.marginLeft);
+    const ml2 = parseFloat(t2Style.marginLeft);
+    ticks.click();
+    const isOpen = rail.classList.contains('is-open');
+    const popBg = getComputedStyle(pop).backgroundColor;
+    const isOpaqueBg = Boolean(popBg && popBg !== 'transparent' && popBg !== 'rgba(0, 0, 0, 0)');
+    const itemWs = getComputedStyle(pop.querySelector('.doc-outline-item')).whiteSpace;
+    const itemsText = pop.textContent || '';
+    return {
+      ok: w2 < w1 && ml2 > ml1 && isOpen && isOpaqueBg && itemWs === 'normal' && itemsText.includes('Lab 1') && itemsText.includes('Tasks'),
+      w1, w2, ml1, ml2, isOpen, popBg, isOpaqueBg, itemWs, itemsText,
+    };
+  })()`);
+  if (!nestedTickCheck.ok) {
+    fail(`Nested outline tick check failed: ${JSON.stringify(nestedTickCheck)}`);
+  }
+  await alice.waitFor(`getComputedStyle(document.querySelector('#split-editor-pane .doc-outline-popover')).visibility === 'visible'`, 2000, 'outline popover visible after click');
+  await alice.evalJs(`document.querySelector('#split-editor-pane .doc-outline-ticks').click()`);
+
+  ok('18. Course Pack, Study Sidebar (Progress, Flashcards, Study Sheet), Floating Outline Rail, Docs Stats & Clean PDF OK');
 
   // Verify zero uncaught page exceptions across all 4 browser contexts
   const allErrors = [

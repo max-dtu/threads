@@ -33,6 +33,7 @@ const JS_FILES = [
   'web/pwa-banners.js',
   'web/support-controller.js',
   'web/media-controller.js',
+  'web/md-editor.js',
   'web/split-editor.js',
   'web/publish-controller.js',
   'core/board-logic.js',
@@ -43,6 +44,7 @@ const JS_FILES = [
   'web/ephemeral-controller.js',
   'web/broadcast-controller.js',
   'web/classroom-controller.js',
+  'web/study-layer.js',
   'web/app.js',
   'web/directory.js',
   'web/intros.js',
@@ -926,23 +928,164 @@ try {
     throw new Error(`buildPollResultsCsv escaping/format failed: ${csvOut}`);
   }
   const pack = D.buildClassroomPackSpec('Math 201', 'Prof. Ada', '1111-2222-3333');
-  const assignSpec = Array.isArray(pack) ? pack.find((p) => p.role === 'assignments') : null;
+  const lecturesSpec = Array.isArray(pack) ? pack.find((p) => p.role === 'lectures') : null;
   const qaSpec = Array.isArray(pack) ? pack.find((p) => p.role === 'qa') : null;
-  const notesSpec = Array.isArray(pack) ? pack.find((p) => p.role === 'notes') : null;
   if (
     !Array.isArray(pack) ||
-    pack.length !== 4 ||
+    pack.length !== 3 ||
     !pack[0].isBroadcast ||
-    !assignSpec ||
-    !assignSpec.isBroadcast ||
-    !assignSpec.verifiable ||
-    !String(assignSpec.starterMessages?.[0]?.text || '').includes('1111-2222-3333') ||
+    !lecturesSpec ||
+    !lecturesSpec.isBroadcast ||
+    !lecturesSpec.verifiable ||
+    !Array.isArray(lecturesSpec.starterMessages) ||
+    lecturesSpec.starterMessages.length !== 2 ||
+    !String(lecturesSpec.starterMessages[1].text || '').includes('1111-2222-3333') ||
     !qaSpec ||
-    qaSpec.collabMode !== 'append' ||
-    !notesSpec ||
-    notesSpec.verifiable !== false
+    qaSpec.collabMode !== 'append'
   ) {
     throw new Error('buildClassroomPackSpec returned unexpected structure');
+  }
+  const cleanStudy = D.sanitizeStudyAnnotations({
+    t1: {
+      m1: {
+        highlights: [
+          { id: 'h1', quote: 'important formula', occurrence: 0, color: 'yellow', note: 'Check edge case', createdAt: 10 },
+          { id: 'h2', quote: '   ', color: 'pink' },
+          { id: 'h3', quote: 'bad color', occurrence: -2, color: 'neon' },
+        ],
+        note: 'Ask TA about step 3',
+        status: 'review',
+        updatedAt: 20,
+      },
+      emptyMsg: { highlights: [], note: '   ', status: 'bogus' },
+      __sheet__: {
+        sheet: '# My Exam Sheet\n\nO(n log n)',
+        tabs: [
+          { id: 'tab1', title: 'Formulas', content: '$E = mc^2$', updatedAt: 31 },
+          { id: 'cheatsheet', title: 'Reserved', content: 'skip', updatedAt: 32 },
+        ],
+        updatedAt: 30,
+      },
+    },
+    emptyThread: { __sheet__: { sheet: '   ', updatedAt: 10 } },
+    tabsOnlyThread: {
+      __sheet__: {
+        sheet: '',
+        tabs: [{ id: 'tA', title: 'Scratch', content: 'hello', updatedAt: 11 }],
+        updatedAt: 11,
+      },
+    },
+  });
+  if (
+    !cleanStudy.t1 ||
+    !cleanStudy.t1.m1 ||
+    !cleanStudy.t1.__sheet__ ||
+    !cleanStudy.t1.__sheet__.sheet.includes('My Exam Sheet') ||
+    !Array.isArray(cleanStudy.t1.__sheet__.tabs) ||
+    cleanStudy.t1.__sheet__.tabs.length !== 1 ||
+    cleanStudy.t1.__sheet__.tabs[0].id !== 'tab1' ||
+    !cleanStudy.tabsOnlyThread ||
+    !cleanStudy.tabsOnlyThread.__sheet__ ||
+    cleanStudy.tabsOnlyThread.__sheet__.tabs.length !== 1 ||
+    cleanStudy.t1.emptyMsg ||
+    cleanStudy.emptyThread ||
+    cleanStudy.t1.m1.highlights.length !== 2 ||
+    cleanStudy.t1.m1.highlights[0].note !== 'Check edge case' ||
+    cleanStudy.t1.m1.highlights[1].color !== 'yellow' ||
+    cleanStudy.t1.m1.highlights[1].occurrence !== 0 ||
+    !D.hasStudyAnnotation(cleanStudy.t1.m1) ||
+    !D.matchesStudyFilter(cleanStudy.t1.m1, 'review') ||
+    !D.matchesStudyFilter(cleanStudy.t1.m1, 'annotated') ||
+    !D.matchesStudyFilter({ highlights: [], note: '', status: 'mastered' }, 'mastered') ||
+    D.matchesStudyFilter({ highlights: [], note: '', status: 'mastered' }, 'review')
+  ) {
+    throw new Error(`Study annotation domain helpers failed: ${JSON.stringify(cleanStudy)}`);
+  }
+  const outlineSample = '# Title\n```js\n# not a heading\n```\n## Sub **Heading**\n### Details';
+  const outline = D.extractDocOutline(outlineSample);
+  if (outline.length !== 3 || outline[0].text !== 'Title' || outline[1].level !== 2 || outline[1].text !== 'Sub Heading') {
+    throw new Error(`extractDocOutline failed: ${JSON.stringify(outline)}`);
+  }
+  const docStats = D.computeDocStats('Hello world\n```js\nconst x = 1;\n```\n![img](media:abc)\nAnother **sentence** here.');
+  if (docStats.words !== 5 || docStats.readingMinutes !== 1 || docStats.chars < 20) {
+    throw new Error(`computeDocStats failed: ${JSON.stringify(docStats)}`);
+  }
+  const sheetMd = D.buildStudySheetMarkdown('CS 101', [
+    { id: 'm1', text: '# Lecture 1\nBody' },
+    { id: 'm2', text: '# Lecture 2\nBody' },
+  ], {
+    __sheet__: { sheet: '', colorLabels: { yellow: 'Theorem', pink: '  Midterm  ' } },
+    m1: { highlights: [{ id: 'h1', quote: 'Big-O rule', color: 'yellow' }, { id: 'h2', quote: 'Proof sketch', color: 'note', note: 'Double check step 2' }], note: 'Check theorem', status: 'mastered' },
+    m2: { highlights: [], note: 'Review proof', status: 'review' },
+  });
+  if (!sheetMd.includes('1 / 2 Understood') || !sheetMd.includes('Big-O rule') || !sheetMd.includes('**[Theorem]**') || !sheetMd.includes('**[Note]** Proof sketch') || sheetMd.indexOf('Lecture 2') > sheetMd.indexOf('Lecture 1')) {
+    throw new Error(`buildStudySheetMarkdown failed: ${sheetMd}`);
+  }
+  const cleanLabels = D.sanitizeStudyHighlightLabels({ yellow: 'Key Idea', green: 'Formula', blue: 'x'.repeat(40), pink: '' });
+  if (cleanLabels.yellow || cleanLabels.green !== 'Formula' || cleanLabels.blue.length !== 28 || cleanLabels.pink) {
+    throw new Error(`sanitizeStudyHighlightLabels failed: ${JSON.stringify(cleanLabels)}`);
+  }
+  const resolvedLabels = D.resolveStudyHighlightLabels(cleanLabels);
+  if (resolvedLabels.yellow !== D.DEFAULT_STUDY_HIGHLIGHT_LABELS.yellow || resolvedLabels.green !== 'Formula' || resolvedLabels.pink !== D.DEFAULT_STUDY_HIGHLIGHT_LABELS.pink) {
+    throw new Error(`resolveStudyHighlightLabels failed: ${JSON.stringify(resolvedLabels)}`);
+  }
+  const sanitizedStudy = D.sanitizeStudyAnnotations({
+    th1: {
+      __sheet__: { sheet: '', colorLabels: { green: 'Formula' } },
+      m1: { highlights: [{ id: 'n1', quote: 'Check later', color: 'note', note: 'Watch video' }] },
+    },
+  });
+  if (
+    !sanitizedStudy.th1 ||
+    !sanitizedStudy.th1.__sheet__ ||
+    sanitizedStudy.th1.__sheet__.colorLabels.green !== 'Formula' ||
+    sanitizedStudy.th1.m1.highlights[0].color !== 'note'
+  ) {
+    throw new Error(`sanitizeStudyAnnotations failed to preserve colorLabels/note color: ${JSON.stringify(sanitizedStudy)}`);
+  }
+  const srs1 = D.computeNextSrsState(null, 'good', 1000);
+  const srs2 = D.computeNextSrsState(srs1, 'good', 2000);
+  const srs3 = D.computeNextSrsState(srs2, 'again', 3000);
+  if (srs1.box !== 1 || srs2.box !== 2 || srs3.box !== 1 || srs3.nextDue !== 3000 + 600000) {
+    throw new Error(`computeNextSrsState failed: ${JSON.stringify({ srs1, srs2, srs3 })}`);
+  }
+  const srsSan = D.sanitizeStudyAnnotations({ th1: { __sheet__: { sheet: '', srs: { 'm1:h1': srs2 } } } });
+  if (!srsSan.th1 || !srsSan.th1.__sheet__ || srsSan.th1.__sheet__.srs['m1:h1'].box !== 2) {
+    throw new Error(`sanitizeStudyAnnotations failed to preserve srs: ${JSON.stringify(srsSan)}`);
+  }
+  const srsOrder = D.orderStudyFlashcardsBySrs(
+    [{ id: 'c1' }, { id: 'c2' }],
+    { c1: { box: 2, nextDue: 100000, reps: 2 } },
+    50000
+  );
+  if (srsOrder.dueCount !== 1 || srsOrder.dueCards[0].id !== 'c2') {
+    throw new Error(`orderStudyFlashcardsBySrs failed: ${JSON.stringify(srsOrder)}`);
+  }
+  const nbHits = D.searchStudyNotebook(
+    [{ id: 'm1', text: '# Lec 1' }],
+    {
+      __sheet__: { sheet: 'Merge sort O(n log n)', tabs: [{ id: 't1', title: 'Week 8', content: 'Sorting recap' }] },
+      m1: { highlights: [{ id: 'h1', quote: 'Divide and conquer', color: 'yellow', note: 'Exam proof' }] },
+    },
+    'sort'
+  );
+  const hlHits = D.searchStudyNotebook(
+    [{ id: 'm1', text: '# Lec 1' }],
+    { m1: { highlights: [{ id: 'h1', quote: 'Divide and conquer', color: 'yellow', note: 'Exam proof' }] } },
+    'proof'
+  );
+  if (nbHits.length !== 2 || hlHits.length !== 1 || hlHits[0].kind !== 'highlight') {
+    throw new Error(`searchStudyNotebook failed: ${JSON.stringify({ nbHits, hlHits })}`);
+  }
+  const fc = D.buildStudyFlashcards([
+    { id: 'm1', text: '# Lecture 1' },
+    { id: 'm2', text: '# Lecture 2' },
+  ], {
+    m1: { highlights: [{ id: 'h1', quote: 'Big-O rule', color: 'yellow', note: 'O(n log n) merge sort' }], note: 'Check theorem', status: 'mastered' },
+    m2: { highlights: [], note: 'Review proof', status: 'review' },
+  });
+  if (fc.length !== 2 || fc[0].front !== 'Lecture 2' || fc[1].front !== 'Big-O rule' || fc[1].back !== 'O(n log n) merge sort') {
+    throw new Error(`buildStudyFlashcards failed: ${JSON.stringify(fc)}`);
   }
   if (D.sanitizeAvatarColor('#10B981') !== '#10b981' || D.sanitizeAvatarColor('url(x)') !== null || D.sanitizeAvatarColor('#123') !== null) {
     throw new Error('sanitizeAvatarColor validation failed');

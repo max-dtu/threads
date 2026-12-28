@@ -7,229 +7,250 @@
   let splitPreview = false;
   let splitNewDraft = false;
   let docsAutoSaveTimer = null;
-  let activeSplitSlash = null;
-  let refreshSplitInlineMediaBar = null;
+  let lastNotifiedSplitId = null;
+  let activeSplitEditor = null;
+  let outlineScrollHandler = null;
 
-  function destroySplitSlash() {
-    if (activeSplitSlash) {
-      activeSplitSlash.destroy();
-      activeSplitSlash = null;
+  function destroyOutlineScroll(paneEl) {
+    if (paneEl && outlineScrollHandler) {
+      paneEl.removeEventListener('scroll', outlineScrollHandler);
     }
-    refreshSplitInlineMediaBar = null;
+    outlineScrollHandler = null;
   }
 
-  function attachSplitInlineMediaBar(card, barAnchor, ta, thread, targetMsg) {
-    const inlineBar = document.createElement('div');
-    inlineBar.className = 'inline-media-bar is-split-bar';
-    inlineBar.hidden = true;
-    card.insertBefore(inlineBar, barAnchor.nextSibling);
+  function jumpToOutlineHeading(cardEl, hd, getTextarea) {
+    const ta = getTextarea ? getTextarea() : null;
+    window.ThreadsMdEditor.jumpToHeading(hd, {
+      textarea: ta,
+      previewEl: ta ? null : (cardEl ? cardEl.querySelector('.message-text') : null),
+    });
+  }
 
-    const refresh = () => {
-      if (!hooks || !window.ThreadsDomain || !window.ThreadsDomain.extractMediaIdAtCursor) {
-        inlineBar.hidden = true;
-        return;
-      }
-      if (thread.sync && thread.sync.readOnly) {
-        inlineBar.hidden = true;
-        return;
-      }
-      const mediaId = window.ThreadsDomain.extractMediaIdAtCursor(ta.value, ta.selectionStart);
-      if (!mediaId) {
-        inlineBar.hidden = true;
-        inlineBar.replaceChildren();
-        return;
-      }
-      const realMsgId = targetMsg ? targetMsg.id : splitNodeId;
-      const realMsg = realMsgId ? thread.messages.find((x) => x.id === realMsgId) : null;
-      const att =
-        realMsg && Array.isArray(realMsg.attachments)
-          ? realMsg.attachments.find((a) => a && a.id === mediaId && a.kind === 'image')
-          : null;
-      if (!att) {
-        inlineBar.hidden = true;
-        inlineBar.replaceChildren();
-        return;
-      }
+  function mountDocOutlineRail(paneEl, cardEl, initialMd, getTextarea) {
+    destroyOutlineScroll(paneEl);
+    if (!paneEl) return () => {};
 
-      inlineBar.replaceChildren();
-      const reqId = `${Date.now()}-${Math.random()}`;
-      inlineBar.dataset.reqId = reqId;
-      const info = document.createElement('div');
-      info.className = 'inline-media-bar-info';
-      const thumb = document.createElement('img');
-      thumb.className = 'inline-media-bar-thumb';
-      thumb.alt = att.name || 'Image';
-      thumb.hidden = true;
-      info.appendChild(thumb);
-      if (typeof window.__threadsResolveMedia === 'function') {
-        Promise.resolve(window.__threadsResolveMedia(att.id))
-          .then((resolved) => {
-            if (!resolved || inlineBar.dataset.reqId !== reqId) return;
-            thumb.src = resolved;
-            thumb.hidden = false;
-          })
-          .catch(() => {});
+    const rail = document.createElement('nav');
+    rail.className = 'doc-outline-rail';
+    rail.setAttribute('aria-label', 'Document outline');
+
+    const ticksEl = document.createElement('div');
+    ticksEl.className = 'doc-outline-ticks';
+    ticksEl.setAttribute('role', 'button');
+    ticksEl.tabIndex = 0;
+    ticksEl.setAttribute('aria-label', 'Show document outline');
+    ticksEl.title = 'Document outline';
+
+    const popoverEl = document.createElement('div');
+    popoverEl.className = 'doc-outline-popover';
+    popoverEl.setAttribute('role', 'region');
+    popoverEl.setAttribute('aria-label', 'Outline headings');
+
+    const toggleOpen = (ev) => {
+      ev.stopPropagation();
+      rail.classList.toggle('is-open');
+    };
+    ticksEl.addEventListener('click', toggleOpen);
+    ticksEl.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault();
+        toggleOpen(ev);
+      } else if (ev.key === 'Escape') {
+        rail.classList.remove('is-open');
       }
-      const label = document.createElement('span');
-      label.className = 'inline-media-bar-label';
-      label.textContent = att.name || 'Image';
-      info.appendChild(label);
+    });
+    rail.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') rail.classList.remove('is-open');
+    });
+    rail.addEventListener('mouseleave', () => rail.classList.remove('is-open'));
 
-      const actions = document.createElement('div');
-      actions.className = 'inline-media-bar-actions';
+    rail.append(ticksEl, popoverEl);
+    paneEl.insertBefore(rail, paneEl.firstChild);
 
-      if (window.ThreadsDrawing) {
-        const editBtn = document.createElement('button');
-        editBtn.type = 'button';
-        editBtn.className = 'btn btn-primary small-btn inline-media-edit-btn';
-        editBtn.textContent = att.drawingData ? '✎ Edit Drawing' : '✎ Edit / Blur';
-        editBtn.addEventListener('click', async () => {
-          if (att.drawingData && hooks.onEditDrawing) {
-            hooks.onEditDrawing(realMsg, att);
-            return;
-          }
-          const blob = await window.ThreadsStorage.getMediaBlob(att.id);
-          if (!blob) {
-            hooks.showToast('Image data not found locally');
-            return;
-          }
-          const url = URL.createObjectURL(blob);
-          window.ThreadsDrawing.open({
-            backgroundImageUrl: url,
-            title: 'Markup Photo',
-            submitLabel: 'Apply Markup',
-            onSave: async (nextFile) => {
-              await window.ThreadsStorage.saveMedia(
-                {
-                  id: att.id,
-                  name: att.name,
-                  mime: nextFile.type || 'image/png',
-                  size: nextFile.size,
-                  kind: att.kind || 'image',
-                  inline: Boolean(att.inline),
-                },
-                nextFile
-              );
-              att.drawingData = null;
-              att.size = nextFile.size;
-              att.mime = nextFile.type || 'image/png';
-              realMsg.editedAt = Date.now();
-              thread.updatedAt = realMsg.editedAt;
-              URL.revokeObjectURL(url);
-              await hooks.persistState();
-              hooks.renderMessages(thread, { scrollToBottom: false });
-              renderSplitEditorPane(thread);
-              hooks.showToast('✓ Markup saved');
-            },
-          });
-        });
-        actions.appendChild(editBtn);
-      }
-
-      inlineBar.append(info, actions);
-      inlineBar.hidden = false;
+    let activeIdx = 0;
+    const setActive = (idx) => {
+      activeIdx = idx;
+      ticksEl.querySelectorAll('.doc-outline-tick').forEach((t) => {
+        t.classList.toggle('is-active', Number(t.dataset.headingIndex) === idx);
+      });
+      popoverEl.querySelectorAll('.doc-outline-item').forEach((b) => {
+        b.classList.toggle('is-active', Number(b.dataset.headingIndex) === idx);
+      });
     };
 
-    ta.addEventListener('input', refresh);
-    ta.addEventListener('keyup', refresh);
-    ta.addEventListener('click', refresh);
-    ta.addEventListener('focus', refresh);
-    refreshSplitInlineMediaBar = refresh;
-    refresh();
+    const render = (md) => {
+      const headings = window.ThreadsDomain && window.ThreadsDomain.extractDocOutline
+        ? window.ThreadsDomain.extractDocOutline(md || '')
+        : [];
+      if (headings.length === 0) {
+        rail.hidden = true;
+        paneEl.classList.remove('has-doc-outline');
+        ticksEl.replaceChildren();
+        popoverEl.replaceChildren();
+        return;
+      }
+      rail.hidden = false;
+      paneEl.classList.add('has-doc-outline');
+      const minLevel = Math.min(...headings.map((h) => h.level));
+      if (activeIdx >= headings.length) activeIdx = 0;
+
+      ticksEl.replaceChildren();
+      popoverEl.replaceChildren();
+
+      const head = document.createElement('div');
+      head.className = 'doc-outline-head';
+      const headTitle = document.createElement('span');
+      headTitle.textContent = 'Outline';
+      const headCount = document.createElement('span');
+      headCount.className = 'doc-outline-count';
+      headCount.textContent = String(headings.length);
+      head.append(headTitle, headCount);
+
+      const list = document.createElement('div');
+      list.className = 'doc-outline-list';
+
+      for (const hd of headings) {
+        const depth = Math.min(4, Math.max(1, hd.level - minLevel + 1));
+
+        const tick = document.createElement('span');
+        tick.className = `doc-outline-tick is-depth-${depth}${hd.index === activeIdx ? ' is-active' : ''}`;
+        tick.dataset.headingLevel = String(hd.level);
+        tick.dataset.headingIndex = String(hd.index);
+        tick.title = hd.text;
+        ticksEl.appendChild(tick);
+
+        const itemBtn = document.createElement('button');
+        itemBtn.type = 'button';
+        itemBtn.className = `doc-outline-item is-depth-${depth}${hd.index === activeIdx ? ' is-active' : ''}`;
+        itemBtn.dataset.headingLevel = String(hd.level);
+        itemBtn.dataset.headingIndex = String(hd.index);
+        itemBtn.textContent = hd.text;
+        itemBtn.title = hd.text;
+        itemBtn.addEventListener('click', () => {
+          setActive(hd.index);
+          rail.classList.remove('is-open');
+          jumpToOutlineHeading(cardEl, hd, getTextarea);
+        });
+        list.appendChild(itemBtn);
+      }
+
+      popoverEl.append(head, list);
+    };
+
+    outlineScrollHandler = () => {
+      if (rail.hidden) return;
+      if (getTextarea && getTextarea()) return;
+      const root = cardEl ? cardEl.querySelector('.message-text') : null;
+      if (!root) return;
+      const domHeadings = root.querySelectorAll('h1, h2, h3, h4');
+      if (domHeadings.length === 0) return;
+      const threshold = paneEl.getBoundingClientRect().top + 96;
+      let nextIdx = 0;
+      for (let i = 0; i < domHeadings.length; i += 1) {
+        if (domHeadings[i].getBoundingClientRect().top <= threshold) {
+          nextIdx = i;
+        } else {
+          break;
+        }
+      }
+      if (nextIdx !== activeIdx) setActive(nextIdx);
+    };
+    paneEl.addEventListener('scroll', outlineScrollHandler, { passive: true });
+
+    render(initialMd);
+    return render;
   }
 
-  function attachSplitSlashMenu(card, ta, thread, targetMsg) {
-    destroySplitSlash();
-    if (!window.ThreadsSlashMenu || !window.ThreadsSlashMenu.attach) return;
-    const { createId } = window.ThreadsDomain;
-    const menuEl = document.createElement('div');
-    menuEl.className = 'slash-menu is-split-editor';
-    menuEl.setAttribute('role', 'listbox');
-    menuEl.setAttribute('aria-label', 'Slash commands');
-    menuEl.hidden = true;
-    card.appendChild(menuEl);
+  function destroySplitSlash() {
+    if (activeSplitEditor) {
+      activeSplitEditor.destroy();
+      activeSplitEditor = null;
+    }
+  }
 
-    activeSplitSlash = window.ThreadsSlashMenu.attach({
+  function ensureRealMessage(thread, targetMsg, text) {
+    const { createId } = window.ThreadsDomain;
+    let realMsg = targetMsg ? thread.messages.find((x) => x.id === targetMsg.id) : null;
+    if (!realMsg && splitNodeId) {
+      realMsg = thread.messages.find((x) => x.id === splitNodeId) || null;
+    }
+    if (!realMsg) {
+      realMsg = { id: createId(), text, createdAt: Date.now(), attachments: [] };
+      thread.messages.push(realMsg);
+      splitNewDraft = false;
+      splitNodeId = realMsg.id;
+    }
+    if (!Array.isArray(realMsg.attachments)) realMsg.attachments = [];
+    return realMsg;
+  }
+
+  function attachSplitEditor(card, barAnchor, ta, thread, targetMsg) {
+    destroySplitSlash();
+    if (!hooks || !window.ThreadsMdEditor) return;
+    const { createId } = window.ThreadsDomain;
+    activeSplitEditor = window.ThreadsMdEditor.attach({
       textarea: ta,
-      menuEl,
+      menuHost: card,
+      menuClass: 'slash-menu is-split-editor',
+      insertInputHost: card,
+      insertInputClass: 'split-insert-file-input',
       isVerifiable: () => false,
-      onRunCommand: (cmd, helper) => {
-        if (cmd.id === 'draw' && window.ThreadsDrawing) {
-          if (thread.verifiable) {
-            window.ThreadsDrawing.open();
-            return;
-          }
-          window.ThreadsDrawing.open({
-            onSave: async (file, drawingData) => {
-              const now = Date.now();
-              let realMsg = targetMsg ? thread.messages.find((x) => x.id === targetMsg.id) : null;
-              const startVal = ta.value;
-              const selStart = typeof ta.selectionStart === 'number' ? ta.selectionStart : startVal.length;
-              const selEnd = typeof ta.selectionEnd === 'number' ? ta.selectionEnd : startVal.length;
-              if (!realMsg) {
-                realMsg = { id: createId(), text: startVal, createdAt: now, attachments: [] };
-                thread.messages.push(realMsg);
-                splitNewDraft = false;
-                splitNodeId = realMsg.id;
-              }
-              if (!Array.isArray(realMsg.attachments)) realMsg.attachments = [];
-              const attId = createId();
-              const meta = {
-                id: attId,
-                name: file.name || `drawing-${now}.png`,
-                mime: file.type || 'image/png',
-                size: file.size || 0,
-                kind: 'image',
-                inline: true,
-                ...(drawingData ? { drawingData } : {}),
-              };
-              await window.ThreadsStorage.saveMedia(meta, file);
-              realMsg.attachments.push(meta);
-              const mdTag = `![${meta.name.replace(/[\[\]]/g, '')}](media:${attId})`;
-              const updatedText = `${startVal.slice(0, selStart)}${mdTag}${startVal.slice(selEnd)}`;
-              realMsg.text = updatedText;
-              realMsg.editedAt = now;
-              thread.updatedAt = now;
-              ta.value = updatedText;
-              const newPos = selStart + mdTag.length;
-              ta.setSelectionRange(newPos, newPos);
-              await hooks.persistState();
-              hooks.renderThreadList();
-              hooks.updateThreadTabUI(thread);
-              hooks.renderMessages(thread, { scrollToBottom: false });
-              hooks.showToast('✓ Drawing inserted');
-              if (refreshSplitInlineMediaBar) refreshSplitInlineMediaBar();
-              requestAnimationFrame(() => ta.focus());
-            },
-          });
-          return;
-        }
-        if (cmd.id === 'insert') {
-          const prevInp = card.querySelector('.split-insert-file-input');
-          if (prevInp) prevInp.remove();
-          const inp = document.createElement('input');
-          inp.type = 'file';
-          inp.multiple = true;
-          inp.className = 'split-insert-file-input';
-          inp.hidden = true;
-          inp.addEventListener('change', async () => {
-            const picked = inp.files ? Array.from(inp.files) : [];
-            inp.value = '';
-            inp.remove();
-            if (picked.length > 0) {
-              await insertSplitPaneFiles(picked, thread, targetMsg, ta, { toastText: '✓ Inserted into node' });
-            }
-          });
-          card.appendChild(inp);
-          inp.click();
-          return;
-        }
-        const snippet = window.ThreadsSlashMenu.buildDefaultSnippet(cmd.id);
-        if (snippet) {
-          helper.insertAtCursor(snippet);
-          ta.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-        ta.focus();
+      createId,
+      showToast: hooks.showToast,
+      inlineBarHost: card,
+      inlineBarAfter: barAnchor,
+      inlineBarClass: 'inline-media-bar is-split-bar',
+      inlineBarImagesOnly: false,
+      canShowInlineBar: () => !(thread.sync && thread.sync.readOnly),
+      resolveInlineMedia: (mediaId) => {
+        const realMsgId = targetMsg ? targetMsg.id : splitNodeId;
+        const realMsg = realMsgId ? thread.messages.find((x) => x.id === realMsgId) : null;
+        return realMsg && Array.isArray(realMsg.attachments)
+          ? realMsg.attachments.find((a) => a && a.id === mediaId && a.kind === 'image') || null
+          : null;
+      },
+      onEditDrawing: (att) => {
+        const realMsgId = targetMsg ? targetMsg.id : splitNodeId;
+        const realMsg = realMsgId ? thread.messages.find((x) => x.id === realMsgId) : null;
+        if (realMsg && hooks.onEditDrawing) hooks.onEditDrawing(realMsg, att);
+      },
+      onMarkupSaved: async (att, nextFile) => {
+        const realMsgId = targetMsg ? targetMsg.id : splitNodeId;
+        const realMsg = realMsgId ? thread.messages.find((x) => x.id === realMsgId) : null;
+        if (!realMsg) return;
+        att.drawingData = null;
+        att.size = nextFile.size;
+        att.mime = nextFile.type || 'image/png';
+        realMsg.editedAt = Date.now();
+        thread.updatedAt = realMsg.editedAt;
+        await hooks.persistState();
+        hooks.renderMessages(thread, { scrollToBottom: false });
+        renderSplitEditorPane(thread);
+      },
+      onDrawIntercept: () => {
+        if (!thread.verifiable) return false;
+        window.ThreadsDrawing.open();
+        return true;
+      },
+      onFilesIntercept: (validFiles) => {
+        if (!thread.verifiable) return false;
+        hooks.addPendingFiles(validFiles);
+        hooks.showToast('File attached to composer — send to add a signed node');
+        return true;
+      },
+      pasteToastText: '✓ Pasted as Markdown & added to Gallery',
+      insertToastText: '✓ Inserted into node',
+      onMediaInserted: async ({ text, metas }) => {
+        const now = Date.now();
+        const realMsg = ensureRealMessage(thread, targetMsg, text);
+        for (const meta of metas) realMsg.attachments.push(meta);
+        realMsg.text = text;
+        realMsg.editedAt = now;
+        thread.updatedAt = now;
+        await hooks.persistState();
+        hooks.renderThreadList();
+        hooks.updateThreadTabUI(thread);
+        hooks.renderMessages(thread, { scrollToBottom: false });
       },
     });
   }
@@ -257,6 +278,8 @@
     const { el } = hooks;
     if (el.chatWorkspace) el.chatWorkspace.classList.remove('is-split');
     if (el.splitEditorPane) {
+      destroyOutlineScroll(el.splitEditorPane);
+      el.splitEditorPane.classList.remove('has-doc-outline');
       el.splitEditorPane.hidden = true;
       el.splitEditorPane.replaceChildren();
     }
@@ -265,114 +288,36 @@
     }
   }
 
-  async function insertSplitPaneFiles(fileList, thread, targetMsg, taEl, { toastText } = {}) {
-    if (!hooks) return;
-    const { createId, classifyFile, classifyMediaByNameOrMime, formatInlineMediaMarkdown } = window.ThreadsDomain;
-    const maxBytes = 50 * 1024 * 1024;
-    const files = Array.from(fileList || []).filter(Boolean);
-    if (files.length === 0) return;
-    const validFiles = [];
-    for (const f of files) {
-      if (f.size > maxBytes) {
-        hooks.showToast(`"${f.name}" exceeds 50 MB limit`);
-        continue;
-      }
-      validFiles.push(f);
-    }
-    if (validFiles.length === 0) return;
-    if (thread.verifiable) {
-      hooks.addPendingFiles(validFiles);
-      hooks.showToast('File attached to composer — send to add a signed node');
-      return;
-    }
+  async function handleSplitPaneImagePaste(ev, thread, targetMsg, taEl) {
+    if (!hooks || !window.ThreadsMdEditor) return;
+    const imageFiles = window.ThreadsMdEditor.extractPastedImageFiles(ev);
+    if (imageFiles.length === 0) return;
+    ev.preventDefault();
+    const res = await window.ThreadsMdEditor.saveInlineFiles(imageFiles, {
+      createId: window.ThreadsDomain.createId,
+      showToast: hooks.showToast,
+      onIntercept: (validFiles) => {
+        if (!thread.verifiable) return false;
+        hooks.addPendingFiles(validFiles);
+        hooks.showToast('File attached to composer — send to add a signed node');
+        return true;
+      },
+    });
+    if (res.intercepted || res.tags.length === 0) return;
     const now = Date.now();
-    let realMsg = targetMsg ? thread.messages.find((x) => x.id === targetMsg.id) : null;
-    if (!realMsg && splitNodeId) {
-      realMsg = thread.messages.find((x) => x.id === splitNodeId) || null;
-    }
-    const startVal = taEl ? taEl.value : (realMsg && realMsg.text) || '';
-    const selStart = taEl && typeof taEl.selectionStart === 'number' ? taEl.selectionStart : startVal.length;
-    const selEnd = taEl && typeof taEl.selectionEnd === 'number' ? taEl.selectionEnd : startVal.length;
-    if (!realMsg) {
-      realMsg = { id: createId(), text: startVal, createdAt: now, attachments: [] };
-      thread.messages.push(realMsg);
-      splitNewDraft = false;
-      splitNodeId = realMsg.id;
-    }
-    if (!Array.isArray(realMsg.attachments)) realMsg.attachments = [];
-    const mdTags = [];
-    for (const file of validFiles) {
-      const kind = classifyFile ? classifyFile(file) : (file.type && file.type.startsWith('image/') ? 'image' : 'file');
-      const attId = createId();
-      const mediaType = classifyMediaByNameOrMime
-        ? classifyMediaByNameOrMime(file.name, file.type)
-        : (kind === 'image' ? 'image' : 'file');
-      const isImg = mediaType === 'image';
-      const ext = isImg ? (file.type.split('/')[1] || 'png').replace(/[^a-z0-9]/gi, '') : '';
-      const name = file.name || (isImg ? `image-${Date.now()}.${ext}` : `file-${Date.now()}`);
-      const meta = {
-        id: attId,
-        name,
-        mime: file.type || (isImg ? 'image/png' : 'application/octet-stream'),
-        size: file.size || 0,
-        kind,
-        inline: true,
-      };
-      await window.ThreadsStorage.saveMedia(meta, file);
-      realMsg.attachments.push(meta);
-      let dimTag = '';
-      if (isImg) {
-        try {
-          const bmp = typeof createImageBitmap === 'function' ? await createImageBitmap(file) : null;
-          if (bmp && bmp.width && bmp.height) {
-            const w = bmp.width;
-            const h = bmp.height;
-            if (bmp.close) bmp.close();
-            const ratio = (w / h).toFixed(2).replace(/\.00$/, '');
-            dimTag = `|${w}x${h} (${ratio}:1)`;
-          }
-        } catch {
-          // ignore if image dimensions cannot be read
-        }
-      }
-      const tag = formatInlineMediaMarkdown
-        ? formatInlineMediaMarkdown(name, attId, { mediaType, dimTag })
-        : (isImg ? `![${name.replace(/[\[\]]/g, '')}${dimTag}](media:${attId})` : `[${name.replace(/[\[\]]/g, '')}](media:${attId})`);
-      mdTags.push(tag);
-    }
-    if (mdTags.length > 0) {
-      const insertText = mdTags.join('\n');
-      const updatedText = `${startVal.slice(0, selStart)}${insertText}${startVal.slice(selEnd)}`;
-      realMsg.text = updatedText;
-      if (taEl) {
-        taEl.value = updatedText;
-        const newPos = selStart + insertText.length;
-        taEl.setSelectionRange(newPos, newPos);
-      }
-    }
+    const { value: updatedText } = window.ThreadsMdEditor.insertAtCursor(taEl, res.tags.join('\n'));
+    const realMsg = ensureRealMessage(thread, targetMsg, updatedText);
+    for (const meta of res.metas) realMsg.attachments.push(meta);
+    realMsg.text = updatedText;
     realMsg.editedAt = now;
     thread.updatedAt = now;
     await hooks.persistState();
     hooks.renderThreadList();
     hooks.updateThreadTabUI(thread);
     hooks.renderMessages(thread, { scrollToBottom: false });
-    if (refreshSplitInlineMediaBar) refreshSplitInlineMediaBar();
-    hooks.showToast(toastText || '✓ Inserted inline as Markdown');
+    if (activeSplitEditor) activeSplitEditor.refreshInlineBar();
+    hooks.showToast('✓ Pasted as Markdown & added to Gallery');
     if (taEl) requestAnimationFrame(() => taEl.focus());
-  }
-
-  async function handleSplitPaneImagePaste(ev, thread, targetMsg, taEl) {
-    if (!hooks) return;
-    const items = ev.clipboardData && ev.clipboardData.items ? Array.from(ev.clipboardData.items) : [];
-    const imageFiles = items
-      .filter((it) => it.kind === 'file' && it.type && it.type.startsWith('image/'))
-      .map((it) => it.getAsFile())
-      .filter(Boolean);
-    if (imageFiles.length === 0) return;
-    ev.preventDefault();
-    await insertSplitPaneFiles(imageFiles, thread, targetMsg, taEl, {
-      toastText: '✓ Pasted as Markdown & added to Gallery',
-    });
   }
 
   function renderSplitEditorPane(thread) {
@@ -384,6 +329,8 @@
     const isBigScreen = window.innerWidth >= 1025;
     if (!isBigScreen || !thread || hooks.getActiveThreadTab() !== 'messages') {
       el.chatWorkspace.classList.remove('is-split');
+      destroyOutlineScroll(el.splitEditorPane);
+      el.splitEditorPane.classList.remove('has-doc-outline');
       el.splitEditorPane.hidden = true;
       el.splitEditorPane.replaceChildren();
       return;
@@ -417,20 +364,25 @@
           '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>';
         bar.appendChild(helpBtn);
 
+        const statsPill = document.createElement('span');
+        statsPill.className = 'docs-stats-pill';
+        const updateDraftStats = (txt) => window.ThreadsMdEditor.updateStatsPill(statsPill, txt, { includeMinutes: false });
+        updateDraftStats('');
+        bar.appendChild(statsPill);
+
         const ta = document.createElement('textarea');
         ta.className = 'docs-inline-editor';
         ta.setAttribute('translate', 'no');
         ta.placeholder = displayMessages.length > 0
           ? 'Start writing a new node, type / for commands, or paste an image...'
           : 'Start writing your first node, type / for commands...';
+        ta.addEventListener('input', () => updateDraftStats(ta.value));
         card.appendChild(bar);
         card.appendChild(ta);
-        attachSplitInlineMediaBar(card, bar, ta, thread, null);
-        attachSplitSlashMenu(card, ta, thread, null);
+        attachSplitEditor(card, bar, ta, thread, null);
         if (!thread.verifiable) {
-          ta.addEventListener('paste', (ev) => handleSplitPaneImagePaste(ev, thread, null, ta));
           ta.addEventListener('input', () => {
-            if (activeSplitSlash && activeSplitSlash.isOpen()) return;
+            if (activeSplitEditor && activeSplitEditor.isSlashOpen()) return;
             if (!ta.value) return;
             const now = Date.now();
             const firstMsg = { id: createId(), text: ta.value, createdAt: now, attachments: [] };
@@ -450,7 +402,6 @@
             hooks.renderMessages(thread, { scrollToBottom: true });
           });
         } else {
-          ta.addEventListener('paste', (ev) => handleSplitPaneImagePaste(ev, thread, null, ta));
           const saveBtn = document.createElement('button');
           saveBtn.type = 'button';
           saveBtn.className = 'btn btn-primary small-btn';
@@ -465,9 +416,27 @@
           });
           bar.appendChild(saveBtn);
         }
-        requestAnimationFrame(() => ta.focus());
+        requestAnimationFrame(() => {
+          const hasSel = Boolean(window.getSelection && String(window.getSelection()).trim().length > 0);
+          const studyBusy = Boolean(
+            (window.ThreadsStudyLayer && window.ThreadsStudyLayer.isToolbarOpen && window.ThreadsStudyLayer.isToolbarOpen()) ||
+            (window.ThreadsStudyLayer && window.ThreadsStudyLayer.isModalOpen && window.ThreadsStudyLayer.isModalOpen()) ||
+            (document.activeElement && document.activeElement.closest && document.activeElement.closest('.study-note-panel'))
+          );
+          if (!hasSel && !studyBusy) ta.focus();
+        });
       }
       el.splitEditorPane.appendChild(card);
+      if (!isReadOnlyThread) {
+        const draftTa = card.querySelector('.docs-inline-editor');
+        if (draftTa) {
+          const updateDraftOutline = mountDocOutlineRail(el.splitEditorPane, card, draftTa.value || '', () => draftTa);
+          draftTa.addEventListener('input', () => updateDraftOutline(draftTa.value));
+        }
+      } else {
+        destroyOutlineScroll(el.splitEditorPane);
+        el.splitEditorPane.classList.remove('has-doc-outline');
+      }
       return;
     }
 
@@ -492,6 +461,7 @@
 
     const card = document.createElement('article');
     card.className = 'docs-page-card';
+    card.dataset.messageId = activeMsg.id;
 
     const bar = document.createElement('div');
     bar.className = 'docs-inline-bar';
@@ -529,6 +499,27 @@
       }
     }
 
+    const statsPill = document.createElement('span');
+    statsPill.className = 'docs-stats-pill';
+    const updateDocStatsPill = (txt) => window.ThreadsMdEditor.updateStatsPill(statsPill, txt);
+    updateDocStatsPill(activeMsg.text || '');
+    bar.appendChild(statsPill);
+
+    let liveTaRef = null;
+    let updateOutline = () => {};
+    if (hooks.onExportPdf && activeMsg.text) {
+      const pdfBtn = document.createElement('button');
+      pdfBtn.type = 'button';
+      pdfBtn.className = 'docs-inline-pill docs-pdf-btn';
+      pdfBtn.textContent = '🖨 PDF';
+      pdfBtn.title = 'Print or save as clean PDF';
+      pdfBtn.addEventListener('click', () => {
+        const md = liveTaRef ? liveTaRef.value : activeMsg.text || '';
+        hooks.onExportPdf(thread, { ...activeMsg, text: md });
+      });
+      bar.appendChild(pdfBtn);
+    }
+
     if (bar.childElementCount > 0) card.appendChild(bar);
 
     if (Array.isArray(activeMsg.attachments) && activeMsg.attachments.length > 0) {
@@ -548,12 +539,14 @@
 
     if (canEdit && !splitPreview) {
       const ta = document.createElement('textarea');
+      liveTaRef = ta;
       ta.className = 'docs-inline-editor';
       ta.setAttribute('translate', 'no');
       ta.value = activeMsg.text || '';
       ta.placeholder = 'Write here, type / for commands, or paste an image...';
-      ta.addEventListener('paste', (ev) => handleSplitPaneImagePaste(ev, thread, activeMsg, ta));
       ta.addEventListener('input', () => {
+        updateDocStatsPill(ta.value);
+        updateOutline(ta.value);
         if (!thread.verifiable) {
           const realMsg = thread.messages.find((x) => x.id === activeMsg.id);
           if (!realMsg) return;
@@ -614,9 +607,16 @@
         });
       }
       card.appendChild(ta);
-      attachSplitInlineMediaBar(card, bar, ta, thread, activeMsg);
-      attachSplitSlashMenu(card, ta, thread, activeMsg);
-      requestAnimationFrame(() => ta.focus());
+      attachSplitEditor(card, bar, ta, thread, activeMsg);
+      requestAnimationFrame(() => {
+        const hasSel = Boolean(window.getSelection && String(window.getSelection()).trim().length > 0);
+        const studyBusy = Boolean(
+          (window.ThreadsStudyLayer && window.ThreadsStudyLayer.isToolbarOpen && window.ThreadsStudyLayer.isToolbarOpen()) ||
+          (window.ThreadsStudyLayer && window.ThreadsStudyLayer.isModalOpen && window.ThreadsStudyLayer.isModalOpen()) ||
+          (document.activeElement && document.activeElement.closest && document.activeElement.closest('.study-note-panel'))
+        );
+        if (!hasSel && !studyBusy) ta.focus();
+      });
     } else if (activeMsg.text) {
       const textEl = document.createElement('div');
       textEl.className = 'message-text';
@@ -634,6 +634,16 @@
     }
 
     el.splitEditorPane.appendChild(card);
+    updateOutline = mountDocOutlineRail(el.splitEditorPane, card, activeMsg.text || '', () => liveTaRef);
+    if (activeMsg.id !== lastNotifiedSplitId) {
+      lastNotifiedSplitId = activeMsg.id;
+      if (window.ThreadsStudyLayer && window.ThreadsStudyLayer.setActiveMessageId) {
+        window.ThreadsStudyLayer.setActiveMessageId(activeMsg.id);
+      }
+    }
+    if ((!canEdit || splitPreview) && activeMsg.text && window.ThreadsStudyLayer && window.ThreadsStudyLayer.decorateSplitCard) {
+      window.ThreadsStudyLayer.decorateSplitCard(card, thread, activeMsg);
+    }
   }
 
   function init(configHooks) {

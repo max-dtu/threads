@@ -361,6 +361,14 @@
     return { ts, nonce: 0 };
   }
 
+  async function signOwnerAction(ident, purpose) {
+    const fp = String(ident && ident.fingerprint ? ident.fingerprint : '').toLowerCase();
+    const ts = Date.now();
+    const payload = `${purpose}:${fp}:${ts}`;
+    const signature = await signHash(ident.privateJwk, payload);
+    return { fingerprint: fp, publicJwk: ident.publicJwk, ts, signature };
+  }
+
   window.ThreadsCrypto = {
     isSupported,
     bytesToBase64,
@@ -372,6 +380,7 @@
     computePublicKeyFingerprint,
     generateSigningIdentity,
     signHash,
+    signOwnerAction,
     verifyHashSignature,
     generateSyncKeyB64Url,
     encryptJSONWithRawKey,

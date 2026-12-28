@@ -17,15 +17,11 @@
   }
 
   function cleanUrl(url) {
-    return String(url || '').trim().replace(/\/+$/, '');
+    return window.ThreadsSync.cleanRelayUrl(url);
   }
 
-  async function signOwnerAction(ident, purpose) {
-    const fp = ident.fingerprint.toLowerCase();
-    const ts = Date.now();
-    const payload = `${purpose}:${fp}:${ts}`;
-    const signature = await window.ThreadsCrypto.signHash(ident.privateJwk, payload);
-    return { fingerprint: fp, publicJwk: ident.publicJwk, ts, signature };
+  function signOwnerAction(ident, purpose) {
+    return window.ThreadsCrypto.signOwnerAction(ident, purpose);
   }
 
   function isPushSupported() {

@@ -94,9 +94,17 @@
           await storage.saveState(getState());
         }
         return true;
-      } catch {
+      } catch (err) {
+        if (typeof console !== 'undefined' && console.error) {
+          console.error('Threads persistState failed:', err);
+        }
+        const detail = err && (err.name || err.message)
+          ? `${err.name ? `${err.name}: ` : ''}${err.message || ''}`.trim().slice(0, 90)
+          : '';
         emit('storageError', {
-          message: 'Could not save locally (storage restricted or locked).',
+          message: detail
+            ? `Could not save locally (${detail}).`
+            : 'Could not save locally (storage restricted or locked).',
         });
         return false;
       }
@@ -249,6 +257,9 @@
       }
 
       st.threads = st.threads.filter((t) => t.id !== thread.id);
+      if (st.studyAnnotations && typeof st.studyAnnotations === 'object') {
+        delete st.studyAnnotations[thread.id];
+      }
       const next = D().getSortedFilteredThreads(st.threads, '')[0];
       st.activeThreadId = next ? next.id : null;
       await persistState();

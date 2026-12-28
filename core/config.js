@@ -12,6 +12,7 @@
     slashMenu: true,
     templates: true,
     classroom: true,
+    studyLayer: true,
   };
 
   function isFeatureEnabled(name) {

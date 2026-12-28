@@ -122,11 +122,7 @@
   }
 
   function slugify(str) {
-    return String(str || 'threads')
-      .toLowerCase()
-      .replace(/[^a-z0-9-]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 32) || 'threads';
+    return window.ThreadsDomain.slugify(str, { fallback: 'threads', maxLen: 32 });
   }
 
   function open(opts = {}) {

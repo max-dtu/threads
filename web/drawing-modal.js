@@ -140,56 +140,9 @@
   }
 
   function pixelateAtPoint(targetCtx, cx, cy, brushSize) {
+    if (!window.ThreadsRedact || !window.ThreadsRedact.pixelateRegion) return;
     const radius = Math.max(14, Math.round((Number(brushSize) || 4) * 4.5));
-    const blockSize = Math.max(8, Math.round(radius / 2.2));
-    const x0 = Math.max(0, Math.floor((cx - radius) / blockSize) * blockSize);
-    const y0 = Math.max(0, Math.floor((cy - radius) / blockSize) * blockSize);
-    const x1 = Math.min(canvasW, Math.ceil((cx + radius) / blockSize) * blockSize);
-    const y1 = Math.min(canvasH, Math.ceil((cy + radius) / blockSize) * blockSize);
-    const rw = x1 - x0;
-    const rh = y1 - y0;
-    if (rw <= 0 || rh <= 0) return;
-
-    const imgData = targetCtx.getImageData(x0, y0, rw, rh);
-    const data = imgData.data;
-
-    for (let by = 0; by < rh; by += blockSize) {
-      for (let bx = 0; bx < rw; bx += blockSize) {
-        const centerX = x0 + bx + blockSize / 2;
-        const centerY = y0 + by + blockSize / 2;
-        if (Math.hypot(centerX - cx, centerY - cy) > radius) continue;
-
-        let r = 0;
-        let g = 0;
-        let b = 0;
-        let count = 0;
-        const maxY = Math.min(rh, by + blockSize);
-        const maxX = Math.min(rw, bx + blockSize);
-        for (let py = by; py < maxY; py += 1) {
-          for (let px = bx; px < maxX; px += 1) {
-            const idx = (py * rw + px) * 4;
-            r += data[idx];
-            g += data[idx + 1];
-            b += data[idx + 2];
-            count += 1;
-          }
-        }
-        if (count === 0) continue;
-        r = Math.round(r / count);
-        g = Math.round(g / count);
-        b = Math.round(b / count);
-
-        for (let py = by; py < maxY; py += 1) {
-          for (let px = bx; px < maxX; px += 1) {
-            const idx = (py * rw + px) * 4;
-            data[idx] = r;
-            data[idx + 1] = g;
-            data[idx + 2] = b;
-          }
-        }
-      }
-    }
-    targetCtx.putImageData(imgData, x0, y0);
+    window.ThreadsRedact.pixelateRegion(targetCtx, canvasW, canvasH, cx, cy, radius);
   }
 
   function applyBlurStroke(targetCtx, s) {

@@ -19,11 +19,7 @@
   let currentJoinLink = '';
 
   function slugify(str) {
-    return String(str || 'course')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 48) || 'course';
+    return window.ThreadsDomain.slugify(str, { fallback: 'course', maxLen: 48 });
   }
 
   function drawQrToCanvas(targetCanvas, payloadUrl) {
@@ -214,14 +210,13 @@
           footerHint: 'Zero-signup Classroom Join',
         });
       } else if (hooks.showToast) {
-        hooks.showToast('✓ Course Pack created (4 threads ready)');
+        hooks.showToast('✓ Course Pack created (3 threads ready)');
       }
     }
     return {
       announcementsThread: created.announcements || null,
-      assignmentsThread: created.assignments || null,
+      lecturesThread: created.lectures || null,
       qaThread: created.qa || null,
-      notesThread: created.notes || null,
     };
   }
 

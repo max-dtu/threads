@@ -538,21 +538,11 @@
   }
 
   function matchTrustedVoucher(vouchersList, fingerprint) {
-    const norm = String(fingerprint || '').trim().toUpperCase();
+    const norm = normalizeFp(fingerprint);
     if (!norm) return null;
     const list = Array.isArray(vouchersList) ? vouchersList : [];
     return (
-      list.find((v) => {
-        if (!v) return false;
-        const fps = Array.isArray(v.devices)
-          ? v.devices.map((d) => d && d.fingerprint).filter(Boolean)
-          : Array.isArray(v.fingerprints)
-            ? v.fingerprints
-            : v.fingerprint
-              ? [v.fingerprint]
-              : [];
-        return fps.some((f) => String(f || '').trim().toUpperCase() === norm);
-      }) || null
+      list.find((v) => v && extractVoucherFingerprints(v).includes(norm)) || null
     );
   }
 
@@ -1559,6 +1549,437 @@
     return rows.join('\n');
   }
 
+  const STUDY_HIGHLIGHT_COLORS = ['yellow', 'green', 'blue', 'pink'];
+  const STUDY_SRS_INTERVAL_DAYS = [1, 3, 7, 14];
+  function isValidHighlightColor(c) {
+    return c === 'note' || STUDY_HIGHLIGHT_COLORS.includes(c);
+  }
+  function sanitizeStudySrs(raw) {
+    const out = {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    let count = 0;
+    for (const [cardId, rec] of Object.entries(raw)) {
+      if (!cardId || !rec || typeof rec !== 'object') continue;
+      const cleanId = String(cardId).replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 96);
+      if (!cleanId) continue;
+      const box = Math.max(1, Math.min(4, Math.floor(Number(rec.box) || 1)));
+      const nextDue = Number.isFinite(Number(rec.nextDue)) && Number(rec.nextDue) >= 0 ? Math.floor(Number(rec.nextDue)) : 0;
+      const reps = Math.max(0, Math.floor(Number(rec.reps) || 0));
+      out[cleanId] = { box, nextDue, reps };
+      count += 1;
+      if (count >= 300) break;
+    }
+    return out;
+  }
+  function computeNextSrsState(prev, rating, now = Date.now()) {
+    const prevReps = prev && Number.isFinite(Number(prev.reps)) ? Math.max(0, Math.floor(Number(prev.reps))) : 0;
+    if (rating === 'again') {
+      return { box: 1, nextDue: now + 10 * 60 * 1000, reps: prevReps + 1 };
+    }
+    const prevBox = prev && Number.isFinite(Number(prev.box)) ? Math.max(0, Math.min(4, Math.floor(Number(prev.box)))) : 0;
+    const nextBox = Math.min(4, prevBox + 1);
+    const days = STUDY_SRS_INTERVAL_DAYS[nextBox - 1];
+    return { box: nextBox, nextDue: now + days * 86400000, reps: prevReps + 1 };
+  }
+  function orderStudyFlashcardsBySrs(cards, srsMap, now = Date.now()) {
+    const list = Array.isArray(cards) ? cards : [];
+    const srs = sanitizeStudySrs(srsMap);
+    const dueReviewed = [];
+    const dueNew = [];
+    const upcoming = [];
+    for (let i = 0; i < list.length; i += 1) {
+      const card = list[i];
+      const rec = card && card.id ? srs[card.id] : null;
+      const box = rec ? rec.box : 0;
+      const isDue = !rec || rec.nextDue <= now;
+      const nextGoodDays = STUDY_SRS_INTERVAL_DAYS[Math.min(4, box + 1) - 1];
+      const enriched = {
+        ...card,
+        srsBox: box,
+        srsDue: isDue,
+        srsNextDue: rec ? rec.nextDue : 0,
+        srsNextGoodDays: nextGoodDays,
+        _origIdx: i,
+      };
+      if (!rec) dueNew.push(enriched);
+      else if (isDue) dueReviewed.push(enriched);
+      else upcoming.push(enriched);
+    }
+    dueReviewed.sort((a, b) => (a.srsBox - b.srsBox) || (a.srsNextDue - b.srsNextDue) || (a._origIdx - b._origIdx));
+    upcoming.sort((a, b) => (a.srsNextDue - b.srsNextDue) || (a._origIdx - b._origIdx));
+    const dueCards = [...dueReviewed, ...dueNew].map(({ _origIdx, ...c }) => c);
+    const futureCards = upcoming.map(({ _origIdx, ...c }) => c);
+    return {
+      ordered: [...dueCards, ...futureCards],
+      dueCards,
+      dueCount: dueCards.length,
+      nextDueAt: futureCards.length > 0 ? futureCards[0].srsNextDue : 0,
+    };
+  }
+  function searchStudyNotebook(messages, studyMap, query) {
+    const q = String(query || '').trim().toLowerCase();
+    if (!q) return [];
+    const map = studyMap && typeof studyMap === 'object' ? studyMap : {};
+    const sheetRec = map.__sheet__ && typeof map.__sheet__ === 'object' ? map.__sheet__ : {};
+    const results = [];
+    const pushHit = (hit) => {
+      if (results.length < 30) results.push(hit);
+    };
+    const scanTab = (tabId, tabLabel, content) => {
+      if (results.length >= 30) return;
+      const lines = String(content || '').split('\n');
+      let matched = false;
+      for (let i = 0; i < lines.length; i += 1) {
+        const line = lines[i];
+        if (line.toLowerCase().includes(q)) {
+          const clean = line.trim();
+          pushHit({
+            kind: 'tab',
+            tabId,
+            tabLabel,
+            lineIndex: i,
+            snippet: clean.length > 90 ? `${clean.slice(0, 90).trim()}…` : clean,
+          });
+          matched = true;
+          if (results.length >= 30) return;
+        }
+      }
+      if (!matched && tabLabel.toLowerCase().includes(q)) {
+        pushHit({ kind: 'tab', tabId, tabLabel, lineIndex: 0, snippet: tabLabel });
+      }
+    };
+    scanTab('cheatsheet', 'Cheatsheet', sheetRec.sheet || '');
+    for (const tab of Array.isArray(sheetRec.tabs) ? sheetRec.tabs : []) {
+      if (!tab || !tab.id) continue;
+      scanTab(tab.id, tab.title || 'Note', tab.content || '');
+      if (results.length >= 30) return results;
+    }
+    for (const msg of Array.isArray(messages) ? messages : []) {
+      if (!msg || !msg.id) continue;
+      const entry = map[msg.id];
+      const hls = entry && Array.isArray(entry.highlights) ? entry.highlights : [];
+      for (const h of hls) {
+        if (!h || !h.id) continue;
+        const quoteHit = String(h.quote || '').toLowerCase().includes(q);
+        const noteHit = String(h.note || '').toLowerCase().includes(q);
+        if (quoteHit || noteHit) {
+          pushHit({
+            kind: 'highlight',
+            hlId: h.id,
+            messageId: msg.id,
+            color: isValidHighlightColor(h.color) ? h.color : 'yellow',
+            snippet: String(h.quote || '').slice(0, 80),
+            noteSnippet: h.note ? String(h.note).trim().slice(0, 80) : '',
+          });
+          if (results.length >= 30) return results;
+        }
+      }
+    }
+    return results;
+  }
+  const DEFAULT_STUDY_HIGHLIGHT_LABELS = {
+    yellow: 'Key Idea',
+    green: 'Definition',
+    blue: 'Example',
+    pink: 'Exam',
+  };
+
+  function sanitizeStudyHighlightLabels(raw) {
+    const out = {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    for (const color of STUDY_HIGHLIGHT_COLORS) {
+      const val = typeof raw[color] === 'string'
+        ? raw[color].replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 28)
+        : '';
+      if (val && val !== DEFAULT_STUDY_HIGHLIGHT_LABELS[color]) {
+        out[color] = val;
+      }
+    }
+    return out;
+  }
+
+  function resolveStudyHighlightLabels(raw) {
+    const custom = sanitizeStudyHighlightLabels(raw);
+    return {
+      yellow: custom.yellow || DEFAULT_STUDY_HIGHLIGHT_LABELS.yellow,
+      green: custom.green || DEFAULT_STUDY_HIGHLIGHT_LABELS.green,
+      blue: custom.blue || DEFAULT_STUDY_HIGHLIGHT_LABELS.blue,
+      pink: custom.pink || DEFAULT_STUDY_HIGHLIGHT_LABELS.pink,
+    };
+  }
+
+  function sanitizeStudyAnnotations(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    const out = {};
+    for (const [threadId, threadMap] of Object.entries(raw)) {
+      if (!threadId || !threadMap || typeof threadMap !== 'object' || Array.isArray(threadMap)) continue;
+      const cleanThread = {};
+      for (const [msgId, entry] of Object.entries(threadMap)) {
+        if (!msgId || !entry || typeof entry !== 'object') continue;
+        if (msgId === '__sheet__') {
+          const sheet = typeof entry.sheet === 'string' ? entry.sheet.slice(0, 60000) : '';
+          const rawTabs = Array.isArray(entry.tabs) ? entry.tabs : [];
+          const tabs = [];
+          const seenIds = new Set(['cheatsheet', 'slide', 'highlights']);
+          for (const t of rawTabs) {
+            if (!t || typeof t !== 'object') continue;
+            const id = String(t.id || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40);
+            if (!id || seenIds.has(id)) continue;
+            seenIds.add(id);
+            const title = String(t.title || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 40) || `Note ${tabs.length + 1}`;
+            const content = typeof t.content === 'string' ? t.content.slice(0, 60000) : '';
+            tabs.push({ id, title, content, updatedAt: Number(t.updatedAt) || 0 });
+            if (tabs.length >= 24) break;
+          }
+          const colorLabels = sanitizeStudyHighlightLabels(entry.colorLabels);
+          const hasLabels = Object.keys(colorLabels).length > 0;
+          const srs = sanitizeStudySrs(entry.srs);
+          const hasSrs = Object.keys(srs).length > 0;
+          if (sheet.trim().length > 0 || tabs.length > 0 || hasLabels || hasSrs) {
+            cleanThread.__sheet__ = {
+              sheet,
+              ...(tabs.length > 0 ? { tabs } : {}),
+              ...(hasLabels ? { colorLabels } : {}),
+              ...(hasSrs ? { srs } : {}),
+              updatedAt: Number(entry.updatedAt) || 0,
+            };
+          }
+          continue;
+        }
+        const rawHls = Array.isArray(entry.highlights) ? entry.highlights : [];
+        const highlights = [];
+        for (const h of rawHls) {
+          if (!h || typeof h !== 'object') continue;
+          const quote = String(h.quote || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 400);
+          if (!quote) continue;
+          const id = String(h.id || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40) || `hl-${highlights.length}`;
+          const color = isValidHighlightColor(h.color) ? h.color : 'yellow';
+          const occurrence = Math.max(0, Math.floor(Number(h.occurrence) || 0));
+          const hNote = typeof h.note === 'string' ? h.note.slice(0, 2000) : '';
+          highlights.push({
+            id,
+            quote,
+            occurrence,
+            color,
+            ...(hNote.trim() ? { note: hNote } : {}),
+            createdAt: Number(h.createdAt) || 0,
+          });
+          if (highlights.length >= 60) break;
+        }
+        const note = typeof entry.note === 'string' ? entry.note.slice(0, 40000) : '';
+        const status = entry.status === 'review' || entry.status === 'mastered' ? entry.status : '';
+        const cleanEntry = {
+          highlights,
+          note,
+          status,
+          updatedAt: Number(entry.updatedAt) || 0,
+        };
+        if (hasStudyAnnotation(cleanEntry)) {
+          cleanThread[msgId] = cleanEntry;
+        }
+      }
+      if (Object.keys(cleanThread).length > 0) {
+        out[threadId] = cleanThread;
+      }
+    }
+    return out;
+  }
+
+  function hasStudyAnnotation(entry) {
+    return Boolean(
+      entry &&
+        ((Array.isArray(entry.highlights) && entry.highlights.length > 0) ||
+          (typeof entry.note === 'string' && entry.note.trim().length > 0) ||
+          entry.status === 'review' ||
+          entry.status === 'mastered')
+    );
+  }
+
+  function matchesStudyFilter(entry, filter) {
+    if (!filter || filter === 'all') return true;
+    if (filter === 'review') return Boolean(entry && entry.status === 'review');
+    if (filter === 'mastered') return Boolean(entry && entry.status === 'mastered');
+    if (filter === 'annotated') return hasStudyAnnotation(entry);
+    return true;
+  }
+
+  function extractDocOutline(markdownText) {
+    const lines = String(markdownText || '').split(/\r?\n/);
+    const headings = [];
+    let inFence = false;
+    let fenceChar = '';
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      const fenceMatch = line.match(/^\s*(`{3,}|~{3,})/);
+      if (fenceMatch) {
+        const ch = fenceMatch[1][0];
+        if (!inFence) {
+          inFence = true;
+          fenceChar = ch;
+        } else if (ch === fenceChar) {
+          inFence = false;
+          fenceChar = '';
+        }
+        continue;
+      }
+      if (inFence) continue;
+      const m = line.match(/^(#{1,4})\s+(.+?)\s*$/);
+      if (!m) continue;
+      const text = m[2]
+        .replace(/`([^`]*)`/g, '$1')
+        .replace(/\*\*([^*]+)\*\*/g, '$1')
+        .replace(/\*([^*]+)\*/g, '$1')
+        .replace(/__([^_]+)__/g, '$1')
+        .replace(/_([^_]+)_/g, '$1')
+        .replace(/\s+#+\s*$/, '')
+        .trim();
+      if (!text) continue;
+      headings.push({ level: m[1].length, text: text.slice(0, 120), lineIndex: i, index: headings.length });
+    }
+    return headings;
+  }
+
+  function computeDocStats(markdownText) {
+    const raw = String(markdownText || '');
+    const headings = extractDocOutline(raw);
+    const cleaned = raw
+      .replace(/```[\s\S]*?```/g, ' ')
+      .replace(/~~~[\s\S]*?~~~/g, ' ')
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+      .replace(/\(media:[^)]+\)/g, ' ')
+      .replace(/https?:\/\/\S+/g, ' ')
+      .replace(/\[vote-options:[^\]]*\]/gi, ' ')
+      .replace(/!\[[^\]]*\]/g, ' ')
+      .replace(/[`#>*_~|\[\]()]+/g, ' ')
+      .trim();
+    const chars = cleaned.replace(/\s+/g, ' ').length;
+    const words = cleaned
+      ? cleaned.split(/\s+/).filter((tok) => /[\p{L}\p{N}]/u.test(tok)).length
+      : 0;
+    const readingMinutes = words === 0 ? 0 : Math.max(1, Math.ceil(words / 200));
+    return { words, chars, readingMinutes, headings };
+  }
+
+  function slideHeadingForStudy(msg, idx) {
+    const outline = extractDocOutline((msg && msg.text) || '');
+    if (outline.length > 0) return outline[0].text;
+    const first = String((msg && msg.text) || '')
+      .split('\n')
+      .map((l) => l.trim())
+      .find(Boolean);
+    if (!first) return `Slide ${idx + 1}`;
+    const clean = first.replace(/^#+\s*/, '').replace(/[`*_]/g, '').trim();
+    return clean.length > 72 ? `${clean.slice(0, 72).trim()}…` : clean || `Slide ${idx + 1}`;
+  }
+
+  function buildStudySheetMarkdown(threadTitle, messages, studyMap) {
+    const list = Array.isArray(messages) ? messages : [];
+    const map = studyMap && typeof studyMap === 'object' ? studyMap : {};
+    let mastered = 0;
+    let review = 0;
+    let totalHighlights = 0;
+    const sections = [];
+
+    const ordered = list
+      .map((msg, idx) => ({ msg, idx, entry: msg && msg.id ? map[msg.id] : null }))
+      .filter((item) => item.entry && hasStudyAnnotation(item.entry))
+      .sort((a, b) => {
+        const ra = a.entry.status === 'review' ? 0 : 1;
+        const rb = b.entry.status === 'review' ? 0 : 1;
+        if (ra !== rb) return ra - rb;
+        return a.idx - b.idx;
+      });
+
+    for (const item of ordered) {
+      const { msg, idx, entry } = item;
+      if (entry.status === 'mastered') mastered += 1;
+      if (entry.status === 'review') review += 1;
+      const hls = Array.isArray(entry.highlights) ? entry.highlights : [];
+      totalHighlights += hls.length;
+      const heading = slideHeadingForStudy(msg, idx);
+      const badge =
+        entry.status === 'review'
+          ? ' *(Needs Review)*'
+          : entry.status === 'mastered'
+            ? ' *(Understood)*'
+            : '';
+      const lines = [`## ${heading}${badge}`];
+      if (hls.length > 0) {
+        const colorLabels = resolveStudyHighlightLabels(map.__sheet__ && map.__sheet__.colorLabels);
+        lines.push('');
+        lines.push('**Highlights:**');
+        for (const h of hls) {
+          const tag = h.color === 'note'
+            ? 'Note'
+            : colorLabels[STUDY_HIGHLIGHT_COLORS.includes(h.color) ? h.color : 'yellow'];
+          lines.push(`> **[${tag}]** ${h.quote}`);
+          if (h.note && h.note.trim()) {
+            lines.push(`  *Note: ${h.note.trim()}*`);
+          }
+        }
+      }
+      if (entry.note && entry.note.trim()) {
+        lines.push('');
+        lines.push('**Private Note:**');
+        lines.push(entry.note.trim());
+      }
+      sections.push(lines.join('\n'));
+    }
+
+    const header = `# Exam Study Sheet — ${String(threadTitle || 'Course').trim()}`;
+    const summary = `*${mastered} / ${list.length} Understood · ${review} Needs Review · ${totalHighlights} ${totalHighlights === 1 ? 'Highlight' : 'Highlights'}*`;
+    if (sections.length === 0) {
+      return `${header}\n\n${summary}\n\nNo highlights or private study notes yet. Select text on any slide to highlight it or open the Study Sidebar to add notes.`;
+    }
+    return `${header}\n\n${summary}\n\n---\n\n${sections.join('\n\n---\n\n')}`;
+  }
+
+  function buildStudyFlashcards(messages, studyMap) {
+    const list = Array.isArray(messages) ? messages : [];
+    const map = studyMap && typeof studyMap === 'object' ? studyMap : {};
+    const ordered = list
+      .map((msg, idx) => ({ msg, idx, entry: msg && msg.id ? map[msg.id] : null }))
+      .filter((item) => item.entry && hasStudyAnnotation(item.entry))
+      .sort((a, b) => {
+        const ra = a.entry.status === 'review' ? 0 : 1;
+        const rb = b.entry.status === 'review' ? 0 : 1;
+        if (ra !== rb) return ra - rb;
+        return a.idx - b.idx;
+      });
+
+    const cards = [];
+    for (const item of ordered) {
+      const { msg, idx, entry } = item;
+      const slideTitle = slideHeadingForStudy(msg, idx);
+      const note = entry.note && entry.note.trim() ? entry.note.trim() : '';
+      const hls = Array.isArray(entry.highlights) ? entry.highlights : [];
+      if (hls.length > 0) {
+        for (const h of hls) {
+          cards.push({
+            id: `${msg.id}:${h.id}`,
+            messageId: msg.id,
+            slideTitle,
+            front: h.quote,
+            back: (h.note && h.note.trim()) || note || slideTitle,
+            color: isValidHighlightColor(h.color) ? h.color : 'yellow',
+            status: entry.status || '',
+          });
+        }
+      } else if (note) {
+        cards.push({
+          id: `${msg.id}:note`,
+          messageId: msg.id,
+          slideTitle,
+          front: slideTitle,
+          back: note,
+          color: 'blue',
+          status: entry.status || '',
+        });
+      }
+    }
+    return cards;
+  }
+
   function buildClassroomPackSpec(courseName, instructorName = '', instructorFp = '') {
     const course = String(courseName || 'Course 101').trim().slice(0, 60) || 'Course 101';
     const teacher = String(instructorName || '').trim().slice(0, 60);
@@ -1582,15 +2003,19 @@
         ],
       },
       {
-        role: 'assignments',
-        title: `📝 ${course} — Assignments & Labs`,
-        color: '#f59e0b',
+        role: 'lectures',
+        title: `📚 ${course} — Lectures & Labs`,
+        color: '#6366f1',
         verifiable: true,
         isBroadcast: true,
         starterMessages: [
           {
             kind: 'message',
-            text: `# Lab 1 / Mandatory Assignment — ${course}\n${byLine}\nRead-only exercise sheet. Only the instructor can post tasks, rubrics, and solutions here.\n\n- **Due:** Add deadline (date & time)\n${handInLine}- **Files:** Attach PDFs or starter notebooks inline with \`/insert\`.\n\n## Tasks\n- [ ] Task 1: Describe exercise 1\n- [ ] Task 2: Describe exercise 2\n\n\`\`\`js\n// Starter code — edit & run right inside the thread\nfunction solve(input) {\n  return input;\n}\nconsole.log("Sample output:", solve([1, 2, 3]));\n\`\`\``,
+            text: `# Lecture 1 — ${course}\n\nSummary: Replace this starter note with your lecture slides, math, drawings (\`/draw\`), PDFs (\`/insert\`), and runnable code (\`/code\`).\n\n$$\nf(x) = \\sum_{i=1}^{n} w_i x_i + b\n$$\n\n\`\`\`js\nconst scores = [82, 91, 76, 95];\nconst avg = scores.reduce((a, b) => a + b, 0) / scores.length;\nconsole.log("Class average:", avg.toFixed(1));\navg\n\`\`\`\n\nQuiz: Do students need an account to join this course?\n- [ ] Yes, institutional email required\n- [x] No — scan the Slide-1 QR code and participate right away\n\n*Students: select any text to highlight, or tap **📝 My Note** / **🔖 Review** below — your annotations stay private on your device.*`,
+          },
+          {
+            kind: 'message',
+            text: `# Lab 1 — Mandatory Exercises (${course})\n${byLine}\nMandatory post-lecture lab sheet in the same read-only stream.\n\n- **Due:** Add deadline (date & time)\n${handInLine}- **Files:** Attach PDFs or starter notebooks inline with \`/insert\`.\n\n## Tasks\n- [ ] Task 1: Describe exercise 1\n- [ ] Task 2: Describe exercise 2\n\n\`\`\`js\n// Starter code — edit & run right inside the thread\nfunction solve(input) {\n  return input;\n}\nconsole.log("Sample output:", solve([1, 2, 3]));\n\`\`\``,
           },
         ],
       },
@@ -1608,18 +2033,6 @@
           {
             kind: 'poll',
             text: '[vote-options:Got it!|Need another example|Slow down]\nQuick Lecture Check: How is the pace so far?',
-          },
-        ],
-      },
-      {
-        role: 'notes',
-        title: `📚 ${course} — Lecture Notes`,
-        color: '#6366f1',
-        verifiable: false,
-        starterMessages: [
-          {
-            kind: 'message',
-            text: `# Lecture 1 — ${course}\n\nSummary: Replace this starter note with your lecture slides, math, drawings (\`/draw\`), PDFs (\`/insert\`), and runnable code (\`/code\`).\n\n$$\nf(x) = \\sum_{i=1}^{n} w_i x_i + b\n$$\n\n\`\`\`js\nconst scores = [82, 91, 76, 95];\nconst avg = scores.reduce((a, b) => a + b, 0) / scores.length;\nconsole.log("Class average:", avg.toFixed(1));\navg\n\`\`\`\n\nQuiz: Do students need an account to join this course?\n- [ ] Yes, institutional email required\n- [x] No — scan the Slide-1 QR code and participate right away`,
           },
         ],
       },
@@ -1648,7 +2061,17 @@
     return firstId;
   }
 
+  function slugify(str, { fallback = 'threads', maxLen = 48 } = {}) {
+    const base = String(str || fallback)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, maxLen);
+    return base || fallback;
+  }
+
   window.ThreadsDomain = {
+    slugify,
     createId,
     formatBytes,
     formatDuration,
@@ -1716,7 +2139,23 @@
     parseMiniAppBlock,
     buildCodeCellSrcdoc,
     buildPollResultsCsv,
+    extractDocOutline,
+    computeDocStats,
+    buildStudySheetMarkdown,
+    buildStudyFlashcards,
     buildClassroomPackSpec,
+    STUDY_HIGHLIGHT_COLORS,
+    STUDY_SRS_INTERVAL_DAYS,
+    DEFAULT_STUDY_HIGHLIGHT_LABELS,
+    sanitizeStudyHighlightLabels,
+    resolveStudyHighlightLabels,
+    sanitizeStudySrs,
+    computeNextSrsState,
+    orderStudyFlashcardsBySrs,
+    searchStudyNotebook,
+    sanitizeStudyAnnotations,
+    hasStudyAnnotation,
+    matchesStudyFilter,
     classifyMediaByNameOrMime,
     formatInlineMediaMarkdown,
     extractMediaIdAtCursor,

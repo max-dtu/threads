@@ -452,6 +452,22 @@
     addItem(isStarred ? '☆ Unstar' : '★ Star', () => {
       if (actions.onToggleStar) actions.onToggleStar(thread, msg.id);
     });
+    if (!eph.viewOnce && actions.onOpenStudyNote) {
+      const studyEntry = actions.getStudyEntry ? actions.getStudyEntry(thread.id, msg.id) : null;
+      const isRev = Boolean(studyEntry && studyEntry.status === 'review');
+      const isMas = Boolean(studyEntry && studyEntry.status === 'mastered');
+      addItem('📝 My Notebook', () => {
+        actions.onOpenStudyNote(thread, msg.id);
+      });
+      if (actions.onToggleStudyStatus) {
+        addItem(isRev ? '✓ Clear Review' : '🔖 Mark Needs Review', () => {
+          actions.onToggleStudyStatus(thread, msg.id, 'review');
+        });
+        addItem(isMas ? '↩ Unmark Understood' : '✓ Mark Understood', () => {
+          actions.onToggleStudyStatus(thread, msg.id, 'mastered');
+        });
+      }
+    }
     if (!eph.viewOnce && msg.text) {
       addItem('Copy', () => {
         if (actions.onCopy) actions.onCopy(eph.cleanText || msg.text);
@@ -464,6 +480,11 @@
       addItem('Share (.html)', () => {
         if (actions.onShareNode) actions.onShareNode(thread, msg);
       });
+      if (actions.onExportPdf) {
+        addItem('🖨 Export PDF', () => {
+          actions.onExportPdf(thread, msg);
+        });
+      }
       if (!thread.verifiable || canEditVerifiable) {
         addItem(thread.verifiable ? 'Edit (signed revision)' : 'Edit', () => {
           if (actions.onEdit) actions.onEdit(msg);
@@ -700,6 +721,8 @@
     signingIdentity,
     activeTagFilter = '',
     filterStarredOnly = false,
+    studyAnnotations = null,
+    studyFilter = 'all',
     splitNodeId = null,
     renderedObjectUrls,
     actions = {},
@@ -738,8 +761,41 @@
       if (isExpiredFn(m, thread, nowMs)) return false;
       if (filterStarredOnly && starredSet.size > 0 && !starredSet.has(m.id)) return false;
       if (tagNeedle && !String(m.text || '').toLowerCase().includes(tagNeedle)) return false;
+      if (
+        studyFilter &&
+        studyFilter !== 'all' &&
+        window.ThreadsDomain &&
+        window.ThreadsDomain.matchesStudyFilter &&
+        !window.ThreadsDomain.matchesStudyFilter(studyAnnotations && studyAnnotations[m.id], studyFilter)
+      ) {
+        return false;
+      }
       return true;
     });
+    if (renderList.length === 0 && displayMessages.length > 0 && studyFilter && studyFilter !== 'all') {
+      const empty = document.createElement('div');
+      empty.className = 'messages-empty';
+      const strong = document.createElement('strong');
+      strong.textContent =
+        studyFilter === 'review'
+          ? 'No slides marked Needs Review yet.'
+          : studyFilter === 'mastered'
+            ? 'No slides marked Understood yet.'
+            : 'No highlighted or noted slides yet.';
+      const p = document.createElement('span');
+      p.textContent = 'Select text to highlight or add a private study note on any slide.';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-secondary small-btn';
+      btn.style.marginTop = '8px';
+      btn.textContent = 'Show all';
+      btn.addEventListener('click', () => {
+        if (actions.onClearStudyFilter) actions.onClearStudyFilter();
+      });
+      empty.append(strong, p, btn);
+      container.appendChild(empty);
+      return;
+    }
     const myFpLower = (signingIdentity && signingIdentity.fingerprint ? signingIdentity.fingerprint : '').toLowerCase();
     const ownerFpLower = (
       thread.ownerFp ||

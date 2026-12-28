@@ -8,6 +8,8 @@
   const COMMANDS = [
     { id: 'draw', label: '/draw', icon: '✏️', desc: 'Drawing / Math Whiteboard (arrow, text, grid)' },
     { id: 'insert', label: '/insert', icon: '📎', desc: 'Upload photo or file from computer / phone' },
+    { id: 'audio', label: '/audio', icon: '🎤', desc: 'Record a quick offline voice memo inline' },
+    { id: 'cloze', label: '/cloze', icon: '🙈', desc: 'Active-recall blank ({{hidden answer}})' },
     { id: 'code', label: '/code', icon: '💻', desc: 'Runnable JavaScript code cell (Jupyter-style)' },
     { id: 'flashcards', label: '/flashcards', icon: '⚡', desc: 'Language-by-Examples Flashcards mini-app' },
     { id: 'whiteboard', label: '/whiteboard', icon: '🧩', desc: 'Inline Whiteboard mini-app inside node' },
@@ -43,6 +45,9 @@
     }
     if (cmdId === 'math') {
       return '$$\nx = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}\n$$';
+    }
+    if (cmdId === 'cloze') {
+      return '{{hidden answer}}';
     }
     if (cmdId === 'code') {
       return '```js\nconst nums = [2, 4, 6, 8];\nconst sum = nums.reduce((a, b) => a + b, 0);\nconsole.log("Sum:", sum);\nsum / nums.length\n```';

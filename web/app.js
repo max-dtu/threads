@@ -7,7 +7,7 @@
     'https://threads-zk-relay.xthreads.workers.dev';
   const DEV_FEEDBACK_FALLBACK_FP = 'f715-8b0d-5ca2';
   const DEV_FEEDBACK_NAME = 'Threads Support';
-  const APP_BUILD_VERSION = 'v385';
+  const APP_BUILD_VERSION = 'v425';
   const tOr = (key, fallback) => {
     const v = t(key);
     return v && v !== key ? v : fallback;
@@ -192,6 +192,7 @@
   let editingMessageId = null;
   let filterStarredOnly = false;
   let activeTagFilter = '';
+  let studyFilter = 'all'; // 'all' | 'review' | 'annotated'
   let draftThreadId = null;
   let draftSaveTimer = null;
   let composerPreviewOn = false;
@@ -312,6 +313,7 @@
     putOnChainLabel: document.getElementById('put-on-chain-label'),
     publishThreadBtn: document.getElementById('publish-thread-btn'),
     publishBtnLabel: document.getElementById('publish-btn-label'),
+    studyNotebookBtn: document.getElementById('study-notebook-btn'),
     pinThreadBtn: document.getElementById('pin-thread-btn'),
     threadMenuBtn: document.getElementById('thread-menu-btn'),
     threadMenu: document.getElementById('thread-menu'),
@@ -322,6 +324,9 @@
     splitEditorPane: document.getElementById('split-editor-pane'),
     chatColBar: document.getElementById('chat-col-bar'),
     activeTagFilterBtn: document.getElementById('active-tag-filter-btn'),
+    studyFilterWrap: document.getElementById('study-filter-wrap'),
+    studyFilterSelect: document.getElementById('study-filter-select'),
+    studyFilterClear: document.getElementById('study-filter-clear'),
     filterStarredBtn: document.getElementById('filter-starred-btn'),
     newNodeBtn: document.getElementById('new-node-btn'),
     collapseBubblesBtn: document.getElementById('collapse-bubbles-btn'),
@@ -1243,6 +1248,9 @@
 
     if (!thread) {
       revokeRenderedUrls();
+      if (window.ThreadsStudyLayer && window.ThreadsStudyLayer.closeModals) {
+        window.ThreadsStudyLayer.closeModals();
+      }
       el.emptyState.hidden = false;
       el.threadView.hidden = true;
       el.app.setAttribute('data-view', 'list');
@@ -1296,6 +1304,7 @@
       el.activeTagFilterBtn.hidden = !activeTagFilter;
       el.activeTagFilterBtn.textContent = activeTagFilter ? `${activeTagFilter} ✕` : '';
     }
+    updateStudyFilterBar(thread);
     if (el.filterStarredBtn) {
       const starCount = Array.isArray(thread.starredIds) ? thread.starredIds.length : 0;
       el.filterStarredBtn.hidden = starCount === 0;
@@ -1364,7 +1373,10 @@
     el.entryTypeBar.hidden = !thread.verifiable;
     if (!thread.verifiable) setComposerKind('message');
 
-    if (activeThreadTab === 'ledger' && !thread.verifiable) {
+    const ledgerCount = thread.verifiable
+      ? (thread.messages || []).filter((m) => m && m.kind === 'ledger' && m.ledger).length
+      : 0;
+    if (activeThreadTab === 'ledger' && !shouldShowFundTab(thread, ledgerCount)) {
       activeThreadTab = 'messages';
     }
     if (activeThreadTab === 'messages') {
@@ -1381,6 +1393,12 @@
     }
   }
 
+  function shouldShowFundTab(thread, ledgerCount) {
+    if (!thread || !thread.verifiable) return false;
+    if (ledgerCount > 0) return true;
+    return thread.listingCategory === 'funds';
+  }
+
   function updateThreadTabUI(thread) {
     const { gallery, documents, audio, links } = collectThreadMedia(thread);
     const counts = {
@@ -1394,7 +1412,7 @@
       ? (thread.messages || []).filter((m) => m && m.kind === 'ledger' && m.ledger).length
       : 0;
     if (el.tabLedger) {
-      el.tabLedger.hidden = !thread.verifiable;
+      el.tabLedger.hidden = !shouldShowFundTab(thread, ledgerCount);
     }
     if (el.tabCountLedger) {
       el.tabCountLedger.textContent = String(ledgerCount);
@@ -1467,8 +1485,38 @@
     });
   }
 
+  function updateStudyFilterBar(thread) {
+    if (!el.studyFilterWrap || !el.studyFilterSelect) return;
+    if (!thread || !isFeature('studyLayer') || !window.ThreadsStudyLayer) {
+      el.studyFilterWrap.hidden = true;
+      return;
+    }
+    const stats = window.ThreadsStudyLayer.getThreadStudyStats(thread.id);
+    if (stats.annotated === 0 && studyFilter === 'all') {
+      el.studyFilterWrap.hidden = true;
+      return;
+    }
+    el.studyFilterWrap.hidden = false;
+    el.studyFilterWrap.classList.toggle('is-active', studyFilter !== 'all');
+    if (el.studyFilterClear) el.studyFilterClear.hidden = studyFilter === 'all';
+    const labels = {
+      all: 'Filter: All',
+      review: `Needs Review (${stats.review})`,
+      annotated: `Highlights & Notes (${stats.annotated})`,
+      mastered: `Understood (${stats.mastered})`,
+    };
+    for (const opt of el.studyFilterSelect.options) {
+      if (labels[opt.value]) opt.textContent = labels[opt.value];
+    }
+    el.studyFilterSelect.value = studyFilter;
+  }
+
   function renderMessages(thread, { scrollToBottom = false } = {}) {
     revokeRenderedUrls();
+    const threadStudyMap =
+      state.studyAnnotations && thread && state.studyAnnotations[thread.id]
+        ? state.studyAnnotations[thread.id]
+        : null;
     window.ThreadsMessageView.renderMessages({
       container: el.messagesList,
       thread,
@@ -1476,12 +1524,20 @@
       signingIdentity,
       activeTagFilter,
       filterStarredOnly,
+      studyAnnotations: threadStudyMap,
+      studyFilter,
       splitNodeId: window.ThreadsSplitEditor.getSplitNodeId(),
       renderedObjectUrls,
       actions: {
         onToggleStar: toggleStarMessage,
         onCopy: copyMessage,
         onShareNode: shareSingleNode,
+        onExportPdf: (th, m) => exportMarkdownAsPdf({
+          title: getThreadDisplayTitle(th),
+          subtitle: m && m.createdAt ? new Date(m.createdAt).toLocaleString() : '',
+          markdown: (m && m.text) || '',
+          attachments: (m && Array.isArray(m.attachments)) ? m.attachments : [],
+        }),
         onEdit: startEditMessage,
         onDelete: deleteMessage,
         onCastVote: castSignedVote,
@@ -1494,8 +1550,27 @@
         onOpenViewOnce: handleOpenViewOnce,
         onReactMessage: handleReactMessage,
         onShareBroadcastPost: handleShareBroadcastPost,
+        getStudyEntry: (tid, mid) =>
+          (state.studyAnnotations && state.studyAnnotations[tid] && state.studyAnnotations[tid][mid]) || null,
+        onOpenStudyNote:
+          isFeature('studyLayer') && window.ThreadsStudyLayer
+            ? (th, mid) => window.ThreadsStudyLayer.openNoteForMessage(th.id, mid)
+            : null,
+        onToggleStudyStatus:
+          isFeature('studyLayer') && window.ThreadsStudyLayer
+            ? (th, mid, status) => window.ThreadsStudyLayer.toggleStatus(th.id, mid, status)
+            : null,
+        onClearStudyFilter: () => {
+          studyFilter = 'all';
+          updateStudyFilterBar(thread);
+          renderMessages(thread, { scrollToBottom: false });
+        },
       },
     });
+    if (isFeature('studyLayer') && window.ThreadsStudyLayer) {
+      window.ThreadsStudyLayer.decorateThreadMessages(el.messagesList, thread);
+    }
+    updateStudyFilterBar(thread);
     if (window.ThreadsClassroom && window.ThreadsClassroom.refreshProjectorIfOpen) {
       window.ThreadsClassroom.refreshProjectorIfOpen(thread);
     }
@@ -1659,37 +1734,16 @@
           if (editAtt.drawingData) {
             handleEditDrawingAttachment(editMsg, editAtt);
           } else {
-            const blob = await window.ThreadsStorage.getMediaBlob(editAtt.id);
-            if (!blob) {
-              showToast('Image data not found locally');
-              return;
-            }
-            const url = URL.createObjectURL(blob);
-            window.ThreadsDrawing.open({
-              backgroundImageUrl: url,
-              title: 'Markup Photo',
-              submitLabel: 'Apply Markup',
-              onSave: async (nextFile) => {
-                await window.ThreadsStorage.saveMedia(
-                  {
-                    id: editAtt.id,
-                    name: editAtt.name,
-                    mime: nextFile.type || 'image/png',
-                    size: nextFile.size,
-                    kind: editAtt.kind || 'image',
-                    inline: Boolean(editAtt.inline),
-                  },
-                  nextFile
-                );
+            await window.ThreadsMdEditor.openPhotoMarkup(editAtt, {
+              showToast,
+              onSaved: async (nextFile) => {
                 editAtt.drawingData = null;
                 editAtt.size = nextFile.size;
                 editAtt.mime = nextFile.type || 'image/png';
                 editMsg.editedAt = Date.now();
-                URL.revokeObjectURL(url);
                 await persistState();
                 renderComposerPreview();
                 updateComposerInlineMediaBar();
-                showToast('✓ Markup saved');
               },
             });
           }
@@ -1722,31 +1776,11 @@
       if (!item) continue;
       if (!editingMessageId) await persistDraftInlineItem(thread.id, item);
       const mediaType = classifyMediaByNameOrMime(item.name, item.mime);
-      let dimTag = '';
-      if (mediaType === 'image') {
-        try {
-          const bmp = typeof createImageBitmap === 'function' ? await createImageBitmap(file) : null;
-          if (bmp && bmp.width && bmp.height) {
-            const w = bmp.width;
-            const h = bmp.height;
-            if (bmp.close) bmp.close();
-            const ratio = (w / h).toFixed(2).replace(/\.00$/, '');
-            dimTag = `|${w}x${h} (${ratio}:1)`;
-          }
-        } catch {
-          // ignore if image dimensions cannot be read
-        }
-      }
+      const dimTag = mediaType === 'image' ? await window.ThreadsMdEditor.readImageDimTag(file) : '';
       mdTags.push(formatInlineMediaMarkdown(item.name, item.id, { mediaType, dimTag }));
     }
     if (mdTags.length === 0) return;
-    const cur = el.messageInput.value || '';
-    const selStart = typeof el.messageInput.selectionStart === 'number' ? el.messageInput.selectionStart : cur.length;
-    const selEnd = typeof el.messageInput.selectionEnd === 'number' ? el.messageInput.selectionEnd : cur.length;
-    const insertText = mdTags.join('\n');
-    el.messageInput.value = `${cur.slice(0, selStart)}${insertText}${cur.slice(selEnd)}`;
-    const nextPos = selStart + insertText.length;
-    el.messageInput.setSelectionRange(nextPos, nextPos);
+    window.ThreadsMdEditor.insertAtCursor(el.messageInput, mdTags.join('\n'));
     resizeComposer();
     updateSendButton();
     saveComposerDraft();
@@ -1778,13 +1812,8 @@
         if (!item) return;
         const thread = getActiveThread();
         if (thread && !editingMessageId) await persistDraftInlineItem(thread.id, item);
-        const cur = el.messageInput.value || '';
-        const selStart = typeof el.messageInput.selectionStart === 'number' ? el.messageInput.selectionStart : cur.length;
-        const selEnd = typeof el.messageInput.selectionEnd === 'number' ? el.messageInput.selectionEnd : cur.length;
         const mdTag = `![${item.name.replace(/[\[\]]/g, '')}](media:${item.id})`;
-        el.messageInput.value = `${cur.slice(0, selStart)}${mdTag}${cur.slice(selEnd)}`;
-        const nextPos = selStart + mdTag.length;
-        el.messageInput.setSelectionRange(nextPos, nextPos);
+        window.ThreadsMdEditor.insertAtCursor(el.messageInput, mdTag);
         resizeComposer();
         updateSendButton();
         saveComposerDraft();
@@ -1905,6 +1934,10 @@
   function selectThread(threadId) {
     filterStarredOnly = false;
     activeTagFilter = '';
+    studyFilter = 'all';
+    if (window.ThreadsStudyLayer && window.ThreadsStudyLayer.resetForThreadSwitch) {
+      window.ThreadsStudyLayer.resetForThreadSwitch();
+    }
     closeSplitEditorPane();
     setComposerExpanded(false);
     pruneEmptyDraftThreads(threadId);
@@ -2162,13 +2195,7 @@
       }
       for (const v of vouchers) {
         if (!v) continue;
-        const fps = Array.isArray(v.devices)
-          ? v.devices.map((d) => d && d.fingerprint).filter(Boolean)
-          : Array.isArray(v.fingerprints)
-            ? v.fingerprints
-            : v.fingerprint
-              ? [v.fingerprint]
-              : [];
+        const fps = window.ThreadsDomain.extractVoucherFingerprints(v);
         const firstFp = String(fps[0] || '').trim().toLowerCase();
         if (!firstFp) continue;
         const name = String(v.knownAs || v.legalName || firstFp);
@@ -3042,6 +3069,118 @@
       showToast('Copied to clipboard');
     } catch {
       showToast('Could not copy text');
+    }
+  }
+
+  async function blobToDataUrl(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(reader.error || new Error('Failed to read media'));
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  async function exportMarkdownAsPdf({ title = 'Document', subtitle = '', markdown = '', attachments = [] } = {}) {
+    try {
+      const prevFrames = document.querySelectorAll('iframe.pdf-print-frame');
+      prevFrames.forEach((f) => f.remove());
+
+      const iframe = document.createElement('iframe');
+      iframe.className = 'pdf-print-frame';
+      iframe.setAttribute('aria-hidden', 'true');
+      iframe.style.cssText = 'position:fixed;width:0;height:0;border:0;opacity:0;pointer-events:none;';
+      document.body.appendChild(iframe);
+
+      const doc = iframe.contentDocument;
+      doc.open();
+      doc.write(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8" /><title>${window.ThreadsDomain.escapeHtml(title)}</title><style>
+        @page { margin: 18mm; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Georgia, sans-serif; color: #111827; background: #ffffff; line-height: 1.62; font-size: 11pt; margin: 0; padding: 0; }
+        .pdf-head { border-bottom: 1.5px solid #e5e7eb; padding-bottom: 10px; margin-bottom: 18px; }
+        .pdf-title { margin: 0; font-size: 18pt; font-weight: 700; color: #0f172a; }
+        .pdf-sub { margin: 4px 0 0; font-size: 9.5pt; color: #64748b; }
+        h1 { font-size: 16pt; margin: 18px 0 8px; }
+        h2 { font-size: 13.5pt; margin: 16px 0 6px; }
+        h3 { font-size: 11.5pt; margin: 14px 0 5px; }
+        p { margin: 6px 0; }
+        ul, ol { margin: 6px 0 6px 20px; padding: 0; }
+        blockquote { margin: 8px 0; padding: 6px 12px; border-left: 3px solid #cbd5e1; color: #334155; background: #f8fafc; break-inside: avoid; }
+        pre, code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 9.5pt; }
+        pre { background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px; overflow-x: auto; white-space: pre-wrap; break-inside: avoid; }
+        table { border-collapse: collapse; width: 100%; margin: 10px 0; break-inside: avoid; }
+        th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; font-size: 10pt; }
+        th { background: #f1f5f9; font-weight: 600; }
+        img { max-width: 100%; height: auto; border-radius: 6px; margin: 8px 0; break-inside: avoid; }
+        hr { border: none; border-top: 1px solid #e5e7eb; margin: 16px 0; }
+        .pdf-foot { margin-top: 28px; padding-top: 8px; border-top: 1px solid #e5e7eb; font-size: 8.5pt; color: #94a3b8; display: flex; justify-content: space-between; }
+        .md-code-run-btn, .md-code-cell-head button { display: none !important; }
+        .md-cloze { border: none; border-bottom: 1px dashed #64748b; background: transparent; padding: 0 2px; font: inherit; color: inherit; }
+        .md-cloze-text { filter: none !important; opacity: 1 !important; }
+      </style></head><body>
+        <header class="pdf-head"><h1 class="pdf-title"></h1>${subtitle ? '<p class="pdf-sub"></p>' : ''}</header>
+        <main id="pdf-content"></main>
+        <footer class="pdf-foot"><span>Exported from Threads</span><span>${window.ThreadsDomain.escapeHtml(new Date().toLocaleDateString())}</span></footer>
+      </body></html>`);
+      doc.close();
+
+      doc.querySelector('.pdf-title').textContent = title;
+      const subEl = doc.querySelector('.pdf-sub');
+      if (subEl) subEl.textContent = subtitle;
+
+      const contentEl = doc.getElementById('pdf-content');
+      window.ThreadsUI.renderMarkdown(contentEl, markdown || '');
+
+      // Resolve inline media images & drawings to data URLs for offline PDF fidelity
+      const inlineImgs = Array.from(contentEl.querySelectorAll('img[data-media-id]'));
+      for (const img of inlineImgs) {
+        const mid = img.dataset.mediaId;
+        if (!mid || !window.ThreadsStorage) continue;
+        const blob = await window.ThreadsStorage.getMediaBlob(mid).catch(() => null);
+        if (blob) {
+          img.src = await blobToDataUrl(blob);
+        }
+      }
+      // Append non-inline image attachments
+      const nonInlineImages = (attachments || []).filter(
+        (a) => a && a.kind === 'image' && !a.inline && !String(markdown || '').includes(`(media:${a.id})`)
+      );
+      for (const att of nonInlineImages) {
+        const blob = await window.ThreadsStorage.getMediaBlob(att.id).catch(() => null);
+        if (!blob) continue;
+        const img = doc.createElement('img');
+        img.src = await blobToDataUrl(blob);
+        img.alt = att.name || 'Attachment';
+        contentEl.appendChild(img);
+      }
+
+      const imgs = Array.from(doc.querySelectorAll('img'));
+      if (imgs.length > 0) {
+        await Promise.all(
+          imgs.map((img) =>
+            img.complete
+              ? Promise.resolve()
+              : new Promise((res) => {
+                  img.onload = res;
+                  img.onerror = res;
+                })
+          )
+        );
+      }
+
+      const win = iframe.contentWindow;
+      const cleanup = () => setTimeout(() => iframe.remove(), 400);
+      if (win) {
+        win.addEventListener('afterprint', cleanup, { once: true });
+        win.focus();
+        win.print();
+      }
+      setTimeout(() => {
+        if (document.body.contains(iframe)) iframe.remove();
+      }, 60000);
+    } catch (err) {
+      console.error('Export PDF failed:', err);
+      showToast('Could not prepare PDF print view');
     }
   }
 
@@ -4449,6 +4588,8 @@
         return;
       }
       state = res.state;
+      state.customTemplates = window.ThreadsDomain.sanitizeCustomTemplates(state.customTemplates);
+      initStudyLayer();
       const ident = await ensureIdentity().catch(() => null);
       if (el.menuPublicIdLabel && ident && ident.fingerprint) {
         el.menuPublicIdLabel.textContent = ident.fingerprint;
@@ -5377,7 +5518,12 @@
         return;
       }
       // On big screens, clicking a message bubble opens it in the right-side Docs editor pane
-      if (window.innerWidth >= 1025 && !e.target.closest('a, button, audio, video, input, .md-quiz')) {
+      const hasSel = Boolean(window.getSelection && String(window.getSelection()).trim().length > 0);
+      if (
+        !hasSel &&
+        window.innerWidth >= 1025 &&
+        !e.target.closest('a, button, audio, video, input, textarea, .md-quiz, .study-layer-wrap, .study-hl, .study-note-panel, .study-hl-bar')
+      ) {
         const bubble = e.target.closest('.message-bubble');
         const row = bubble && bubble.closest('.message-row');
         const thread = getActiveThread();
@@ -5430,9 +5576,40 @@
       });
     }
 
+    if (el.studyFilterSelect) {
+      el.studyFilterSelect.addEventListener('change', () => {
+        const thread = getActiveThread();
+        if (!thread || !window.ThreadsStudyLayer) return;
+        studyFilter = el.studyFilterSelect.value || 'all';
+        updateStudyFilterBar(thread);
+        renderMessages(thread, { scrollToBottom: false });
+      });
+    }
+    if (el.studyFilterClear) {
+      el.studyFilterClear.addEventListener('click', () => {
+        const thread = getActiveThread();
+        if (!thread || !window.ThreadsStudyLayer) return;
+        studyFilter = 'all';
+        updateStudyFilterBar(thread);
+        renderMessages(thread, { scrollToBottom: false });
+      });
+    }
+
+    if (el.studyNotebookBtn) {
+      el.studyNotebookBtn.addEventListener('click', () => {
+        if (window.ThreadsStudyLayer && window.ThreadsStudyLayer.toggleNotebook) {
+          window.ThreadsStudyLayer.toggleNotebook(getActiveThread());
+        }
+      });
+    }
+
     el.backBtn.addEventListener('click', () => {
       filterStarredOnly = false;
       activeTagFilter = '';
+      studyFilter = 'all';
+      if (window.ThreadsStudyLayer && window.ThreadsStudyLayer.hideToolbar) {
+        window.ThreadsStudyLayer.hideToolbar();
+      }
       state.activeThreadId = null;
       pruneEmptyDraftThreads(null);
       el.app.setAttribute('data-view', 'list');
@@ -6021,6 +6198,12 @@
       addPendingFiles,
       onEditDrawing: handleEditDrawingAttachment,
       openLightbox,
+      onExportPdf: (th, m) => exportMarkdownAsPdf({
+        title: getThreadDisplayTitle(th),
+        subtitle: m && m.createdAt ? new Date(m.createdAt).toLocaleString() : '',
+        markdown: (m && m.text) || '',
+        attachments: (m && Array.isArray(m.attachments)) ? m.attachments : [],
+      }),
       persistState,
       renderThreadList,
       updateThreadTabUI,
@@ -6394,6 +6577,10 @@
           closeSaveTemplateModal();
         } else if (!el.identityModal.hidden) {
           closeIdentityModal();
+        } else if (window.ThreadsStudyLayer && window.ThreadsStudyLayer.isModalOpen && window.ThreadsStudyLayer.isModalOpen()) {
+          window.ThreadsStudyLayer.closeModals();
+        } else if (window.ThreadsStudyLayer && window.ThreadsStudyLayer.isToolbarOpen && window.ThreadsStudyLayer.isToolbarOpen()) {
+          window.ThreadsStudyLayer.hideToolbar();
         } else if (el.searchWrap && el.searchWrap.classList.contains('is-open')) {
           setRailSearchOpen(false);
         } else if (!el.dataMenu.hidden || !el.threadMenu.hidden) {
@@ -6578,57 +6765,10 @@
 
     applyPrefs();
 
-    const attachDrag = (handle, { onMove, onEnd, onDblClick, onKeyStep }) => {
-      if (!handle) return;
-      let activeId = null;
-
-      handle.addEventListener('pointerdown', (ev) => {
-        if (ev.button !== 0 && ev.pointerType === 'mouse') return;
-        ev.preventDefault();
-        activeId = ev.pointerId;
-        handle.classList.add('is-dragging');
-        document.body.classList.add('is-resizing-panes');
-        try {
-          handle.setPointerCapture(ev.pointerId);
-        } catch {
-          // ignore if synthetic pointer
-        }
-      });
-
-      handle.addEventListener('pointermove', (ev) => {
-        if (activeId === null || ev.pointerId !== activeId) return;
-        onMove(ev);
-      });
-
-      const finish = (ev) => {
-        if (activeId === null) return;
-        if (ev && ev.pointerId !== activeId) return;
-        const pid = activeId;
-        activeId = null;
-        handle.classList.remove('is-dragging');
-        document.body.classList.remove('is-resizing-panes');
-        try {
-          handle.releasePointerCapture(pid);
-        } catch {
-          // ignore
-        }
-        if (onEnd) onEnd();
-      };
-
-      handle.addEventListener('pointerup', finish);
-      handle.addEventListener('pointercancel', finish);
-      handle.addEventListener('dblclick', (ev) => {
-        ev.preventDefault();
-        if (onDblClick) onDblClick();
-      });
-      handle.addEventListener('keydown', (ev) => {
-        if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
-          ev.preventDefault();
-          const dir = ev.key === 'ArrowRight' ? 1 : -1;
-          const step = ev.shiftKey ? 40 : 16;
-          onKeyStep(isRtl() ? -dir * step : dir * step);
-        }
-      });
+    const attachDrag = (handle, handlers) => {
+      if (window.ThreadsUI && window.ThreadsUI.attachPaneResizer) {
+        window.ThreadsUI.attachPaneResizer(handle, handlers);
+      }
     };
 
     attachDrag(el.splitResizer, {
@@ -6672,6 +6812,64 @@
     });
   }
 
+  function initStudyLayer() {
+    state.studyAnnotations = window.ThreadsDomain.sanitizeStudyAnnotations(state.studyAnnotations);
+    if (isFeature('studyLayer') && window.ThreadsStudyLayer) {
+      window.ThreadsStudyLayer.init({
+        getState: () => state,
+        persistState,
+        getActiveThread,
+        getSplitNodeId: () => window.ThreadsSplitEditor.getSplitNodeId(),
+        onSelectSplitNode: (msgId) => {
+          const th = getActiveThread();
+          if (!th || !msgId) return;
+          window.ThreadsSplitEditor.setSplitNode(msgId, { isNewDraft: false, preview: true });
+          renderSplitEditorPane(th);
+        },
+        renderMessages,
+        exportMarkdownAsPdf,
+        listShareableThreads: () =>
+          state.threads
+            .filter((t) => t && !t.archived && !(t.sync && t.sync.readOnly) && !isThreadBlocked(t))
+            .map((t) => ({ id: t.id, title: t.title || 'Untitled Thread' })),
+        shareMarkdownToThread: async (targetThreadId, markdown) => {
+          const target = state.threads.find((t) => t && t.id === targetThreadId);
+          if (!target || (target.sync && target.sync.readOnly)) {
+            return { ok: false, error: 'Target thread is read-only or unavailable' };
+          }
+          const cleanMd = String(markdown || '').trim();
+          if (!cleanMd) return { ok: false, error: 'Nothing to share' };
+          const now = Date.now();
+          if (target.verifiable) {
+            const ident = await ensureIdentity();
+            const node = await window.ThreadsChain.createSignedNode({
+              thread: target,
+              identity: ident,
+              text: cleanMd,
+              kind: 'note',
+              id: createId(),
+            });
+            target.messages.push(node);
+            target.updatedAt = node.createdAt;
+          } else {
+            target.messages.push({ id: createId(), text: cleanMd, createdAt: now, attachments: [] });
+            target.updatedAt = now;
+          }
+          await persistState();
+          if (target.sync) syncPushThread(target);
+          renderThreadList();
+          if (target.id === state.activeThreadId) {
+            renderMessages(target, { scrollToBottom: true });
+          }
+          return { ok: true, title: target.title || 'thread' };
+        },
+        showToast,
+        createId,
+        updateStudyFilterBar,
+      });
+    }
+  }
+
   // ---------- Init ----------
   async function init() {
     initTheme();
@@ -6700,6 +6898,7 @@
 
       state = result.state;
       state.customTemplates = window.ThreadsDomain.sanitizeCustomTemplates(state.customTemplates);
+      initStudyLayer();
       // Seed a single private Sandbox playground on first visit
       try {
         const SEEDED_KEY = 'threads_sandbox_seeded_v1';

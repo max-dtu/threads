@@ -250,25 +250,11 @@
   }
 
   function initTheme() {
-    let saved = null;
-    try {
-      saved = localStorage.getItem(THEME_KEY);
-    } catch {
-      saved = null;
-    }
-    const prefersDark =
-      window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-    document.documentElement.setAttribute('data-theme', saved || (prefersDark ? 'dark' : 'light'));
+    if (window.ThreadsUI && window.ThreadsUI.initTheme) window.ThreadsUI.initTheme();
   }
 
   function toggleTheme() {
-    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-    document.documentElement.setAttribute('data-theme', next);
-    try {
-      localStorage.setItem(THEME_KEY, next);
-    } catch {
-      // ignore
-    }
+    if (window.ThreadsUI && window.ThreadsUI.toggleTheme) window.ThreadsUI.toggleTheme();
   }
 
   function applyLang() {
@@ -1211,16 +1197,9 @@
         const vData = await vRes.json();
         for (const v of vData.vouchers || []) {
           if (!v) continue;
-          const fps = Array.isArray(v.devices)
-            ? v.devices.map((d) => d && d.fingerprint).filter(Boolean)
-            : Array.isArray(v.fingerprints)
-              ? v.fingerprints
-              : v.fingerprint
-                ? [v.fingerprint]
-                : [];
+          const fps = window.ThreadsDomain.extractVoucherFingerprints(v);
           for (const fp of fps) {
-            const clean = String(fp || '').trim();
-            if (clean) trustedVouchersMap.set(clean, v);
+            if (fp) trustedVouchersMap.set(fp, v);
           }
         }
       }
@@ -1313,53 +1292,8 @@
   }
 
   function initArabicTranslateTip() {
-    const tip = document.getElementById('ar-translate-tip');
-    const tipText = document.getElementById('ar-translate-tip-text');
-    const tipClose = document.getElementById('ar-translate-tip-close');
-    if (!tip || !tipText) return;
-    const DISMISS_KEY = 'threads_ar_translate_tip_dismissed_v1';
-    let dismissed = false;
-    try {
-      dismissed = localStorage.getItem(DISMISS_KEY) === '1';
-    } catch {
-      dismissed = false;
-    }
-    if (dismissed) return;
-    const langParam = (new URLSearchParams(window.location.search).get('lang') || '').toLowerCase();
-    const browserLangs = Array.isArray(navigator.languages) && navigator.languages.length
-      ? navigator.languages
-      : [navigator.language || ''];
-    const isArabic = langParam === 'ar' || browserLangs.some((l) => String(l || '').toLowerCase().startsWith('ar'));
-    if (!isArabic) return;
-    const root = document.documentElement;
-    const isAlreadyTranslated = () =>
-      root.classList.contains('translated-rtl') ||
-      root.classList.contains('translated-ltr') ||
-      (root.lang && root.lang.toLowerCase() !== 'en');
-    if (isAlreadyTranslated()) return;
-    const isIos = /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
-    tipText.textContent = isIos
-      ? 'لتعريب الواجهة: اضغط أيقونة القائمة (aA أو ⋯) ← ترجمة إلى العربية'
-      : 'لتعريب الواجهة: اضغط قائمة المتصفح (⋮) ← ترجمة';
-    tip.hidden = false;
-    if (tipClose) {
-      tipClose.addEventListener('click', () => {
-        tip.hidden = true;
-        try {
-          localStorage.setItem(DISMISS_KEY, '1');
-        } catch {
-          // ignore
-        }
-      });
-    }
-    if (typeof MutationObserver === 'function') {
-      const obs = new MutationObserver(() => {
-        if (isAlreadyTranslated()) {
-          tip.hidden = true;
-          obs.disconnect();
-        }
-      });
-      obs.observe(root, { attributes: true, attributeFilter: ['class', 'lang'] });
+    if (window.ThreadsUI && window.ThreadsUI.initArabicTranslateTip) {
+      window.ThreadsUI.initArabicTranslateTip();
     }
   }
 

@@ -82,32 +82,26 @@
     if (redactUndoStack.length > 20) redactUndoStack.shift();
   }
 
-  function pixelateAtPoint(cx, cy) {
-    if (!redactCanvas || !redactBrushSize) return;
-    const ctx = redactCanvas.getContext('2d', { willReadFrequently: true });
-    const w = redactCanvas.width;
-    const h = redactCanvas.height;
-    const brushDisplay = Number(redactBrushSize.value) || 38;
-    const rect = redactCanvas.getBoundingClientRect();
-    const scale = rect.width ? w / rect.width : 1;
-    const radius = Math.max(12, Math.round((brushDisplay * scale) / 2));
-    const blockSize = Math.max(8, Math.round(radius / 2.2));
-
-    const x0 = Math.max(0, Math.floor((cx - radius) / blockSize) * blockSize);
-    const y0 = Math.max(0, Math.floor((cy - radius) / blockSize) * blockSize);
-    const x1 = Math.min(w, Math.ceil((cx + radius) / blockSize) * blockSize);
-    const y1 = Math.min(h, Math.ceil((cy + radius) / blockSize) * blockSize);
-
-    const imgData = ctx.getImageData(x0, y0, x1 - x0, y1 - y0);
-    const data = imgData.data;
+  function pixelateRegion(ctx, canvasW, canvasH, cx, cy, radius) {
+    if (!ctx || !canvasW || !canvasH) return;
+    const safeRadius = Math.max(12, Math.round(Number(radius) || 14));
+    const blockSize = Math.max(8, Math.round(safeRadius / 2.2));
+    const x0 = Math.max(0, Math.floor((cx - safeRadius) / blockSize) * blockSize);
+    const y0 = Math.max(0, Math.floor((cy - safeRadius) / blockSize) * blockSize);
+    const x1 = Math.min(canvasW, Math.ceil((cx + safeRadius) / blockSize) * blockSize);
+    const y1 = Math.min(canvasH, Math.ceil((cy + safeRadius) / blockSize) * blockSize);
     const rw = x1 - x0;
     const rh = y1 - y0;
+    if (rw <= 0 || rh <= 0) return;
+
+    const imgData = ctx.getImageData(x0, y0, rw, rh);
+    const data = imgData.data;
 
     for (let by = 0; by < rh; by += blockSize) {
       for (let bx = 0; bx < rw; bx += blockSize) {
         const centerX = x0 + bx + blockSize / 2;
         const centerY = y0 + by + blockSize / 2;
-        if (Math.hypot(centerX - cx, centerY - cy) > radius) continue;
+        if (Math.hypot(centerX - cx, centerY - cy) > safeRadius) continue;
 
         let r = 0;
         let g = 0;
@@ -140,6 +134,18 @@
       }
     }
     ctx.putImageData(imgData, x0, y0);
+  }
+
+  function pixelateAtPoint(cx, cy) {
+    if (!redactCanvas || !redactBrushSize) return;
+    const ctx = redactCanvas.getContext('2d', { willReadFrequently: true });
+    const w = redactCanvas.width;
+    const h = redactCanvas.height;
+    const brushDisplay = Number(redactBrushSize.value) || 38;
+    const rect = redactCanvas.getBoundingClientRect();
+    const scale = rect.width ? w / rect.width : 1;
+    const radius = Math.max(12, Math.round((brushDisplay * scale) / 2));
+    pixelateRegion(ctx, w, h, cx, cy, radius);
   }
 
   function getCanvasCoords(e) {
@@ -278,5 +284,6 @@
     openBlob,
     close,
     isOpen,
+    pixelateRegion,
   };
 })();

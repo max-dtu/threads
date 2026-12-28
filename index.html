@@ -30,7 +30,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=threads" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="web/styles.css?v=384" />
+  <link rel="stylesheet" href="web/styles.css?v=424" />
 </head>
 
 <body>
@@ -64,9 +64,9 @@
           </svg>
         </button>
 
-        <button id="new-thread-btn" class="primary-icon-btn" type="button" aria-label="Create Private Thread"
+        <button id="new-thread-btn" class="icon-btn" type="button" aria-label="Create Private Thread"
           title="Create Private Thread">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="12" y1="5" x2="12" y2="19"></line>
             <line x1="5" y1="12" x2="19" y2="12"></line>
@@ -450,6 +450,16 @@
               </svg>
             </button>
 
+            <button id="study-notebook-btn" class="icon-btn study-notebook-btn" type="button" aria-label="My Notebook"
+              title="My Notebook (Cheatsheet, Notes &amp; Highlights)">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+              </svg>
+              <span class="study-notebook-btn-label">My notebook</span>
+            </button>
+
             <button id="pin-thread-btn" class="icon-btn" type="button" aria-label="Pin thread" title="Pin thread">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                 stroke-linecap="round" stroke-linejoin="round">
@@ -700,6 +710,23 @@
             <div id="chat-col-bar" class="chat-col-bar" hidden>
               <button id="active-tag-filter-btn" class="active-tag-filter-btn" type="button" hidden
                 title="Clear tag filter"></button>
+              <div id="study-filter-wrap" class="study-filter-wrap" hidden>
+                <svg class="study-filter-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                  stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+                </svg>
+                <select id="study-filter-select" class="study-filter-select" aria-label="Filter slides by study status" title="Filter slides">
+                  <option value="all">Filter: All</option>
+                  <option value="review">Needs Review</option>
+                  <option value="annotated">Highlights &amp; Notes</option>
+                  <option value="mastered">Understood</option>
+                </select>
+                <svg class="study-filter-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                  stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+                <button id="study-filter-clear" class="study-filter-clear" type="button" hidden aria-label="Clear filter" title="Clear filter">✕</button>
+              </div>
               <button id="filter-starred-btn" class="chat-col-icon-btn filter-starred-btn" type="button"
                 aria-pressed="false" aria-label="Show starred nodes only" title="Show starred nodes only" hidden>
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -2005,6 +2032,72 @@ height: 400
     </div>
   </div>
 
+  <!-- Study Flashcards Drill Modal -->
+  <div id="study-flashcards-modal" class="modal-backdrop" hidden>
+    <div class="modal study-modal" role="dialog" aria-modal="true" aria-labelledby="study-fc-title">
+      <div class="modal-header">
+        <div>
+          <h3 id="study-fc-title">🎴 Flashcards</h3>
+          <span id="study-fc-progress" class="study-modal-sub">1 / 1</span>
+        </div>
+        <button id="study-fc-close-btn" class="icon-btn small" type="button" aria-label="Close">✕</button>
+      </div>
+      <div id="study-fc-body" class="modal-body study-fc-body"></div>
+    </div>
+  </div>
+
+  <!-- My Notebook Floating Window (Cheatsheet + Slide Note + custom + tabs) -->
+  <div id="study-sheet-modal" class="modal-backdrop study-sheet-backdrop" hidden>
+    <div class="modal study-modal study-sheet-modal" role="dialog" aria-modal="false" aria-labelledby="study-sheet-title">
+      <div id="study-sheet-drag-bar" class="modal-header study-sheet-header">
+        <div class="study-sheet-title-group">
+          <span class="study-sheet-grip" aria-hidden="true">⠿</span>
+          <h3 id="study-sheet-title" class="study-sheet-title">My Notebook</h3>
+          <span id="study-sheet-stats" class="docs-stats-pill">0 words</span>
+        </div>
+        <div class="study-sheet-head-actions">
+          <button id="study-sheet-mode-btn" class="docs-inline-pill" type="button" aria-pressed="false" title="Toggle Preview (side-by-side when wide)">Preview</button>
+          <div id="study-sheet-share-wrap" class="study-sheet-share-wrap">
+            <button id="study-sheet-share-btn" class="icon-btn small" type="button" aria-label="Export or share tab" title="Export .md / Share tab" aria-expanded="false">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path>
+                <polyline points="16 6 12 2 8 6"></polyline>
+                <line x1="12" y1="2" x2="12" y2="15"></line>
+              </svg>
+            </button>
+            <div id="study-sheet-share-menu" class="study-sheet-share-menu" role="menu" hidden></div>
+          </div>
+          <button id="study-sheet-pdf-btn" class="icon-btn small" type="button" aria-label="Print or export PDF" title="Print / Export PDF">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 6 2 18 2 18 9"></polyline>
+              <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+              <rect x="6" y="14" width="12" height="8"></rect>
+            </svg>
+          </button>
+          <button id="study-sheet-close-btn" class="icon-btn small" type="button" aria-label="Close" title="Close">✕</button>
+        </div>
+      </div>
+      <div class="study-sheet-workspace">
+        <div id="study-sheet-tabs" class="study-sheet-tabs" role="tablist" aria-orientation="vertical" aria-label="Notebook tabs"></div>
+        <div id="study-sheet-tabs-resizer" class="pane-resizer pane-resizer-study-tabs" role="separator"
+          aria-orientation="vertical" aria-label="Resize notebook tabs sidebar" tabindex="0"
+          title="Drag to resize · Double-click to reset"></div>
+        <div class="study-sheet-main">
+          <div id="study-sheet-cheatsheet-bar" class="study-sheet-tab-bar" hidden>
+            <button id="study-sheet-import-btn" class="docs-inline-pill" type="button" title="Import highlights &amp; private slide notes">+ Import highlights &amp; notes</button>
+          </div>
+          <div class="study-sheet-panes">
+            <textarea id="study-sheet-editor" class="study-sheet-editor" spellcheck="true"
+              placeholder="Write your Cheatsheet (Markdown, $math$, or type / for commands)..."></textarea>
+            <div id="study-sheet-slash-menu" class="slash-menu is-study-sheet" role="listbox" aria-label="Slash commands" hidden></div>
+            <div id="study-sheet-preview" class="study-sheet-preview message-text" hidden></div>
+            <div id="study-sheet-highlights" class="study-sheet-highlights" hidden></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Mobile PWA Install Banner (shown only on installable mobile browsers) -->
   <div id="pwa-install-banner" class="pwa-install-banner" role="region" aria-label="Install Threads" hidden>
     <div class="pwa-banner-text">
@@ -2039,38 +2132,40 @@ height: 400
   <!-- Subtle toast notification -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="core/config.js?v=375"></script>
-  <script src="web/ui.js?v=373"></script>
+  <script src="core/config.js?v=386"></script>
+  <script src="web/ui.js?v=424"></script>
   <script src="web/i18n.js?v=378"></script>
-  <script src="core/domain.js?v=385"></script>
+  <script src="core/domain.js?v=424"></script>
   <script src="core/mini-apps.js?v=357"></script>
-  <script src="core/crypto.js?v=347"></script>
-  <script src="web/storage.js?v=367"></script>
+  <script src="core/crypto.js?v=415"></script>
+  <script src="web/storage.js?v=388"></script>
   <script src="core/chain.js?v=382"></script>
   <script src="core/sync.js?v=376"></script>
   <script src="core/publish.js?v=374"></script>
-  <script src="web/call.js?v=362"></script>
-  <script src="web/push.js?v=362"></script>
+  <script src="web/call.js?v=415"></script>
+  <script src="web/push.js?v=415"></script>
   <script src="core/qr.js?v=356"></script>
-  <script src="web/qr-card.js?v=356"></script>
-  <script src="web/redact.js?v=364"></script>
-  <script src="web/drawing-modal.js?v=366"></script>
-  <script src="web/backup.js?v=347"></script>
+  <script src="web/qr-card.js?v=415"></script>
+  <script src="web/redact.js?v=415"></script>
+  <script src="web/drawing-modal.js?v=415"></script>
+  <script src="web/backup.js?v=386"></script>
   <script src="web/fund.js?v=347"></script>
-  <script src="web/message-view.js?v=375"></script>
+  <script src="web/message-view.js?v=405"></script>
   <script src="web/chain-view.js?v=357"></script>
-  <script src="web/pwa-banners.js?v=348"></script>
+  <script src="web/pwa-banners.js?v=415"></script>
   <script src="web/support-controller.js?v=348"></script>
   <script src="web/media-controller.js?v=370"></script>
-  <script src="web/split-editor.js?v=370"></script>
+  <script src="web/md-editor.js?v=424"></script>
+  <script src="web/split-editor.js?v=414"></script>
   <script src="web/publish-controller.js?v=348"></script>
-  <script src="core/engine.js?v=382"></script>
-  <script src="web/slash-menu.js?v=375"></script>
+  <script src="core/engine.js?v=388"></script>
+  <script src="web/slash-menu.js?v=424"></script>
   <script src="web/discover-modal.js?v=357"></script>
   <script src="web/ephemeral-controller.js?v=362"></script>
   <script src="web/broadcast-controller.js?v=362"></script>
-  <script src="web/classroom-controller.js?v=385"></script>
-  <script src="web/app.js?v=385"></script>
+  <script src="web/classroom-controller.js?v=415"></script>
+  <script src="web/study-layer.js?v=424"></script>
+  <script src="web/app.js?v=425"></script>
 </body>
 
 </html>

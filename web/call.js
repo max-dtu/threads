@@ -70,7 +70,7 @@
   const handledCallIds = new Set();
 
   function cleanUrl(url) {
-    return String(url || '').trim().replace(/\/+$/, '');
+    return window.ThreadsSync.cleanRelayUrl(url);
   }
 
   function formatDuration(ms) {
@@ -597,20 +597,12 @@
     return data && data.signal ? data.signal : null;
   }
 
-  async function signOwnerAction(ident, purpose) {
-    const fp = ident.fingerprint.toLowerCase();
-    const ts = Date.now();
-    const payload = `${purpose}:${fp}:${ts}`;
-    const signature = await window.ThreadsCrypto.signHash(ident.privateJwk, payload);
-    return { fingerprint: fp, publicJwk: ident.publicJwk, ts, signature };
-  }
-
   async function getSignedInboxAuth(ident) {
     const fp = ident.fingerprint.toLowerCase();
     if (cachedInboxAuth && cachedInboxAuth.fingerprint === fp && Date.now() - cachedInboxAuth.ts < 60000) {
       return cachedInboxAuth;
     }
-    cachedInboxAuth = await signOwnerAction(ident, 'threads-call-inbox-v1');
+    cachedInboxAuth = await window.ThreadsCrypto.signOwnerAction(ident, 'threads-call-inbox-v1');
     return cachedInboxAuth;
   }
 
