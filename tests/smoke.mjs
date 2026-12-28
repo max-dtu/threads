@@ -44,6 +44,8 @@ const JS_FILES = [
   'web/ephemeral-controller.js',
   'web/broadcast-controller.js',
   'web/classroom-controller.js',
+  'ai/agent-api.js',
+  'ai/mcp-server.mjs',
   'web/study-layer.js',
   'web/app.js',
   'web/directory.js',
@@ -51,6 +53,7 @@ const JS_FILES = [
   'sw.js',
   'relay/worker.js',
   'relay/gen-vapid.mjs',
+  'ai/gen-docs.mjs',
   'cli/fs-storage.mjs',
   'cli/core-loader.mjs',
   'cli/threads.mjs',
@@ -58,6 +61,8 @@ const JS_FILES = [
 
 const JSON_FILES = [
   'manifest.json',
+  'workspace-schema.json',
+  'course-schema.json',
   'intros-manifest.webmanifest',
   'vouchers.json',
   'developers.json',
@@ -330,6 +335,20 @@ try {
     throw new Error('Inline TXT preview toggle missing');
   }
 
+  // Test offline JS syntax highlighting & XSS safety in ```js code cell
+  const jsRoot = mkNode('div');
+  renderMarkdown(jsRoot, '```js\n// sample comment\nconst msg = "<script>alert(1)</script>";\nconsole.log(msg, 42);\n```');
+  const jsNodes = walkNodes(jsRoot);
+  if (jsNodes.some((n) => n.tag === 'script')) {
+    throw new Error('XSS script node created from JS code string');
+  }
+  const tokClasses = new Set(jsNodes.filter((n) => n.tag === 'span' && n.className).map((n) => n.className));
+  for (const reqTok of ['tok-comment', 'tok-keyword', 'tok-string', 'tok-builtin', 'tok-fn', 'tok-number']) {
+    if (!tokClasses.has(reqTok)) {
+      throw new Error(`Missing JS syntax highlight token class: ${reqTok}`);
+    }
+  }
+
   // Test Jupyter-style runnable JS code cell (no auto-run iframe)
   const codeRoot = mkNode('div');
   renderMarkdown(codeRoot, '```js\n2 + 3\n```');
@@ -356,7 +375,21 @@ try {
   const siteCard = linkNodes.find((n) => n.tag === 'a' && String(n.className || '').includes('md-link-card'));
   if (!siteCard) throw new Error('Bare URL did not render compact link card');
 
-  ok('ThreadsUI.renderMarkdown (MD, TeX MathML, Quiz, Embeds, Mini-Apps, Inline Media, Code Cells, XSS) OK');
+  // Callout cards (> [!TIP]) & collapsible details (:::details Hint ... :::)
+  const calloutHost = mkNode('div');
+  renderMarkdown(calloutHost, '> [!TIP] Key Idea\n> Read the **summary** first.\n\n:::details Show Hint\nCheck derivative = 0.\n:::\n\n:::details XSS\n<script>alert(1)</script>\n:::');
+  const coNodes = walkNodes(calloutHost);
+  if (!coNodes.some((n) => String(n.className || '').includes('md-callout is-tip'))) {
+    throw new Error('Callout > [!TIP] did not render .md-callout.is-tip');
+  }
+  if (!coNodes.some((n) => n.tag === 'details' && String(n.className || '').includes('md-details'))) {
+    throw new Error(':::details did not render <details class="md-details">');
+  }
+  if (coNodes.some((n) => n.tag === 'script')) {
+    throw new Error('XSS <script> tag escaped inside :::details');
+  }
+
+  ok('ThreadsUI.renderMarkdown (MD, TeX MathML, Quiz, Callouts, Details, Embeds, Mini-Apps, Inline Media, Code Cells, XSS) OK');
 } catch (err) {
   fail(`renderMarkdown unit check failed: ${err.message}`);
 }
@@ -1077,6 +1110,374 @@ try {
   if (nbHits.length !== 2 || hlHits.length !== 1 || hlHits[0].kind !== 'highlight') {
     throw new Error(`searchStudyNotebook failed: ${JSON.stringify({ nbHits, hlHits })}`);
   }
+  const fencedCourse = 'Here is your course:\n```json\n' + JSON.stringify({
+    format: 'threads-course-v1',
+    title: 'ML 101',
+    instructor: 'AI Prof',
+    lectures: [
+      { title: 'Lecture 1', markdown: 'Linear models $\\hat{y}=wx+b$' },
+      { title: 'Lecture 2', markdown: '# Lecture 2\n\nTrees', lab: { title: 'Lab 2', markdown: '- [ ] Build tree' } },
+    ],
+    labs: [{ title: 'Lab 1', markdown: '- [ ] Fit line' }],
+    notebook: { cheatsheet: '# CS\n\n{{MSE}}', tabs: [{ title: 'Glossary', content: 'Epoch' }] },
+  }) + '\n```';
+  const parsedCourse = D.parseCourseBundleJson(fencedCourse);
+  if (!parsedCourse.ok || parsedCourse.stats.lectureCount !== 2 || parsedCourse.stats.labCount !== 2 || parsedCourse.stats.notebookTabCount !== 2) {
+    throw new Error(`parseCourseBundleJson failed: ${JSON.stringify(parsedCourse)}`);
+  }
+  const cSpecs = D.buildCoursePackSpecsFromBundle(parsedCourse.bundle, '', 'abcd-1234-ef56');
+  if (cSpecs.length !== 3 || cSpecs[1].starterMessages.length !== 4 || !cSpecs[1].starterMessages[0].text.startsWith('# Lecture 1')) {
+    throw new Error(`buildCoursePackSpecsFromBundle failed: ${JSON.stringify(cSpecs)}`);
+  }
+  const roundTripCourse = D.exportCourseBundleFromThreads({
+    title: cSpecs[1].title,
+    lecturesThread: { title: cSpecs[1].title, messages: cSpecs[1].starterMessages },
+    studyMap: { __sheet__: { sheet: '# CS', tabs: [{ title: 'Glossary', content: 'Epoch' }] } },
+  });
+  if (roundTripCourse.title !== 'ML 101' || roundTripCourse.lectures.length !== 4 || !roundTripCourse.notebook) {
+    throw new Error(`exportCourseBundleFromThreads failed: ${JSON.stringify(roundTripCourse)}`);
+  }
+  const teacherPrompt = D.buildAiTeacherPrompt('ML (10 lectures)', 'https://max-dtu.github.io/threads/');
+  if (
+    !teacherPrompt.includes('threads-workspace-v1') ||
+    !teacherPrompt.includes('workspace-schema.json') ||
+    !teacherPrompt.includes('llms.txt') ||
+    !teacherPrompt.includes('ML (10 lectures)') ||
+    !teacherPrompt.includes('```app') ||
+    !teacherPrompt.includes('```mermaid') ||
+    !teacherPrompt.includes('media[]')
+  ) {
+    throw new Error(`buildAiTeacherPrompt failed: ${teacherPrompt}`);
+  }
+  // Dual-Native threads-workspace-v1 checks (arbitrary N threads, avatar, pinned, poll, colorLabels)
+  if (!D.THREADS_CAPABILITIES || D.THREADS_CAPABILITIES.workspaceFormat !== 'threads-workspace-v1') {
+    throw new Error('THREADS_CAPABILITIES missing or invalid');
+  }
+  const allowedExts = (D.THREADS_CAPABILITIES.media && D.THREADS_CAPABILITIES.media.allowedExtensions) || [];
+  for (const requiredExt of ['csv', 'pdf', 'mp4', 'png', 'json']) {
+    if (!allowedExts.includes(requiredExt)) {
+      throw new Error(`THREADS_CAPABILITIES.media.allowedExtensions missing .${requiredExt}`);
+    }
+  }
+  for (const blockedExt of ['svg', 'html']) {
+    if (allowedExts.includes(blockedExt)) {
+      throw new Error(`THREADS_CAPABILITIES.media.allowedExtensions should exclude .${blockedExt}`);
+    }
+  }
+  const declaredTypes = (D.THREADS_CAPABILITIES.threadTypes || []).map((t) => t.id).join(',');
+  if (declaredTypes !== 'local,verifiable,broadcast,collab') {
+    throw new Error(`Unexpected THREADS_CAPABILITIES.threadTypes: ${declaredTypes}`);
+  }
+  const typedWs = D.parseWorkspaceBundleJson({
+    format: 'threads-workspace-v1',
+    threads: [
+      { title: 'Scratch', type: 'local', messages: ['Hi'] },
+      { title: 'Log', type: 'verifiable', messages: ['Entry'] },
+      { title: 'News', type: 'broadcast', messages: ['Post'] },
+      { title: 'Board', type: 'collab', messages: ['Q'] },
+      { title: 'Wiki', collabMode: 'open', messages: ['Legacy open -> edit'] },
+    ],
+  });
+  if (
+    !typedWs.ok ||
+    typedWs.bundle.threads[0].verifiable !== false ||
+    typedWs.bundle.threads[1].verifiable !== true ||
+    typedWs.bundle.threads[2].isBroadcast !== true ||
+    typedWs.bundle.threads[2].verifiable !== true ||
+    typedWs.bundle.threads[3].collabMode !== 'append' ||
+    typedWs.bundle.threads[3].verifiable !== true ||
+    typedWs.bundle.threads[4].collabMode !== 'edit'
+  ) {
+    throw new Error(`threadTypes shorthand or collabMode edit normalization failed: ${JSON.stringify(typedWs)}`);
+  }
+  const wsInput = {
+    format: 'threads-workspace-v1',
+    title: 'Custom 4-Thread AI Course',
+    threads: [
+      { title: 'Syllabus', color: '#2563eb', avatar: '📢', pinned: true, isBroadcast: true, messages: ['# Welcome'] },
+      { title: 'Week 1', color: '#6366f1', avatar: '📚', isBroadcast: true, messages: ['# L1'], notebook: { cheatsheet: '# CS1', tabs: [{ title: 'Notes', content: 'A' }], colorLabels: { yellow: 'Theorem', pink: 'Exam' } } },
+      { title: 'Week 2', color: '#0891b2', messages: ['# L2'] },
+      { title: 'Q&A', color: '#10b981', collabMode: 'append', messages: ['# Q&A', { kind: 'poll', text: '[vote-options:A|B]\nPace?' }] },
+    ],
+  };
+  const parsedWs = D.parseWorkspaceBundleJson(wsInput);
+  if (
+    !parsedWs.ok ||
+    parsedWs.sourceFormat !== 'threads-workspace-v1' ||
+    parsedWs.stats.threadCount !== 4 ||
+    parsedWs.stats.messageCount !== 5 ||
+    parsedWs.stats.notebookCount !== 1 ||
+    parsedWs.stats.notebookTabCount !== 2 ||
+    parsedWs.bundle.threads[0].avatar?.value !== '📢' ||
+    parsedWs.bundle.threads[0].pinned !== true ||
+    parsedWs.bundle.threads[1].notebook?.colorLabels?.yellow !== 'Theorem' ||
+    parsedWs.bundle.threads[3].messages[1].kind !== 'poll'
+  ) {
+    throw new Error(`parseWorkspaceBundleJson 4-thread failed: ${JSON.stringify(parsedWs)}`);
+  }
+  const parsedLegacyViaWs = D.parseWorkspaceBundleJson(fencedCourse);
+  if (!parsedLegacyViaWs.ok || parsedLegacyViaWs.sourceFormat !== 'threads-course-v1' || parsedLegacyViaWs.stats.threadCount !== 3 || parsedLegacyViaWs.stats.lectureCount !== 2) {
+    throw new Error(`parseWorkspaceBundleJson legacy compile failed: ${JSON.stringify(parsedLegacyViaWs)}`);
+  }
+  // Regression test for AGY's stripJsonCodeFences fix: raw JSON & outer-fenced JSON containing inner ```js blocks
+  const rawWithInnerJs = JSON.stringify({
+    format: 'threads-workspace-v1',
+    title: 'JS Fence Test',
+    threads: [{ title: 'Week 1', messages: ['# Code\n\n```js\nconsole.log(1);\n```'] }],
+  });
+  const pRawJs = D.parseWorkspaceBundleJson(rawWithInnerJs);
+  if (!pRawJs.ok || pRawJs.bundle.title !== 'JS Fence Test' || !pRawJs.bundle.threads[0].messages[0].text.includes('console.log(1)')) {
+    throw new Error(`stripJsonCodeFences broke raw JSON with inner js fence: ${JSON.stringify(pRawJs)}`);
+  }
+  const outerFencedWithInnerJs = 'Here is your workspace:\n```json\n' + rawWithInnerJs + '\n```';
+  const pOuterJs = D.parseWorkspaceBundleJson(outerFencedWithInnerJs);
+  if (!pOuterJs.ok || pOuterJs.bundle.title !== 'JS Fence Test' || !pOuterJs.bundle.threads[0].messages[0].text.includes('console.log(1)')) {
+    throw new Error(`stripJsonCodeFences broke outer-fenced JSON with inner js fence: ${JSON.stringify(pOuterJs)}`);
+  }
+  const exportedWs = D.exportWorkspaceBundleFromThreads(
+    [
+      { id: 't1', title: 'Week 1', color: '#6366f1', avatar: { kind: 'emoji', value: '📚' }, pinned: true, verifiable: true, isBroadcast: true, messages: [{ id: 'm1', kind: 'message', text: '# L1' }] },
+      { id: 't2', title: 'Notes', color: '#10b981', pinned: false, verifiable: false, messages: [{ id: 'm2', text: 'Hi' }] },
+      { id: 't3', title: 'Polls', color: '#2563eb', verifiable: true, collabMode: 'append', quorumSize: 2, messages: [{ id: 'p1', kind: 'poll', text: '[vote-options:Yes|No]\nClear?', votes: [{ fp: 'aaaa-bbbb-cccc', choice: 0 }] }] },
+    ],
+    { t1: { __sheet__: { sheet: '# CS1', tabs: [{ title: 'T1', content: 'C1' }], colorLabels: { pink: 'Midterm' } } } },
+    {
+      title: 'Exported WS',
+      computeVoteSummary: (m, q) => ({ total: 3, quorumSize: q, quorumMet: true, counts: [{ label: 'Yes', count: 2, pct: 67 }, { label: 'No', count: 1, pct: 33 }] }),
+    }
+  );
+  if (exportedWs.format !== 'threads-workspace-v1' || exportedWs.threads.length !== 3 || exportedWs.threads[0].id !== 't1' || exportedWs.threads[0].notebook?.colorLabels?.pink !== 'Midterm') {
+    throw new Error(`exportWorkspaceBundleFromThreads failed: ${JSON.stringify(exportedWs)}`);
+  }
+  const exportedPollResults = exportedWs.threads[2].messages[0].pollResults;
+  if (!exportedPollResults || exportedPollResults.total !== 3 || JSON.stringify(exportedPollResults).includes('aaaa-bbbb-cccc')) {
+    throw new Error(`pollResults anonymization failed: ${JSON.stringify(exportedPollResults)}`);
+  }
+  const reimportedExport = D.parseWorkspaceBundleJson(exportedWs);
+  if (!reimportedExport.ok || reimportedExport.bundle.threads[0].id !== 't1') {
+    throw new Error('Exported bundle with id/pollResults failed re-import');
+  }
+
+  // validateWorkspaceBundle: rich summary + errors + warnings
+  const valBad = D.validateWorkspaceBundle({
+    format: 'threads-workspace-v1',
+    title: 'Lint Test',
+    threads: [
+      { title: 'Week 1 — Intro', avatar: '📚', messages: [
+        '# Intro\n\nMath: $\\frac{a}{b} + \\underset{x}{\\min} f(x)$ and {{blank}}.\n\n```js\nconst broken = ;\n```\n\n```app\n<!-- title: Demo -->\n<p>hi</p>\n```\n\n```mermaid\nflowchart LR\n  A-->B\n```\n\n![missing](media:nope)\n\nQuiz: Unmarked?\n- [ ] Opt A\n- [ ] Opt B',
+        'x'.repeat(260),
+        { kind: 'poll', text: '[vote-options:OnlyOne]\nBad poll?' },
+      ] },
+      { title: 'Week 1 — Dup', messages: [] },
+      { title: 'Week 2', messages: ['# W2'] },
+      { title: 'Week 3', messages: ['# W3'] },
+      { title: 'Week 4', messages: ['# W4'] },
+      { title: 'Week 5', messages: ['# W5'] },
+    ],
+  });
+  const errCodes = new Set(valBad.errors.map((e) => e.code));
+  const warnCodes = new Set(valBad.warnings.map((w) => w.code));
+  for (const c of ['js_syntax_error', 'missing_media_ref', 'empty_poll_options']) {
+    if (!errCodes.has(c)) throw new Error(`validateWorkspaceBundle missing error ${c}: ${JSON.stringify(valBad.errors)}`);
+  }
+  for (const c of ['unsupported_tex_macro', 'emoji_avatar', 'duplicate_rail_label', 'fragmented_weeks', 'ungraded_quiz', 'missing_heading', 'empty_thread']) {
+    if (!warnCodes.has(c)) throw new Error(`validateWorkspaceBundle missing warning ${c}: ${JSON.stringify(valBad.warnings)}`);
+  }
+  if (valBad.valid !== false || valBad.summary.features.appWidgets !== 1 || valBad.summary.features.mermaidDiagrams !== 1 || valBad.summary.features.cloze !== 1 || valBad.summary.features.quiz !== 1) {
+    throw new Error(`validateWorkspaceBundle summary mismatch: ${JSON.stringify(valBad.summary)}`);
+  }
+
+  // planWorkspaceMerge & mergeNotebookPatch
+  const mergePlan = D.planWorkspaceMerge(
+    [
+      { id: 'th-lec', title: 'Lectures & Labs', verifiable: true, isBroadcast: true, messages: [{ id: 'n1', kind: 'message', text: '# L1 old' }, { id: 'n2', kind: 'message', text: '# L2 same' }] },
+      { id: 'th-ro', title: 'Subscribed Feed', verifiable: true, sync: { readOnly: true }, messages: [{ id: 'r1', kind: 'message', text: 'RO' }] },
+    ],
+    {
+      format: 'threads-workspace-v1',
+      title: 'Update',
+      threads: [
+        { id: 'th-lec', title: 'Lectures & Labs Renamed', messages: [{ kind: 'message', text: '# L1 revised' }, { kind: 'message', text: '# L2 same' }, { kind: 'message', text: '# L3 new' }] },
+        { title: 'Subscribed Feed', messages: [{ kind: 'message', text: 'Changed' }] },
+        { title: 'Exam Prep', messages: [{ kind: 'message', text: '# Review' }] },
+      ],
+    }
+  );
+  if (
+    mergePlan.counts.updatedThreads !== 1 ||
+    mergePlan.counts.revisedNodes !== 1 ||
+    mergePlan.counts.unchangedNodes !== 1 ||
+    mergePlan.counts.appendedNodes !== 1 ||
+    mergePlan.counts.skippedReadOnly !== 1 ||
+    mergePlan.counts.createdThreads !== 1
+  ) {
+    throw new Error(`planWorkspaceMerge counts mismatch: ${JSON.stringify(mergePlan.counts)}`);
+  }
+  const mergedNb = D.mergeNotebookPatch(
+    { sheet: '# Old CS', tabs: [{ id: 't-g', title: 'Glossary', content: 'Old' }, { id: 't-keep', title: 'My Notes', content: 'Keep' }], colorLabels: { yellow: 'Old', blue: 'KeepBlue' } },
+    { cheatsheet: '', tabs: [{ title: 'glossary', content: 'New' }, { title: 'Formulas', content: 'F=ma' }], colorLabels: { yellow: 'Core' } },
+    12345
+  );
+  if (mergedNb.sheet !== '# Old CS' || mergedNb.tabs.length !== 3 || mergedNb.tabs[0].content !== 'New' || mergedNb.tabs[1].content !== 'Keep' || mergedNb.colorLabels.yellow !== 'Core' || mergedNb.colorLabels.blue !== 'KeepBlue') {
+    throw new Error(`mergeNotebookPatch failed: ${JSON.stringify(mergedNb)}`);
+  }
+
+  // General-purpose AI agent helpers: role badge, scope, search, summary, share-md
+  if (!D.isAiAgentRole('AI') || !D.isAiAgentRole('AI Agent') || !D.isAiAgentRole('bot') || !D.isAiAgentRole('AI: Gemini') || D.isAiAgentRole('Teacher')) {
+    throw new Error('isAiAgentRole check failed');
+  }
+  const asstRole = D.formatAiAssistantRole('Max');
+  const parsedAsst = D.parseAiAssistantRole(asstRole);
+  if (asstRole !== 'AI Assistant · works for Max' || !parsedAsst.isAi || parsedAsst.worksFor !== 'Max' || !parsedAsst.badgeText.includes('works for Max')) {
+    throw new Error(`format/parseAiAssistantRole failed: ${asstRole} / ${JSON.stringify(parsedAsst)}`);
+  }
+  const featPayload = D.formatAssistantFeatureRequest({ summary: 'Recurring posts', requestedBy: 'Max', assistantName: 'Nova', assistantFp: '1111-2222-3333' });
+  if (!featPayload.includes('[Feature Request]') || !featPayload.includes('Recurring posts') || !featPayload.includes('Requested by: Max') || !featPayload.includes('Nova')) {
+    throw new Error(`formatAssistantFeatureRequest failed: ${featPayload}`);
+  }
+  // Slack / Telegram / Grok Bot pure helpers
+  const qr = D.parseQuickReplies('Deploy now?\n[quick-replies:Approve|Hold|Explain more]');
+  if (qr.options.join('|') !== 'Approve|Hold|Explain more' || qr.cleanText !== 'Deploy now?') {
+    throw new Error(`parseQuickReplies failed: ${JSON.stringify(qr)}`);
+  }
+  const botCmds = D.extractThreadCustomCommands({
+    messages: [{ text: 'Hello\n[bot-commands:/sum - Summarize|/quiz - Quiz me]\n```commands\n/status — Health check\n```' }],
+  });
+  if (botCmds.length !== 3 || !botCmds.some((c) => c.id === 'sum' && c.label === '/sum') || !botCmds.some((c) => c.id === 'status')) {
+    throw new Error(`extractThreadCustomCommands failed: ${JSON.stringify(botCmds)}`);
+  }
+  const deepUrl = D.buildDmDeepLink('https://max-dtu.github.io/threads/', { fp: 'aaaa-bbbb-cccc', name: 'Nova', start: 'Plan my week' });
+  const deepParsed = D.parseDmDeepLinkHash(deepUrl.slice(deepUrl.indexOf('#')));
+  if (!deepParsed || deepParsed.fp !== 'aaaa-bbbb-cccc' || deepParsed.start !== 'Plan my week') {
+    throw new Error(`DM deep-link round-trip failed: ${deepUrl} -> ${JSON.stringify(deepParsed)}`);
+  }
+  if (
+    !D.matchesSidebarFolder({ isContact: true }, 'dms') ||
+    !D.matchesSidebarFolder({ title: 'ML Course' }, 'courses') ||
+    !D.matchesSidebarFolder({ isBroadcast: true }, 'channels') ||
+    !D.matchesSidebarFolder({ title: 'Daily', messages: [{ author: { role: 'AI Assistant · works for Max' } }] }, 'ai') ||
+    D.matchesSidebarFolder({ title: 'Groceries' }, 'ai')
+  ) {
+    throw new Error('matchesSidebarFolder checks failed');
+  }
+  if (!D.matchesMention('Hey @Nova can you check?', ['Nova']) || D.matchesMention('email a@nova.com', ['Nova']) || D.matchesMention('Hello world', ['Nova'])) {
+    throw new Error('matchesMention check failed');
+  }
+  const repText = D.formatReplyDirective('p-1', 'Thanks!');
+  const repParsed = D.parseReplyDirective(repText);
+  const grouped = D.groupThreadReplies([{ id: 'p-1', text: 'Parent' }, { id: 'c-1', text: repText }, { id: 'o-1', text: '[reply-to:missing]\nOrphan' }]);
+  if (repParsed.replyToId !== 'p-1' || grouped.topLevel.length !== 2 || (grouped.repliesByParentId.get('p-1') || []).length !== 1) {
+    throw new Error(`Reply directive/grouping failed: ${JSON.stringify({ repParsed, top: grouped.topLevel.length })}`);
+  }
+  const ctxAi = D.formatNodeContextForAi({
+    thread: { title: 'ML Course' },
+    message: { text: '# Loss\n[quick-replies:Ok]\nMSE formula' },
+    studyEntry: { highlights: [{ color: 'yellow', quote: 'MSE formula', note: 'Exam!' }], note: 'Review' },
+  });
+  if (!ctxAi.includes('# Context from Threads — ML Course') || ctxAi.includes('quick-replies') || !ctxAi.includes('Exam!')) {
+    throw new Error(`formatNodeContextForAi failed: ${ctxAi}`);
+  }
+
+  // Aid Request donor-trust scoring & bilingual formatting
+  const bareTrust = D.evaluateAidRequestTrust('Equipment Requested: 20 laptops for students', { category: 'equipment' });
+  const arMd = D.formatAidRequestMarkdown({
+    schoolName: 'مدرسة الأمل',
+    cityArea: 'إدلب',
+    equipment: '20 حاسوب محمول للطلاب',
+    studentsImpacted: 180,
+    budget: '5000 USD ($250/laptop)',
+    socialVideoUrl: 'https://youtube.com/watch?v=abc123',
+    villageGroupUrl: 'https://facebook.com/groups/idlib',
+    voucher: 'منسق التعليم المحلي',
+    lang: 'ar',
+  });
+  const parsedAidAr = D.parseBrowseListingFields(arMd, 'Fallback');
+  const fullTrust = D.evaluateAidRequestTrust(arMd, { category: 'equipment' });
+  if (parsedAidAr.studentsImpacted !== 180 || fullTrust.trustScore !== 100 || bareTrust.trustScore >= fullTrust.trustScore || bareTrust.missingTrustBoosters.length < 4) {
+    throw new Error(`Aid request trust check failed: bare=${bareTrust.trustScore} full=${fullTrust.trustScore} students=${parsedAidAr.studentsImpacted}`);
+  }
+  const arDigits = D.parseBrowseListingFields('عدد الطلاب: ١٨٠\nالمعدات المطلوبة: حواسيب', 'School');
+  if (arDigits.studentsImpacted !== 180) {
+    throw new Error(`Arabic-Indic digit parsing failed: ${arDigits.studentsImpacted}`);
+  }
+  const pairPrompt = D.buildAiAssistantPairPrompt({ ownerName: 'Max', ownerFp: 'aaaa-bbbb-cccc', siteUrl: 'https://max-dtu.github.io/threads/' });
+  if (!pairPrompt.includes('Max') || !pairPrompt.includes('aaaa-bbbb-cccc') || !pairPrompt.includes('assistant init') || !pairPrompt.includes('llms.txt')) {
+    throw new Error(`buildAiAssistantPairPrompt failed: ${pairPrompt}`);
+  }
+  const allowList = D.parseAllowThreadsList('t-1, Reports');
+  if (!D.isThreadAllowedForScope({ id: 't-1', title: 'Other' }, allowList) || !D.isThreadAllowedForScope({ id: 't-2', title: 'reports' }, allowList) || D.isThreadAllowedForScope({ id: 't-3', title: 'Private DM' }, allowList)) {
+    throw new Error('isThreadAllowedForScope check failed');
+  }
+  const sRes = D.searchWorkspace(
+    [
+      { id: 't-1', title: 'Reports', messages: [{ id: 'm1', kind: 'message', text: '# Audit\nFound issue in [[Auth Flow]] #security' }] },
+      { id: 't-secret', title: 'Private DM', messages: [{ id: 'm2', kind: 'message', text: 'Secret #security token' }] },
+    ],
+    '#security',
+    { allowThreads: allowList }
+  );
+  if (sRes.totalMatches !== 1 || sRes.results[0].threadId !== 't-1') {
+    throw new Error(`searchWorkspace scope/tag failed: ${JSON.stringify(sRes)}`);
+  }
+  const wRes = D.searchWorkspace([{ id: 't-1', title: 'Reports', messages: [{ id: 'm1', text: 'See [[Auth Flow]]' }] }], '[[auth flow]]');
+  if (wRes.totalMatches !== 1) throw new Error(`searchWorkspace wikilink failed: ${JSON.stringify(wRes)}`);
+  const sumRes = D.buildThreadSummary(
+    {
+      id: 't-ops',
+      title: 'Ops Log',
+      verifiable: true,
+      collabMode: 'append',
+      quorumSize: 2,
+      messages: [
+        { id: 'n1', kind: 'message', text: '# Deploy v2.4\nStatus ok #release' },
+        { id: 'n2', kind: 'poll', text: '[vote-options:Approve|Hold]\nShip?' },
+        { id: 'n3', kind: 'decision', text: 'Ship Friday.' },
+      ],
+    },
+    { 't-ops': { __sheet__: { sheet: '# Notes', tabs: [{ title: 'Runbook' }] } } },
+    {
+      computeVoteSummary: (m, q) => ({ promptText: 'Ship?', total: 2, quorumSize: q, quorumMet: true, counts: [{ label: 'Approve', count: 2, pct: 100 }, { label: 'Hold', count: 0, pct: 0 }] }),
+      computeLedgerSummary: () => [{ currency: 'USD', totalIn: 100, totalOut: 20, balance: 80 }],
+    }
+  );
+  if (sumRes.type !== 'collab' || sumRes.polls.length !== 1 || sumRes.decisions.length !== 1 || sumRes.ledger[0].balance !== 80 || sumRes.notebook.tabCount !== 1 || !sumRes.tags.includes('#release')) {
+    throw new Error(`buildThreadSummary failed: ${JSON.stringify(sumRes)}`);
+  }
+  const mdWs = D.buildWorkspaceFromMarkdown('# Q4 Report\n\nSummary text.', { fileName: '/tmp/q4.md' });
+  if (mdWs.format !== 'threads-workspace-v1' || mdWs.title !== 'Q4 Report' || mdWs.threads[0].isBroadcast !== true) {
+    throw new Error(`buildWorkspaceFromMarkdown failed: ${JSON.stringify(mdWs)}`);
+  }
+  // AI /insert offline media helpers & workspace media[] checks
+  if (
+    !D.isAllowedWorkspaceMediaMime('video/mp4') ||
+    !D.isAllowedWorkspaceMediaMime('image/png') ||
+    !D.isAllowedWorkspaceMediaMime('audio/webm;codecs=opus') ||
+    !D.isAllowedWorkspaceMediaMime('application/pdf') ||
+    D.isAllowedWorkspaceMediaMime('image/svg+xml') ||
+    D.isAllowedWorkspaceMediaMime('text/html')
+  ) {
+    throw new Error('isAllowedWorkspaceMediaMime allowlist check failed');
+  }
+  const refIds = D.extractReferencedMediaIds('Watch ![demo.mp4](media:clip1) and [spec.pdf](media:doc-2) and ![demo.mp4](media:clip1)');
+  if (refIds.join(',') !== 'clip1,doc-2') {
+    throw new Error(`extractReferencedMediaIds failed: ${JSON.stringify(refIds)}`);
+  }
+  const rewritten = D.rewriteMediaReferences('![demo.mp4](media:clip1) [spec.pdf](media:doc-2)', { clip1: 'real-1' });
+  if (!rewritten.includes('(media:real-1)') || !rewritten.includes('(media:doc-2)')) {
+    throw new Error(`rewriteMediaReferences failed: ${rewritten}`);
+  }
+  const mediaWs = D.parseWorkspaceBundleJson({
+    format: 'threads-workspace-v1',
+    title: 'Media WS',
+    media: [
+      { id: 'clip1', name: 'demo.mp4', mime: 'video/mp4', base64: 'AAAA' },
+      { id: 'badsvg', name: 'x.svg', mime: 'image/svg+xml', base64: 'PHN2Zz4=' },
+    ],
+    threads: [{ title: 'Lessons', messages: ['![demo.mp4](media:clip1)'] }],
+  });
+  if (!mediaWs.ok || mediaWs.stats.mediaCount !== 1 || mediaWs.bundle.media.length !== 1 || mediaWs.bundle.media[0].kind !== 'video') {
+    throw new Error(`parseWorkspaceBundleJson media[] sanitization failed: ${JSON.stringify(mediaWs)}`);
+  }
   const fc = D.buildStudyFlashcards([
     { id: 'm1', text: '# Lecture 1' },
     { id: 'm2', text: '# Lecture 2' },
@@ -1215,6 +1616,54 @@ try {
   } else {
     ok(`Logic-Purity Guardrail OK (${PURE_LOGIC_FILES.length} pure logic modules, 0 DOM leaks)`);
   }
+}
+
+// 5g-bis. Agent-Sync Guardrail (single THREADS_CAPABILITIES registry <-> slash menu <-> ThreadsAgent <-> generated docs)
+try {
+  const domWin = {};
+  new Function('window', fs.readFileSync('core/domain.js', 'utf8'))(domWin);
+  const caps = domWin.ThreadsDomain && domWin.ThreadsDomain.THREADS_CAPABILITIES;
+  if (!caps) throw new Error('THREADS_CAPABILITIES missing');
+
+  const slashWin = {};
+  new Function('window', fs.readFileSync('web/slash-menu.js', 'utf8'))(slashWin);
+  const slashIds = (slashWin.ThreadsSlashMenu && Array.isArray(slashWin.ThreadsSlashMenu.COMMANDS)
+    ? slashWin.ThreadsSlashMenu.COMMANDS.map((c) => c.id)
+    : []);
+  if (JSON.stringify(slashIds) !== JSON.stringify(caps.slashCommands)) {
+    throw new Error(`slash-menu.js COMMANDS (${slashIds.join(',')}) drifted from THREADS_CAPABILITIES.slashCommands (${caps.slashCommands.join(',')})`);
+  }
+
+  const agentWin = {};
+  new Function('window', fs.readFileSync('ai/agent-api.js', 'utf8'))(agentWin);
+  const agent = agentWin.ThreadsAgent;
+  if (!agent) throw new Error('window.ThreadsAgent missing');
+  const declaredMethods = caps.agentMethods.map((m) => m.name);
+  const actualMethods = Object.keys(agent).filter((k) => typeof agent[k] === 'function' && k !== 'init');
+  const missingOnAgent = declaredMethods.filter((m) => typeof agent[m] !== 'function');
+  const undeclaredOnAgent = actualMethods.filter((m) => !declaredMethods.includes(m));
+  if (missingOnAgent.length > 0 || undeclaredOnAgent.length > 0) {
+    throw new Error(`ThreadsAgent drift — missing: [${missingOnAgent.join(',')}], undeclared: [${undeclaredOnAgent.join(',')}]`);
+  }
+
+  const { generateAgentDocs } = await import('../ai/gen-docs.mjs');
+  const { llmsTxt, workspaceSchemaJson } = generateAgentDocs(process.cwd());
+  const diskLlms = fs.readFileSync('llms.txt', 'utf8');
+  const diskSchema = fs.readFileSync('workspace-schema.json', 'utf8');
+  if (diskLlms !== llmsTxt) throw new Error('llms.txt is out of sync with THREADS_CAPABILITIES (run node ai/gen-docs.mjs)');
+  if (diskSchema !== workspaceSchemaJson) throw new Error('workspace-schema.json is out of sync with THREADS_CAPABILITIES (run node ai/gen-docs.mjs)');
+  if (!fs.existsSync('ai/SKILL.md') || !fs.readFileSync('ai/SKILL.md', 'utf8').includes('name: threads-course-creator')) {
+    throw new Error('ai/SKILL.md missing or missing expected frontmatter');
+  }
+  for (const token of ['<!-- title:', '<!-- height:', 'sandbox="allow-scripts"', 'csv', '"media":', '```mermaid', 'youtube-nocookie.com', 'pmatrix', 'Present|Late|Remote', '"kind": "ledger"', 'workspace validate', 'workspace sync', 'workspace share', 'pollResults', 'ai/SKILL.md', 'mcp-server.mjs', 'share-md', 'watch', '--allow-threads', 'works for', 'Do you want me to report a feature request?', 'assistant init', 'feedback feature', 'Aid Requests & Browse Marketplace', 'browse check', 'browse publish', 'Equipment Requested', 'ownerConfirmed']) {
+    if (!diskLlms.includes(token)) {
+      throw new Error(`llms.txt missing expected agent documentation token: ${token}`);
+    }
+  }
+
+  ok(`Agent-Sync Guardrail OK (${slashIds.length} slash cmds, ${declaredMethods.length} agent methods, llms.txt & workspace-schema.json in sync)`);
+} catch (err) {
+  fail(`Agent-Sync Guardrail failed: ${err.message}`);
 }
 
 // 5h. Headless 2-Party Node ThreadsEngine E2E (zero DOM, zero browser, in-memory relay)
@@ -1431,10 +1880,276 @@ try {
     const lsOut = runCli('ls');
     if (!lsOut.includes('Terminal Notes')) throw new Error(`CLI ls failed: ${lsOut}`);
 
+    // CLI course import --json & course export
+    const tmpCourseFile = path.join(tmpDir, 'ml.threads-course.json');
+    fs.writeFileSync(tmpCourseFile, JSON.stringify({
+      format: 'threads-course-v1',
+      title: 'CLI ML 101',
+      instructor: 'Agent Bot',
+      lectures: [{ title: 'Lecture 1', markdown: '# L1\n\nLoss: {{MSE}}', lab: { title: 'Lab 1', markdown: '# Lab 1\n- [ ] Task' } }],
+      notebook: { cheatsheet: '# CS' },
+    }), 'utf8');
+    const courseImpOut = JSON.parse(runCli('course', 'import', tmpCourseFile, '--json'));
+    if (!courseImpOut.ok || courseImpOut.stats.lectureCount !== 1 || courseImpOut.stats.labCount !== 1 || !courseImpOut.threads.lectures) {
+      throw new Error(`CLI course import --json failed: ${JSON.stringify(courseImpOut)}`);
+    }
+    const courseExpOut = JSON.parse(runCli('course', 'export', courseImpOut.threads.lectures));
+    if (courseExpOut.title !== 'CLI ML 101' || courseExpOut.lectures.length !== 2 || !courseExpOut.notebook) {
+      throw new Error(`CLI course export failed: ${JSON.stringify(courseExpOut)}`);
+    }
+
+    // CLI describe --json, workspace import (4 threads), ls --json & workspace export
+    const descOut = JSON.parse(runCli('describe', '--json'));
+    if (descOut.workspaceFormat !== 'threads-workspace-v1') {
+      throw new Error(`CLI describe --json failed: ${JSON.stringify(descOut)}`);
+    }
+    const tmpWsFile = path.join(tmpDir, 'ws.json');
+    fs.writeFileSync(tmpWsFile, JSON.stringify({
+      format: 'threads-workspace-v1',
+      title: 'CLI 4-Thread WS',
+      threads: [
+        { title: 'Hub', avatar: '🧭', pinned: true, messages: ['# Hub'] },
+        { title: 'Week 1', isBroadcast: true, messages: ['# W1'], notebook: { cheatsheet: '# CS', colorLabels: { yellow: 'Core' } } },
+        { title: 'Week 2', messages: ['# W2'] },
+        { title: 'Polls', collabMode: 'append', messages: [{ kind: 'poll', text: '[vote-options:Yes|No]\nReady?' }] },
+      ],
+    }), 'utf8');
+    const wsImpOut = JSON.parse(runCli('workspace', 'import', tmpWsFile, '--json'));
+    if (!wsImpOut.ok || wsImpOut.stats.threadCount !== 4 || wsImpOut.threadIds.length !== 4 || !wsImpOut.summary) {
+      throw new Error(`CLI workspace import --json failed: ${JSON.stringify(wsImpOut)}`);
+    }
+    const wsValOk = JSON.parse(runCli('workspace', 'validate', tmpWsFile, '--json'));
+    if (!wsValOk.ok || !wsValOk.valid || !wsValOk.summary || wsValOk.summary.threadCount !== 4) {
+      throw new Error(`CLI workspace validate (valid) failed: ${JSON.stringify(wsValOk)}`);
+    }
+    const tmpBadWs = path.join(tmpDir, 'bad-ws.json');
+    fs.writeFileSync(tmpBadWs, JSON.stringify({
+      format: 'threads-workspace-v1',
+      title: 'Bad WS',
+      threads: [{ title: 'Bad', messages: ['```js\nconst x = ;\n```'] }],
+    }), 'utf8');
+    let badValExit = 0;
+    try {
+      runCli('workspace', 'validate', tmpBadWs, '--json');
+    } catch (e) {
+      badValExit = e.status || 1;
+      const parsedBad = JSON.parse(String(e.stdout || '{}'));
+      if (parsedBad.valid !== false || !parsedBad.errors.some((x) => x.code === 'js_syntax_error')) {
+        throw new Error(`CLI workspace validate (invalid) unexpected output: ${e.stdout}`);
+      }
+    }
+    if (badValExit !== 1) throw new Error(`Expected exit 1 on invalid workspace validate, got ${badValExit}`);
+
+    const tmpSyncWs = path.join(tmpDir, 'sync-ws.json');
+    fs.writeFileSync(tmpSyncWs, JSON.stringify({
+      format: 'threads-workspace-v1',
+      title: 'CLI 4-Thread WS',
+      threads: [{ title: 'Week 1', isBroadcast: true, messages: ['# W1 revised', '# W1 lab'] }],
+    }), 'utf8');
+    const wsSyncOut = JSON.parse(runCli('workspace', 'sync', tmpSyncWs, '--json'));
+    if (!wsSyncOut.ok || wsSyncOut.mode !== 'merge' || wsSyncOut.merge.updatedThreads !== 1 || wsSyncOut.merge.revisedNodes !== 1 || wsSyncOut.merge.appendedNodes !== 1) {
+      throw new Error(`CLI workspace sync --json failed: ${JSON.stringify(wsSyncOut)}`);
+    }
+    const syncVerifyOut = runCli('verify', wsSyncOut.threadIds[0]);
+    if (!/valid|verified|OK/i.test(syncVerifyOut)) {
+      throw new Error(`CLI verify after workspace sync failed: ${syncVerifyOut}`);
+    }
+    let shareOfflineExit = 0;
+    try {
+      runCli('workspace', 'share', '--offline', '--json');
+    } catch (e) {
+      shareOfflineExit = e.status || 1;
+      const parsedShare = JSON.parse(String(e.stdout || '{}'));
+      if (parsedShare.ok !== false) throw new Error(`CLI workspace share --offline unexpected output: ${e.stdout}`);
+    }
+    if (shareOfflineExit !== 1) throw new Error(`Expected exit 1 on workspace share --offline, got ${shareOfflineExit}`);
+
+    // CLI search, summary, share-md (with relative local PNG auto-hydration), --allow-threads scope, and watch --offline
+    const cliSearch = JSON.parse(runCli('search', '#exam', '--json'));
+    if (!cliSearch.ok || typeof cliSearch.totalMatches !== 'number') {
+      throw new Error(`CLI search --json failed: ${JSON.stringify(cliSearch)}`);
+    }
+    const cliSum = JSON.parse(runCli('summary', wsSyncOut.threadIds[0], '--json'));
+    if (!cliSum.ok || !cliSum.summary || cliSum.summary.id !== wsSyncOut.threadIds[0]) {
+      throw new Error(`CLI summary --json failed: ${JSON.stringify(cliSum)}`);
+    }
+    const tmpReportPng = path.join(tmpDir, 'report-dot.png');
+    fs.writeFileSync(tmpReportPng, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'));
+    const tmpReportMd = path.join(tmpDir, 'report.md');
+    fs.writeFileSync(tmpReportMd, '# Weekly Report\n\n![dot](./report-dot.png)\n\n#ops tag check', 'utf8');
+    const shareMdOut = JSON.parse(runCli('share-md', tmpReportMd, '--offline', '--json'));
+    if (!shareMdOut.ok || shareMdOut.offline !== true || shareMdOut.mediaCount !== 1 || shareMdOut.title !== 'Weekly Report') {
+      throw new Error(`CLI share-md --offline --json failed: ${JSON.stringify(shareMdOut)}`);
+    }
+    const scopedLs = JSON.parse(runCli('--allow-threads', 'Weekly Report', 'ls', '--json'));
+    if (!scopedLs.threads || scopedLs.threads.length !== 1 || scopedLs.threads[0].title !== 'Weekly Report') {
+      throw new Error(`CLI --allow-threads scoping failed: ${JSON.stringify(scopedLs)}`);
+    }
+    let watchOfflineExit = 0;
+    try {
+      runCli('watch', '--offline', '--json');
+    } catch (e) {
+      watchOfflineExit = e.status || 1;
+    }
+    if (watchOfflineExit !== 1) throw new Error(`Expected exit 1 on watch --offline, got ${watchOfflineExit}`);
+
+    // CLI assistant init & feedback feature
+    const asstInitOut = JSON.parse(runCli('assistant', 'init', '--name', 'Nova', '--works-for', 'Max', '--start', 'Help me study', '--json'));
+    if (!asstInitOut.ok || asstInitOut.displayName !== 'Nova' || asstInitOut.role !== 'AI Assistant · works for Max' || !String(asstInitOut.startLink || '').includes('#dm=')) {
+      throw new Error(`CLI assistant init --json failed: ${JSON.stringify(asstInitOut)}`);
+    }
+    const asstLinkOut = JSON.parse(runCli('assistant', 'link', '--start', 'Hi Nova', '--json'));
+    if (!asstLinkOut.ok || !String(asstLinkOut.startLink || '').includes('Hi+Nova')) {
+      throw new Error(`CLI assistant link --json failed: ${JSON.stringify(asstLinkOut)}`);
+    }
+    const showJsonOut = JSON.parse(runCli('show', shareMdOut.threadId, '--json'));
+    if (!showJsonOut.ok || !Array.isArray(showJsonOut.messages) || !showJsonOut.messages[0]?.attachments?.[0]?.localPath) {
+      throw new Error(`CLI show --json attachment localPath failed: ${JSON.stringify(showJsonOut)}`);
+    }
+    const replySendOut = JSON.parse(runCli('send', shareMdOut.threadId, 'Nested reply', '--reply-to', showJsonOut.messages[0].id, '--json'));
+    if (!replySendOut.ok || !replySendOut.messageId) {
+      throw new Error(`CLI send --reply-to failed: ${JSON.stringify(replySendOut)}`);
+    }
+    const fbOut = JSON.parse(runCli('feedback', 'feature', 'Scheduled recurring posts', '--requested-by', 'Max', '--json'));
+    if (!fbOut.ok || fbOut.kind !== 'feature' || !fbOut.targetFp || !fbOut.threadId) {
+      throw new Error(`CLI feedback feature --json failed: ${JSON.stringify(fbOut)}`);
+    }
+
+    // CLI browse check & browse publish (confirmation gate + confirmed offline publish)
+    const tmpAidWs = path.join(tmpDir, 'aid-ws.json');
+    fs.writeFileSync(tmpAidWs, JSON.stringify({
+      format: 'threads-workspace-v1',
+      title: 'Aid Draft',
+      threads: [{
+        title: 'Al-Amal School',
+        verifiable: true,
+        messages: [
+          'School / Organization: Al-Amal School\nCity / Area: Idlib, Syria\nEquipment Requested: 20 laptops for students\nStudents Impacted: 180\nPrice: $5000 ($250/laptop)\nSchool Social: https://youtube.com/watch?v=demo\nVillage / Town: https://facebook.com/groups/idlib\nLocal Voucher: Local Education Coordinator',
+        ],
+      }],
+    }), 'utf8');
+    const aidImp = JSON.parse(runCli('workspace', 'import', tmpAidWs, '--json'));
+    const aidTid = aidImp.threadIds[0];
+    const checkOut = JSON.parse(runCli('browse', 'check', aidTid, '--category', 'equipment', '--json'));
+    if (!checkOut.ok || checkOut.trustScore !== 100) {
+      throw new Error(`CLI browse check failed: ${JSON.stringify(checkOut)}`);
+    }
+    let unconfirmedBrowseExit = 0;
+    try {
+      runCli('browse', 'publish', aidTid, '--category', 'equipment', '--json');
+    } catch (e) {
+      unconfirmedBrowseExit = e.status || 1;
+      const p = JSON.parse(String(e.stdout || '{}'));
+      if (p.needsConfirmation !== true) throw new Error(`Expected needsConfirmation on browse publish, got ${e.stdout}`);
+    }
+    if (unconfirmedBrowseExit !== 1) throw new Error(`Expected exit 1 on unconfirmed browse publish, got ${unconfirmedBrowseExit}`);
+    const pubOut = JSON.parse(runCli('browse', 'publish', aidTid, '--category', 'equipment', '--confirm', '--offline', '--json'));
+    if (!pubOut.ok || pubOut.listing?.studentsImpacted !== 180 || !String(pubOut.browseUrl || '').includes('directory.html?tab=donations')) {
+      throw new Error(`CLI browse publish --confirm failed: ${JSON.stringify(pubOut)}`);
+    }
+
+    // Stdio MCP Server subprocess E2E (newline-delimited JSON-RPC + --allow-threads)
+    const mcpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'threads-mcp-smoke-'));
+    try {
+      const mcpInput = [
+        JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05' } }),
+        JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
+        JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }),
+        JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'threads_describe', arguments: {} } }),
+        JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'threads_create_thread', arguments: { title: 'MCP Ops', type: 'verifiable' } } }),
+        JSON.stringify({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'threads_send_message', arguments: { threadId: 'MCP Ops', text: '# Deploy Check\nStatus green #deploy' } } }),
+        JSON.stringify({ jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'threads_search', arguments: { query: '#deploy' } } }),
+        JSON.stringify({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'threads_get_thread_summary', arguments: { threadId: 'MCP Ops' } } }),
+        JSON.stringify({ jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name: 'threads_share_markdown', arguments: { markdown: '# Brief\n\nAll good.' } } }),
+        JSON.stringify({ jsonrpc: '2.0', id: 10, method: 'tools/call', params: { name: 'threads_setup_assistant', arguments: { name: 'Nova', worksFor: 'Max', startContext: 'Hello Nova' } } }),
+        JSON.stringify({ jsonrpc: '2.0', id: 11, method: 'tools/call', params: { name: 'threads_report_feature_request', arguments: { summary: 'Cron posts', ownerConfirmed: false } } }),
+        JSON.stringify({ jsonrpc: '2.0', id: 12, method: 'tools/call', params: { name: 'threads_report_feature_request', arguments: { summary: 'Cron posts', requestedBy: 'Max', ownerConfirmed: true } } }),
+        JSON.stringify({ jsonrpc: '2.0', id: 13, method: 'tools/call', params: { name: 'threads_evaluate_aid_request_trust', arguments: { text: 'Equipment Requested: 20 laptops for students' } } }),
+        JSON.stringify({ jsonrpc: '2.0', id: 14, method: 'tools/call', params: { name: 'threads_publish_browse_listing', arguments: { threadId: 'MCP Ops', ownerConfirmed: false } } }),
+        JSON.stringify({ jsonrpc: '2.0', id: 15, method: 'tools/call', params: { name: 'threads_publish_browse_listing', arguments: { threadId: 'MCP Ops', category: 'equipment', ownerConfirmed: true } } }),
+      ].join('\n') + '\n';
+      const mcpRaw = execFileSync(
+        process.execPath,
+        [path.resolve('ai/mcp-server.mjs'), '--data', mcpDir, '--offline', '--agent-name', 'TestBot', '--agent-role', 'AI Agent'],
+        { input: mcpInput, encoding: 'utf8', timeout: 15000 }
+      );
+      const mcpMsgs = mcpRaw.trim().split('\n').map((l) => JSON.parse(l));
+      const byId = new Map(mcpMsgs.map((m) => [m.id, m]));
+      const initRes = byId.get(1)?.result;
+      const listRes = byId.get(2)?.result;
+      const descTool = JSON.parse(byId.get(3)?.result?.content?.[0]?.text || '{}');
+      const sendTool = JSON.parse(byId.get(5)?.result?.content?.[0]?.text || '{}');
+      const searchTool = JSON.parse(byId.get(6)?.result?.content?.[0]?.text || '{}');
+      const sumTool = JSON.parse(byId.get(7)?.result?.content?.[0]?.text || '{}');
+      const mdTool = JSON.parse(byId.get(8)?.result?.content?.[0]?.text || '{}');
+      const setupTool = JSON.parse(byId.get(10)?.result?.content?.[0]?.text || '{}');
+      const fbUnconfirmed = JSON.parse(byId.get(11)?.result?.content?.[0]?.text || '{}');
+      const fbConfirmed = JSON.parse(byId.get(12)?.result?.content?.[0]?.text || '{}');
+      const trustTool = JSON.parse(byId.get(13)?.result?.content?.[0]?.text || '{}');
+      const pubUnconf = JSON.parse(byId.get(14)?.result?.content?.[0]?.text || '{}');
+      const pubConf = JSON.parse(byId.get(15)?.result?.content?.[0]?.text || '{}');
+      if (
+        initRes?.serverInfo?.name !== 'threads-mcp' ||
+        !Array.isArray(listRes?.tools) || listRes.tools.length < 19 ||
+        descTool?.identity?.role !== 'AI Agent' ||
+        !sendTool?.ok ||
+        searchTool?.totalMatches !== 1 ||
+        sumTool?.summary?.title !== 'MCP Ops' ||
+        !mdTool?.ok || mdTool?.offline !== true ||
+        setupTool?.role !== 'AI Assistant · works for Max' || !String(setupTool?.startLink || '').includes('#dm=') ||
+        fbUnconfirmed?.needsConfirmation !== true || !String(fbUnconfirmed?.prompt || '').includes('Do you want me to report a feature request?') ||
+        !fbConfirmed?.ok || fbConfirmed?.kind !== 'feature' ||
+        !trustTool?.ok || !Array.isArray(trustTool?.missingTrustBoosters) ||
+        pubUnconf?.needsConfirmation !== true ||
+        !pubConf?.ok || !String(pubConf?.browseUrl || '').includes('directory.html?tab=donations')
+      ) {
+        throw new Error(`MCP server E2E assertion failed: ${mcpRaw}`);
+      }
+      // Verify --allow-threads denies access to out-of-scope threads
+      const denyRaw = execFileSync(
+        process.execPath,
+        [path.resolve('ai/mcp-server.mjs'), '--data', mcpDir, '--offline', '--allow-threads', 'Brief'],
+        { input: JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'threads_get_thread', arguments: { threadId: 'MCP Ops' } } }) + '\n', encoding: 'utf8', timeout: 15000 }
+      );
+      const denyMsg = JSON.parse(denyRaw.trim());
+      if (denyMsg?.result?.isError !== true) {
+        throw new Error(`MCP --allow-threads did not deny out-of-scope read: ${denyRaw}`);
+      }
+    } finally {
+      fs.rmSync(mcpDir, { recursive: true, force: true });
+    }
+    const lsJson = JSON.parse(runCli('ls', '--json'));
+    if (!Array.isArray(lsJson.threads) || lsJson.threads.length < 4) {
+      throw new Error(`CLI ls --json failed: ${JSON.stringify(lsJson)}`);
+    }
+    const wsExpOut = JSON.parse(runCli('workspace', 'export'));
+    if (wsExpOut.format !== 'threads-workspace-v1' || wsExpOut.threads.length < 4) {
+      throw new Error(`CLI workspace export failed: ${JSON.stringify(wsExpOut)}`);
+    }
+
+    // CLI media add & workspace import with local "path" media item
+    const tmpPng = path.join(tmpDir, 'dot.png');
+    fs.writeFileSync(tmpPng, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'));
+    const mediaAddOut = JSON.parse(runCli('media', 'add', tmpPng, '--json'));
+    if (!mediaAddOut.ok || mediaAddOut.kind !== 'image' || !mediaAddOut.markdown.includes(`(media:${mediaAddOut.mediaId})`)) {
+      throw new Error(`CLI media add --json failed: ${JSON.stringify(mediaAddOut)}`);
+    }
+    const tmpMediaWs = path.join(tmpDir, 'media-ws.json');
+    fs.writeFileSync(tmpMediaWs, JSON.stringify({
+      format: 'threads-workspace-v1',
+      title: 'CLI Media WS',
+      media: [{ id: 'localdot', name: 'dot.png', path: './dot.png' }],
+      threads: [{ title: 'Media Lesson', messages: ['# Demo\n\n![dot.png](media:localdot)'] }],
+    }), 'utf8');
+    const mediaWsOut = JSON.parse(runCli('workspace', 'import', tmpMediaWs, '--json'));
+    if (!mediaWsOut.ok || mediaWsOut.stats.mediaCount !== 1) {
+      throw new Error(`CLI workspace import with local path media failed: ${JSON.stringify(mediaWsOut)}`);
+    }
+
     // Test editMessage (signed revision) & joinLiveLink (#record= export/import) via createHeadlessApp
     const { createHeadlessApp } = await import('../cli/core-loader.mjs');
     const hApp = await createHeadlessApp({ dataDir: tmpDir, offline: true });
-    const th = hApp.engine.getState().threads[0];
+    const th = hApp.engine.getState().threads.find((t) => t && t.title === 'Terminal Notes') || hApp.engine.getState().threads[0];
     const msgId = th.messages[0].id;
     const editRes = await hApp.engine.editMessage(th.id, msgId, 'Revised signed terminal note');
     if (editRes.error || !editRes.revision) throw new Error('editMessage signed revision failed');

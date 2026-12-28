@@ -1252,7 +1252,7 @@
     async function setIdentityProfile({ displayName, role } = {}) {
       let ident = await ensureIdentity();
       const cleanName = String(displayName ?? '').trim().slice(0, 40);
-      const cleanRole = String(role ?? '').trim().slice(0, 40);
+      const cleanRole = String(role ?? '').trim().slice(0, 64);
       if (cleanName) {
         ident = { ...ident, displayName: cleanName, nameConfirmed: true, role: cleanRole };
       } else {

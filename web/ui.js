@@ -63,13 +63,39 @@
 
   function createToaster(toastEl) {
     let timer = null;
-    return function showToast(msg, durationMs = 2600) {
+    return function showToast(msg, durationMsOrOpts = 2600) {
       if (!toastEl) return;
-      toastEl.textContent = msg;
-      toastEl.hidden = false;
       if (timer) clearTimeout(timer);
+      let durationMs = 2600;
+      const opts = durationMsOrOpts && typeof durationMsOrOpts === 'object' ? durationMsOrOpts : null;
+      if (opts && opts.actionLabel && typeof opts.onAction === 'function') {
+        durationMs = Number(opts.durationMs) > 0 ? Number(opts.durationMs) : 6000;
+        const msgEl = document.createElement('span');
+        msgEl.className = 'toast-msg';
+        msgEl.textContent = msg;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'toast-action-btn';
+        btn.textContent = String(opts.actionLabel);
+        btn.addEventListener('click', () => {
+          if (timer) clearTimeout(timer);
+          toastEl.hidden = true;
+          toastEl.classList.remove('has-action');
+          opts.onAction();
+        });
+        toastEl.replaceChildren(msgEl, btn);
+        toastEl.classList.add('has-action');
+      } else {
+        if (typeof durationMsOrOpts === 'number' && durationMsOrOpts > 0) {
+          durationMs = durationMsOrOpts;
+        }
+        toastEl.classList.remove('has-action');
+        toastEl.textContent = msg;
+      }
+      toastEl.hidden = false;
       timer = setTimeout(() => {
         toastEl.hidden = true;
+        toastEl.classList.remove('has-action');
       }, durationMs);
     };
   }
@@ -897,6 +923,177 @@
       return card;
     };
 
+    const JS_HIGHLIGHT_LANGS = new Set(['js', 'javascript', 'run', 'mjs', 'cjs', 'ts', 'typescript', 'jsx', 'tsx', 'json']);
+    const JS_KEYWORDS = new Set([
+      'const', 'let', 'var', 'function', 'return', 'if', 'else', 'for', 'while', 'do',
+      'switch', 'case', 'break', 'continue', 'default', 'try', 'catch', 'finally',
+      'throw', 'new', 'class', 'extends', 'super', 'this', 'import', 'export', 'from',
+      'as', 'async', 'await', 'of', 'in', 'typeof', 'instanceof', 'delete', 'void',
+      'yield', 'static', 'get', 'set',
+    ]);
+    const JS_LITERALS = new Set(['true', 'false', 'null', 'undefined', 'NaN', 'Infinity']);
+    const JS_BUILTINS = new Set([
+      'Math', 'Array', 'Object', 'Number', 'String', 'Boolean', 'Map', 'Set', 'Promise',
+      'Date', 'JSON', 'RegExp', 'Error', 'console', 'Symbol', 'BigInt',
+      'Float64Array', 'Int32Array', 'Uint8Array',
+    ]);
+    const JS_MULTI_OPS = ['===', '!==', '=>', '<=', '>=', '&&', '||', '??', '**'];
+    const JS_SINGLE_OPS = new Set(['+', '-', '*', '/', '%', '=', '<', '>', '!', '?', ':']);
+
+    const renderJsHighlightedCode = (codeEl, source) => {
+      const src = String(source || '');
+      const len = src.length;
+      let i = 0;
+      let plainBuf = '';
+      const flushPlain = () => {
+        if (!plainBuf) return;
+        codeEl.appendChild(document.createTextNode(plainBuf));
+        plainBuf = '';
+      };
+      const pushTok = (cls, tok) => {
+        flushPlain();
+        const span = document.createElement('span');
+        span.className = cls;
+        span.textContent = tok;
+        codeEl.appendChild(span);
+      };
+      const isIdentStart = (ch) => {
+        const c = ch.charCodeAt(0);
+        return (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95 || c === 36;
+      };
+      const isIdentPart = (ch) => {
+        const c = ch.charCodeAt(0);
+        return isIdentStart(ch) || (c >= 48 && c <= 57);
+      };
+      const isDigit = (ch) => {
+        const c = ch.charCodeAt(0);
+        return c >= 48 && c <= 57;
+      };
+
+      let prevNonWs = '';
+      while (i < len) {
+        const ch = src[i];
+        const next = i + 1 < len ? src[i + 1] : '';
+
+        // Line comment //
+        if (ch === '/' && next === '/') {
+          let j = i + 2;
+          while (j < len && src[j] !== '\n') j += 1;
+          pushTok('tok-comment', src.slice(i, j));
+          i = j;
+          continue;
+        }
+        // Block comment /* ... */
+        if (ch === '/' && next === '*') {
+          let j = i + 2;
+          while (j + 1 < len && !(src[j] === '*' && src[j + 1] === '/')) j += 1;
+          j = j + 1 < len ? j + 2 : len;
+          pushTok('tok-comment', src.slice(i, j));
+          i = j;
+          continue;
+        }
+        // Strings: '...', "...", `...`
+        if (ch === "'" || ch === '"' || ch === '`') {
+          const quote = ch;
+          let j = i + 1;
+          while (j < len) {
+            if (src[j] === '\\' && j + 1 < len) {
+              j += 2;
+              continue;
+            }
+            if (src[j] === quote) {
+              j += 1;
+              break;
+            }
+            j += 1;
+          }
+          pushTok('tok-string', src.slice(i, j));
+          prevNonWs = quote;
+          i = j;
+          continue;
+        }
+        // Numbers (hex/bin/oct/decimal/scientific/bigint/underscores)
+        if (isDigit(ch) || (ch === '.' && next && isDigit(next))) {
+          let j = i;
+          if (ch === '0' && (next === 'x' || next === 'X' || next === 'b' || next === 'B' || next === 'o' || next === 'O')) {
+            j += 2;
+            while (j < len && /[0-9a-fA-F_]/.test(src[j])) j += 1;
+          } else {
+            while (j < len && (isDigit(src[j]) || src[j] === '_')) j += 1;
+            if (j < len && src[j] === '.' && j + 1 < len && isDigit(src[j + 1])) {
+              j += 1;
+              while (j < len && (isDigit(src[j]) || src[j] === '_')) j += 1;
+            }
+            if (j < len && (src[j] === 'e' || src[j] === 'E')) {
+              let k = j + 1;
+              if (k < len && (src[k] === '+' || src[k] === '-')) k += 1;
+              if (k < len && isDigit(src[k])) {
+                j = k;
+                while (j < len && (isDigit(src[j]) || src[j] === '_')) j += 1;
+              }
+            }
+          }
+          if (j < len && src[j] === 'n') j += 1;
+          pushTok('tok-number', src.slice(i, j));
+          prevNonWs = '0';
+          i = j;
+          continue;
+        }
+        // Identifiers / keywords / literals / builtins / functions / properties
+        if (isIdentStart(ch)) {
+          let j = i + 1;
+          while (j < len && isIdentPart(src[j])) j += 1;
+          const word = src.slice(i, j);
+          let k = j;
+          while (k < len && (src[k] === ' ' || src[k] === '\t')) k += 1;
+          const followedByParen = k < len && src[k] === '(';
+          const afterDot = prevNonWs === '.';
+          if (afterDot && followedByParen) {
+            pushTok('tok-fn', word);
+          } else if (afterDot) {
+            pushTok('tok-prop', word);
+          } else if (JS_KEYWORDS.has(word)) {
+            pushTok('tok-keyword', word);
+          } else if (JS_LITERALS.has(word)) {
+            pushTok('tok-literal', word);
+          } else if (JS_BUILTINS.has(word)) {
+            pushTok('tok-builtin', word);
+          } else if (followedByParen) {
+            pushTok('tok-fn', word);
+          } else {
+            plainBuf += word;
+          }
+          prevNonWs = word[word.length - 1];
+          i = j;
+          continue;
+        }
+        // Multi-char operators
+        let matchedOp = '';
+        for (const op of JS_MULTI_OPS) {
+          if (src.startsWith(op, i)) {
+            matchedOp = op;
+            break;
+          }
+        }
+        if (matchedOp) {
+          pushTok('tok-op', matchedOp);
+          prevNonWs = matchedOp[matchedOp.length - 1];
+          i += matchedOp.length;
+          continue;
+        }
+        if (JS_SINGLE_OPS.has(ch)) {
+          pushTok('tok-op', ch);
+          prevNonWs = ch;
+          i += 1;
+          continue;
+        }
+        plainBuf += ch;
+        if (ch !== ' ' && ch !== '\t' && ch !== '\n' && ch !== '\r') prevNonWs = ch;
+        i += 1;
+      }
+      flushPlain();
+    };
+
     const buildCodeCell = (codeText, lang) => {
       const cell = document.createElement('div');
       cell.className = 'md-code-cell';
@@ -940,7 +1137,7 @@
       head.append(langBadge, actions);
 
       const code = document.createElement('code');
-      code.textContent = codeText;
+      renderJsHighlightedCode(code, codeText);
       const pre = document.createElement('pre');
       pre.appendChild(code);
 
@@ -1064,10 +1261,27 @@
     const normalized = String(text || '')
       .replace(/\r\n?/g, '\n')
       .replace(/\\\\([\[\]()])/g, '\\$1');
-    const blockParts = normalized.split(/(```[^\n]*\n[\s\S]*?```|\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\])/g);
+    const blockParts = normalized.split(/(```[^\n]*\n[\s\S]*?```|:::details[^\n]*\n[\s\S]*?\n:::|\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\])/g);
     let prevWasText = false;
     for (const part of blockParts) {
       if (!part) continue;
+      if (/^:::details[^\n]*\n[\s\S]*?\n:::$/.test(part)) {
+        const nl = part.indexOf('\n');
+        const headLine = part.slice(':::details'.length, nl).trim();
+        const innerBody = part.slice(nl + 1, -3).replace(/\n$/, '');
+        const detailsEl = document.createElement('details');
+        detailsEl.className = 'md-details';
+        const sumEl = document.createElement('summary');
+        sumEl.className = 'md-details-summary';
+        sumEl.textContent = headLine || 'Details';
+        const bodyEl = document.createElement('div');
+        bodyEl.className = 'md-details-body';
+        renderMarkdown(bodyEl, innerBody);
+        detailsEl.append(sumEl, bodyEl);
+        container.appendChild(detailsEl);
+        prevWasText = false;
+        continue;
+      }
       if (part.startsWith('```') && part.endsWith('```')) {
         const nl = part.indexOf('\n');
         const lang = part.slice(3, nl).trim().toLowerCase();
@@ -1141,6 +1355,10 @@
               });
           }
         } else {
+          if (JS_HIGHLIGHT_LANGS.has(lang)) {
+            code.replaceChildren();
+            renderJsHighlightedCode(code, codeText);
+          }
           container.appendChild(pre);
         }
         prevWasText = false;
@@ -1155,6 +1373,7 @@
       let listEl = null;
       let listTag = '';
       let bqEl = null;
+      let bqBodyStarted = false;
       for (let idx = 0; idx < lines.length; idx++) {
         const line = lines[idx];
         const trimmed = line.trim();
@@ -1281,13 +1500,34 @@
           prevWasText = false;
         } else if (bqMatch) {
           listEl = null; listTag = '';
+          const bqText = bqMatch[1];
           if (!bqEl) {
+            const calloutMatch = bqText.trim().match(/^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:\s+(.*))?$/i);
+            if (calloutMatch) {
+              const kind = calloutMatch[1].toLowerCase();
+              const icons = { note: 'ℹ️', tip: '💡', important: '⚡', warning: '⚠️', caution: '🚨' };
+              const labels = { note: 'Note', tip: 'Tip', important: 'Important', warning: 'Warning', caution: 'Caution' };
+              const wrap = document.createElement('div');
+              wrap.className = `md-callout is-${kind}`;
+              const titleEl = document.createElement('div');
+              titleEl.className = 'md-callout-title';
+              titleEl.textContent = `${icons[kind]} ${calloutMatch[2] ? calloutMatch[2].trim() : labels[kind]}`;
+              const bodyEl = document.createElement('div');
+              bodyEl.className = 'md-callout-body';
+              wrap.append(titleEl, bodyEl);
+              container.appendChild(wrap);
+              bqEl = bodyEl;
+              bqBodyStarted = false;
+              prevWasText = false;
+              continue;
+            }
             bqEl = document.createElement('blockquote');
             container.appendChild(bqEl);
-          } else {
-            bqEl.appendChild(document.createElement('br'));
+            bqBodyStarted = false;
           }
-          appendInline(bqEl, bqMatch[1]);
+          if (bqBodyStarted) bqEl.appendChild(document.createElement('br'));
+          appendInline(bqEl, bqText);
+          bqBodyStarted = true;
           prevWasText = false;
         } else if (taskMatch || ulMatch || olMatch) {
           bqEl = null;

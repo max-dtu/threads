@@ -44,7 +44,7 @@
     }
     if (els.reminderTip) els.reminderTip.hidden = true;
     if (hooks && hooks.showToast) {
-      hooks.showToast('Reminder snoozed for 7 days (available anytime in More → Export JSON backup)');
+      hooks.showToast('Reminder snoozed for 7 days (available anytime in More → Data & Backup)');
     }
   }
 
@@ -203,15 +203,84 @@
     return true;
   }
 
-  function openBackupExportDialog() {
-    if (!els.exportDialog) return;
+  function closeManageDataDialog() {
+    if (els.manageDataDialog && els.manageDataDialog.open) {
+      els.manageDataDialog.close();
+    }
+  }
+
+  function resetBackupTab() {
     if (els.exportPass) els.exportPass.value = '';
     if (els.exportConfirm) els.exportConfirm.value = '';
     if (els.exportError) {
       els.exportError.hidden = true;
       els.exportError.textContent = '';
     }
-    els.exportDialog.showModal();
+  }
+
+  function resetTransferTab(subTab = 'send', prefillCode = '') {
+    stopTransferCountdown();
+    activeTransferUrl = '';
+    if (els.transferSendError) {
+      els.transferSendError.hidden = true;
+      els.transferSendError.textContent = '';
+    }
+    if (els.transferReceiveError) {
+      els.transferReceiveError.hidden = true;
+      els.transferReceiveError.textContent = '';
+    }
+    if (els.transferResultBox) els.transferResultBox.hidden = true;
+    if (els.transferReceiveInput) els.transferReceiveInput.value = prefillCode || '';
+    switchTransferTab(subTab);
+  }
+
+  function resetEraseTab() {
+    if (els.eraseBackupPass) els.eraseBackupPass.value = '';
+    if (els.eraseBackupStatus) {
+      els.eraseBackupStatus.hidden = true;
+      els.eraseBackupStatus.textContent = '';
+      els.eraseBackupStatus.className = 'erase-backup-status';
+    }
+    if (els.eraseConfirmBtn) {
+      els.eraseConfirmBtn.disabled = false;
+      els.eraseConfirmBtn.textContent = 'Erase Everything';
+    }
+  }
+
+  function switchManageDataTab(tab, opts = {}) {
+    const next = (tab === 'restore' || tab === 'transfer' || tab === 'erase') ? tab : 'backup';
+    if (next !== 'transfer') stopTransferCountdown();
+    if (Array.isArray(els.manageDataTabs)) {
+      for (const btn of els.manageDataTabs) {
+        const isActive = btn.dataset.dataTab === next;
+        btn.classList.toggle('is-active', isActive);
+        btn.setAttribute('aria-selected', String(isActive));
+      }
+    }
+    if (els.manageDataPanels) {
+      for (const key of ['backup', 'restore', 'transfer', 'erase']) {
+        if (els.manageDataPanels[key]) els.manageDataPanels[key].hidden = key !== next;
+      }
+    }
+    if (next === 'backup') {
+      resetBackupTab();
+    } else if (next === 'transfer') {
+      resetTransferTab(opts.transferSubTab || 'send', opts.prefillCode || '');
+    } else if (next === 'erase') {
+      resetEraseTab();
+    }
+  }
+
+  function openManageDataDialog(initialTab = 'backup', opts = {}) {
+    if (!els.manageDataDialog) return;
+    switchManageDataTab(initialTab, opts);
+    if (!els.manageDataDialog.open) {
+      els.manageDataDialog.showModal();
+    }
+  }
+
+  function openBackupExportDialog() {
+    openManageDataDialog('backup');
   }
 
   async function handleExportSubmit(e) {
@@ -261,7 +330,7 @@
         hooks.showToast('✓ Backup saved (keep this file private)');
       }
       markBackupSavedNow();
-      if (els.exportDialog) els.exportDialog.close();
+      closeManageDataDialog();
     } catch {
       if (els.exportError) {
         els.exportError.textContent = 'Could not create backup file.';
@@ -315,12 +384,14 @@
             els.unlockError.hidden = true;
             els.unlockError.textContent = '';
           }
+          closeManageDataDialog();
           if (els.unlockDialog) {
             els.unlockDialog.showModal();
             if (els.unlockPass) requestAnimationFrame(() => els.unlockPass.focus());
           }
           return;
         }
+        closeManageDataDialog();
         await applyBackupPayload(parsed, { sourceLabel: 'backup' });
       } catch {
         if (hooks && hooks.showToast) hooks.showToast('Invalid backup file');
@@ -416,8 +487,8 @@
 
     <div class="label">Recovery Checklist</div>
     <ol class="steps">
-      <li>Save your encrypted backup file (<code>More → Export JSON backup</code>) in a safe folder, email, or USB drive.</li>
-      <li>On a new device, open Threads and choose <code>More → Import JSON backup</code> (or use <code>Transfer to Another Device</code>).</li>
+      <li>Save your encrypted backup file (<code>More → Data &amp; Backup → Backup</code>) in a safe folder, email, or USB drive.</li>
+      <li>On a new device, open Threads and choose <code>More → Data &amp; Backup → Restore</code> (or <code>Transfer</code>).</li>
       <li>Enter your backup passphrase below (write it by hand after printing — never leave it in plaintext online).</li>
     </ol>
 
@@ -490,23 +561,7 @@
   }
 
   function openDeviceTransferDialog(initialTab = 'send', prefillCode = '') {
-    if (!els.transferDialog) return;
-    stopTransferCountdown();
-    activeTransferUrl = '';
-    if (els.transferSendError) {
-      els.transferSendError.hidden = true;
-      els.transferSendError.textContent = '';
-    }
-    if (els.transferReceiveError) {
-      els.transferReceiveError.hidden = true;
-      els.transferReceiveError.textContent = '';
-    }
-    if (els.transferResultBox) els.transferResultBox.hidden = true;
-    if (els.transferReceiveInput) els.transferReceiveInput.value = prefillCode || '';
-    switchTransferTab(initialTab);
-    if (!els.transferDialog.open) {
-      els.transferDialog.showModal();
-    }
+    openManageDataDialog('transfer', { transferSubTab: initialTab, prefillCode });
   }
 
   async function handleGenerateDeviceTransfer() {
@@ -608,7 +663,7 @@
         parsedCode.transferKey,
         data.envelope
       );
-      if (els.transferDialog) els.transferDialog.close();
+      closeManageDataDialog();
       await applyBackupPayload(decrypted, { sourceLabel: 'device transfer' });
     } catch (err) {
       if (els.transferReceiveError) {
@@ -624,18 +679,7 @@
   }
 
   function openEraseDataDialog() {
-    if (!els.eraseDialog) return;
-    if (els.eraseBackupPass) els.eraseBackupPass.value = '';
-    if (els.eraseBackupStatus) {
-      els.eraseBackupStatus.hidden = true;
-      els.eraseBackupStatus.textContent = '';
-      els.eraseBackupStatus.className = 'erase-backup-status';
-    }
-    if (els.eraseConfirmBtn) {
-      els.eraseConfirmBtn.disabled = false;
-      els.eraseConfirmBtn.textContent = 'Erase Everything';
-    }
-    els.eraseDialog.showModal();
+    openManageDataDialog('erase');
   }
 
   async function handleEraseBackupClick(keyOnly) {
@@ -671,7 +715,17 @@
       reminderSaveBtn: document.getElementById('backup-reminder-save-btn'),
       reminderCloseBtn: document.getElementById('backup-reminder-close-btn'),
       statusBadge: document.getElementById('backup-status-badge'),
-      exportDialog: document.getElementById('backup-export-dialog'),
+      manageDataDialog: document.getElementById('manage-data-dialog'),
+      manageDataTabs: Array.from(document.querySelectorAll('#manage-data-dialog [data-data-tab]')),
+      manageDataPanels: {
+        backup: document.getElementById('manage-data-panel-backup'),
+        restore: document.getElementById('manage-data-panel-restore'),
+        transfer: document.getElementById('manage-data-panel-transfer'),
+        erase: document.getElementById('manage-data-panel-erase'),
+      },
+      manageDataImportBtn: document.getElementById('manage-data-import-btn'),
+      manageDataRestoreCancelBtn: document.getElementById('manage-data-restore-cancel-btn'),
+      importFileInput: document.getElementById('import-file-input'),
       exportForm: document.getElementById('backup-export-form'),
       exportPass: document.getElementById('backup-export-pass'),
       exportConfirm: document.getElementById('backup-export-confirm'),
@@ -685,7 +739,6 @@
       unlockError: document.getElementById('backup-unlock-error'),
       unlockCancelBtn: document.getElementById('backup-unlock-cancel-btn'),
       unlockSubmitBtn: document.getElementById('backup-unlock-submit-btn'),
-      transferDialog: document.getElementById('device-transfer-dialog'),
       transferTabSend: document.getElementById('transfer-tab-send'),
       transferTabReceive: document.getElementById('transfer-tab-receive'),
       transferPanelSend: document.getElementById('transfer-panel-send'),
@@ -703,7 +756,6 @@
       transferReceiveError: document.getElementById('transfer-receive-error'),
       transferReceiveBtn: document.getElementById('transfer-receive-btn'),
       transferCloseBtn: document.getElementById('device-transfer-close-btn'),
-      eraseDialog: document.getElementById('erase-data-dialog'),
       eraseBackupPass: document.getElementById('erase-backup-pass'),
       eraseBackupKeyBtn: document.getElementById('erase-backup-key-btn'),
       eraseBackupAllBtn: document.getElementById('erase-backup-all-btn'),
@@ -712,6 +764,22 @@
       eraseConfirmBtn: document.getElementById('erase-confirm-btn'),
     };
 
+    if (Array.isArray(els.manageDataTabs)) {
+      for (const btn of els.manageDataTabs) {
+        btn.addEventListener('click', () => switchManageDataTab(btn.dataset.dataTab));
+      }
+    }
+    if (els.manageDataDialog) {
+      els.manageDataDialog.addEventListener('close', () => stopTransferCountdown());
+    }
+    if (els.manageDataImportBtn) {
+      els.manageDataImportBtn.addEventListener('click', () => {
+        if (els.importFileInput) els.importFileInput.click();
+      });
+    }
+    if (els.manageDataRestoreCancelBtn) {
+      els.manageDataRestoreCancelBtn.addEventListener('click', () => closeManageDataDialog());
+    }
     if (els.reminderSaveBtn) {
       els.reminderSaveBtn.addEventListener('click', () => openBackupExportDialog());
     }
@@ -721,12 +789,12 @@
     if (els.exportForm) {
       els.exportForm.addEventListener('submit', handleExportSubmit);
     }
-    if (els.exportCancelBtn && els.exportDialog) {
-      els.exportCancelBtn.addEventListener('click', () => els.exportDialog.close());
+    if (els.exportCancelBtn) {
+      els.exportCancelBtn.addEventListener('click', () => closeManageDataDialog());
     }
-    if (els.exportCardBtn && els.exportDialog) {
+    if (els.exportCardBtn) {
       els.exportCardBtn.addEventListener('click', () => {
-        els.exportDialog.close();
+        closeManageDataDialog();
         openEmergencyKeyCard();
       });
     }
@@ -766,11 +834,8 @@
     if (els.transferReceiveBtn) {
       els.transferReceiveBtn.addEventListener('click', handleReceiveDeviceTransfer);
     }
-    if (els.transferCloseBtn && els.transferDialog) {
-      els.transferCloseBtn.addEventListener('click', () => els.transferDialog.close());
-    }
-    if (els.transferDialog) {
-      els.transferDialog.addEventListener('close', () => stopTransferCountdown());
+    if (els.transferCloseBtn) {
+      els.transferCloseBtn.addEventListener('click', () => closeManageDataDialog());
     }
     if (els.eraseBackupKeyBtn) {
       els.eraseBackupKeyBtn.addEventListener('click', () => handleEraseBackupClick(true));
@@ -778,14 +843,14 @@
     if (els.eraseBackupAllBtn) {
       els.eraseBackupAllBtn.addEventListener('click', () => handleEraseBackupClick(false));
     }
-    if (els.eraseCancelBtn && els.eraseDialog) {
-      els.eraseCancelBtn.addEventListener('click', () => els.eraseDialog.close());
+    if (els.eraseCancelBtn) {
+      els.eraseCancelBtn.addEventListener('click', () => closeManageDataDialog());
     }
-    if (els.eraseConfirmBtn && els.eraseDialog) {
+    if (els.eraseConfirmBtn) {
       els.eraseConfirmBtn.addEventListener('click', async () => {
         els.eraseConfirmBtn.disabled = true;
         els.eraseConfirmBtn.textContent = 'Erasing…';
-        els.eraseDialog.close();
+        closeManageDataDialog();
         if (hooks && hooks.performEraseAllData) {
           await hooks.performEraseAllData();
         }
@@ -798,6 +863,8 @@
     updateBackupReminder,
     markBackupSavedNow,
     clearBackupMeta,
+    openManageDataDialog,
+    switchManageDataTab,
     openBackupExportDialog,
     importAllData,
     openEmergencyKeyCard,

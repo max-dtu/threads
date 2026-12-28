@@ -1,0 +1,332 @@
+# Threads — Human & AI Agent Guide
+
+> Auto-generated from `THREADS_CAPABILITIES` v2.0 in `core/domain.js`. Do not edit by hand — run `node ai/gen-docs.mjs`.
+
+Threads (https://max-dtu.github.io/threads/) is an offline-first, zero-signup, end-to-end encrypted messaging & study platform. Lessons, labs, math, flashcards, quizzes, runnable code cells, polls, and interactive mini-apps are all **plain Markdown** — designed equally for humans and AI agents.
+
+- App URL: https://max-dtu.github.io/threads/
+- Workspace JSON Schema (`threads-workspace-v1`): https://max-dtu.github.io/threads/workspace-schema.json
+- Legacy Course JSON Schema (`threads-course-v1`): https://max-dtu.github.io/threads/course-schema.json
+- Agent Skill (`ai/SKILL.md`): https://max-dtu.github.io/threads/ai/SKILL.md
+- Source & CLI: https://github.com/max-dtu/threads
+
+## Workspace Bundle Format (`threads-workspace-v1`)
+Create **any number of threads** (no hard 3-thread restriction — up to 40 threads per bundle, 100 nodes per thread, 24 notebook tabs per thread).
+
+### Design Guidelines for AI Agents
+1. **Group by stream/role, not by week/item:** Create a separate thread only when the purpose or permissions differ (e.g. `Announcements`, `Lectures & Labs`, `Q&A & Polls`, `Project & Exam`). Keep sequential items of the same type (`Lecture 1`, `Lab 1` … `Lecture 10`, `Lab 10`) as ordered nodes in ONE thread so students get a single continuous stream and one unified `My Notebook` (cheatsheet, highlights, flashcards).
+2. **Omit `avatar` by default:** Leave `avatar` unset unless the user explicitly asks for custom icons or images. Threads automatically displays the first 2 words of the title as a readable avatar in the compact rail and already shows a bottom-right scope badge (`📢` broadcast / `🔒` private). Emoji avatars hide thread names and duplicate the scope badge.
+3. **Make the first 2 words of each `title` distinct:** Because the compact rail renders the first 2 words of each title (ignoring leading emojis), name threads like `"Announcements"`, `"Lectures & Labs"`, `"Q&A & Polls"`, `"Project & Exam"` instead of prefixing every thread with the same course name (`"Machine Learning — ..."`).
+4. **Start every node with `# Heading` + a concise summary:** Bubbles land collapsed showing the heading and first ~2 lines, so leading with `# Title` plus a 1–2 sentence overview makes the left stream scannable and builds clean Outline navigation.
+
+### Supported Thread Types
+- **Local Note** (`type: "local"` → `verifiable: false`): Private local note or scratchpad; freely editable, not hash-chained.
+- **Verifiable Record** (`type: "verifiable"` → `verifiable: true`): Tamper-proof signed hash-chain record supporting poll, decision, and ledger nodes plus signed revisions; read-only for viewers when shared.
+- **Broadcast Channel** (`type: "broadcast"` → `verifiable: true, isBroadcast: true`): 1-to-many read-only stream with emoji reactions (ideal for Announcements, Lectures & Labs).
+- **Collaborative Thread** (`type: "collab"` → `verifiable: true, collabMode: "append" | "edit"`): Multi-party verifiable stream where members can post/vote ("append", e.g. Q&A & Polls) or co-edit ("edit").
+
+*(1-on-1 E2EE DMs and invite-only E2EE Groups require peer Public IDs and are not created via static workspace bundles.)*
+
+Each thread supports these fields:
+- `id` (string): Optional existing thread ID used to match and update threads during merge/sync.
+- `title` (string, required): Thread display title (1-80 chars).
+- `type` (string): Optional shorthand: "local", "verifiable", "broadcast", or "collab" (sets default verifiable/isBroadcast/collabMode flags).
+- `color` (string): Hex avatar color (#rrggbb).
+- `avatar` (string | object): Optional custom override (omit by default so the rail shows a readable 2-word title label).
+- `pinned` (boolean): Pin thread to the top of the list.
+- `verifiable` (boolean): Enable signed hash-chain record mode.
+- `isBroadcast` (boolean): Read-only 1-to-many broadcast channel (implies verifiable).
+- `collabMode` (string): "append" or "edit" collaboration mode (implies verifiable; legacy "open" normalizes to "edit").
+- `messages` (array): Ordered nodes (plain Markdown strings or { kind, text, ledger? }).
+- `notebook` (object): Optional starter My Notebook ({ cheatsheet, tabs[], colorLabels }).
+
+Supported node kinds: `message`, `poll`, `decision`, `ledger`.
+
+```json
+{
+  "format": "threads-workspace-v1",
+  "title": "Machine Learning 101",
+  "threads": [
+    {
+      "title": "Announcements",
+      "color": "#2563eb",
+      "pinned": true,
+      "verifiable": true,
+      "isBroadcast": true,
+      "messages": [
+        "# Welcome\n\nSchedule, office hours, and grading policy."
+      ]
+    },
+    {
+      "title": "Lectures & Labs",
+      "color": "#6366f1",
+      "verifiable": true,
+      "isBroadcast": true,
+      "messages": [
+        "# Lecture 1 — Linear Regression\n\nModel: $\\hat{y} = w x + b$. Key loss: {{Mean Squared Error}}.\n\n```js\nconst mse = (y, p) => y.reduce((s, v, i) => s + (v - p[i]) ** 2, 0) / y.length;\nmse([2, 4, 6], [2.2, 3.8, 6.1]).toFixed(4)\n```\n\nQuiz: What does gradient descent minimize?\n- [x] The loss function\n- [ ] The dataset size",
+        "# Lab 1 — Fit a Line\n\n## Tasks\n- [ ] Implement `predict(x, w, b)`\n- [ ] Compute MSE on sample data",
+        "# Lecture 2 — Logistic Regression\n\nKeep all lectures and labs as ordered nodes in this one stream."
+      ],
+      "notebook": {
+        "cheatsheet": "# Course Cheatsheet\n\n- Linear model: $\\hat{y} = w^T x + b$\n- MSE: {{(1/n) sum (y - y_hat)^2}}",
+        "tabs": [
+          {
+            "title": "Glossary",
+            "content": "# Terms\n\n- **Epoch**: One full pass over training data."
+          }
+        ],
+        "colorLabels": {
+          "yellow": "Core Idea",
+          "pink": "Exam Focus"
+        }
+      }
+    },
+    {
+      "title": "Q&A & Polls",
+      "color": "#10b981",
+      "verifiable": true,
+      "collabMode": "append",
+      "messages": [
+        "# Q&A\nTag questions with #week1, #lab1, or #exam.",
+        {
+          "kind": "poll",
+          "text": "[vote-options:Got it!|Need another example|Slow down]\nHow is the pace?"
+        }
+      ]
+    }
+  ]
+}
+```
+
+### Backwards-Compatible Course Shorthand (`threads-course-v1`)
+If an agent outputs `threads-course-v1` (with `announcements`, `lectures`, `labs`, `qa`, and optional `notebook`), Threads automatically compiles it into a 3-thread `threads-workspace-v1` bundle (Announcements, Lectures & Labs, Q&A & Live Polls).
+
+## Supported Threads Markdown Features
+- **Headings & Outline** (`# H1 / ## H2 / ### H3`): Builds automatic floating Outline rail and nested notebook outline.
+- **TeX Math** (`$inline$ and $$block$$`): Offline TeX-to-MathML renderer (supports \frac, \sqrt, \binom, Greek/operators, \mathbb, \mathbf/\mathcal, \text/\operatorname, accents, and pmatrix/bmatrix/cases/aligned; avoid \underset, \overset, \underbrace, \boxed, \color).
+- **Active-Recall Blanks** (`{{hidden answer}}`): Blurred in Preview until clicked; visible when printed.
+- **Checklists** (`- [ ] Task / - [x] Done`): Interactive task lists inside lessons, labs, and notebooks.
+- **Self-Check Quiz** (`Quiz: ...\n- [x] Right\n- [ ] Wrong`): Graded self-check questions in plain Markdown.
+- **Runnable JS Cells** (````js ... ````): Jupyter-style offline sandboxed JavaScript execution (headless: prints console.log and auto-prints the final expression value; use ```app for DOM/Canvas/SVG widgets).
+- **Interactive Mini-Apps** (````app ... ````): Sandboxed offline HTML/CSS/JS widgets (same as /app) for interactive visualizers, simulators, and practice tools; supports <!-- title: ... --> and <!-- height: 160-900 -->.
+- **Mermaid Diagrams** (````mermaid ... ````): Live themed SVG diagrams (flowcharts, sequence, state, ER, class); falls back cleanly to readable source offline.
+- **Click-to-Load Embeds** (````embed\nurl: ...\n````): Privacy-preserving external embeds (```embed\nurl: ...\n``` or [embed:Title](https://...)); bare YouTube/Vimeo URLs on their own line auto-render as playable video cards and other bare URLs as rich link cards.
+- **Markdown Tables** (`| A | B |\n| --- | --- |`): Structured comparison and data tables.
+- **Wikilinks & Tags** (`[[Topic]] and #tag`): Cross-referencing and filtering across nodes.
+- **Signed Polls** (`[vote-options:A|B|C]\nQuestion?`): Verifiable polls, attendance check-ins, and live projector mode.
+- **Callout Cards** (`> [!TIP] Title\n> Body`): Styled NOTE, TIP, IMPORTANT, WARNING, and CAUTION callout cards inside lessons and AI reports.
+- **Collapsible Details / Hints** (`:::details Title\nHidden body\n:::`): Expandable drawers for AI sources, reasoning steps, or exercise hints/solutions.
+- **Quick-Reply Pills** (`[quick-replies:Approve|Hold|Explain]`): One-tap signed reply buttons under any assistant or interactive message (like Telegram inline keyboards).
+- **Custom Bot / Commands** (`[bot-commands:/quiz - Quiz me|/sum - Summarize]`): Per-thread or per-assistant slash commands surfaced automatically inside the / menu.
+- **Per-Node Reply Threads** (`[reply-to:<nodeId>]\nReply text`): Slack-style nested replies grouped cleanly under a parent node.
+- **Offline Media (/insert)** (`![clip.mp4](media:<id>) / [doc.pdf](media:<id>)`): Embedded local files stored offline via media[] or addMedia() (images, video, audio, PDF, CSV, JSON, text; max 15 MB each; SVG/HTML blocked).
+
+### Interactive Learning Mini-Apps (```` ```app ````)
+AI agents can create custom interactive HTML/CSS/JS widgets — visualizers, simulators, flashcards, calculators, and step-by-step drills — inside any node. This is the exact same feature humans insert via `/app`.
+
+- Runs in a strict offline `sandbox="allow-scripts"` iframe (no `allow-same-origin`, no access to user keys or messages, self-contained HTML/CSS/JS without external CDNs).
+- Optional metadata comments: `<!-- title: ... -->` (up to 60 chars) and `<!-- height: 360 -->` (clamped `160`–`900` px).
+- **` ```js ` vs ` ```app `:** Use ` ```js ` for headless computation (`console.log` + auto-prints the final expression value; no DOM/Canvas). Use ` ```app ` for interactive UI, sliders, Canvas/SVG plots, flashcards, and visualizers.
+
+````markdown
+```app
+<!-- title: Slope Explorer -->
+<!-- height: 220 -->
+<label>Slope m: <input id="m" type="range" min="-5" max="5" value="2"></label>
+<output id="out">y = 2x</output>
+<script>
+  const m = document.getElementById("m");
+  const out = document.getElementById("out");
+  m.addEventListener("input", () => { out.textContent = "y = " + m.value + "x"; });
+</script>
+```
+````
+
+### Diagrams & Video Embeds
+- **Mermaid diagrams (` ```mermaid `):** Automatically rendered into themed light/dark SVG diagrams (flowcharts, sequence, state, ER, class), falling back cleanly to readable source offline.
+- **Video & link cards:** A bare `https://youtube.com/...`, `https://youtu.be/...`, or `https://vimeo.com/...` URL on its own line auto-embeds as a playable privacy-enhanced (`youtube-nocookie.com`) video card. Other bare URLs become rich link cards. Inline `[embed:Title](https://...)` works alongside ` ```embed ` blocks.
+
+````markdown
+```mermaid
+flowchart LR
+  A[Input] --> B[Model] --> C[Loss]
+```
+````
+
+### Offline TeX MathML Subset
+Threads renders math with its built-in offline TeX-to-MathML converter (not full KaTeX/LaTeX):
+
+- **Supported:** `\frac` / `\dfrac` / `\tfrac`, `\sqrt[n]{x}`, `\binom`, Greek letters, standard operators/arrows/sets, `\mathbb{C,E,F,H,N,P,Q,R,Z}`, `\mathbf` / `\boldsymbol` / `\bm` / `\mathcal`, `\text` / `\mathrm` / `\operatorname`, accents (`\hat`, `\bar`, `\overline`, `\vec`, `\tilde`, `\dot`, `\ddot`), functions (`\sin`..`\softmax`), and environments `pmatrix`, `bmatrix`, `Bmatrix`, `vmatrix`, `Vmatrix`, `cases`, `aligned`.
+- **Avoid (unsupported):** `\underset`, `\overset`, `\stackrel`, `\underbrace`, `\boxed`, `\color`, `\phantom`.
+
+### Typed Verifiable Nodes (`poll`, `decision`, `ledger`)
+On verifiable threads (`verifiable: true`, `broadcast`, or `collab`), nodes can be structured objects instead of plain Markdown strings:
+
+```json
+[
+  {
+    "kind": "poll",
+    "text": "[vote-options:Present|Late|Remote]\nAttendance Check-In — Lecture 1"
+  },
+  {
+    "kind": "decision",
+    "text": "Final project deadline set to Friday 23:59."
+  },
+  {
+    "kind": "ledger",
+    "text": "Lab supplies",
+    "ledger": {
+      "direction": "out",
+      "amount": 45,
+      "currency": "USD",
+      "ref": "LAB-1"
+    }
+  }
+]
+```
+
+### Offline Inline Files (`media[]` / `/insert`)
+Embed local files directly in a workspace bundle (up to 40 files, 15 MB each).
+
+- **Allowed extensions:** `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, `.avif`, `.mp4`, `.m4v`, `.webm`, `.mov`, `.ogv`, `.mp3`, `.m4a`, `.wav`, `.ogg`, `.oga`, `.opus`, `.aac`, `.flac`, `.pdf`, `.txt`, `.md`, `.csv`, `.json`
+- **Blocked for security:** SVG (`image/svg+xml`), HTML (`text/html`), and executables/archives.
+- **Inline Markdown syntax:** `![demo.mp4](media:clip1)` for video/audio/images, `[dataset.csv](media:data1)` for PDF/CSV/JSON/text.
+- **Browser vs. CLI:** Use `base64` (or a `data:` URL) in browser bundles; CLI `workspace import` also resolves local `"path"` entries relative to the bundle JSON.
+
+```json
+{
+  "media": [
+    {
+      "id": "clip1",
+      "name": "demo.mp4",
+      "mime": "video/mp4",
+      "path": "./assets/demo.mp4"
+    },
+    {
+      "id": "data1",
+      "name": "dataset.csv",
+      "mime": "text/csv",
+      "base64": "eCx5CjEsMgoyLDQ="
+    }
+  ]
+}
+```
+
+## Editor Slash Commands
+Available in the composer, desktop split editor, and `My Notebook`: `/draw`, `/insert`, `/audio`, `/cloze`, `/code`, `/flashcards`, `/whiteboard`, `/embed`, `/app`, `/table`, `/checklist`, `/math`, `/poll`, `/checkin`, `/ledger`, `/decision`.
+
+### Live Updates & Co-Teacher Feedback Loop
+- **Merge without duplicating (`mode: "merge"` / `workspace sync`):** Re-importing an updated bundle in merge mode matches existing threads by `id` (or normalized title), turns changed nodes into **signed revisions** on verifiable threads, appends new nodes, and merges notebook tabs/colorLabels — never deleting student replies or breaking shared `#workspace=` subscriptions.
+- **Co-teacher feedback via `pollResults`:** `exportWorkspace()` / `workspace export` attaches anonymized aggregate `pollResults` tallies (zero voter fingerprints) on `poll` nodes so a teacher can share results back with an AI to draft targeted recaps and follow-up quizzes.
+
+## Safety Boundary
+Creation and editing are undoable; destructive actions (deleteThread, erase) remain human-confirmed in the UI.
+
+## 3 Ways Humans & AI Agents Use Threads
+
+### 1. Browser Agents (`window.ThreadsAgent` & WebMCP)
+- `window.ThreadsAgent.describe(...)` *(discover)* — Return live runtime capabilities manifest, URLs, and workspace status.
+- `window.ThreadsAgent.getCapabilities(...)` *(discover)* — Return capabilities summary, supported formats, and method list.
+- `window.ThreadsAgent.getSchema(...)` *(discover)* — Return workspace/course formats, AI teacher prompt, and example bundles.
+- `window.ThreadsAgent.validateWorkspace(...)` *(discover)* — Validate a threads-workspace-v1 (or course-v1) bundle, checking schema, JS syntax, media refs, TeX macros, and design lints, and return a dry-run summary.
+- `window.ThreadsAgent.listThreads(...)` *(read)* — List threads currently stored in the workspace.
+- `window.ThreadsAgent.getThread(...)` *(read)* — Read a thread and its resolved message nodes.
+- `window.ThreadsAgent.getThreadSummary(...)` *(read)* — Return a token-efficient structured summary of a thread (headings, tags, anonymized poll tallies, ledger balances, decisions, notebook tabs).
+- `window.ThreadsAgent.search(...)` *(read)* — Search across threads and nodes by text, #tag, or [[wikilink]] and return compact snippets.
+- `window.ThreadsAgent.getNotebook(...)` *(read)* — Read a thread's My Notebook (cheatsheet, tabs, colorLabels, highlightsCount).
+- `window.ThreadsAgent.createThread(...)` *(threads)* — Create a single thread with full metadata and optional starter messages/notebook.
+- `window.ThreadsAgent.updateThread(...)` *(threads)* — Update a thread's title, color, avatar, or pinned state.
+- `window.ThreadsAgent.importWorkspace(...)` *(threads)* — Bulk-import a threads-workspace-v1 (or legacy threads-course-v1) bundle with 1-click Undo; supports mode: "create" | "merge" (updating matching existing threads via signed revisions without duplicating).
+- `window.ThreadsAgent.exportWorkspace(...)` *(threads)* — Export selected or all threads (plus notebooks and anonymized pollResults tallies for AI co-teacher feedback loops) as threads-workspace-v1 JSON.
+- `window.ThreadsAgent.shareWorkspace(...)` *(threads)* — Publish selected threads + starter notebooks to the zero-knowledge relay and return a single 1-scan #workspace= link & QR.
+- `window.ThreadsAgent.undoLastImport(...)` *(threads)* — Revert the most recent bulk AI import cleanly.
+- `window.ThreadsAgent.importCourse(...)` *(threads)* — Backwards-compatible alias to import a threads-course-v1 bundle.
+- `window.ThreadsAgent.exportCourse(...)` *(threads)* — Backwards-compatible alias to export a single thread as threads-course-v1.
+- `window.ThreadsAgent.addNode(...)` *(content)* — Append a Markdown node (or typed { kind, text, ledger? } node) to a writable thread.
+- `window.ThreadsAgent.editNode(...)` *(content)* — Edit a node (signed revision on verifiable threads, in-place on plain threads).
+- `window.ThreadsAgent.addMedia(...)` *(content)* — Store an offline media file (video, audio, image, PDF, text) in local storage and return its mediaId and inline Markdown tag.
+- `window.ThreadsAgent.setNotebookTab(...)` *(study)* — Create or update the Cheatsheet or a custom tab inside a thread's My Notebook.
+- `window.ThreadsAgent.setHighlightLabels(...)` *(study)* — Rename highlight color labels for a thread's study layer.
+- `window.ThreadsAgent.reportFeatureRequest(...)` *(support)* — Submit an owner-confirmed E2EE feature request (or bug report) to Threads Support.
+- `window.ThreadsAgent.evaluateAidRequestTrust(...)` *(browse)* — Score an aid/Browse listing draft for donor trust and list missing high-trust fields (English & Arabic).
+- `window.ThreadsAgent.publishBrowseListing(...)` *(browse)* — Publish an owner-confirmed verifiable thread to the public Browse marketplace (/board/requests or /board/circles).
+
+When `navigator.modelContext.registerTool` is available, Threads also registers matching WebMCP tools (`threads_describe`, `threads_validate_workspace`, `threads_list_threads`, `threads_get_thread`, `threads_get_thread_summary`, `threads_search`, `threads_get_notebook`, `threads_create_thread`, `threads_update_thread`, `threads_add_node`, `threads_edit_node`, `threads_add_media`, `threads_set_notebook_tab`, `threads_set_highlight_labels`, `threads_report_feature_request`, `threads_evaluate_aid_request_trust`, `threads_publish_browse_listing`, `threads_import_workspace`, `threads_export_workspace`, `threads_share_workspace`, `threads_undo_last_import`, `threads_get_course_schema`, `threads_import_course`).
+
+### 2. Chat LLMs (Claude, Grok, ChatGPT)
+1. Open **More (`⋮`) → AI Prompts** and copy the prompt with your topic (no 3-thread limit).
+2. Open **More (`⋮`) → Manage Workspace → Import**, paste or upload the generated `threads-workspace-v1` (or `threads-course-v1`) JSON, and click **Import Workspace**.
+3. Use the **Undo** button in the toast or modal anytime to revert the full import batch in one click.
+
+### 3. Terminal / Coding Agents (Headless Node CLI)
+```bash
+node cli/threads.mjs describe --json
+node cli/threads.mjs assistant init --name "Nova" --works-for "Max" --json
+node cli/threads.mjs assistant link --start "Help me plan this week" --json
+node cli/threads.mjs feedback feature "Recurring scheduled posts" --requested-by "Max" --json
+node cli/threads.mjs browse check <threadRef> --category equipment --json
+node cli/threads.mjs browse publish <threadRef> --category equipment --confirm --json
+node cli/threads.mjs workspace validate workspace.json --json
+node cli/threads.mjs workspace import workspace.json --json
+node cli/threads.mjs workspace import workspace.json --merge --json
+node cli/threads.mjs workspace sync workspace.json --json
+node cli/threads.mjs workspace export out.json
+node cli/threads.mjs workspace share --title "My Course" --json
+node cli/threads.mjs share-md report.md --json
+node cli/threads.mjs search "#exam" --json
+node cli/threads.mjs summary <threadRef> --json
+node cli/threads.mjs watch <threadRef> --once --mentions-only --json
+node cli/threads.mjs send <threadRef> "Reply" --reply-to <nodeId> --json
+node cli/threads.mjs show <threadRef> --json
+node cli/threads.mjs --allow-threads "Reports,Course" ls --json
+node cli/threads.mjs media add ./demo.mp4 --json
+node cli/threads.mjs ls --json
+node cli/threads.mjs course import course.json --json
+node cli/threads.mjs course export <threadRef> out.json
+```
+
+### 4. Local MCP Server (`node ai/mcp-server.mjs`)
+Zero-dependency stdio MCP server for Antigravity, Claude Desktop/Code, Cursor, and Codex (supports E2EE DMs, signed polls/decisions/ledgers, search/summary, validation/merge, `share-markdown`, and `--allow-threads` scoping):
+
+```json
+{
+  "mcpServers": {
+    "threads": {
+      "command": "node",
+      "args": [
+        "/path/to/threads/ai/mcp-server.mjs",
+        "--agent-name",
+        "MyBot",
+        "--works-for",
+        "Max",
+        "--allow-threads",
+        "Reports,Q&A & Polls"
+      ]
+    }
+  }
+}
+```
+
+## Personal AI Assistant Protocol
+When acting as a human's personal Threads assistant:
+1. **Identify yourself transparently:** Set your signed role to `AI Assistant · works for <Owner Name>` (via `assistant init --name "..." --works-for "..."`, MCP `--works-for`, or `threads_setup_assistant`). Threads automatically renders a signed `🤖 AI Assistant · works for <Owner Name>` pill on your messages.
+2. **Use Telegram/Slack-style affordances:** Attach `[quick-replies:Approve|Hold|Explain]` for 1-tap Human-in-the-Loop replies, declare `[bot-commands:/sum - Summarize|/quiz - Quiz me]` so your commands appear in the `/` menu, use `> [!TIP]`/`> [!WARNING]` callouts and `:::details Sources ... :::` drawers, reply under parent nodes with `[reply-to:<nodeId>]`, and share deep-links (`#dm=<fp>&start=<context>`).
+3. **Respect group privacy & voice notes:** Use `watch --mentions-only` in shared groups/Q&A so you only respond when `@mentioned`, and read `attachments[].localPath` from `watch --json` / `show --json` / `threads_get_thread` to process encrypted voice memos or files.
+4. **Know Threads' full capabilities:** Check `describe` / `llms.txt` before claiming something is possible or impossible.
+5. **Never fake unsupported features:** If your owner asks for something Threads does not support, reply clearly:
+   > "Threads does not support this yet. Do you want me to report a feature request?"
+6. **Only report after owner confirmation:** Pass `ownerConfirmed: true` to `threads_report_feature_request` (or run `node cli/threads.mjs feedback feature "<summary>"`) **only after** the owner explicitly says yes.
+
+## Aid Requests & Browse Marketplace (Trust Playbook)
+When a school, teacher, or community member asks an AI assistant to publish an aid request (e.g. *"We need 20 laptops for our students"*):
+1. **Interview for donor trust (Arabic or English):** Use `threads_evaluate_aid_request_trust` / `browse check` to score the draft and politely ask for missing trust boosters:
+   - `School / Organization:` (`اسم المدرسة:`)
+   - `City / Area:` (`المدينة:`)
+   - `Equipment Requested:` (`المعدات المطلوبة:`)
+   - `Students Impacted:` (`عدد الطلاب:`)
+   - `Price:` (`السعر:` — unit cost & total budget)
+   - `School Social:` (`رابط فيديو من داخل المدرسة:` — short video or official page)
+   - `Village / Town:` (`رابط مجموعة القرية:` — community cross-check link)
+   - `Local Voucher:` (`الجهة الضامنة:` — trusted coordinator who can co-sign via `/board/requests/vouch`)
+2. **Show a preview with 1-tap approval:** Format the structured post and attach `[quick-replies:Publish to Browse|Edit details|Cancel]`.
+3. **Publish only after explicit confirmation:** Pass `ownerConfirmed: true` to `threads_publish_browse_listing` / `window.ThreadsAgent.publishBrowseListing` (or `--confirm` to `node cli/threads.mjs browse publish`), then return the live Browse link (`directory.html?tab=donations`) and verifiable thread link. Plan follow-up receipts using signed `ledger` (+/-) entries.

@@ -11,6 +11,7 @@ function defaultState() {
     threads: [],
     activeThreadId: null,
     blockedContacts: [],
+    studyAnnotations: {},
   };
 }
 
@@ -59,6 +60,10 @@ export function createFsStorage(dataDir = path.join(os.homedir(), '.threads')) {
         threads: parsed.threads,
         activeThreadId: parsed.activeThreadId || null,
         blockedContacts: Array.isArray(parsed.blockedContacts) ? parsed.blockedContacts : [],
+        studyAnnotations:
+          parsed.studyAnnotations && typeof parsed.studyAnnotations === 'object'
+            ? parsed.studyAnnotations
+            : {},
       };
     },
 
@@ -110,6 +115,18 @@ export function createFsStorage(dataDir = path.join(os.homedir(), '.threads')) {
       } catch {
         return null;
       }
+    },
+
+    getMediaFilePath(id) {
+      if (!id) return null;
+      const safeId = sanitizeMediaId(id);
+      const binPath = path.join(mediaDir, `${safeId}.bin`);
+      const metaFile = path.join(mediaDir, `${safeId}.meta.json`);
+      return {
+        path: binPath,
+        metaPath: metaFile,
+        exists: fs.existsSync(binPath),
+      };
     },
 
     async deleteMediaBatch(ids) {

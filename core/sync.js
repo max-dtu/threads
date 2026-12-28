@@ -357,6 +357,220 @@
     return decrypted;
   }
 
+  function isNetworkFetchError(err) {
+    if (!err) return false;
+    const msg = String(err.message || err || '');
+    return err.name === 'TypeError' || /failed to fetch|networkerror|load failed/i.test(msg);
+  }
+
+  async function retryOnNetworkError(fn, delayMs = 350) {
+    try {
+      return await fn();
+    } catch (err) {
+      if (!isNetworkFetchError(err)) throw err;
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+      return fn();
+    }
+  }
+
+  function formatRelayUnreachableError(base, context = '') {
+    const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(base);
+    const prefix = context ? `${context}: ` : '';
+    if (isLocal) {
+      return `${prefix}Cannot reach local relay (${base}). Start "node relay/dev-relay.mjs" or switch to the default relay in Live Sync settings.`;
+    }
+    return `${prefix}Cannot reach relay (${base}). Check your internet connection, Brave Shields / ad-blocker, or Live Sync settings.`;
+  }
+
+  async function publishWorkspaceShareLink({
+    baseAppUrl,
+    relayUrl,
+    title = 'Shared Workspace',
+    threads = [],
+    studyAnnotationsMap = {},
+    ownerFp = '',
+    onProgress = null,
+  } = {}) {
+    const base = cleanRelayUrl(relayUrl);
+    if (!base) throw new Error('Relay URL is required to share a workspace.');
+    const list = (Array.isArray(threads) ? threads : []).filter(Boolean).slice(0, 40);
+    if (list.length === 0) throw new Error('Select at least one thread to share.');
+
+    const healthy = await checkRelayHealth(base);
+    if (!healthy) {
+      throw new Error(formatRelayUnreachableError(base));
+    }
+
+    const cleanTitle = String(title || 'Shared Workspace')
+      .replace(/[\u0000-\u001f\u007f]/g, ' ')
+      .trim()
+      .slice(0, 80) || 'Shared Workspace';
+
+    const sanitizeNb = window.ThreadsDomain && window.ThreadsDomain.sanitizeBundleNotebook;
+    const entries = [];
+    let liveCount = 0;
+    let staticCount = 0;
+
+    for (let idx = 0; idx < list.length; idx += 1) {
+      const th = list[idx];
+      if (typeof onProgress === 'function') {
+        onProgress(idx + 1, list.length, th.title || 'Thread');
+      }
+      const tMap = studyAnnotationsMap && th.id ? studyAnnotationsMap[th.id] : null;
+      const sheetRec = tMap && tMap.__sheet__ && typeof tMap.__sheet__ === 'object' ? tMap.__sheet__ : null;
+      const notebook = sheetRec && sanitizeNb
+        ? sanitizeNb({
+            cheatsheet: sheetRec.sheet || '',
+            tabs: Array.isArray(sheetRec.tabs) ? sheetRec.tabs : [],
+            colorLabels: sheetRec.colorLabels,
+          })
+        : null;
+
+      if (th.verifiable) {
+        await ensureThreadSyncMeta(th, base);
+        let pushRes;
+        try {
+          pushRes = await retryOnNetworkError(() => pushThread(th));
+        } catch (err) {
+          if (isNetworkFetchError(err)) {
+            throw new Error(formatRelayUnreachableError(base, `Failed syncing "${th.title || 'thread'}"`));
+          }
+          throw err;
+        }
+        if (!pushRes || (!pushRes.ok && !pushRes.readOnly && !pushRes.skipped)) {
+          throw new Error(`Could not sync "${th.title || 'thread'}" to relay.`);
+        }
+        const isCollab = !th.isBroadcast && (th.collabMode === 'append' || th.collabMode === 'edit');
+        const liveUrl = createLiveActionLink(
+          baseAppUrl,
+          th,
+          isCollab
+            ? { includeWrite: true, collabMode: th.collabMode, ownerFp: th.ownerFp || ownerFp }
+            : { includeWrite: false }
+        );
+        const encoded = liveUrl && liveUrl.includes('#live=') ? liveUrl.split('#live=')[1] : '';
+        if (!encoded) throw new Error(`Could not build share link for "${th.title || 'thread'}".`);
+        entries.push({
+          kind: 'live',
+          title: String(th.title || 'Thread').slice(0, 80),
+          isBroadcast: Boolean(th.isBroadcast),
+          ...(th.collabMode === 'append' || th.collabMode === 'edit' ? { collabMode: th.collabMode } : {}),
+          encoded,
+          ...(notebook ? { notebook } : {}),
+        });
+        liveCount += 1;
+      } else {
+        const msgs = (Array.isArray(th.messages) ? th.messages : [])
+          .filter((m) => m && typeof m.text === 'string' && m.text.trim())
+          .slice(0, 100)
+          .map((m) => ({
+            text: m.text.trim().slice(0, 60000),
+            createdAt: Number(m.createdAt) || Date.now(),
+          }));
+        entries.push({
+          kind: 'static',
+          thread: {
+            title: String(th.title || 'Thread').slice(0, 80),
+            color: th.color || '#2563eb',
+            ...(th.avatar ? { avatar: th.avatar } : {}),
+            pinned: Boolean(th.pinned),
+            messages: msgs,
+          },
+          ...(notebook ? { notebook } : {}),
+        });
+        staticCount += 1;
+      }
+    }
+
+    const manifest = {
+      format: 'threads-workspace-share-v1',
+      title: cleanTitle,
+      createdAt: Date.now(),
+      entries,
+    };
+    const manifestKey = window.ThreadsCrypto.generateSyncKeyB64Url();
+    const manifestChannelId = await window.ThreadsCrypto.sha256Hex(
+      `threads-zk-workspace-v1:${manifest.createdAt}:${manifestKey}`
+    );
+    const envelope = await window.ThreadsCrypto.encryptJSONWithRawKey(manifestKey, manifest);
+    let res;
+    try {
+      res = await retryOnNetworkError(() =>
+        fetch(`${base}/relay/${encodeURIComponent(manifestChannelId)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ envelope, nodeCount: entries.length }),
+        })
+      );
+    } catch (err) {
+      if (isNetworkFetchError(err)) {
+        throw new Error(formatRelayUnreachableError(base, 'Failed publishing workspace manifest'));
+      }
+      throw err;
+    }
+    if (!res.ok) {
+      throw new Error(`Could not publish workspace manifest (${res.status}).`);
+    }
+
+    const payload = encodeB64UrlJson({ r: base, c: manifestChannelId, k: manifestKey });
+    return {
+      ok: true,
+      url: `${baseAppUrl}#workspace=${payload}`,
+      channelId: manifestChannelId,
+      title: cleanTitle,
+      threadCount: entries.length,
+      liveCount,
+      staticCount,
+    };
+  }
+
+  async function joinWorkspaceLink(encoded) {
+    const parsed = decodeB64UrlJson(encoded);
+    if (!parsed || !parsed.r || !parsed.c || !parsed.k) {
+      throw new Error('Invalid workspace share link.');
+    }
+    const base = cleanRelayUrl(parsed.r);
+    const res = await fetch(`${base}/relay/${encodeURIComponent(parsed.c)}`);
+    if (res.status === 404) {
+      throw new Error('Shared workspace not found on relay (may have expired).');
+    }
+    if (!res.ok) {
+      throw new Error(`Could not reach sync relay (${res.status}).`);
+    }
+    const data = await res.json();
+    if (!data || !data.envelope) {
+      throw new Error('Relay returned empty workspace manifest.');
+    }
+    const manifest = await window.ThreadsCrypto.decryptJSONWithRawKey(parsed.k, data.envelope);
+    if (!manifest || manifest.format !== 'threads-workspace-share-v1' || !Array.isArray(manifest.entries)) {
+      throw new Error('Could not decrypt shared workspace manifest.');
+    }
+
+    const items = [];
+    for (const entry of manifest.entries.slice(0, 40)) {
+      if (!entry || typeof entry !== 'object') continue;
+      if (entry.kind === 'live' && entry.encoded) {
+        const bundle = await joinFromLiveLink(entry.encoded);
+        items.push({
+          kind: 'live',
+          bundle,
+          notebook: entry.notebook || null,
+        });
+      } else if (entry.kind === 'static' && entry.thread) {
+        items.push({
+          kind: 'static',
+          thread: entry.thread,
+          notebook: entry.notebook || null,
+        });
+      }
+    }
+    return {
+      format: 'threads-workspace-share-v1',
+      title: String(manifest.title || 'Shared Workspace'),
+      items,
+    };
+  }
+
   window.ThreadsSync = {
     cleanRelayUrl,
     checkRelayHealth,
@@ -366,6 +580,8 @@
     createLiveActionLink,
     createPasswordProtectedLiveLink,
     joinFromLiveLink,
+    publishWorkspaceShareLink,
+    joinWorkspaceLink,
     sendInboxInquiry,
     pullInboxInquiries,
   };

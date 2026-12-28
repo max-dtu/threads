@@ -644,8 +644,12 @@ try {
   const reminderVisible = await alice.evalJs(`!document.getElementById('backup-reminder-tip').hidden`);
   if (!reminderVisible) fail('Backup reminder tip should be visible for Alice with real threads');
 
-  await alice.click('[data-action="device-transfer"]');
-  await alice.waitFor(`document.getElementById('device-transfer-dialog').open`, 5000, 'transfer dialog open');
+  await alice.click('#data-menu-btn');
+  await alice.waitFor(`!document.getElementById('data-menu').hidden`, 3000, 'More menu opened for Data & Backup');
+  await alice.click('#manage-data-btn');
+  await alice.waitFor(`document.getElementById('manage-data-dialog').open`, 5000, 'manage data dialog open');
+  await alice.click('[data-data-tab="transfer"]');
+  await alice.waitFor(`!document.getElementById('manage-data-panel-transfer').hidden`, 3000, 'transfer tab visible');
   await alice.click('#transfer-generate-btn');
   const transferCode = await alice.waitFor(
     `(() => {
@@ -661,7 +665,7 @@ try {
   // Opening #transfer= link must prefill WITHOUT burning the transfer
   device3 = await browser.createContext(`${appUrl}#transfer=${encodeURIComponent(transferCode)}`);
   await device3.waitFor(
-    `document.getElementById('device-transfer-dialog')?.open && document.getElementById('transfer-receive-input')?.value === ${JSON.stringify(transferCode)}`,
+    `document.getElementById('manage-data-dialog')?.open && !document.getElementById('manage-data-panel-transfer')?.hidden && document.getElementById('transfer-receive-input')?.value === ${JSON.stringify(transferCode)}`,
     12000,
     'Device 3 prefilled receive dialog'
   );
@@ -687,8 +691,22 @@ try {
   ok('5. Backup reminder + Device-to-Device transfer + burn-after-read OK');
 
   // 6. Encrypted Backup Export + Passphrase Unlock (wrong then right passphrase)
-  await device3.click('[data-action="export-all"]');
-  await device3.waitFor(`document.getElementById('backup-export-dialog').open`, 5000, 'export dialog open');
+  await device3.click('#data-menu-btn');
+  await device3.waitFor(`!document.getElementById('data-menu').hidden`, 3000, 'Device 3 More menu open');
+  await device3.click('#manage-data-btn');
+  await device3.waitFor(
+    `document.getElementById('manage-data-dialog').open && !document.getElementById('manage-data-panel-backup').hidden`,
+    5000,
+    'manage data dialog opened on Backup tab'
+  );
+  await device3.click('[data-data-tab="restore"]');
+  await device3.waitFor(
+    `!document.getElementById('manage-data-panel-restore').hidden && Boolean(document.getElementById('manage-data-import-btn'))`,
+    3000,
+    'restore tab visible'
+  );
+  await device3.click('[data-data-tab="backup"]');
+  await device3.waitFor(`!document.getElementById('manage-data-panel-backup').hidden`, 3000, 'backup tab visible again');
   await device3.fill('#backup-export-pass', 'secret123');
   await device3.fill('#backup-export-confirm', 'mismatch');
   await device3.evalJs(`document.getElementById('backup-export-form').requestSubmit()`);
@@ -710,7 +728,7 @@ try {
   await device3.fill('#backup-export-confirm', 'secret123');
   await device3.evalJs(`document.getElementById('backup-export-form').requestSubmit()`);
   const encBackupText = await device3.waitFor(
-    `window.__capturedBlobs.length > 0 && !document.getElementById('backup-export-dialog').open ? window.__capturedBlobs[window.__capturedBlobs.length - 1] : ''`,
+    `window.__capturedBlobs.length > 0 && !document.getElementById('manage-data-dialog').open ? window.__capturedBlobs[window.__capturedBlobs.length - 1] : ''`,
     10000,
     'encrypted backup JSON captured'
   );
@@ -747,8 +765,12 @@ try {
 
   // 7. Erase All Local Data Modal (Backup Key Only, Backup All, Erase, Key-Only Restore)
   await device3.evalJs(`window.__capturedBlobs = [];`);
-  await device3.click('[data-action="clear-all"]');
-  await device3.waitFor(`document.getElementById('erase-data-dialog').open`, 5000, 'erase modal open');
+  await device3.click('#data-menu-btn');
+  await device3.waitFor(`!document.getElementById('data-menu').hidden`, 3000, 'Device 3 More menu open for erase');
+  await device3.click('#manage-data-btn');
+  await device3.waitFor(`document.getElementById('manage-data-dialog').open`, 5000, 'manage data dialog open for erase');
+  await device3.click('[data-data-tab="erase"]');
+  await device3.waitFor(`!document.getElementById('manage-data-panel-erase').hidden`, 5000, 'erase tab visible');
 
   await device3.click('#erase-backup-key-btn');
   await device3.waitFor(
@@ -771,7 +793,7 @@ try {
 
   await device3.click('#erase-confirm-btn');
   await device3.waitFor(
-    `!document.getElementById('erase-data-dialog').open && document.getElementById('backup-status-badge')?.textContent?.trim() === 'Never' && !document.getElementById('thread-list')?.innerText?.includes('Bob')`,
+    `!document.getElementById('manage-data-dialog').open && document.getElementById('backup-status-badge')?.textContent?.trim() === 'Never' && !document.getElementById('thread-list')?.innerText?.includes('Bob')`,
     10000,
     'all local data erased'
   );
@@ -1629,18 +1651,29 @@ try {
     'avatar reset back to 2-word label ignoring icon'
   );
 
-  // Collapse bubbles must affect ONLY .chat-col, never #split-editor-pane preview
+  // Bubbles start collapsed by default on landing & affect ONLY .chat-col, never #split-editor-pane preview
   await alice.click('#split-editor-pane .docs-inline-pill');
   await alice.waitFor(`Boolean(document.querySelector('#split-editor-pane .message-text'))`, 5000, 'split editor preview visible');
-  await alice.click('#collapse-bubbles-btn');
-  const collapseScopeCheck = await alice.evalJs(`({
+  const collapseDefaultCheck = await alice.evalJs(`({
+    hasCompact: document.getElementById('chat-workspace').classList.contains('bubbles-compact'),
+    pressed: document.getElementById('collapse-bubbles-btn').getAttribute('aria-pressed'),
     chatMaxH: getComputedStyle(document.querySelector('#messages-list .message-text')).maxHeight,
+    chatOverflowY: getComputedStyle(document.querySelector('#messages-list .message-text')).overflowY,
     splitMaxH: getComputedStyle(document.querySelector('#split-editor-pane .message-text')).maxHeight,
   })`);
-  if (collapseScopeCheck.chatMaxH === 'none' || collapseScopeCheck.splitMaxH !== 'none') {
-    fail(`Collapse bubbles leaked into split editor preview: ${JSON.stringify(collapseScopeCheck)}`);
+  if (
+    !collapseDefaultCheck.hasCompact ||
+    collapseDefaultCheck.pressed !== 'true' ||
+    collapseDefaultCheck.chatMaxH === 'none' ||
+    collapseDefaultCheck.chatOverflowY !== 'auto' ||
+    collapseDefaultCheck.splitMaxH !== 'none'
+  ) {
+    fail(`Bubbles should start collapsed & scoped to chat col only: ${JSON.stringify(collapseDefaultCheck)}`);
   }
   await alice.click('#collapse-bubbles-btn');
+  await alice.waitFor(`!document.getElementById('chat-workspace').classList.contains('bubbles-compact')`, 3000, 'bubbles expanded on toggle');
+  await alice.click('#collapse-bubbles-btn');
+  await alice.waitFor(`document.getElementById('chat-workspace').classList.contains('bubbles-compact')`, 3000, 'bubbles re-collapsed on toggle');
 
   ok('16. Desktop Rail Sidebar, Search Flyout, Split Editor "/" Slash Menu, Resizable Chat Col & Custom Avatars OK');
 
@@ -1698,6 +1731,11 @@ try {
   // Close Slide-1 QR modal if it opened (relay connected in E2E)
   await alice.evalJs(`if (window.ThreadsQrCard && window.ThreadsQrCard.isOpen()) window.ThreadsQrCard.close();`);
   await alice.waitFor(`Boolean(document.querySelector('#messages-list .vote-option-btn'))`, 5000, 'starter classroom poll visible');
+  await alice.waitFor(
+    `Boolean(document.querySelector('#split-editor-pane .bubble-kind-badge.is-poll')) && Boolean(document.querySelector('#split-editor-pane .vote-panel .vote-option-btn')) && !document.getElementById('split-editor-pane').innerText.includes('[vote-options:')`,
+    5000,
+    'right pane renders structured poll badge and voting panel without raw [vote-options:] tag'
+  );
   await alice.click('#messages-list .vote-option-btn');
   await alice.waitFor(`Boolean(document.querySelector('#messages-list .vote-project-btn')) && Boolean(document.querySelector('#messages-list .vote-csv-btn'))`, 5000, 'Project and CSV buttons visible after vote');
   await alice.click('#messages-list .vote-project-btn');
@@ -1722,6 +1760,20 @@ try {
     row.click();
   })()`);
   await alice.waitFor(`document.getElementById('chat-title').textContent.includes('Lectures & Labs') && document.querySelectorAll('#messages-list .message-row').length === 2`, 5000, 'Lectures & Labs thread open with 2 starter nodes');
+  const compactBoxCheck = await alice.evalJs(`(() => {
+    const textEl = document.querySelector('#messages-list .message-row .message-text');
+    if (!textEl) return { ok: false, reason: 'missing message-text' };
+    const st = getComputedStyle(textEl);
+    return {
+      ok: !textEl.querySelector('.bubble-compact-body') && st.overflowY === 'auto' && textEl.clientHeight > 0 && textEl.clientHeight <= 95 && textEl.scrollHeight > textEl.clientHeight,
+      overflowY: st.overflowY,
+      clientH: textEl.clientHeight,
+      scrollH: textEl.scrollHeight,
+    };
+  })()`);
+  if (!compactBoxCheck.ok) {
+    fail(`Collapsed bubble single 3-line scrollable check failed: ${JSON.stringify(compactBoxCheck)}`);
+  }
   const broadcastFundHidden = await alice.evalJs(`document.getElementById('tab-ledger')?.hidden === true`);
   if (!broadcastFundHidden) fail('Fund tab should be hidden on broadcast lecture threads without ledger entries');
 
@@ -1815,11 +1867,13 @@ try {
   await alice.click('#study-filter-clear');
   await alice.waitFor(`document.getElementById('study-filter-select').value === 'all' && document.querySelectorAll('#messages-list .message-row').length === 2`, 5000, 'study filter reset to All');
 
-  // 5) Highlight inside Desktop Right Reading Pane (#split-editor-pane Preview) & see card in Highlights tab
+  // 5) Highlight inside Desktop Right Reading Pane (#split-editor-pane Preview is default!) & see card in Highlights tab
   await alice.click('#messages-list .message-row .message-bubble');
-  await alice.waitFor(`!document.getElementById('split-editor-pane').hidden && Boolean(document.querySelector('#split-editor-pane .docs-inline-pill'))`, 5000, 'split editor opened on Lecture 1');
-  await alice.click('#split-editor-pane .docs-inline-pill');
-  await alice.waitFor(`Boolean(document.querySelector('#split-editor-pane .docs-page-card .message-text'))`, 5000, 'right pane preview visible');
+  await alice.waitFor(
+    `!document.getElementById('split-editor-pane').hidden && Boolean(document.querySelector('#split-editor-pane .docs-page-card .message-text')) && document.querySelector('#split-editor-pane .docs-inline-pill')?.textContent.trim() === 'Write'`,
+    5000,
+    'split editor opened Lecture 1 in Markdown Preview mode by default'
+  );
   await alice.evalJs(`(() => {
     const textEl = document.querySelector('#split-editor-pane .docs-page-card .message-text');
     const walker = document.createTreeWalker(textEl, NodeFilter.SHOW_TEXT);
@@ -2323,12 +2377,12 @@ try {
   await alice.click('#study-sheet-close-btn');
   await alice.waitFor(`document.getElementById('study-sheet-modal').hidden`, 3000, 'study sheet modal closed after reopen check');
 
-  // Switch to Lab 1 (has # Lab 1 and ## Tasks) and verify nested - ticks & popover reveal
+  // Switch to Lab 1 (has # Lab 1 and ## Tasks) and verify Preview default + nested - ticks & popover reveal
   await alice.evalJs(`(() => {
     const rows = document.querySelectorAll('#messages-list .message-row');
     if (rows.length > 1) rows[1].querySelector('.message-bubble').click();
   })()`);
-  await alice.waitFor(`Boolean(document.querySelector('#split-editor-pane .doc-outline-tick.is-depth-2'))`, 5000, 'Lab 1 nested subheading tick rendered');
+  await alice.waitFor(`Boolean(document.querySelector('#split-editor-pane .docs-page-card .message-text')) && Boolean(document.querySelector('#split-editor-pane .doc-outline-tick.is-depth-2'))`, 5000, 'Lab 1 opened in Preview default with nested subheading tick');
   const nestedTickCheck = await alice.evalJs(`(() => {
     const rail = document.querySelector('#split-editor-pane .doc-outline-rail');
     const ticks = rail.querySelector('.doc-outline-ticks');
@@ -2358,7 +2412,231 @@ try {
   await alice.waitFor(`getComputedStyle(document.querySelector('#split-editor-pane .doc-outline-popover')).visibility === 'visible'`, 2000, 'outline popover visible after click');
   await alice.evalJs(`document.querySelector('#split-editor-pane .doc-outline-ticks').click()`);
 
-  ok('18. Course Pack, Study Sidebar (Progress, Flashcards, Study Sheet), Floating Outline Rail, Docs Stats & Clean PDF OK');
+  // Agent-First Dual-Native Kit: window.ThreadsAgent v2.0 + Build / Import with AI modal
+  const agentCheck = await alice.evalJs(`(async () => {
+    if (!window.ThreadsAgent) return { ok: false, reason: 'ThreadsAgent missing' };
+    if (window.ThreadsAgent.deleteThread !== undefined || window.ThreadsAgent.eraseAll !== undefined) {
+      return { ok: false, reason: 'Destructive methods must not be exposed unguarded' };
+    }
+    const desc = window.ThreadsAgent.describe();
+    const caps = window.ThreadsAgent.getCapabilities();
+    const schema = window.ThreadsAgent.getSchema('ML 101');
+    // 1) Backwards-compatible threads-course-v1 importCourse / exportCourse
+    const res = await window.ThreadsAgent.importCourse({
+      format: 'threads-course-v1',
+      title: 'AI ML 101',
+      instructor: 'Grok Teacher',
+      announcements: ['# Welcome AI ML 101'],
+      lectures: [
+        { title: 'Lecture 1 — Linear', markdown: '# Lecture 1 — Linear\\n\\nLoss: {{MSE}}', lab: { title: 'Lab 1 — MSE', markdown: '# Lab 1 — MSE\\n\\n- [ ] Code MSE' } },
+        { title: 'Lecture 2 — Logistic', markdown: '# Lecture 2 — Logistic', lab: { title: 'Lab 2 — Sigmoid', markdown: '# Lab 2 — Sigmoid\\n\\n- [ ] Plot' } },
+      ],
+      notebook: {
+        cheatsheet: '# AI ML Cheatsheet\\n\\n- {{Gradient descent}}',
+        tabs: [{ title: 'Glossary', content: '# Terms\\n\\n- **Loss**: Error measure.' }],
+      },
+    });
+    const exp = res && res.ok ? window.ThreadsAgent.exportCourse(res.threads.lectures) : null;
+    // 2) Composable primitives (createThread -> updateThread -> addNode -> editNode -> getThread -> notebook)
+    const ct = await window.ThreadsAgent.createThread({ title: 'Agent Scratch', color: '#0891b2', verifiable: true, messages: ['# Draft 1'] });
+    const ut = ct.ok ? await window.ThreadsAgent.updateThread(ct.threadId, { title: 'Agent Edited', avatar: '🤖', pinned: true, color: '#ec4899' }) : null;
+    const added = ut && ut.ok ? await window.ThreadsAgent.addNode(ct.threadId, { kind: 'message', text: '# Node 2' }) : null;
+    const edited = added && added.ok ? await window.ThreadsAgent.editNode(ct.threadId, added.messageId, '# Node 2 (Revised)') : null;
+    const snap = ct.ok ? window.ThreadsAgent.getThread(ct.threadId) : null;
+    const nbTab = ct.ok ? await window.ThreadsAgent.setNotebookTab(ct.threadId, { title: 'Formulas', content: '$E=mc^2$' }) : null;
+    const nbLabels = ct.ok ? await window.ThreadsAgent.setHighlightLabels(ct.threadId, { yellow: 'Theorem', pink: 'Midterm' }) : null;
+    const nb = ct.ok ? window.ThreadsAgent.getNotebook(ct.threadId) : null;
+    // 3) Arbitrary 4-thread threads-workspace-v1 importWorkspace -> exportWorkspace -> undoLastImport
+    const wsRes = await window.ThreadsAgent.importWorkspace({
+      format: 'threads-workspace-v1',
+      title: '4-Thread Physics Hub',
+      threads: [
+        { title: 'Syllabus', avatar: '📋', pinned: true, isBroadcast: true, messages: ['# Syllabus'] },
+        { title: 'Mechanics', avatar: '⚙️', isBroadcast: true, messages: ['# Kinematics'] },
+        { title: 'Optics', avatar: '🔦', isBroadcast: true, messages: ['# Lenses'] },
+        { title: 'Lab Q&A', avatar: '💬', collabMode: 'append', messages: ['# Questions', { kind: 'poll', text: '[vote-options:A|B]\\nDemo?' }] },
+      ],
+    });
+    const wsExp = wsRes && wsRes.ok ? window.ThreadsAgent.exportWorkspace(wsRes.threadIds) : null;
+    const countBeforeUndo = window.ThreadsAgent.listThreads().length;
+    const undoRes = wsRes && wsRes.ok ? await window.ThreadsAgent.undoLastImport() : null;
+    const countAfterUndo = window.ThreadsAgent.listThreads().length;
+    return {
+      ok: Boolean(
+        desc && desc.version === '2.0' && desc.workspaceSchemaUrl.includes('workspace-schema.json') &&
+        caps && caps.version === '2.0' && caps.format === 'threads-workspace-v1' && caps.legacyFormat === 'threads-course-v1' &&
+        schema && schema.prompt.includes('threads-workspace-v1') && schema.prompt.includes('llms.txt') &&
+        res && res.ok && res.stats.lectureCount === 2 && res.stats.labCount === 2 &&
+        exp && exp.title === 'AI ML 101' && exp.lectures.length === 4 && exp.notebook && exp.notebook.tabs.length === 1 &&
+        ct && ct.ok && ut && ut.ok && ut.thread.title === 'Agent Edited' && ut.thread.avatar && ut.thread.avatar.value === '🤖' && ut.thread.pinned === true &&
+        added && added.ok && edited && edited.ok && edited.revisionId &&
+        snap && snap.messages.length === 2 && snap.messages[1].text.includes('Revised') &&
+        nbTab && nbTab.ok && nbLabels && nbLabels.ok && nb && nb.tabs.length === 1 && nb.colorLabels.yellow === 'Theorem' && nb.colorLabels.pink === 'Midterm' &&
+        wsRes && wsRes.ok && wsRes.stats.threadCount === 4 &&
+        wsExp && wsExp.format === 'threads-workspace-v1' && wsExp.threads.length === 4 &&
+        undoRes && undoRes.ok && undoRes.removedCount === 4 && countAfterUndo === countBeforeUndo - 4
+      ),
+      caps, res, ct, ut, added, edited, snap, nb, wsRes, undoRes, countBeforeUndo, countAfterUndo,
+    };
+  })()`);
+  if (!agentCheck.ok) fail(`ThreadsAgent dual-native kit check failed: ${JSON.stringify(agentCheck)}`);
+  await alice.evalJs(`(() => {
+    const row = Array.from(document.querySelectorAll('.thread-item')).find((el) => el.textContent.includes('AI ML 101 — Lectures & Labs'));
+    if (row) row.click();
+  })()`);
+  await alice.waitFor(
+    `document.getElementById('chat-title').textContent.includes('AI ML 101') && document.querySelectorAll('#messages-list .message-row').length === 4`,
+    5000,
+    'ThreadsAgent.importCourse created & selected 4-node Lectures & Labs thread'
+  );
+  // Open AI Prompts modal and jump to Import Workspace modal from Workspace section
+  await alice.click('#data-menu-btn');
+  await alice.waitFor(`!document.getElementById('data-menu').hidden`, 3000, 'More menu opened for AI Prompts');
+  await alice.click('#ai-course-btn');
+  await alice.waitFor(`!document.getElementById('ai-course-modal').hidden`, 3000, 'AI Prompts modal opened');
+  await alice.click('#ai-course-close-btn');
+  await alice.waitFor(`document.getElementById('ai-course-modal').hidden`, 3000, 'AI Prompts modal closed');
+
+  await alice.click('#data-menu-btn');
+  await alice.waitFor(`!document.getElementById('data-menu').hidden`, 3000, 'More menu opened for Manage Workspace');
+  await alice.click('#manage-workspace-btn');
+  await alice.waitFor(
+    `!document.getElementById('manage-workspace-modal').hidden && !document.getElementById('manage-ws-panel-import').hidden`,
+    3000,
+    'Manage Workspace modal opened on Import tab'
+  );
+  await alice.fill('#ai-course-json-input', JSON.stringify({ title: 'Physics 101', lectures: [{ title: 'L1', markdown: 'F=ma', lab: { title: 'Lab 1', markdown: 'Measure g' } }] }));
+  await alice.waitFor(`document.getElementById('ai-course-status').textContent.includes('1 lectures') && document.getElementById('ai-course-status').textContent.includes('1 labs')`, 3000, 'Import modal live JSON validator showed legacy course counts');
+  await alice.fill('#ai-course-json-input', JSON.stringify({ format: 'threads-workspace-v1', title: 'Custom 2', threads: [{ title: 'A', messages: ['# 1'] }, { title: 'B', messages: ['# 2', '# 3'] }] }));
+  await alice.waitFor(`document.getElementById('ai-course-status').textContent.includes('2 threads') && document.getElementById('ai-course-status').textContent.includes('3 nodes')`, 3000, 'Import modal live JSON validator showed workspace counts');
+  await alice.click('[data-ws-tab="export"]');
+  await alice.waitFor(
+    `!document.getElementById('manage-ws-panel-export').hidden && document.getElementById('manage-ws-panel-import').hidden && document.querySelectorAll('#export-ws-list input[type="checkbox"]').length > 0`,
+    3000,
+    'Manage Workspace Export tab rendered thread checklist'
+  );
+  await alice.click('#manage-ws-close-btn');
+  await alice.waitFor(`document.getElementById('manage-workspace-modal').hidden`, 3000, 'Manage Workspace modal closed');
+
+  // Share Workspace Link / QR (Alice Teacher -> Bob Student 1-scan join)
+  const shareWsPrep = await alice.evalJs(`(async () => {
+    const imp = await window.ThreadsAgent.importWorkspace({
+      format: 'threads-workspace-v1',
+      title: 'ML 101 Live',
+      threads: [
+        { title: 'ML101 Announcements', avatar: '📢', pinned: true, isBroadcast: true, messages: ['# Welcome to ML 101 Live'] },
+        {
+          title: 'ML101 Week 1',
+          avatar: '📚',
+          isBroadcast: true,
+          messages: ['# Lecture 1 — Linear'],
+          notebook: {
+            cheatsheet: '# Week 1 Formulas\\n\\nMSE = {{loss}}',
+            tabs: [{ title: 'Recap', content: '# Recap\\n\\nGradient descent' }],
+            colorLabels: { yellow: 'Theorem', pink: 'Final Exam' },
+          },
+        },
+        {
+          title: 'ML101 Q&A',
+          avatar: '💬',
+          collabMode: 'append',
+          messages: ['# Q&A', { kind: 'poll', text: '[vote-options:Good|Fast]\\nPace?' }],
+        },
+      ],
+    });
+    return imp;
+  })()`);
+  if (!shareWsPrep || !shareWsPrep.ok || shareWsPrep.threadIds.length !== 3) {
+    fail(`Failed to prepare workspace for Share Link / QR test: ${JSON.stringify(shareWsPrep)}`);
+  }
+  await alice.click('#data-menu-btn');
+  await alice.waitFor(`!document.getElementById('data-menu').hidden`, 3000, 'More menu opened for Manage Workspace Share tab');
+  await alice.click('#manage-workspace-btn');
+  await alice.waitFor(`!document.getElementById('manage-workspace-modal').hidden`, 3000, 'Manage Workspace modal opened');
+  await alice.click('[data-ws-tab="share"]');
+  await alice.waitFor(
+    `!document.getElementById('manage-ws-panel-share').hidden && document.querySelectorAll('#share-ws-list input[type="checkbox"]:checked').length === 3`,
+    4000,
+    'Manage Workspace Share tab opened with 3 imported threads pre-checked'
+  );
+  await alice.click('#manage-ws-close-btn');
+  await alice.waitFor(`document.getElementById('manage-workspace-modal').hidden`, 3000, 'Manage Workspace modal closed');
+
+  const shareRes = await alice.evalJs(`window.ThreadsAgent.shareWorkspace(${JSON.stringify(shareWsPrep.threadIds)}, { title: 'ML 101 Live', openQr: true })`);
+  if (!shareRes || !shareRes.ok || !shareRes.url || !shareRes.url.includes('#workspace=') || shareRes.threadCount !== 3) {
+    fail(`Share Workspace publish failed: ${JSON.stringify(shareRes)}`);
+  }
+  await alice.waitFor(
+    `window.ThreadsQrCard && window.ThreadsQrCard.isOpen() && document.getElementById('qr-card-canvas').width > 0`,
+    4000,
+    'Branded Workspace QR card rendered cleanly'
+  );
+  await alice.evalJs(`window.ThreadsQrCard.close();`);
+
+  const wsHash = `#workspace=${shareRes.url.split('#workspace=')[1]}`;
+  await bob.evalJs(`window.location.hash = ${JSON.stringify(wsHash)}`);
+  await bob.waitFor(
+    `(() => {
+      const list = window.ThreadsAgent.listThreads();
+      return list.some((t) => t.title === 'ML101 Announcements') && list.some((t) => t.title === 'ML101 Week 1') && list.some((t) => t.title === 'ML101 Q&A');
+    })()`,
+    8000,
+    'Bob joined all 3 workspace threads from a single #workspace= link'
+  );
+  const bobWsVerify = await bob.evalJs(`(() => {
+    const list = window.ThreadsAgent.listThreads();
+    const ann = list.find((t) => t.title === 'ML101 Announcements');
+    const wk1 = list.find((t) => t.title === 'ML101 Week 1');
+    const qa = list.find((t) => t.title === 'ML101 Q&A');
+    const nb = wk1 ? window.ThreadsAgent.getNotebook(wk1.id) : null;
+    return {
+      ok: Boolean(
+        ann && ann.readOnly === true && ann.isBroadcast === true &&
+        wk1 && wk1.readOnly === true && wk1.isBroadcast === true &&
+        qa && qa.readOnly === false && qa.collabMode === 'append' &&
+        nb && nb.cheatsheet.includes('MSE') && nb.tabs.length === 1 && nb.tabs[0].title === 'Recap' &&
+        nb.colorLabels.yellow === 'Theorem' && nb.colorLabels.pink === 'Final Exam'
+      ),
+      ann, wk1, qa, nb,
+    };
+  })()`);
+  if (!bobWsVerify.ok) fail(`Bob #workspace= join verification failed: ${JSON.stringify(bobWsVerify)}`);
+
+  // AI /insert offline media parity: ThreadsAgent.addMedia + workspace media[] remap + undo cleanup
+  const agentMediaCheck = await alice.evalJs(`(async () => {
+    const svgReject = await window.ThreadsAgent.addMedia({ name: 'bad.svg', mime: 'image/svg+xml', base64: 'PHN2Zz4=' });
+    const pngB64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    const vidB64 = btoa(String.fromCharCode(0, 0, 0, 24, 102, 116, 121, 112, 109, 112, 52, 50));
+    const addedVid = await window.ThreadsAgent.addMedia({ name: 'short-demo.mp4', mime: 'video/mp4', base64: vidB64 });
+    const target = await window.ThreadsAgent.createThread({ title: 'AI Media Host', type: 'local', messages: ['# Start'] });
+    const vidNode = addedVid.ok ? await window.ThreadsAgent.addNode(target.threadId, '# Video Demo\\n\\n' + addedVid.markdown) : null;
+    const wsImp = await window.ThreadsAgent.importWorkspace({
+      format: 'threads-workspace-v1',
+      title: 'Media Import Test',
+      media: [{ id: 'clip1', name: 'dot.png', mime: 'image/png', base64: pngB64 }],
+      threads: [{ title: 'Media Slide', type: 'local', messages: ['# Slide\\n\\n![dot.png](media:clip1)'] }],
+    });
+    const wsThread = wsImp.ok ? window.ThreadsAgent.getThread(wsImp.threadIds[0]) : null;
+    const imgMatch = wsThread && wsThread.messages[0] ? wsThread.messages[0].text.match(/\\(media:([^\\s)]+)\\)/) : null;
+    const remappedId = imgMatch ? imgMatch[1] : '';
+    const blobBeforeUndo = remappedId ? Boolean(await window.ThreadsStorage.getMediaBlob(remappedId)) : false;
+    const undoRes = wsImp.ok ? await window.ThreadsAgent.undoLastImport() : null;
+    const blobAfterUndo = remappedId ? Boolean(await window.ThreadsStorage.getMediaBlob(remappedId)) : true;
+    return {
+      ok: Boolean(
+        svgReject && svgReject.ok === false &&
+        addedVid && addedVid.ok && addedVid.kind === 'video' && addedVid.markdown.includes('](media:') &&
+        vidNode && vidNode.ok &&
+        wsImp && wsImp.ok && wsImp.stats.mediaCount === 1 &&
+        remappedId && remappedId !== 'clip1' && blobBeforeUndo &&
+        undoRes && undoRes.ok && !blobAfterUndo
+      ),
+      svgReject, addedVid, vidNode, wsImp, remappedId, blobBeforeUndo, blobAfterUndo, undoRes,
+    };
+  })()`);
+  if (!agentMediaCheck.ok) fail(`AI /insert media parity check failed: ${JSON.stringify(agentMediaCheck)}`);
+
+  ok('18. Course Pack, Study Sidebar, Outline Rail, Dual-Native Agent API & Share Workspace Link/QR OK');
 
   // Verify zero uncaught page exceptions across all 4 browser contexts
   const allErrors = [

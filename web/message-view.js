@@ -381,6 +381,75 @@
     return votePanel;
   }
 
+  function buildKindBadge(msg) {
+    if (!msg) return null;
+    if (msg.kind === 'ledger' && msg.ledger) {
+      const badge = document.createElement('div');
+      const isOut = msg.ledger.direction === 'out';
+      badge.className = `bubble-kind-badge ${isOut ? 'is-out' : 'is-in'}`;
+      const sign = isOut ? '-' : '+';
+      const refPart = msg.ledger.ref ? ` · ${msg.ledger.ref}` : '';
+      badge.textContent = `💰 ${sign}${Number(msg.ledger.amount).toFixed(2)} ${msg.ledger.currency}${refPart}`;
+      return badge;
+    }
+    if (msg.kind === 'decision') {
+      const badge = document.createElement('div');
+      badge.className = 'bubble-kind-badge is-decision';
+      badge.textContent = '✓ Decision';
+      return badge;
+    }
+    if (msg.kind === 'poll') {
+      const badge = document.createElement('div');
+      badge.className = 'bubble-kind-badge is-poll';
+      badge.textContent = '🗳 Poll';
+      return badge;
+    }
+    return null;
+  }
+
+  function getRenderedNodeText(msg, rawText) {
+    let text = String(rawText || '');
+    if (window.ThreadsDomain) {
+      if (window.ThreadsDomain.parseReplyDirective) {
+        text = window.ThreadsDomain.parseReplyDirective(text).cleanText;
+      }
+      if (window.ThreadsDomain.parseQuickReplies) {
+        text = window.ThreadsDomain.parseQuickReplies(text).cleanText;
+      }
+      if (window.ThreadsDomain.stripBotCommandsDirective) {
+        text = window.ThreadsDomain.stripBotCommandsDirective(text);
+      }
+    }
+    if (msg && msg.kind === 'poll' && window.ThreadsChain && window.ThreadsChain.parsePollConfig) {
+      return window.ThreadsChain.parsePollConfig(text).promptText;
+    }
+    return text;
+  }
+
+  function buildQuickReplyRow(thread, msg, actions = {}) {
+    if (!thread || !msg || !window.ThreadsDomain || !window.ThreadsDomain.parseQuickReplies) return null;
+    if ((thread.sync && thread.sync.readOnly) || thread.isBroadcast || typeof actions.onQuickReply !== 'function') {
+      return null;
+    }
+    const { options } = window.ThreadsDomain.parseQuickReplies(msg.text || '');
+    if (!options || options.length === 0) return null;
+    const row = document.createElement('div');
+    row.className = 'quick-reply-row';
+    for (const opt of options) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'quick-reply-btn';
+      btn.setAttribute('translate', 'no');
+      btn.textContent = opt;
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        actions.onQuickReply(thread, msg, opt);
+      });
+      row.appendChild(btn);
+    }
+    return row;
+  }
+
   function buildMessageRow(thread, msg, msgIdx, ctx, actions) {
     const { formatTime } = window.ThreadsDomain;
     const {
@@ -469,9 +538,19 @@
       }
     }
     if (!eph.viewOnce && msg.text) {
+      if (actions.onReplyTo && !(thread.sync && thread.sync.readOnly) && !thread.isBroadcast) {
+        addItem('↩ Reply', () => {
+          actions.onReplyTo(thread, msg);
+        });
+      }
       addItem('Copy', () => {
         if (actions.onCopy) actions.onCopy(eph.cleanText || msg.text);
       });
+      if (actions.onCopyForAi) {
+        addItem('🤖 Copy for AI', () => {
+          actions.onCopyForAi(thread, msg);
+        });
+      }
       if (thread.isBroadcast && actions.onShareBroadcastPost) {
         addItem('Share Post', () => {
           actions.onShareBroadcastPost(thread, msg);
@@ -502,53 +581,73 @@
     // Bubble
     const bubble = document.createElement('article');
     bubble.className = 'message-bubble';
-    if (msg.kind === 'decision') bubble.classList.add('is-decision');
-    if (msg.kind === 'poll') bubble.classList.add('is-decision');
-    if (isStarred) bubble.classList.add('is-starred');
     if (actionsWrap.childElementCount > 0) bubble.appendChild(actionsWrap);
+
+    const metaHeader = document.createElement('div');
+    metaHeader.className = 'node-meta-header';
+
+    const kindBadge = buildKindBadge(msg);
+    if (kindBadge) metaHeader.appendChild(kindBadge);
 
     if (thread.verifiable && msg.author) {
       const msgAuthorFp = String(msg.author.fingerprint || '').toLowerCase();
+      const authorNameStr = String(msg.author.name || '').trim();
+      const isRawFp = /^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/i.test(authorNameStr);
+      const aiMeta = window.ThreadsDomain && window.ThreadsDomain.parseAiAssistantRole
+        ? window.ThreadsDomain.parseAiAssistantRole(msg.author.role)
+        : { isAi: false, worksFor: '', badgeText: '' };
+      const isAiAuthor = Boolean(aiMeta.isAi);
       const isMsgOwner = Boolean(showCollabRoles && msgAuthorFp && msgAuthorFp === ownerFpLower);
-      if (showCollabRoles && msgAuthorFp) {
-        bubble.classList.add(isMsgOwner ? 'is-owner' : 'is-collab');
+      const skipSoloRawFp = !showCollabRoles && isRawFp && !isAiAuthor;
+      const skipGroupedRepeat = isGrouped && !kindBadge && !isAiAuthor;
+      if (!skipSoloRawFp && !skipGroupedRepeat) {
+        if (showCollabRoles && msgAuthorFp && isRawFp) {
+          const rolePill = document.createElement('span');
+          rolePill.className = isMsgOwner ? 'role-pill-owner' : 'role-pill-collab';
+          rolePill.title = `Verification ID: ${msg.author.fingerprint}`;
+          rolePill.textContent = isMsgOwner ? 'Owner' : 'Collaborator';
+          metaHeader.appendChild(rolePill);
+          if (isAiAuthor) {
+            const aiPill = document.createElement('span');
+            aiPill.className = 'role-pill-ai';
+            aiPill.title = `Signed AI agent role: ${msg.author.role}`;
+            aiPill.textContent = aiMeta.badgeText || '🤖 AI';
+            metaHeader.appendChild(aiPill);
+          }
+        } else {
+          const authorLine = document.createElement('span');
+          authorLine.className = 'message-author';
+          authorLine.title = `Verification ID: ${msg.author.fingerprint}`;
+          const authorName = document.createElement('span');
+          const rawRole = String(msg.author.role || '').trim();
+          const showRoleText = Boolean(
+            rawRole &&
+            !aiMeta.worksFor &&
+            !(isAiAuthor && /^(?:ai|ai[-_\s]?agent|agent|bot|llm|assistant)$/i.test(rawRole))
+          );
+          authorName.textContent = showRoleText
+            ? `${msg.author.name} · ${rawRole}`
+            : msg.author.name;
+          authorLine.appendChild(authorName);
+          if (isAiAuthor) {
+            const aiPill = document.createElement('span');
+            aiPill.className = 'role-pill-ai';
+            aiPill.title = `Signed AI agent role: ${rawRole}`;
+            aiPill.textContent = aiMeta.badgeText || '🤖 AI';
+            authorLine.appendChild(aiPill);
+          }
+          if (showCollabRoles && msgAuthorFp) {
+            const rolePill = document.createElement('span');
+            rolePill.className = isMsgOwner ? 'role-pill-owner' : 'role-pill-collab';
+            rolePill.textContent = isMsgOwner ? 'Owner' : 'Collaborator';
+            authorLine.appendChild(rolePill);
+          }
+          metaHeader.appendChild(authorLine);
+        }
       }
-      const authorLine = document.createElement('div');
-      authorLine.className = 'message-author';
-      authorLine.title = `Verification ID: ${msg.author.fingerprint}`;
-      const authorName = document.createElement('span');
-      authorName.textContent = msg.author.role
-        ? `${msg.author.name} · ${msg.author.role}`
-        : msg.author.name;
-      authorLine.appendChild(authorName);
-      if (showCollabRoles && msgAuthorFp) {
-        const rolePill = document.createElement('span');
-        rolePill.className = isMsgOwner ? 'role-pill-owner' : 'role-pill-collab';
-        rolePill.textContent = isMsgOwner ? 'Owner' : 'Collaborator';
-        authorLine.appendChild(rolePill);
-      }
-      bubble.appendChild(authorLine);
     }
 
-    if (msg.kind === 'ledger' && msg.ledger) {
-      const badge = document.createElement('div');
-      const isOut = msg.ledger.direction === 'out';
-      badge.className = `bubble-kind-badge ${isOut ? 'is-out' : 'is-in'}`;
-      const sign = isOut ? '-' : '+';
-      const refPart = msg.ledger.ref ? ` · ${msg.ledger.ref}` : '';
-      badge.textContent = `${sign}${Number(msg.ledger.amount).toFixed(2)} ${msg.ledger.currency}${refPart}`;
-      bubble.appendChild(badge);
-    } else if (msg.kind === 'decision') {
-      const badge = document.createElement('div');
-      badge.className = 'bubble-kind-badge is-decision';
-      badge.textContent = 'Agreement / Decision';
-      bubble.appendChild(badge);
-    } else if (msg.kind === 'poll') {
-      const badge = document.createElement('div');
-      badge.className = 'bubble-kind-badge is-poll';
-      badge.textContent = 'Vote / Poll';
-      bubble.appendChild(badge);
-    }
+    if (metaHeader.childElementCount > 0) bubble.appendChild(metaHeader);
 
     if (eph.viewOnce) {
       const voBtn = document.createElement(voCleared ? 'div' : 'button');
@@ -591,10 +690,7 @@
         }
       }
 
-      const renderedText =
-        msg.kind === 'poll' && window.ThreadsChain && window.ThreadsChain.parsePollConfig
-          ? window.ThreadsChain.parsePollConfig(eph.cleanText || '').promptText
-          : eph.cleanText;
+      const renderedText = getRenderedNodeText(msg, eph.cleanText || '');
       if (renderedText) {
         const textEl = document.createElement('div');
         textEl.className = 'message-text';
@@ -616,6 +712,58 @@
       window.ThreadsChain.computeVoteSummary
     ) {
       bubble.appendChild(buildVotePanel(thread, msg, myFpLower, actions));
+    }
+
+    const qrRow = buildQuickReplyRow(thread, msg, actions);
+    if (qrRow) bubble.appendChild(qrRow);
+
+    const replies = Array.isArray(ctx && ctx.replies) ? ctx.replies : [];
+    if (replies.length > 0) {
+      const wrap = document.createElement('div');
+      wrap.className = 'node-replies-wrap';
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'node-replies-toggle';
+      toggle.setAttribute('aria-expanded', 'false');
+      toggle.textContent = `💬 ${replies.length} ${replies.length === 1 ? 'reply' : 'replies'}`;
+      const drawer = document.createElement('div');
+      drawer.className = 'node-replies-drawer';
+      drawer.hidden = true;
+      for (const rep of replies) {
+        const item = document.createElement('div');
+        item.className = 'node-reply-item';
+        const head = document.createElement('div');
+        head.className = 'node-reply-head';
+        const who = document.createElement('strong');
+        who.textContent = (rep.author && rep.author.name) || 'Reply';
+        const when = document.createElement('span');
+        when.textContent = formatTime(rep.createdAt);
+        head.append(who, when);
+        const body = document.createElement('div');
+        body.className = 'node-reply-body message-text';
+        window.ThreadsUI.renderMarkdown(body, getRenderedNodeText(rep, rep.text || ''));
+        item.append(head, body);
+        drawer.appendChild(item);
+      }
+      if (actions.onReplyTo && !(thread.sync && thread.sync.readOnly) && !thread.isBroadcast) {
+        const replyBtn = document.createElement('button');
+        replyBtn.type = 'button';
+        replyBtn.className = 'node-reply-action';
+        replyBtn.textContent = '↩ Reply in thread';
+        replyBtn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          actions.onReplyTo(thread, msg);
+        });
+        drawer.appendChild(replyBtn);
+      }
+      toggle.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const open = drawer.hidden;
+        drawer.hidden = !open;
+        toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+      wrap.append(toggle, drawer);
+      bubble.appendChild(wrap);
     }
 
     if (
@@ -808,9 +956,14 @@
       !isReadOnlyThread &&
       (thread.collabMode === 'edit' || (myFpLower && ownerFpLower && myFpLower === ownerFpLower));
     const showCollabRoles = Boolean(thread.verifiable && ownerFpLower && (thread.sync || thread.collabMode || thread.ownerFp));
+    const grouped = window.ThreadsDomain && window.ThreadsDomain.groupThreadReplies
+      ? window.ThreadsDomain.groupThreadReplies(renderList)
+      : { topLevel: renderList, repliesByParentId: new Map() };
+    const topLevelList = grouped.topLevel;
+    const repliesByParentId = grouped.repliesByParentId;
 
-    for (let msgIdx = 0; msgIdx < renderList.length; msgIdx += 1) {
-      const msg = renderList[msgIdx];
+    for (let msgIdx = 0; msgIdx < topLevelList.length; msgIdx += 1) {
+      const msg = topLevelList[msgIdx];
       const dateObj = new Date(msg.createdAt);
       const dateKey = `${dateObj.getFullYear()}-${dateObj.getMonth()}-${dateObj.getDate()}`;
 
@@ -850,6 +1003,7 @@
           msgIdx,
           {
             isGrouped,
+            replies: repliesByParentId.get(msg.id) || [],
             starredSet,
             signingIdentity,
             myFpLower,
@@ -1246,6 +1400,10 @@
   window.ThreadsMessageView = {
     createAttachmentElement,
     enhanceInlineDrawings,
+    buildKindBadge,
+    getRenderedNodeText,
+    buildVotePanel,
+    buildQuickReplyRow,
     renderMessages,
     renderMediaTab,
   };

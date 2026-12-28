@@ -10,7 +10,8 @@ Local-first, end-to-end encrypted messaging, broadcast channels, and verifiable 
 - **Broadcast Channels & Discover** — 1-to-many read-only channels with emoji reactions, downloadable QR Share Cards, and one-tap channel discovery.
 - **Verifiable Records & Community Trust** — Append-only `SHA-256` + `ECDSA P-256` hash chains for signed polls, ledgers (`+ In / - Out`), OpenTimestamps proofs, and public Browse / Introductions boards.
 - **Creative & Learning Tools** — Built-in Whiteboard (with arrow, text, Math Grid, and re-editable drawings), photo markup & blur brush, `/` slash command menu, reusable templates, and sandboxed offline mini-apps.
-- **Headless Terminal CLI** — Pure core logic shared with a zero-dependency Node CLI (`cli/threads.mjs`).
+- **Headless Terminal CLI (`cli/`)** — Pure core logic shared with a zero-dependency Node CLI (`cli/threads.mjs`).
+- **AI Interface (`ai/`)** — Zero-dependency stdio MCP server (`ai/mcp-server.mjs`), browser agent API (`ai/agent-api.js`, `window.ThreadsAgent`, WebMCP), teacher skill (`ai/SKILL.md`), and auto-generated docs (`ai/gen-docs.mjs` → `llms.txt`, `workspace-schema.json`) derived from `core/domain.js`.
 
 ## Run Locally & Test
 

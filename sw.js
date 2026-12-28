@@ -1,4 +1,4 @@
-const CACHE_NAME = 'threads-pwa-v425';
+const CACHE_NAME = 'threads-pwa-v452';
 const PUSH_META_CACHE = 'threads-push-meta';
 const ASSETS = [
   './',
@@ -43,7 +43,11 @@ const ASSETS = [
   './web/ephemeral-controller.js',
   './web/broadcast-controller.js',
   './web/classroom-controller.js',
+  './ai/agent-api.js',
   './web/study-layer.js',
+  './llms.txt',
+  './workspace-schema.json',
+  './course-schema.json',
   './web/directory.js',
   './web/intros.js',
   './requests.json',

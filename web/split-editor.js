@@ -4,7 +4,7 @@
   // Desktop split-pane Markdown node editor controller.
   let hooks = null;
   let splitNodeId = null;
-  let splitPreview = false;
+  let splitPreview = true;
   let splitNewDraft = false;
   let docsAutoSaveTimer = null;
   let lastNotifiedSplitId = null;
@@ -178,6 +178,7 @@
       realMsg = { id: createId(), text, createdAt: Date.now(), attachments: [] };
       thread.messages.push(realMsg);
       splitNewDraft = false;
+      splitPreview = false;
       splitNodeId = realMsg.id;
     }
     if (!Array.isArray(realMsg.attachments)) realMsg.attachments = [];
@@ -259,7 +260,7 @@
     return splitNodeId;
   }
 
-  function setSplitNode(id, { isNewDraft = false, preview = false } = {}) {
+  function setSplitNode(id, { isNewDraft = false, preview = !isNewDraft } = {}) {
     splitNodeId = id || null;
     splitNewDraft = Boolean(isNewDraft);
     splitPreview = Boolean(preview);
@@ -272,7 +273,7 @@
   function closeSplitEditorPane() {
     destroySplitSlash();
     splitNodeId = null;
-    splitPreview = false;
+    splitPreview = true;
     splitNewDraft = false;
     if (!hooks) return;
     const { el } = hooks;
@@ -396,6 +397,7 @@
               }
             }
             splitNewDraft = false;
+            splitPreview = false;
             splitNodeId = firstMsg.id;
             hooks.persistState();
             hooks.renderThreadList();
@@ -515,9 +517,23 @@
       pdfBtn.title = 'Print or save as clean PDF';
       pdfBtn.addEventListener('click', () => {
         const md = liveTaRef ? liveTaRef.value : activeMsg.text || '';
-        hooks.onExportPdf(thread, { ...activeMsg, text: md });
+        const cleanMd = window.ThreadsMessageView && window.ThreadsMessageView.getRenderedNodeText
+          ? window.ThreadsMessageView.getRenderedNodeText(activeMsg, md)
+          : md;
+        hooks.onExportPdf(thread, { ...activeMsg, text: cleanMd });
       });
       bar.appendChild(pdfBtn);
+    }
+    if (hooks.onCopyForAi && activeMsg.text) {
+      const aiBtn = document.createElement('button');
+      aiBtn.type = 'button';
+      aiBtn.className = 'docs-inline-pill';
+      aiBtn.textContent = '🤖 AI';
+      aiBtn.title = 'Copy node + highlights as context for AI';
+      aiBtn.addEventListener('click', () => {
+        hooks.onCopyForAi(thread, activeMsg);
+      });
+      bar.appendChild(aiBtn);
     }
 
     if (bar.childElementCount > 0) card.appendChild(bar);
@@ -617,20 +633,51 @@
         );
         if (!hasSel && !studyBusy) ta.focus();
       });
-    } else if (activeMsg.text) {
-      const textEl = document.createElement('div');
-      textEl.className = 'message-text';
-      textEl.setAttribute('translate', 'no');
-      window.ThreadsUI.renderMarkdown(textEl, activeMsg.text);
-      if (window.ThreadsMessageView && window.ThreadsMessageView.enhanceInlineDrawings) {
-        window.ThreadsMessageView.enhanceInlineDrawings(textEl, {
-          attachments: Array.isArray(activeMsg.attachments) ? activeMsg.attachments : [],
-          readOnly: isReadOnlyThread,
-          onOpenLightbox: hooks.openLightbox,
-          onEditDrawing: hooks.onEditDrawing ? (att) => hooks.onEditDrawing(activeMsg, att) : null,
-        });
+    } else {
+      const kindBadge = window.ThreadsMessageView && window.ThreadsMessageView.buildKindBadge
+        ? window.ThreadsMessageView.buildKindBadge(activeMsg)
+        : null;
+      if (kindBadge) card.appendChild(kindBadge);
+
+      const displayText = window.ThreadsMessageView && window.ThreadsMessageView.getRenderedNodeText
+        ? window.ThreadsMessageView.getRenderedNodeText(activeMsg, activeMsg.text || '')
+        : (activeMsg.text || '');
+
+      if (displayText) {
+        const textEl = document.createElement('div');
+        textEl.className = 'message-text';
+        textEl.setAttribute('translate', 'no');
+        window.ThreadsUI.renderMarkdown(textEl, displayText);
+        if (window.ThreadsMessageView && window.ThreadsMessageView.enhanceInlineDrawings) {
+          window.ThreadsMessageView.enhanceInlineDrawings(textEl, {
+            attachments: Array.isArray(activeMsg.attachments) ? activeMsg.attachments : [],
+            readOnly: isReadOnlyThread,
+            onOpenLightbox: hooks.openLightbox,
+            onEditDrawing: hooks.onEditDrawing ? (att) => hooks.onEditDrawing(activeMsg, att) : null,
+          });
+        }
+        card.appendChild(textEl);
       }
-      card.appendChild(textEl);
+
+      if (
+        thread.verifiable &&
+        activeMsg.kind === 'poll' &&
+        window.ThreadsChain &&
+        window.ThreadsChain.computeVoteSummary &&
+        window.ThreadsMessageView &&
+        window.ThreadsMessageView.buildVotePanel
+      ) {
+        card.appendChild(
+          window.ThreadsMessageView.buildVotePanel(thread, activeMsg, myFpLower, hooks.voteActions || {})
+        );
+      }
+
+      if (window.ThreadsMessageView && window.ThreadsMessageView.buildQuickReplyRow) {
+        const qrRow = window.ThreadsMessageView.buildQuickReplyRow(thread, activeMsg, {
+          onQuickReply: hooks.onQuickReply,
+        });
+        if (qrRow) card.appendChild(qrRow);
+      }
     }
 
     el.splitEditorPane.appendChild(card);

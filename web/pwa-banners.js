@@ -63,6 +63,21 @@
         });
       }
     }
+
+    const aiTipRow = document.getElementById('ai-contact-tip');
+    const aiTipClose = document.getElementById('ai-contact-tip-close');
+    const AI_TIP_DISMISS_KEY = 'threads_ai_contact_tip_dismissed_v1';
+    let aiTipDismissed = false;
+    try { aiTipDismissed = localStorage.getItem(AI_TIP_DISMISS_KEY) === '1'; } catch { }
+    if (aiTipRow && !aiTipDismissed) {
+      aiTipRow.hidden = false;
+      if (aiTipClose) {
+        aiTipClose.addEventListener('click', () => {
+          aiTipRow.hidden = true;
+          try { localStorage.setItem(AI_TIP_DISMISS_KEY, '1'); } catch { }
+        });
+      }
+    }
     let deferredPrompt = null;
 
     function updateHomeWidgetRow() {

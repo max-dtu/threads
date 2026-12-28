@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://max-dtu.github.io/threads/course-schema.json",
+  "title": "Threads Course Bundle (threads-course-v1)",
+  "description": "Single-file JSON format to import or export a complete Threads Course Pack (Announcements, Lectures & Labs, Q&A, and optional starter My Notebook).",
+  "type": "object",
+  "required": ["title"],
+  "properties": {
+    "format": {
+      "type": "string",
+      "const": "threads-course-v1",
+      "default": "threads-course-v1"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "description": "Course title (e.g. 'Machine Learning 101')."
+    },
+    "instructor": {
+      "type": "string",
+      "maxLength": 60,
+      "description": "Optional instructor display name."
+    },
+    "color": {
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}$",
+      "default": "#2563eb"
+    },
+    "announcements": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "maxLength": 60000 },
+      "description": "Markdown posts for the read-only Announcements broadcast channel."
+    },
+    "lectures": {
+      "type": "array",
+      "maxItems": 60,
+      "items": {
+        "type": "object",
+        "required": ["markdown"],
+        "properties": {
+          "title": { "type": "string", "maxLength": 120 },
+          "markdown": { "type": "string", "maxLength": 60000 },
+          "lab": {
+            "type": "object",
+            "required": ["markdown"],
+            "properties": {
+              "title": { "type": "string", "maxLength": 120 },
+              "markdown": { "type": "string", "maxLength": 60000 }
+            }
+          }
+        }
+      },
+      "description": "Ordered lecture notes. Each lecture may nest a matching mandatory lab."
+    },
+    "labs": {
+      "type": "array",
+      "maxItems": 60,
+      "items": {
+        "oneOf": [
+          { "type": "string", "maxLength": 60000 },
+          {
+            "type": "object",
+            "required": ["markdown"],
+            "properties": {
+              "title": { "type": "string", "maxLength": 120 },
+              "markdown": { "type": "string", "maxLength": 60000 }
+            }
+          }
+        ]
+      },
+      "description": "Optional separate labs array; automatically paired with lectures[i]."
+    },
+    "qa": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "maxLength": 60000 },
+      "description": "Starter Markdown posts for the collaborative Q&A & Live Polls thread."
+    },
+    "notebook": {
+      "type": "object",
+      "properties": {
+        "cheatsheet": { "type": "string", "maxLength": 60000 },
+        "tabs": {
+          "type": "array",
+          "maxItems": 24,
+          "items": {
+            "type": "object",
+            "required": ["title"],
+            "properties": {
+              "title": { "type": "string", "maxLength": 40 },
+              "content": { "type": "string", "maxLength": 60000 }
+            }
+          }
+        }
+      }
+    }
+  }
+}

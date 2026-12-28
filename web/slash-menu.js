@@ -61,6 +61,7 @@
     const textarea = opts.textarea || null;
     const menuEl = opts.menuEl || null;
     const isVerifiableFn = typeof opts.isVerifiable === 'function' ? opts.isVerifiable : () => false;
+    const getExtraCommands = typeof opts.getExtraCommands === 'function' ? opts.getExtraCommands : null;
     const onRunCommand = typeof opts.onRunCommand === 'function' ? opts.onRunCommand : null;
     if (!textarea || !menuEl) {
       return { isOpen: () => false, close: () => {}, destroy: () => {} };
@@ -170,7 +171,9 @@
       const query = token.slice(1).toLowerCase();
       const start = caret - token.length;
       const allowVerifiable = Boolean(isVerifiableFn());
-      const matches = COMMANDS.filter((cmd) => {
+      const extra = getExtraCommands ? (getExtraCommands() || []) : [];
+      const allCommands = extra.length > 0 ? [...extra, ...COMMANDS] : COMMANDS;
+      const matches = allCommands.filter((cmd) => {
         if (cmd.verifiableOnly && !allowVerifiable) return false;
         if (!query) return true;
         return cmd.id.startsWith(query) || cmd.label.toLowerCase().includes(query) || cmd.desc.toLowerCase().includes(query);
