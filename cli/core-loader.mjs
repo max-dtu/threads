@@ -6,13 +6,17 @@ import { createFsStorage } from './fs-storage.mjs';
 const CLI_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(CLI_DIR, '..');
 
-function loadCoreScript(win, fileName, extraFetch) {
-  const src = fs.readFileSync(path.join(ROOT_DIR, 'core', fileName), 'utf8');
+function loadScript(win, relPath, extraFetch) {
+  const src = fs.readFileSync(path.join(ROOT_DIR, relPath), 'utf8');
   if (extraFetch !== undefined) {
     new Function('window', 'fetch', src)(win, extraFetch);
   } else {
     new Function('window', src)(win);
   }
+}
+
+function loadCoreScript(win, fileName, extraFetch) {
+  loadScript(win, path.join('core', fileName), extraFetch);
 }
 
 /**
@@ -46,6 +50,7 @@ export async function createHeadlessApp({
   loadCoreScript(win, 'chain.js');
   loadCoreScript(win, 'sync.js', effectiveFetch || undefined);
   loadCoreScript(win, 'node-schema.js');
+  loadScript(win, 'node-lang/index.js');
   loadCoreScript(win, 'domain.js');
   loadCoreScript(win, 'workspace-domain.js');
   loadCoreScript(win, 'course-schedule.js');
@@ -79,6 +84,7 @@ export async function createHeadlessApp({
     identity,
     relayUrl: effectiveRelayUrl,
     domain: win.ThreadsDomain,
+    nodeLang: win.ThreadsNodeLang,
     chain: win.ThreadsChain,
     crypto: win.ThreadsCrypto,
     sync: win.ThreadsSync,

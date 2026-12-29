@@ -11,6 +11,63 @@
   let activeSplitEditor = null;
   let outlineScrollHandler = null;
 
+  function buildLintPill(markdown) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'docs-lint-pill';
+    btn.hidden = true;
+    btn.addEventListener('click', () => {
+      const issues = Array.isArray(btn._lintIssues) ? btn._lintIssues : [];
+      if (issues.length === 0 || !hooks || !hooks.showToast) return;
+      const preview = issues.slice(0, 2).map((i) => i.message).join(' · ');
+      const extra = issues.length > 2 ? ` (+${issues.length - 2} more)` : '';
+      hooks.showToast(`⚠ ${preview}${extra}`, 5500);
+    });
+    updateLintPill(btn, markdown);
+    return btn;
+  }
+
+  function updateLintPill(lintBtn, markdown) {
+    if (!lintBtn || !window.ThreadsNodeLang || !window.ThreadsNodeLang.lintNodeMarkdown) return;
+    const res = window.ThreadsNodeLang.lintNodeMarkdown(markdown || '');
+    const issues = [...(res.errors || []), ...(res.warnings || [])];
+    lintBtn._lintIssues = issues;
+    if (issues.length === 0) {
+      lintBtn.hidden = true;
+      lintBtn.textContent = '';
+      lintBtn.title = '';
+      return;
+    }
+    lintBtn.hidden = false;
+    lintBtn.textContent = issues.length === 1 ? '⚠ 1 issue' : `⚠ ${issues.length} issues`;
+    lintBtn.title = issues.map((i) => i.message).join('\n');
+    lintBtn.classList.toggle('is-error', (res.errors || []).length > 0);
+  }
+
+  function toggleChecklistItemInMarkdown(md, targetIdx, checked) {
+    const lines = String(md || '').split('\n');
+    let seen = 0;
+    let fenceLen = 0;
+    for (let i = 0; i < lines.length; i += 1) {
+      const fm = lines[i].match(/^(`{3,})/);
+      if (fm) {
+        if (fenceLen === 0) fenceLen = fm[1].length;
+        else if (fm[1].length >= fenceLen && /^\s*$/.test(lines[i].slice(fm[1].length))) fenceLen = 0;
+        continue;
+      }
+      if (fenceLen > 0) continue;
+      const tm = lines[i].match(/^([ \t]*[-*]\s+\[)([ xX])(\]\s+.*)$/);
+      if (tm) {
+        if (seen === targetIdx) {
+          lines[i] = `${tm[1]}${checked ? 'x' : ' '}${tm[3]}`;
+          break;
+        }
+        seen += 1;
+      }
+    }
+    return lines.join('\n');
+  }
+
   function destroyOutlineScroll(paneEl) {
     if (paneEl && outlineScrollHandler) {
       paneEl.removeEventListener('scroll', outlineScrollHandler);
@@ -371,13 +428,19 @@
         updateDraftStats('');
         bar.appendChild(statsPill);
 
+        const lintPill = buildLintPill('');
+        bar.appendChild(lintPill);
+
         const ta = document.createElement('textarea');
         ta.className = 'docs-inline-editor';
         ta.setAttribute('translate', 'no');
         ta.placeholder = displayMessages.length > 0
           ? 'Start writing a new node, type / for commands, or paste an image...'
           : 'Start writing your first node, type / for commands...';
-        ta.addEventListener('input', () => updateDraftStats(ta.value));
+        ta.addEventListener('input', () => {
+          updateDraftStats(ta.value);
+          updateLintPill(lintPill, ta.value);
+        });
         card.appendChild(bar);
         card.appendChild(ta);
         attachSplitEditor(card, bar, ta, thread, null);
@@ -507,6 +570,9 @@
     updateDocStatsPill(activeMsg.text || '');
     bar.appendChild(statsPill);
 
+    const lintPill = buildLintPill(activeMsg.text || '');
+    bar.appendChild(lintPill);
+
     let liveTaRef = null;
     let updateOutline = () => {};
     if (hooks.onExportPdf && activeMsg.text) {
@@ -523,6 +589,21 @@
         hooks.onExportPdf(thread, { ...activeMsg, text: cleanMd });
       });
       bar.appendChild(pdfBtn);
+    }
+    if (hooks.onExportMarkdown && activeMsg.text) {
+      const mdBtn = document.createElement('button');
+      mdBtn.type = 'button';
+      mdBtn.className = 'docs-inline-pill docs-md-btn';
+      mdBtn.textContent = '⬇ .md';
+      mdBtn.title = 'Download this node as a .md file';
+      mdBtn.addEventListener('click', () => {
+        const md = liveTaRef ? liveTaRef.value : activeMsg.text || '';
+        const cleanMd = window.ThreadsMessageView && window.ThreadsMessageView.getRenderedNodeText
+          ? window.ThreadsMessageView.getRenderedNodeText(activeMsg, md)
+          : md;
+        hooks.onExportMarkdown(thread, { ...activeMsg, text: cleanMd });
+      });
+      bar.appendChild(mdBtn);
     }
     if (hooks.onCopyForAi && activeMsg.text) {
       const aiBtn = document.createElement('button');
@@ -562,6 +643,7 @@
       ta.placeholder = 'Write here, type / for commands, or paste an image...';
       ta.addEventListener('input', () => {
         updateDocStatsPill(ta.value);
+        updateLintPill(lintPill, ta.value);
         updateOutline(ta.value);
         if (!thread.verifiable) {
           const realMsg = thread.messages.find((x) => x.id === activeMsg.id);
@@ -647,7 +729,22 @@
         const textEl = document.createElement('div');
         textEl.className = 'message-text';
         textEl.setAttribute('translate', 'no');
-        window.ThreadsUI.renderMarkdown(textEl, displayText);
+        const renderOpts =
+          !thread.verifiable && canEdit
+            ? {
+                onToggleChecklist: async (taskIdx, checked) => {
+                  const realMsg = thread.messages.find((x) => x.id === activeMsg.id);
+                  if (!realMsg) return;
+                  realMsg.text = toggleChecklistItemInMarkdown(realMsg.text || '', taskIdx, checked);
+                  realMsg.editedAt = Date.now();
+                  thread.updatedAt = realMsg.editedAt;
+                  activeMsg.text = realMsg.text;
+                  await hooks.persistState();
+                  hooks.renderMessages(thread, { scrollToBottom: false });
+                },
+              }
+            : { checklistKey: `${thread.id}:${activeMsg.id}` };
+        window.ThreadsUI.renderMarkdown(textEl, displayText, renderOpts);
         if (window.ThreadsMessageView && window.ThreadsMessageView.enhanceInlineDrawings) {
           window.ThreadsMessageView.enhanceInlineDrawings(textEl, {
             attachments: Array.isArray(activeMsg.attachments) ? activeMsg.attachments : [],

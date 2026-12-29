@@ -585,6 +585,7 @@
     videoFileInput: document.getElementById('video-file-input'),
     importFileInput: document.getElementById('import-file-input'),
     importVthreadInput: document.getElementById('import-vthread-input'),
+    importMdNodesInput: document.getElementById('import-md-nodes-input'),
     toast: document.getElementById('toast'),
   };
 
@@ -1534,6 +1535,7 @@
           await sendMessageWithAttachments(replyText, []);
         },
         onShareNode: shareSingleNode,
+        onExportMarkdown: exportSingleNodeMarkdown,
         onExportPdf: (th, m) => exportMarkdownAsPdf({
           title: getThreadDisplayTitle(th),
           subtitle: m && m.createdAt ? new Date(m.createdAt).toLocaleString() : '',
@@ -2426,20 +2428,31 @@
   function exportActiveThreadMarkdown() {
     const thread = getActiveThread();
     if (!thread) return;
-    const lines = [`# ${thread.title}`, ''];
-    for (let msgIdx = 0; msgIdx < thread.messages.length; msgIdx += 1) {
-      const msg = thread.messages[msgIdx];
-      const stamp = new Date(msg.createdAt).toLocaleString();
-      lines.push(`**${stamp}**${msg.editedAt ? ' *(edited)*' : ''}`);
-      if (msg.text) lines.push(msg.text);
-      for (const a of msg.attachments || []) {
-        lines.push(`- [Attachment: ${a.name} (${formatBytes(a.size)})]`);
-      }
-      lines.push('');
+    if (!window.ThreadsZip || !window.ThreadsZip.buildThreadRawZip) {
+      showToast('ZIP module unavailable');
+      return;
     }
-    const slug = thread.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'thread';
-    downloadFile(`${slug}.md`, lines.join('\n'), 'text/markdown;charset=utf-8');
-    showToast('Exported as Markdown');
+    const res = window.ThreadsZip.buildThreadRawZip(thread, {
+      getNodeText: (msg, raw) =>
+        window.ThreadsMessageView && window.ThreadsMessageView.getRenderedNodeText
+          ? window.ThreadsMessageView.getRenderedNodeText(msg, raw)
+          : raw,
+    });
+    if (!res || res.count === 0) {
+      showToast('No text nodes to export');
+      return;
+    }
+    const blob = new Blob([res.bytes], { type: 'application/zip' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = res.filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const mediaNote = res.hasLocalMedia ? ' (local media: stays in Threads — use Save Webpage .html to bundle images)' : '';
+    showToast(`✓ Exported ${res.filename} (${res.count} .md file${res.count === 1 ? '' : 's'})${mediaNote}`, res.hasLocalMedia ? 4800 : 2800);
   }
 
   // ---------- Message Actions ----------
@@ -3228,6 +3241,162 @@
     } catch (err) {
       if (err && err.name === 'AbortError') return;
       showToast('Could not share node');
+    }
+  }
+
+  function exportSingleNodeMarkdown(thread, msg) {
+    const raw = (msg && msg.text) || '';
+    const md = window.ThreadsMessageView && window.ThreadsMessageView.getRenderedNodeText
+      ? window.ThreadsMessageView.getRenderedNodeText(msg, raw)
+      : String(raw);
+    const shortId = String((msg && msg.id) || '').slice(0, 6);
+    const fallback = shortId ? `node-${shortId}` : 'node';
+    const filename = window.ThreadsNodeLang && window.ThreadsNodeLang.deriveNodeFilename
+      ? window.ThreadsNodeLang.deriveNodeFilename(md, fallback)
+      : `${fallback}.md`;
+    downloadFile(filename, md, 'text/markdown;charset=utf-8');
+    if (/\(media:[^)]+\)/.test(md)) {
+      showToast(`✓ Saved ${filename} (local media: links stay in Threads — use Share .html to bundle images)`, 4800);
+    } else {
+      showToast(`✓ Saved ${filename}`);
+    }
+  }
+
+  function isMarkdownNodeFile(file) {
+    return Boolean(file && /\.(md|markdown)$/i.test(String(file.name || '')));
+  }
+
+  function isZipFile(file) {
+    return Boolean(file && /\.zip$/i.test(String(file.name || '')));
+  }
+
+  async function readEntryRecursively(entry, prefix = '') {
+    if (!entry) return [];
+    if (entry.isFile) {
+      const file = await new Promise((resolve) => entry.file(resolve, () => resolve(null)));
+      if (!file || !isMarkdownNodeFile(file)) return [];
+      try {
+        const text = String(await file.text()).replace(/^\uFEFF/, '');
+        return text.trim() ? [{ name: `${prefix}${entry.name}`, text }] : [];
+      } catch {
+        return [];
+      }
+    }
+    if (entry.isDirectory) {
+      const reader = entry.createReader();
+      const children = [];
+      while (true) {
+        const batch = await new Promise((resolve) => reader.readEntries(resolve, () => resolve([])));
+        if (!batch || batch.length === 0) break;
+        children.push(...batch);
+      }
+      const out = [];
+      for (const child of children) {
+        out.push(...await readEntryRecursively(child, `${prefix}${entry.name}/`));
+      }
+      return out;
+    }
+    return [];
+  }
+
+  async function importRawArchiveEntries(entries, { fallbackTitle = 'Imported Notes', fileName = '' } = {}) {
+    if (!window.ThreadsZip || !window.ThreadsZip.parseRawMarkdownArchive) {
+      showToast('ZIP/archive module unavailable');
+      return;
+    }
+    const parsed = window.ThreadsZip.parseRawMarkdownArchive(entries, fallbackTitle);
+    if (parsed.kind === 'empty') {
+      showToast('No readable .md files found in archive');
+      return;
+    }
+    if (parsed.kind === 'workspace') {
+      if (window.ThreadsClassroom && window.ThreadsClassroom.importWorkspaceBundle) {
+        const res = await window.ThreadsClassroom.importWorkspaceBundle(parsed.bundle, { openQr: false, mode: 'create' });
+        if (res && res.ok) {
+          showToast(`✓ Imported workspace "${parsed.bundle.title}" (${parsed.bundle.threads.length} threads)`);
+        } else {
+          showToast((res && res.error) || 'Could not import workspace archive');
+        }
+      }
+      return;
+    }
+    // Single-folder archive → import nodes into active writable thread (or create one)
+    let thread = getActiveThread();
+    if (!thread) {
+      await createThread(parsed.title || 'Imported Notes', '#2ea87e', false);
+      thread = getActiveThread();
+      if (!thread) return;
+    }
+    if ((thread.sync && thread.sync.readOnly) || (thread.isBroadcast && !thread.isOwner)) {
+      showToast('This thread is read-only — switch to a writable thread to import .md files');
+      return;
+    }
+    let count = 0;
+    for (const node of parsed.nodes) {
+      if (!node.text.trim()) continue;
+      await sendMessageWithAttachments(node.text, []);
+      count += 1;
+    }
+    if (count > 0) {
+      showToast(`✓ Imported ${count} node${count === 1 ? '' : 's'} from ${fileName || parsed.title}`);
+    }
+  }
+
+  async function importMarkdownFilesAsNodes(fileList) {
+    const allFiles = Array.from(fileList || []).filter(Boolean);
+    const zipFiles = allFiles.filter(isZipFile);
+    for (const zf of zipFiles) {
+      try {
+        if (!window.ThreadsZip) {
+          showToast('ZIP module unavailable');
+          break;
+        }
+        const entries = await window.ThreadsZip.parseZip(await zf.arrayBuffer());
+        await importRawArchiveEntries(entries, { fallbackTitle: zf.name, fileName: zf.name });
+      } catch (err) {
+        showToast((err && err.message) || `Could not read ${zf.name}`);
+      }
+    }
+    const mdFiles = allFiles.filter(isMarkdownNodeFile);
+    if (mdFiles.length === 0) return;
+    mdFiles.sort((a, b) =>
+      String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' })
+    );
+    let thread = getActiveThread();
+    if (!thread) {
+      const firstTitle = String(mdFiles[0].name || '')
+        .replace(/\.(node\.)?(md|markdown)$/i, '')
+        .replace(/[-_]+/g, ' ')
+        .trim() || 'Imported Notes';
+      await createThread(firstTitle, '#2ea87e', false);
+      thread = getActiveThread();
+      if (!thread) return;
+    }
+    if ((thread.sync && thread.sync.readOnly) || (thread.isBroadcast && !thread.isOwner)) {
+      showToast('This thread is read-only — switch to a writable thread to import .md files');
+      return;
+    }
+    let imported = 0;
+    let lastFileName = '';
+    for (const file of mdFiles) {
+      let raw = '';
+      try {
+        raw = await file.text();
+      } catch {
+        continue;
+      }
+      const text = String(raw || '').replace(/^\uFEFF/, '');
+      if (!text.trim()) continue;
+      await sendMessageWithAttachments(text, []);
+      imported += 1;
+      lastFileName = file.name || 'node.md';
+    }
+    if (imported === 0) {
+      showToast('No readable Markdown content found');
+    } else if (imported === 1) {
+      showToast(`✓ Imported ${lastFileName} as a node`);
+    } else {
+      showToast(`✓ Imported ${imported} .md files as nodes`);
     }
   }
 
@@ -5401,6 +5570,7 @@
       if (action === 'toggle-discover-channel') toggleDiscoverChannel(getActiveThread());
       if (action === 'move-thread-workspace') openMoveWorkspaceDialog(getActiveThread());
       if (action === 'save-template') openSaveTemplateModal();
+      if (action === 'import-md-nodes' && el.importMdNodesInput) el.importMdNodesInput.click();
       if (action === 'export-thread') exportActiveThreadMarkdown();
       if (action === 'export-html') handleEasyShareHtml();
       if (action === 'pass-thread') handlePassSignedThread();
@@ -5421,6 +5591,13 @@
       handleImportSignedThread(file);
       e.target.value = '';
     });
+
+    if (el.importMdNodesInput) {
+      el.importMdNodesInput.addEventListener('change', (e) => {
+        importMarkdownFilesAsNodes(e.target.files);
+        e.target.value = '';
+      });
+    }
 
     // Verifiable Chain Menu Items inside Thread More (⋮)
     el.chainStatusPill.addEventListener('click', () => {
@@ -5540,12 +5717,39 @@
       if (dragDepth === 0) el.dropOverlay.hidden = true;
     });
 
-    el.chatPane.addEventListener('drop', (e) => {
+    el.chatPane.addEventListener('drop', async (e) => {
       e.preventDefault();
       dragDepth = 0;
       el.dropOverlay.hidden = true;
-      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-        handleComposerFiles(e.dataTransfer.files);
+      const dt = e.dataTransfer;
+      if (!dt) return;
+      // Check for dropped directories (webkitGetAsEntry) first
+      const dirEntries = [];
+      if (dt.items && dt.items.length > 0) {
+        for (const item of Array.from(dt.items)) {
+          const entry = typeof item.webkitGetAsEntry === 'function' ? item.webkitGetAsEntry() : null;
+          if (entry && entry.isDirectory) dirEntries.push(entry);
+        }
+      }
+      if (dirEntries.length > 0) {
+        const collected = [];
+        for (const dir of dirEntries) {
+          collected.push(...await readEntryRecursively(dir, ''));
+        }
+        if (collected.length > 0) {
+          await importRawArchiveEntries(collected, {
+            fallbackTitle: dirEntries.length === 1 ? dirEntries[0].name : 'Imported Folder',
+            fileName: dirEntries.length === 1 ? dirEntries[0].name : 'dropped folders',
+          });
+        }
+        return;
+      }
+      if (dt.files && dt.files.length > 0) {
+        const droppedFiles = Array.from(dt.files);
+        const importableFiles = droppedFiles.filter((f) => isMarkdownNodeFile(f) || isZipFile(f));
+        const otherFiles = droppedFiles.filter((f) => !isMarkdownNodeFile(f) && !isZipFile(f));
+        if (importableFiles.length > 0) importMarkdownFilesAsNodes(importableFiles);
+        if (otherFiles.length > 0) handleComposerFiles(otherFiles);
       }
     });
 
@@ -5841,6 +6045,7 @@
           : optionText;
         await sendMessageWithAttachments(replyText, []);
       },
+      onExportMarkdown: exportSingleNodeMarkdown,
       onExportPdf: (th, m) => exportMarkdownAsPdf({
         title: getThreadDisplayTitle(th),
         subtitle: m && m.createdAt ? new Date(m.createdAt).toLocaleString() : '',
@@ -5994,16 +6199,33 @@
       }
       el.messageInput.focus();
     };
-    const insertFlashcardsBtn = document.getElementById('insert-flashcards-app-btn');
-    if (insertFlashcardsBtn && window.ThreadsMiniApps) {
-      insertFlashcardsBtn.addEventListener('click', () => {
-        insertMiniAppIntoComposer(window.ThreadsMiniApps.getFlashcardsAppMarkdown());
-      });
-    }
-    const insertWhiteboardBtn = document.getElementById('insert-whiteboard-app-btn');
-    if (insertWhiteboardBtn && window.ThreadsMiniApps) {
-      insertWhiteboardBtn.addEventListener('click', () => {
-        insertMiniAppIntoComposer(window.ThreadsMiniApps.getWhiteboardAppMarkdown());
+    const copyNodeLanguageForAi = async () => {
+      const siteUrl = `${window.location.origin}${window.location.pathname}`;
+      const prompt = window.ThreadsNodeLang && window.ThreadsNodeLang.buildNodeLanguagePrompt
+        ? window.ThreadsNodeLang.buildNodeLanguagePrompt('', siteUrl)
+        : '';
+      if (!prompt) return;
+      try {
+        await navigator.clipboard.writeText(prompt);
+        showToast('✓ Copied The Node Language spec for AI');
+      } catch {
+        window.prompt('Copy The Node Language prompt:', prompt);
+      }
+    };
+    const helpPopEl = document.getElementById('composer-help-pop');
+    if (helpPopEl && window.ThreadsMdEditor && window.ThreadsMdEditor.renderNodeLanguageHelp) {
+      window.ThreadsMdEditor.renderNodeLanguageHelp(helpPopEl, {
+        onInsertFlashcards: () => {
+          if (window.ThreadsMiniApps) {
+            insertMiniAppIntoComposer(window.ThreadsMiniApps.getFlashcardsAppMarkdown());
+          }
+        },
+        onInsertWhiteboard: () => {
+          if (window.ThreadsMiniApps) {
+            insertMiniAppIntoComposer(window.ThreadsMiniApps.getWhiteboardAppMarkdown());
+          }
+        },
+        onCopySpec: copyNodeLanguageForAi,
       });
     }
 
@@ -6412,6 +6634,33 @@
         syncPushThread,
         removeImportedThreads,
         exportWorkspaceBundle,
+        getThreadObjects: (threadIds) => {
+          const all = (state.threads || []).filter(Boolean);
+          return Array.isArray(threadIds) && threadIds.length > 0
+            ? all.filter((th) => threadIds.includes(th.id))
+            : all;
+        },
+        getActiveWorkspaceNotebookTabs: () => {
+          const ws = getActiveWorkspace ? getActiveWorkspace() : null;
+          const wsId = ws && ws.id ? ws.id : 'personal';
+          const nbKey = window.ThreadsDomain && window.ThreadsDomain.getWorkspaceNotebookKey
+            ? window.ThreadsDomain.getWorkspaceNotebookKey(wsId)
+            : `ws_nb:${wsId}`;
+          const rec = state.studyAnnotations && state.studyAnnotations[nbKey] && state.studyAnnotations[nbKey].__sheet__;
+          if (!rec || typeof rec !== 'object') return [];
+          const out = [];
+          if (typeof rec.sheet === 'string' && rec.sheet.trim()) {
+            out.push({ title: 'Cheatsheet', content: rec.sheet });
+          }
+          if (Array.isArray(rec.tabs)) {
+            for (const tab of rec.tabs) {
+              if (tab && typeof tab.content === 'string' && tab.content.trim()) {
+                out.push({ title: tab.title || 'Note', content: tab.content });
+              }
+            }
+          }
+          return out;
+        },
         exportActiveCourse: (threadId) => {
           const th = threadId
             ? (state.threads || []).find((x) => x && x.id === threadId)

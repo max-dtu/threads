@@ -1,4 +1,4 @@
-const CACHE_NAME = 'threads-pwa-v467';
+const CACHE_NAME = 'threads-pwa-v480';
 const PUSH_META_CACHE = 'threads-push-meta';
 const ASSETS = [
   './',
@@ -12,6 +12,10 @@ const ASSETS = [
   './core/locations.js',
   './web/i18n.js',
   './core/node-schema.js',
+  './node-lang/index.js',
+  './core/zip.js',
+  './node-lang/renderer.js',
+  './node-lang/styles.css',
   './core/domain.js',
   './core/workspace-domain.js',
   './core/course-schedule.js',
@@ -43,7 +47,7 @@ const ASSETS = [
   './web/workspace-controller.js',
   './web/sync-controller.js',
   './web/security-controller.js',
-  './web/sandbox-frame.html',
+  './node-lang/sandbox-frame.html',
   './web/app.js',
   './web/slash-menu.js',
   './web/discover-modal.js',
@@ -54,6 +58,10 @@ const ASSETS = [
   './web/study-layer.js',
   './web/schedule-controller.js',
   './llms.txt',
+  './node-lang.md',
+  './node-lang/SPEC.md',
+  './node-lang/playground.html',
+  './node-lang/playground.js',
   './workspace-schema.json',
   './course-schema.json',
   './web/directory.js',

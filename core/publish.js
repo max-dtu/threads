@@ -550,7 +550,33 @@ audio{width:100%;min-width:220px;height:36px}
 </html>`;
   }
 
+  let _nodeLangAssetsPromise = null;
+  async function loadNodeLangStandaloneAssets() {
+    if (_nodeLangAssetsPromise) return _nodeLangAssetsPromise;
+    _nodeLangAssetsPromise = (async () => {
+      let rendererJs = '';
+      let stylesCss = '';
+      try {
+        if (typeof fetch === 'function') {
+          const [rRes, cRes] = await Promise.all([
+            fetch('./node-lang/renderer.js', { cache: 'force-cache' }).catch(() => null),
+            fetch('./node-lang/styles.css', { cache: 'force-cache' }).catch(() => null),
+          ]);
+          if (rRes && rRes.ok) rendererJs = await rRes.text();
+          if (cRes && cRes.ok) stylesCss = await cRes.text();
+        }
+      } catch {
+        // Offline / non-HTTP fallback
+      }
+      return { rendererJs, stylesCss };
+    })();
+    return _nodeLangAssetsPromise;
+  }
+
   async function generateThreadHtml(bundle, options = {}) {
+    const { rendererJs, stylesCss } = options.nodeLangAssets || (await loadNodeLangStandaloneAssets());
+    const safeStyles = String(stylesCss || '').replace(/<\/style>/gi, '<\\/style>');
+    const safeRenderer = String(rendererJs || '').replace(/<\/script>/gi, '<\\/script>');
     const isEncrypted = Boolean(options.passphrase);
     const isSubscribers = Boolean(options.isSubscribers);
     const showBackLink = Boolean(options.showBackLink);
@@ -588,7 +614,7 @@ audio{width:100%;min-width:220px;height:36px}
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta name="robots" content="${isEncrypted ? 'noindex,nofollow' : 'index,follow'}" />
 <title>${escapeHtml(pageTitle)}</title>
-<style>${SHARED_VIEWER_CSS}</style>
+${safeStyles ? `<style>${safeStyles}</style>\n` : ''}<style>${SHARED_VIEWER_CSS}</style>
 </head>
 <body>
 <div id="lock-view" class="lock" ${isEncrypted ? '' : 'hidden'}>
@@ -651,7 +677,7 @@ ${(() => {
   }
   return parts.join('\n');
 })()}
-${window.ThreadsUI && window.ThreadsUI.renderMarkdown ? window.ThreadsUI.renderMarkdown.toString().replace(/<\/script>/gi, '<\\/script>') : 'function renderMarkdown(c,t){c.textContent=t;}'}
+${safeRenderer ? `${safeRenderer}\n` : ''}${window.ThreadsUI && window.ThreadsUI.renderMarkdown ? window.ThreadsUI.renderMarkdown.toString().replace(/<\/script>/gi, '<\\/script>') : 'function renderMarkdown(c,t){c.textContent=t;}'}
 ${window.ThreadsUI && window.ThreadsUI.exportLedgerCsv ? window.ThreadsUI.exportLedgerCsv.toString().replace(/<\/script>/gi, '<\\/script>') : 'function exportLedgerCsv(){}'}
 function b64ToBytes(b){const s=atob(b),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u;}
 async function decryptPayload(pass){
@@ -1437,10 +1463,205 @@ if(DATA.encrypted){
 
   async function generateOfflineHtml(thread, { passphrase }) {
     const bundle = await buildThreadBundle(thread);
+    const nodeLangAssets = await loadNodeLangStandaloneAssets();
     return generateThreadHtml(bundle, {
       passphrase: passphrase || null,
       showBackLink: false,
+      nodeLangAssets,
     });
+  }
+
+  async function generateWorkspaceOfflineHtml({ title = 'Threads Workspace', threads = [], notebookTabs = [] } = {}) {
+    const { rendererJs, stylesCss } = await loadNodeLangStandaloneAssets();
+    const safeStyles = String(stylesCss || '').replace(/<\/style>/gi, '<\\/style>');
+    const safeRenderer = String(rendererJs || '').replace(/<\/script>/gi, '<\\/script>');
+    const bundles = [];
+    for (const th of Array.isArray(threads) ? threads : []) {
+      if (!th) continue;
+      bundles.push(await buildThreadBundle(th));
+    }
+    const cleanNotebook = (Array.isArray(notebookTabs) ? notebookTabs : [])
+      .filter((t) => t && String(t.content !== undefined ? t.content : (t.md || '')).trim())
+      .map((t) => ({
+        title: String(t.title || t.label || 'Note').trim() || 'Note',
+        content: String(t.content !== undefined ? t.content : (t.md || '')),
+      }));
+    const payload = {
+      title: String(title || 'Threads Workspace').trim() || 'Threads Workspace',
+      threads: bundles,
+      notebook: cleanNotebook,
+      exportedAt: Date.now(),
+    };
+    const wsViewerCss = `
+      :root{--ws-bg:#0d131a;--ws-panel:#131b24;--ws-border:rgba(255,255,255,.1);--ws-fg:#eef3f8;--ws-muted:#98a8b8;--ws-accent:#2ea87e}
+      [data-theme="light"]{--ws-bg:#f6f8fa;--ws-panel:#fff;--ws-border:rgba(15,23,42,.12);--ws-fg:#0f172a;--ws-muted:#475569;--ws-accent:#059669}
+      *{box-sizing:border-box}
+      html,body{height:100%;margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--ws-bg);color:var(--ws-fg)}
+      .ws-shell{display:grid;grid-template-columns:280px minmax(0,1fr);height:100vh;overflow:hidden}
+      .ws-side{display:flex;flex-direction:column;background:var(--ws-panel);border-right:1px solid var(--ws-border);min-height:0}
+      .ws-side-head{padding:14px 16px;border-bottom:1px solid var(--ws-border);display:flex;flex-direction:column;gap:8px}
+      .ws-brand{font-weight:800;font-size:.98rem;line-height:1.25}
+      .ws-search{width:100%;padding:7px 10px;border-radius:8px;border:1px solid var(--ws-border);background:var(--ws-bg);color:var(--ws-fg);font:inherit;font-size:.82rem}
+      .ws-nav{flex:1;overflow-y:auto;padding:8px}
+      .ws-sec-label{font-size:.68rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ws-muted);padding:10px 8px 4px}
+      .ws-nav-btn{width:100%;text-align:left;border:none;background:transparent;color:var(--ws-fg);padding:8px 10px;border-radius:8px;cursor:pointer;font:inherit;font-size:.86rem;display:flex;align-items:center;justify-content:space-between;gap:8px}
+      .ws-nav-btn:hover{background:rgba(128,128,128,.12)}
+      .ws-nav-btn.is-active{background:rgba(46,168,126,.16);color:var(--ws-accent);font-weight:700}
+      .ws-nav-count{font-size:.7rem;color:var(--ws-muted);flex-shrink:0}
+      .ws-main{display:flex;flex-direction:column;min-width:0;min-height:0}
+      .ws-top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 18px;border-bottom:1px solid var(--ws-border);background:var(--ws-panel)}
+      .ws-top-left{display:flex;align-items:center;gap:10px;min-width:0}
+      .ws-top-title{font-weight:700;font-size:.96rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .ws-btn{border:1px solid var(--ws-border);background:transparent;color:var(--ws-fg);border-radius:8px;padding:5px 10px;font:inherit;font-size:.78rem;font-weight:600;cursor:pointer}
+      .ws-btn:hover{border-color:var(--ws-accent)}
+      .ws-menu-btn{display:none}
+      .ws-content{flex:1;overflow-y:auto;padding:24px 28px 80px}
+      .ws-inner{max-width:820px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+      .ws-node{background:var(--ws-panel);border:1px solid var(--ws-border);border-radius:14px;padding:18px 20px}
+      .ws-node-meta{font-size:.72rem;color:var(--ws-muted);margin-bottom:8px}
+      .ws-empty{color:var(--ws-muted);font-size:.9rem;padding:24px 0;text-align:center}
+      .ws-foot{margin-top:24px;font-size:.74rem;color:var(--ws-muted);text-align:center}
+      @media(max-width:820px){
+        .ws-shell{grid-template-columns:1fr}
+        .ws-side{position:fixed;inset:0 auto 0 0;width:270px;z-index:40;transform:translateX(-100%);transition:transform .2s ease}
+        .ws-shell.is-nav-open .ws-side{transform:translateX(0)}
+        .ws-menu-btn{display:inline-flex}
+        .ws-content{padding:16px 14px 64px}
+      }
+      @media print{
+        .ws-side,.ws-top,.ws-foot{display:none!important}
+        .ws-shell{display:block;height:auto;overflow:visible}
+        .ws-content{overflow:visible;padding:0}
+        .ws-node{border:none;padding:0 0 16px;page-break-inside:avoid}
+      }
+    `;
+    return `<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>${escapeHtml(payload.title)} — Offline Course Viewer</title>
+${safeStyles ? `<style>${safeStyles}</style>\n` : ''}<style>${wsViewerCss}</style>
+</head>
+<body>
+<div id="ws-shell" class="ws-shell">
+  <aside class="ws-side" aria-label="Workspace navigation">
+    <div class="ws-side-head">
+      <div class="ws-brand">${escapeHtml(payload.title)}</div>
+      <input id="ws-search" class="ws-search" type="search" placeholder="Filter threads..." aria-label="Filter threads" />
+    </div>
+    <nav id="ws-nav" class="ws-nav"></nav>
+  </aside>
+  <main class="ws-main">
+    <header class="ws-top">
+      <div class="ws-top-left">
+        <button id="ws-menu-btn" class="ws-btn ws-menu-btn" type="button" aria-label="Toggle menu">☰</button>
+        <div id="ws-top-title" class="ws-top-title">${escapeHtml(payload.title)}</div>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center">
+        <button id="ws-theme-btn" class="ws-btn" type="button" title="Toggle theme">🌓</button>
+        <button class="ws-btn" type="button" onclick="window.print()">Print / PDF</button>
+      </div>
+    </header>
+    <section class="ws-content">
+      <div id="ws-inner" class="ws-inner"></div>
+      <footer class="ws-foot">Offline standalone export · Made with Threads &amp; The Node Language</footer>
+    </section>
+  </main>
+</div>
+<script>
+const WS_DATA = ${safeEmbedJson(payload)};
+${safeRenderer}
+(function(){
+  const shell=document.getElementById('ws-shell');
+  const nav=document.getElementById('ws-nav');
+  const search=document.getElementById('ws-search');
+  const topTitle=document.getElementById('ws-top-title');
+  const inner=document.getElementById('ws-inner');
+  const themeBtn=document.getElementById('ws-theme-btn');
+  const menuBtn=document.getElementById('ws-menu-btn');
+  let active={kind:WS_DATA.threads.length?'thread':'notebook',idx:0};
+  function b64ToBytes(b){const s=atob(b),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u;}
+  function renderMd(el,text){
+    if(window.ThreadsNodeLangRenderer&&window.ThreadsNodeLangRenderer.render){
+      window.ThreadsNodeLangRenderer.render(el,String(text||''));
+    }else{
+      el.textContent=String(text||'');
+    }
+  }
+  function drawNav(){
+    const q=(search.value||'').trim().toLowerCase();
+    nav.replaceChildren();
+    const ths=WS_DATA.threads||[];
+    if(ths.length){
+      const lbl=document.createElement('div');lbl.className='ws-sec-label';lbl.textContent='Threads';nav.appendChild(lbl);
+      ths.forEach((th,idx)=>{
+        const t=String(th.title||'Untitled');
+        if(q&&!t.toLowerCase().includes(q))return;
+        const btn=document.createElement('button');btn.type='button';
+        btn.className='ws-nav-btn'+(active.kind==='thread'&&active.idx===idx?' is-active':'');
+        const sp=document.createElement('span');sp.textContent=t;
+        const ct=document.createElement('span');ct.className='ws-nav-count';ct.textContent=String((th.messages||[]).length);
+        btn.append(sp,ct);
+        btn.onclick=()=>{active={kind:'thread',idx};shell.classList.remove('is-nav-open');drawNav();drawMain();};
+        nav.appendChild(btn);
+      });
+    }
+    const nbs=WS_DATA.notebook||[];
+    if(nbs.length){
+      const lbl=document.createElement('div');lbl.className='ws-sec-label';lbl.textContent='My Notebook';nav.appendChild(lbl);
+      nbs.forEach((tab,idx)=>{
+        const t=String(tab.title||'Note');
+        if(q&&!t.toLowerCase().includes(q))return;
+        const btn=document.createElement('button');btn.type='button';
+        btn.className='ws-nav-btn'+(active.kind==='notebook'&&active.idx===idx?' is-active':'');
+        const sp=document.createElement('span');sp.textContent=t;
+        btn.append(sp);
+        btn.onclick=()=>{active={kind:'notebook',idx};shell.classList.remove('is-nav-open');drawNav();drawMain();};
+        nav.appendChild(btn);
+      });
+    }
+  }
+  function drawMain(){
+    inner.replaceChildren();
+    if(active.kind==='notebook'){
+      const tab=WS_DATA.notebook[active.idx];
+      if(!tab){const e=document.createElement('div');e.className='ws-empty';e.textContent='No notebook tab selected.';inner.appendChild(e);return;}
+      topTitle.textContent='Notebook — '+tab.title;
+      window.__threadsResolveMedia=()=>'';
+      const card=document.createElement('article');card.className='ws-node message-text';
+      renderMd(card,tab.content);
+      inner.appendChild(card);
+      return;
+    }
+    const th=WS_DATA.threads[active.idx];
+    if(!th){const e=document.createElement('div');e.className='ws-empty';e.textContent='No threads available.';inner.appendChild(e);return;}
+    topTitle.textContent=th.title||'Untitled';
+    window.__threadsResolveMedia=(id)=>{const m=th.media&&th.media[id];return m?'data:'+m.mime+';base64,'+m.base64:'';};
+    window.__threadsResolveMediaBlob=(id)=>{const m=th.media&&th.media[id];if(!m)return null;return new Blob([b64ToBytes(m.base64)],{type:m.mime||'application/octet-stream'});};
+    const msgs=(th.messages||[]).filter(m=>m&&m.kind!=='revision'&&String(m.text||'').trim());
+    if(!msgs.length){const e=document.createElement('div');e.className='ws-empty';e.textContent='This thread has no text nodes.';inner.appendChild(e);return;}
+    msgs.forEach((m)=>{
+      const card=document.createElement('article');card.className='ws-node';
+      if(m.createdAt){const meta=document.createElement('div');meta.className='ws-node-meta';meta.textContent=new Date(m.createdAt).toLocaleString();card.appendChild(meta);}
+      const body=document.createElement('div');body.className='message-text';
+      renderMd(body,m.text);
+      card.appendChild(body);
+      inner.appendChild(card);
+    });
+  }
+  search.addEventListener('input',drawNav);
+  themeBtn.addEventListener('click',()=>{
+    const next=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';
+    document.documentElement.setAttribute('data-theme',next);
+  });
+  menuBtn.addEventListener('click',()=>shell.classList.toggle('is-nav-open'));
+  drawNav();
+  drawMain();
+})();
+</script>
+</body>
+</html>`;
   }
 
   function generateCertificateHtml(thread, verification) {
@@ -1560,6 +1781,7 @@ if(DATA.encrypted){
     publishThread,
     unpublishThread,
     generateOfflineHtml,
+    generateWorkspaceOfflineHtml,
     generateCertificateHtml,
     pushRequestsJson,
   };

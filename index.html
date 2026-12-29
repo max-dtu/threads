@@ -35,7 +35,7 @@
     title="Threads Workspace JSON Schema" />
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=threads" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="web/styles.css?v=467" />
+  <link rel="stylesheet" href="web/styles.css?v=480" />
 </head>
 
 <body>
@@ -612,6 +612,15 @@
                   </svg>
                   Save as Template
                 </button>
+                <button type="button" class="dropdown-item" data-action="import-md-nodes" role="menuitem">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="17 8 12 3 7 8"></polyline>
+                    <line x1="12" y1="3" x2="12" y2="15"></line>
+                  </svg>
+                  Import .md / .zip as Node(s)
+                </button>
                 <button type="button" class="dropdown-item" data-action="export-thread" role="menuitem">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                     stroke-linecap="round" stroke-linejoin="round">
@@ -620,7 +629,7 @@
                     <line x1="16" y1="13" x2="8" y2="13"></line>
                     <line x1="16" y1="17" x2="8" y2="17"></line>
                   </svg>
-                  Export as Markdown
+                  Export Raw (.zip of .md)
                 </button>
                 <button type="button" class="dropdown-item" data-action="export-html" role="menuitem">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -965,51 +974,7 @@
                         <line x1="12" y1="17" x2="12.01" y2="17"></line>
                       </svg>
                     </button>
-                    <div id="composer-help-pop" class="composer-templates-menu composer-help-pop" popover>
-                      <strong class="help-title">Formatting</strong>
-                      <div class="help-row"><code># Heading</code><span>Heading (## smaller)</span></div>
-                      <div class="help-row"><code>**bold** *italic*</code><span>Bold, italic</span></div>
-                      <div class="help-row"><code>~~text~~</code><span>Strikethrough</span></div>
-                      <div class="help-row"><code>- item</code><span>Bullet list (1. numbered)</span></div>
-                      <div class="help-row"><code>- [ ] task</code><span>Checklist</span></div>
-                      <div class="help-row"><code>&gt; quote</code><span>Quote</span></div>
-                      <div class="help-row"><code>---</code><span>Divider / next slide</span></div>
-                      <div class="help-row"><code>`code`</code><span>Code (``` for blocks)</span></div>
-                      <div class="help-row"><code>| A | B |</code><span>Table</span></div>
-                      <div class="help-row"><code>$x^2$</code><span>Math ($$ ... $$ on its own line)</span></div>
-                      <div class="help-row"><code>```mermaid</code><span>Diagram</span></div>
-                      <div class="help-row"><code>![image.png|1386x1090 (1.27:1)]()</code><span>Resize: change first
-                          number only (keeps ratio)</span></div>
-                      <div class="help-row"><code>[[Thread name]]</code><span>Link to another thread</span></div>
-                      <div class="help-row"><code>#tag</code><span>Tag (click to filter)</span></div>
-                      <strong class="help-title">Embeds &amp; Mini-Apps</strong>
-                      <div class="help-row"><code>[embed:Title](https://...)</code><span>Quick website embed</span>
-                      </div>
-                      <pre class="help-example">```embed
-url: https://example.com
-title: My Web App
-height: 400
-```</pre>
-                      <pre class="help-example">```app
-&lt;!-- title: Counter --&gt;
-&lt;!-- height: 220 --&gt;
-&lt;button id="b"&gt;0&lt;/button&gt;
-&lt;script&gt;b.onclick=()=>b.textContent++&lt;/script&gt;
-```</pre>
-                      <div class="help-insert-row">
-                        <button id="insert-flashcards-app-btn" class="btn btn-ghost small-btn" type="button">+
-                          Flashcards App</button>
-                        <button id="insert-whiteboard-app-btn" class="btn btn-ghost small-btn" type="button">+
-                          Whiteboard App</button>
-                      </div>
-                      <strong class="help-title">For published pages</strong>
-                      <div class="help-row"><code>Summary:</code><span>Shown in Summary view</span></div>
-                      <div class="help-row"><code>Slide:</code><span>Teacher slide (hidden in Book)</span></div>
-                      <div class="help-row"><code>Quiz:</code><span>Question, then - [ ] / - [x] answers</span></div>
-                      <strong class="help-title">Shortcuts</strong>
-                      <div class="help-row"><code>Ctrl/⌘ + Enter</code><span>Send</span></div>
-                      <div class="help-row"><code>Esc</code><span>Cancel edit / collapse editor</span></div>
-                    </div>
+                    <div id="composer-help-pop" class="composer-templates-menu composer-help-pop" popover></div>
                   </div>
                   <div class="composer-actions-right" style="display:flex;align-items:center;gap:6px">
                     <button id="cancel-edit-btn" class="composer-tool-btn" type="button" hidden
@@ -2197,6 +2162,7 @@ height: 400
   <input id="video-file-input" type="file" accept="video/*" capture="environment" hidden />
   <input id="import-file-input" type="file" accept="application/json,.json" hidden />
   <input id="import-vthread-input" type="file" accept="application/json,.json,.vthread.json" hidden />
+  <input id="import-md-nodes-input" type="file" accept=".md,.markdown,.zip,text/markdown,application/zip" multiple hidden />
 
   <div id="poll-projector-modal" class="poll-projector-modal" role="dialog" aria-modal="true"
     aria-labelledby="projector-title" hidden>
@@ -2323,6 +2289,19 @@ height: 400
               Prompt</button>
           </div>
         </div>
+        <div class="ai-course-step">
+          <div class="ai-course-step-head">
+            <span class="ai-course-step-title">Write a single node with any AI (The Node Language)</span>
+            <a class="ai-course-llms-link" href="node-lang.md" target="_blank" rel="noopener noreferrer">node-lang.md
+              ↗</a>
+          </div>
+          <div class="ai-course-prompt-row">
+            <input id="ai-node-lang-topic" class="input" type="text" maxlength="140"
+              placeholder="e.g. Lecture 3: Regularization with TeX, cloze, quiz &amp; slider app" />
+            <button id="ai-node-lang-copy-btn" class="btn btn-ghost small-btn" type="button">📋 Copy Node
+              Prompt</button>
+          </div>
+        </div>
       </div>
       <div class="modal-actions">
         <button id="ai-prompts-open-import-btn" class="btn btn-ghost" type="button">Import Workspace →</button>
@@ -2353,17 +2332,16 @@ height: 400
           <p id="import-ws-target-hint" class="modal-desc" style="margin:0"></p>
           <div class="ai-course-step">
             <div class="ai-course-step-head">
-              <span class="ai-course-step-title">Paste or upload <code>threads-workspace-v1</code> (or
-                <code>threads-course-v1</code>) JSON</span>
+              <span class="ai-course-step-title">Paste or upload <code>threads-workspace-v1</code> JSON or a
+                Raw <code>.zip</code> folder of <code>.md</code> files</span>
               <div class="ai-course-toolbar">
-                <button id="ai-course-file-btn" class="btn btn-ghost small-btn" type="button">Upload .json</button>
-                <input id="ai-course-file-input" type="file" accept=".json,application/json" hidden />
+                <button id="ai-course-file-btn" class="btn btn-ghost small-btn" type="button">Upload .json / .zip</button>
+                <input id="ai-course-file-input" type="file" accept=".json,.zip,application/json,application/zip" hidden />
               </div>
             </div>
             <textarea id="ai-course-json-input" class="ai-course-json-input" spellcheck="false"
               placeholder="Paste threads-workspace-v1 or threads-course-v1 JSON here..."></textarea>
-            <p id="ai-course-status" class="ai-course-status">Paste or upload a threads-workspace-v1 (or
-              threads-course-v1) JSON file.</p>
+            <p id="ai-course-status" class="ai-course-status">Paste JSON or upload a .threads.json / Raw .zip file.</p>
             <div id="ai-course-lint-list" class="ai-course-lint-list" hidden></div>
             <label class="ai-course-merge-row">
               <input id="ai-course-merge-cb" type="checkbox" />
@@ -2374,8 +2352,9 @@ height: 400
 
         <!-- Tab 2: Export -->
         <div id="manage-ws-panel-export" class="manage-ws-panel" role="tabpanel" hidden>
-          <p class="modal-desc">Download selected threads as one portable <code>.threads.json</code> bundle. Includes
-            starter <strong>My Notebook</strong> tabs and anonymized poll tallies; excludes private keys and DMs.</p>
+          <p class="modal-desc">Export selected threads as <strong>Raw (.zip of .md folders)</strong>, a standalone
+            <strong>Offline HTML</strong> viewer (no app needed), or a lossless <code>.threads.json</code> bundle
+            for Threads (includes starter <strong>My Notebook</strong> tabs; excludes private keys and DMs).</p>
           <label class="field-label" for="export-ws-title">Workspace title</label>
           <input id="export-ws-title" class="text-input" type="text" maxlength="80"
             placeholder="e.g. Machine Learning 101" autocomplete="off" />
@@ -2417,6 +2396,8 @@ height: 400
         <button id="ai-course-undo-btn" class="btn btn-ghost" type="button" hidden>↩ Undo last import</button>
         <button id="manage-ws-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
         <button id="ai-course-import-btn" class="btn btn-primary" type="button">Import Workspace</button>
+        <button id="export-ws-zip-btn" class="btn btn-ghost" type="button" hidden>📦 Raw (.zip)</button>
+        <button id="export-ws-html-btn" class="btn btn-ghost" type="button" hidden>🌐 Offline HTML</button>
         <button id="export-ws-submit-btn" class="btn btn-primary" type="button" hidden>Download .threads.json</button>
         <button id="share-ws-submit-btn" class="btn btn-primary" type="button" hidden>Generate Link &amp; QR</button>
       </div>
@@ -2468,48 +2449,51 @@ height: 400
   <!-- Subtle toast notification -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="core/config.js?v=467"></script>
-  <script src="web/ui.js?v=467"></script>
-  <script src="web/i18n.js?v=467"></script>
-  <script src="core/node-schema.js?v=467"></script>
-  <script src="core/domain.js?v=467"></script>
-  <script src="core/workspace-domain.js?v=467"></script>
-  <script src="core/course-schedule.js?v=467"></script>
-  <script src="core/mini-apps.js?v=467"></script>
-  <script src="core/crypto.js?v=467"></script>
-  <script src="web/storage.js?v=467"></script>
-  <script src="core/chain.js?v=467"></script>
-  <script src="core/sync.js?v=467"></script>
-  <script src="core/publish.js?v=467"></script>
-  <script src="web/call.js?v=467"></script>
-  <script src="web/push.js?v=467"></script>
-  <script src="core/qr.js?v=467"></script>
-  <script src="web/qr-card.js?v=467"></script>
-  <script src="web/redact.js?v=467"></script>
-  <script src="web/drawing-modal.js?v=467"></script>
-  <script src="web/backup.js?v=467"></script>
-  <script src="web/fund.js?v=467"></script>
-  <script src="web/message-view.js?v=467"></script>
-  <script src="web/chain-view.js?v=467"></script>
-  <script src="web/pwa-banners.js?v=467"></script>
-  <script src="web/support-controller.js?v=467"></script>
-  <script src="web/media-controller.js?v=467"></script>
-  <script src="web/md-editor.js?v=467"></script>
-  <script src="web/split-editor.js?v=467"></script>
-  <script src="web/publish-controller.js?v=467"></script>
-  <script src="core/engine.js?v=467"></script>
-  <script src="web/slash-menu.js?v=467"></script>
-  <script src="web/discover-modal.js?v=467"></script>
-  <script src="web/ephemeral-controller.js?v=467"></script>
-  <script src="web/broadcast-controller.js?v=467"></script>
-  <script src="web/classroom-controller.js?v=467"></script>
-  <script src="ai/agent-api.js?v=467"></script>
-  <script src="web/study-layer.js?v=467"></script>
-  <script src="web/schedule-controller.js?v=467"></script>
-  <script src="web/workspace-controller.js?v=467"></script>
-  <script src="web/sync-controller.js?v=467"></script>
-  <script src="web/security-controller.js?v=467"></script>
-  <script src="web/app.js?v=467"></script>
+  <script src="core/config.js?v=480"></script>
+  <script src="node-lang/renderer.js?v=480"></script>
+  <script src="web/ui.js?v=480"></script>
+  <script src="web/i18n.js?v=480"></script>
+  <script src="core/node-schema.js?v=480"></script>
+  <script src="node-lang/index.js?v=480"></script>
+  <script src="core/zip.js?v=480"></script>
+  <script src="core/domain.js?v=480"></script>
+  <script src="core/workspace-domain.js?v=480"></script>
+  <script src="core/course-schedule.js?v=480"></script>
+  <script src="core/mini-apps.js?v=480"></script>
+  <script src="core/crypto.js?v=480"></script>
+  <script src="web/storage.js?v=480"></script>
+  <script src="core/chain.js?v=480"></script>
+  <script src="core/sync.js?v=480"></script>
+  <script src="core/publish.js?v=480"></script>
+  <script src="web/call.js?v=480"></script>
+  <script src="web/push.js?v=480"></script>
+  <script src="core/qr.js?v=480"></script>
+  <script src="web/qr-card.js?v=480"></script>
+  <script src="web/redact.js?v=480"></script>
+  <script src="web/drawing-modal.js?v=480"></script>
+  <script src="web/backup.js?v=480"></script>
+  <script src="web/fund.js?v=480"></script>
+  <script src="web/message-view.js?v=480"></script>
+  <script src="web/chain-view.js?v=480"></script>
+  <script src="web/pwa-banners.js?v=480"></script>
+  <script src="web/support-controller.js?v=480"></script>
+  <script src="web/media-controller.js?v=480"></script>
+  <script src="web/md-editor.js?v=480"></script>
+  <script src="web/split-editor.js?v=480"></script>
+  <script src="web/publish-controller.js?v=480"></script>
+  <script src="core/engine.js?v=480"></script>
+  <script src="web/slash-menu.js?v=480"></script>
+  <script src="web/discover-modal.js?v=480"></script>
+  <script src="web/ephemeral-controller.js?v=480"></script>
+  <script src="web/broadcast-controller.js?v=480"></script>
+  <script src="web/classroom-controller.js?v=480"></script>
+  <script src="ai/agent-api.js?v=480"></script>
+  <script src="web/study-layer.js?v=480"></script>
+  <script src="web/schedule-controller.js?v=480"></script>
+  <script src="web/workspace-controller.js?v=480"></script>
+  <script src="web/sync-controller.js?v=480"></script>
+  <script src="web/security-controller.js?v=480"></script>
+  <script src="web/app.js?v=480"></script>
 </body>
 
 </html>

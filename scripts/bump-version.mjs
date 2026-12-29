@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(SCRIPT_DIR, '..');
-const HTML_FILES = ['index.html', 'directory.html', 'intros.html'];
+const HTML_FILES = ['index.html', 'directory.html', 'intros.html', 'node-lang/playground.html'];
 const SW_PATH = path.join(ROOT_DIR, 'sw.js');
 
 function readSwInfo() {
@@ -74,7 +74,7 @@ export function checkVersions() {
     const html = fs.readFileSync(abs, 'utf8');
     const refs = findLocalAssetRefs(html);
     for (const ref of refs) {
-      const diskPath = path.join(ROOT_DIR, ref.relPath);
+      const diskPath = path.resolve(path.dirname(abs), ref.relPath);
       if (!fs.existsSync(diskPath)) {
         errors.push(`${htmlFile}: missing file on disk "${ref.relPath}"`);
       }

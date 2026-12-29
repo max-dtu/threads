@@ -16,6 +16,10 @@ const JS_FILES = [
   'core/locations.js',
   'web/i18n.js',
   'core/node-schema.js',
+  'node-lang/index.js',
+  'core/zip.js',
+  'node-lang/renderer.js',
+  'node-lang/playground.js',
   'core/domain.js',
   'core/workspace-domain.js',
   'core/course-schedule.js',
@@ -240,6 +244,8 @@ try {
     createElementNS: (_, t) => mkNode(t),
     createTextNode: (s) => mkNode('#text', String(s)),
   };
+  const rendererFn = new Function('window', 'document', fs.readFileSync('node-lang/renderer.js', 'utf8'));
+  rendererFn(fakeWin, fakeDoc);
   const fn = new Function('window', 'document', fs.readFileSync('web/ui.js', 'utf8'));
   fn(fakeWin, fakeDoc);
   const { renderMarkdown } = fakeWin.ThreadsUI;
@@ -387,10 +393,13 @@ try {
 
   // Callout cards (> [!TIP]) & collapsible details (:::details Hint ... :::)
   const calloutHost = mkNode('div');
-  renderMarkdown(calloutHost, '> [!TIP] Key Idea\n> Read the **summary** first.\n\n:::details Show Hint\nCheck derivative = 0.\n:::\n\n:::details XSS\n<script>alert(1)</script>\n:::');
+  renderMarkdown(calloutHost, '> [!TIP] Key Idea\n> Read the **summary** first.\n> - Step A\n> - Step B\n\n:::details Show Hint\nCheck derivative = 0.\n:::\n\n:::details XSS\n<script>alert(1)</script>\n:::');
   const coNodes = walkNodes(calloutHost);
   if (!coNodes.some((n) => String(n.className || '').includes('md-callout is-tip'))) {
     throw new Error('Callout > [!TIP] did not render .md-callout.is-tip');
+  }
+  if (!coNodes.some((n) => n.tag === 'ul') || !calloutHost.toString().includes('<li>Step A</li>')) {
+    throw new Error('Rich callout body did not render nested list');
   }
   if (!coNodes.some((n) => n.tag === 'details' && String(n.className || '').includes('md-details'))) {
     throw new Error(':::details did not render <details class="md-details">');
@@ -399,7 +408,257 @@ try {
     throw new Error('XSS <script> tag escaped inside :::details');
   }
 
-  ok('ThreadsUI.renderMarkdown (MD, TeX MathML, Quiz, Callouts, Details, Embeds, Mini-Apps, Inline Media, Code Cells, XSS) OK');
+  // v1.1 Upgrades: nested lists, clickable checklists, ==highlight==, table alignment,
+  // Quiz Explain + multi-select, expanded TeX, 4-backtick fence, Python highlighting + Copy
+  const v11Host = mkNode('div');
+  const v11Sample = [
+    'Use ==key idea== with $$\\boxed{\\underset{x}{\\min} \\|x\\|_2 + \\underbrace{a+b}_{sum}}$$',
+    '',
+    '| Name | Count | Grade |',
+    '| :--- | :---: | ---: |',
+    '| Alice | 3 | A |',
+    '',
+    '- Parent',
+    '  - Child item',
+    '- [ ] Lab step 1',
+    '',
+    'Quiz: Which are even?',
+    '- [x] 2',
+    '- [ ] 3',
+    '- [x] 4',
+    'Explain: Divisible by 2.',
+    '',
+    '````markdown',
+    '```js',
+    'console.log("nested");',
+    '```',
+    ':::details Inside fence',
+    'Not a real drawer',
+    ':::',
+    '````',
+    '',
+    '```py',
+    '# py comment',
+    'def fit(x):',
+    '    return True',
+    '```',
+  ].join('\n');
+  let toggledTask = null;
+  renderMarkdown(v11Host, v11Sample, { onToggleChecklist: (idx, checked) => { toggledTask = { idx, checked }; } });
+  const v11Nodes = walkNodes(v11Host);
+  if (!v11Nodes.some((n) => n.tag === 'mark' && n.className === 'md-inline-hl' && n.toString().includes('key idea'))) {
+    throw new Error('Inline ==highlight== failed');
+  }
+  const v11Html = v11Host.toString();
+  if (!v11Html.includes('<munder>') || !v11Html.includes('‖')) {
+    throw new Error('Expanded TeX (\\underset, \\underbrace, \\|) failed');
+  }
+  if (!v11Nodes.some((n) => n.tag === 'mrow' && n.attrs.class === 'tex-boxed')) {
+    throw new Error('TeX \\boxed failed');
+  }
+  const ths = v11Nodes.filter((n) => n.tag === 'th');
+  if (ths.length !== 3 || ths[1].style.textAlign !== 'center' || ths[2].style.textAlign !== 'right') {
+    throw new Error('Table alignment failed');
+  }
+  const nestedUl = v11Nodes.find((n) => n.tag === 'li' && n.children.some((c) => c.tag === 'ul'));
+  if (!nestedUl) throw new Error('Nested list did not render <ul> inside <li>');
+  const taskCb = v11Nodes.find((n) => n.tag === 'input' && n.type === 'checkbox');
+  if (!taskCb || taskCb.disabled) throw new Error('Checklist checkbox must be enabled/clickable');
+  taskCb.checked = true;
+  taskCb.listeners.change({ stopPropagation() {} });
+  if (!toggledTask || toggledTask.idx !== 0 || toggledTask.checked !== true) {
+    throw new Error(`Checklist toggle callback failed: ${JSON.stringify(toggledTask)}`);
+  }
+  const multiQuiz = v11Nodes.find((n) => n.className === 'md-quiz');
+  if (!multiQuiz) throw new Error('Multi-select quiz missing');
+  const multiCheckBtn = walkNodes(multiQuiz).find((n) => n.className === 'md-quiz-check-btn');
+  const multiExplain = walkNodes(multiQuiz).find((n) => n.className === 'md-quiz-explain');
+  if (!multiCheckBtn || !multiExplain || !multiExplain.hidden) throw new Error('Multi-select quiz check button or hidden Explain missing');
+  const multiOpts = walkNodes(multiQuiz).filter((n) => n.tag === 'button' && String(n.className || '').includes('md-quiz-opt'));
+  multiOpts[0].listeners.click();
+  multiOpts[2].listeners.click();
+  multiCheckBtn.listeners.click();
+  if (multiExplain.hidden || !multiOpts[0].classList.contains('is-correct')) {
+    throw new Error('Multi-select quiz grading or Explain reveal failed');
+  }
+  if (v11Nodes.some((n) => n.tag === 'details')) {
+    throw new Error('4-backtick outer fence leaked inner :::details');
+  }
+  const pyBlock = v11Nodes.find((n) => String(n.className || '').includes('md-code-block') && n.toString().includes('PY'));
+  if (!pyBlock) throw new Error('Static fenced code block wrapper (.md-code-block) missing');
+  if (!walkNodes(pyBlock).some((n) => n.className === 'tok-keyword' && n.toString().includes('def'))) {
+    throw new Error('Python syntax highlighting missing');
+  }
+  if (!walkNodes(pyBlock).some((n) => String(n.className || '').includes('md-code-copy-btn'))) {
+    throw new Error('Static code block Copy button missing');
+  }
+
+  // v1.2 Standalone renderer (no web/ui.js, no ThreadsDomain), footnotes & HTML highlighting
+  const saWin = {};
+  new Function('window', 'document', fs.readFileSync('node-lang/renderer.js', 'utf8'))(saWin, fakeDoc);
+  const saHost = mkNode('div');
+  saWin.ThreadsNodeLangRenderer.render(
+    saHost,
+    'See note[^1].\n\n```html\n<!-- hi -->\n<button id="b" onclick="alert(1)">Go</button>\n```\n\n```app\n<!-- title: Solo Widget -->\n<!-- height: 240 -->\n<p>ok</p>\n```\n\n[^1]: Standalone footnote text.'
+  );
+  const saNodes = walkNodes(saHost);
+  if (!saNodes.some((n) => n.tag === 'sup' && n.className === 'md-fn-ref')) {
+    throw new Error('Footnote reference <sup> missing');
+  }
+  if (!saNodes.some((n) => n.tag === 'section' && n.className === 'md-footnotes') || !saHost.toString().includes('Standalone footnote text.')) {
+    throw new Error('Footnotes bottom section missing');
+  }
+  if (saNodes.some((n) => n.tag === 'script' || n.tag === 'button' && n.attrs.onclick)) {
+    throw new Error('XSS element leaked from HTML code block');
+  }
+  const htmlBlock = saNodes.find((n) => String(n.className || '').includes('md-code-block') && n.toString().includes('HTML'));
+  if (!htmlBlock) throw new Error('HTML code block missing');
+  const htmlToks = new Set(walkNodes(htmlBlock).filter((n) => n.tag === 'span' && n.className).map((n) => n.className));
+  for (const t of ['tok-comment', 'tok-keyword', 'tok-prop', 'tok-string']) {
+    if (!htmlToks.has(t)) throw new Error(`Missing HTML highlight token: ${t}`);
+  }
+  if (!saHost.toString().includes('Solo Widget')) {
+    throw new Error('Standalone mini-app title fallback parser failed');
+  }
+
+  // v1.3 Teacher Edition: Academic Callouts, :::cards, :::steps, :::solution, :::rubric, Check:
+  const tHost = mkNode('div');
+  saWin.ThreadsNodeLangRenderer.render(
+    tHost,
+    [
+      '> [!OBJECTIVES] Goals',
+      '> - Learn Ridge',
+      '',
+      '> [!DEFINITION] Loss',
+      '> Error metric',
+      '',
+      '> [!THEOREM] Convexity',
+      '> Unique min',
+      '',
+      ':::cards Key Terms',
+      'Q1 :: A1',
+      'Q2 :: $x^2$',
+      ':::',
+      '',
+      ':::steps Proof',
+      '1. First',
+      '2. Second',
+      ':::',
+      '',
+      ':::solution Final',
+      'Done.',
+      ':::',
+      '',
+      ':::rubric Grading',
+      '- [ ] Formula (4 pts)',
+      '- [x] Code (6 pts)',
+      ':::',
+      '',
+      'Check: Pi approx?',
+      'Answer: 3.14 ± 0.01',
+      'Hint: Close to 22/7',
+      'Explain: About 3.14159.',
+    ].join('\n')
+  );
+  const tNodes = walkNodes(tHost);
+  for (const cls of ['md-callout is-objectives', 'md-callout is-definition', 'md-callout is-theorem', 'md-details md-solution']) {
+    if (!tNodes.some((n) => String(n.className || '').includes(cls))) {
+      throw new Error(`Missing v1.3 block class: ${cls}`);
+    }
+  }
+  const cardsStage = tNodes.find((n) => n.className === 'md-cards-stage');
+  const cardsNext = tNodes.find((n) => String(n.className || '').includes('md-cards-next-btn'));
+  if (!cardsStage || !cardsNext) throw new Error(':::cards controls missing');
+  cardsStage.listeners.click();
+  if (!cardsStage.classList.contains('is-flipped') || !cardsStage.toString().includes('A1')) {
+    throw new Error(':::cards flip failed');
+  }
+  cardsNext.listeners.click();
+  if (cardsStage.classList.contains('is-flipped') || !cardsStage.toString().includes('Q2')) {
+    throw new Error(':::cards next failed');
+  }
+  const stepItems = tNodes.filter((n) => n.className === 'md-steps-item');
+  const stepNext = tNodes.find((n) => String(n.className || '').includes('md-steps-next-btn'));
+  if (stepItems.length !== 2 || stepItems[0].hidden || !stepItems[1].hidden || !stepNext) {
+    throw new Error(':::steps initial visibility failed');
+  }
+  stepNext.listeners.click();
+  if (stepItems[1].hidden) throw new Error(':::steps Next Step did not reveal step 2');
+  const rubricTotal = tNodes.find((n) => n.className === 'md-rubric-total');
+  const rubricCbs = tNodes.filter((n) => n.tag === 'input' && n.type === 'checkbox');
+  if (!rubricTotal || !rubricTotal.textContent.includes('6 / 10 pts')) {
+    throw new Error(`:::rubric initial total wrong: ${rubricTotal && rubricTotal.textContent}`);
+  }
+  rubricCbs[0].checked = true;
+  rubricCbs[0].listeners.change({ stopPropagation() {} });
+  if (!rubricTotal.textContent.includes('10 / 10 pts')) {
+    throw new Error(`:::rubric live sum wrong: ${rubricTotal.textContent}`);
+  }
+  const checkInp = tNodes.find((n) => n.className === 'md-check-input');
+  const checkSub = tNodes.find((n) => String(n.className || '').includes('md-check-submit-btn'));
+  const checkHintBtn = tNodes.find((n) => n.className === 'md-check-hint-btn');
+  const checkHint = tNodes.find((n) => n.className === 'md-check-hint');
+  const checkFb = tNodes.find((n) => String(n.className || '').includes('md-quiz-fb'));
+  const checkExplain = tNodes.find((n) => n.className === 'md-quiz-explain');
+  if (!checkInp || !checkSub || !checkHintBtn || !checkHint || !checkHint.hidden || !checkExplain || !checkExplain.hidden) {
+    throw new Error('Check: block elements missing');
+  }
+  checkHintBtn.listeners.click();
+  if (checkHint.hidden) throw new Error('Check: Hint button did not reveal hint');
+  checkInp.value = '3.145';
+  checkSub.listeners.click();
+  if (!String(checkFb.className || '').includes('is-correct') || checkExplain.hidden) {
+    throw new Error('Check: tolerance grading or Explain reveal failed');
+  }
+
+  // Mermaid v11 regression check: htmlLabels:false passed + <br> normalized safely before XML parse
+  let mmdInitOpts = null;
+  const mmdWin = {
+    mermaid: {
+      initialize(opts) { mmdInitOpts = opts; },
+      async render() { return { svg: '<svg><foreignObject><p>A<br>B</p></foreignObject></svg>' }; },
+    },
+    matchMedia: () => ({ matches: false }),
+  };
+  let parsedSvgInput = '';
+  const origDOMParser = globalThis.DOMParser;
+  globalThis.DOMParser = class {
+    parseFromString(str) {
+      parsedSvgInput = str;
+      return {
+        documentElement: { tagName: 'svg', _imported: true },
+        querySelector: () => null,
+      };
+    }
+  };
+  try {
+    const mmdDoc = {
+      documentElement: { getAttribute: () => 'dark' },
+      createElement: (t) => mkNode(t),
+      createElementNS: (_, t) => mkNode(t),
+      createTextNode: (s) => mkNode('#text', String(s)),
+      importNode: (n) => n,
+    };
+    new Function('window', 'document', fs.readFileSync('node-lang/renderer.js', 'utf8'))(mmdWin, mmdDoc);
+    const mmdHost = mkNode('div');
+    mmdWin.ThreadsNodeLangRenderer.render(mmdHost, '```mermaid\nflowchart LR\n  A["X<br/>Y"] --> B\n```');
+    await mmdWin.__threadsMermaidQueue;
+    if (!mmdInitOpts || mmdInitOpts.htmlLabels !== false || !mmdInitOpts.flowchart || mmdInitOpts.flowchart.htmlLabels !== false) {
+      throw new Error(`Mermaid init missing htmlLabels:false: ${JSON.stringify(mmdInitOpts)}`);
+    }
+    if (!parsedSvgInput.includes('<br/>') || /<br\s*>/.test(parsedSvgInput)) {
+      throw new Error(`Mermaid SVG <br> not normalized before XML parse: ${parsedSvgInput}`);
+    }
+    const mmdWrap = walkNodes(mmdHost).find((n) => n.className === 'md-mermaid');
+    if (!mmdWrap || !mmdWrap.children[0] || !mmdWrap.children[0]._imported) {
+      throw new Error('Mermaid SVG did not replace <pre> fallback');
+    }
+  } finally {
+    if (origDOMParser === undefined) delete globalThis.DOMParser;
+    else globalThis.DOMParser = origDOMParser;
+  }
+
+  ok('ThreadsUI.renderMarkdown & standalone node-lang/renderer.js (v1.3 Teacher Edition: Objectives, Cards, Steps, Solution, Rubric, Check, Footnotes, HTML, TeX, Mermaid, XSS) OK');
 } catch (err) {
   fail(`renderMarkdown unit check failed: ${err.message}`);
 }
@@ -560,6 +819,7 @@ try {
 try {
   const dWin = {};
   new Function('window', fs.readFileSync('core/node-schema.js', 'utf8'))(dWin);
+  new Function('window', fs.readFileSync('node-lang/index.js', 'utf8'))(dWin);
   new Function('window', fs.readFileSync('core/domain.js', 'utf8'))(dWin);
   new Function('window', fs.readFileSync('core/workspace-domain.js', 'utf8'))(dWin);
   new Function('window', fs.readFileSync('core/course-schedule.js', 'utf8'))(dWin);
@@ -1277,7 +1537,7 @@ try {
     title: 'Lint Test',
     threads: [
       { title: 'Week 1 — Intro', avatar: '📚', messages: [
-        '# Intro\n\nMath: $\\frac{a}{b} + \\underset{x}{\\min} f(x)$ and {{blank}}.\n\n```js\nconst broken = ;\n```\n\n```app\n<!-- title: Demo -->\n<p>hi</p>\n```\n\n```mermaid\nflowchart LR\n  A-->B\n```\n\n![missing](media:nope)\n\nQuiz: Unmarked?\n- [ ] Opt A\n- [ ] Opt B',
+        '# Intro\n\nMath: $\\frac{a}{b} + \\newcommand{\\foo}{x}$ and {{blank}}.\n\n```js\nconst broken = ;\n```\n\n```app\n<!-- title: Demo -->\n<p>hi</p>\n```\n\n```mermaid\nflowchart LR\n  A-->B\n```\n\n![missing](media:nope)\n\nQuiz: Unmarked?\n- [ ] Opt A\n- [ ] Opt B',
         'x'.repeat(260),
         { kind: 'poll', text: '[vote-options:OnlyOne]\nBad poll?' },
       ] },
@@ -1604,6 +1864,7 @@ try {
 try {
   const domWin = {};
   new Function('window', fs.readFileSync('core/node-schema.js', 'utf8'))(domWin);
+  new Function('window', fs.readFileSync('node-lang/index.js', 'utf8'))(domWin);
   new Function('window', fs.readFileSync('core/domain.js', 'utf8'))(domWin);
   new Function('window', fs.readFileSync('core/workspace-domain.js', 'utf8'))(domWin);
   new Function('window', fs.readFileSync('core/course-schedule.js', 'utf8'))(domWin);
@@ -1728,6 +1989,8 @@ try {
     'core/sync.js',
     'core/qr.js',
     'core/node-schema.js',
+  'node-lang/index.js',
+  'core/zip.js',
   'core/domain.js',
   'core/workspace-domain.js',
   'core/course-schedule.js',
@@ -1755,6 +2018,7 @@ try {
 try {
   const domWin = {};
   new Function('window', fs.readFileSync('core/node-schema.js', 'utf8'))(domWin);
+  new Function('window', fs.readFileSync('node-lang/index.js', 'utf8'))(domWin);
   new Function('window', fs.readFileSync('core/domain.js', 'utf8'))(domWin);
   new Function('window', fs.readFileSync('core/workspace-domain.js', 'utf8'))(domWin);
   new Function('window', fs.readFileSync('core/course-schedule.js', 'utf8'))(domWin);
@@ -1783,11 +2047,16 @@ try {
   }
 
   const { generateAgentDocs } = await import('../ai/gen-docs.mjs');
-  const { llmsTxt, workspaceSchemaJson } = generateAgentDocs(process.cwd());
+  const { llmsTxt, workspaceSchemaJson, nodeLangMd } = generateAgentDocs(process.cwd());
   const diskLlms = fs.readFileSync('llms.txt', 'utf8');
   const diskSchema = fs.readFileSync('workspace-schema.json', 'utf8');
+  const diskNodeLang = fs.readFileSync('node-lang.md', 'utf8');
+  const diskNodeLangSpec = fs.readFileSync('node-lang/SPEC.md', 'utf8');
   if (diskLlms !== llmsTxt) throw new Error('llms.txt is out of sync with THREADS_CAPABILITIES (run node ai/gen-docs.mjs)');
   if (diskSchema !== workspaceSchemaJson) throw new Error('workspace-schema.json is out of sync with THREADS_CAPABILITIES (run node ai/gen-docs.mjs)');
+  if (diskNodeLang !== nodeLangMd) throw new Error('node-lang.md is out of sync with node-lang/index.js (run node ai/gen-docs.mjs)');
+  if (diskNodeLangSpec !== nodeLangMd) throw new Error('node-lang/SPEC.md is out of sync with node-lang/index.js (run node ai/gen-docs.mjs)');
+  if (!diskLlms.includes('node-lang.md')) throw new Error('llms.txt missing node-lang.md reference');
   if (!fs.existsSync('ai/SKILL.md') || !fs.readFileSync('ai/SKILL.md', 'utf8').includes('name: threads-course-creator')) {
     throw new Error('ai/SKILL.md missing or missing expected frontmatter');
   }
@@ -1879,6 +2148,7 @@ try {
     new Function('window', fs.readFileSync('core/chain.js', 'utf8'))(win);
     new Function('window', 'fetch', fs.readFileSync('core/sync.js', 'utf8'))(win, mockFetch);
     new Function('window', fs.readFileSync('core/node-schema.js', 'utf8'))(win);
+    new Function('window', fs.readFileSync('node-lang/index.js', 'utf8'))(win);
     new Function('window', fs.readFileSync('core/domain.js', 'utf8'))(win);
     new Function('window', fs.readFileSync('core/workspace-domain.js', 'utf8'))(win);
     new Function('window', fs.readFileSync('core/course-schedule.js', 'utf8'))(win);
@@ -2031,6 +2301,319 @@ try {
   fail(`ThreadsNodeSchema check failed: ${err.message}`);
 }
 
+// 5j. The Node Language (node-lang/index.js) spec, prompt & linter checks
+try {
+  const nlWin = {};
+  new Function('window', fs.readFileSync('node-lang/index.js', 'utf8'))(nlWin);
+  const NL = nlWin.ThreadsNodeLang;
+  if (!NL || !NL.NODE_LANGUAGE_SPEC || NL.NODE_LANGUAGE_SPEC.name !== 'The Node Language') {
+    throw new Error('NODE_LANGUAGE_SPEC missing or wrong name');
+  }
+  const md = NL.buildNodeLanguageMarkdown('https://max-dtu.github.io/threads/');
+  const prompt = NL.buildNodeLanguagePrompt('Gradient Descent', 'https://max-dtu.github.io/threads/');
+  if (!md.includes('# The Node Language') || !md.includes(':::details') || !prompt.includes('Gradient Descent')) {
+    throw new Error('buildNodeLanguageMarkdown/Prompt missing expected sections');
+  }
+  const cleanRes = NL.lintNodeMarkdown('# Intro\n\nLoss: $$\\boxed{\\underset{x}{\\min} \\|x\\|_2 + \\underbrace{a+b}_{s}}$$\n\n{{gradient}}\n\n:::details Hint\nStep opposite the gradient.\n:::\n\n> [!TIP] Note\n> Keep learning rate small.\n\n````markdown\n```js\nconst ok = 1;\n```\n:::\n````\n');
+  if (!cleanRes.ok || cleanRes.warnings.length > 0 || cleanRes.stats.cloze !== 1 || cleanRes.stats.callouts !== 1 || cleanRes.stats.details !== 1) {
+    throw new Error(`Clean markdown lint failed: ${JSON.stringify(cleanRes)}`);
+  }
+  const badRes = NL.lintNodeMarkdown('$$\\newcommand{\\bad}{x}$$\n\n:::details Open\nMissing closer\n\n```app\n<script src="https://cdn.example.com/lib.js"></script>\n```\n\n```js\nfunction broken( {\n```\n');
+  const errCodes = new Set(badRes.errors.map((e) => e.code));
+  const warnCodes = new Set(badRes.warnings.map((w) => w.code));
+  if (!errCodes.has('js_syntax_error')) throw new Error(`Expected js_syntax_error: ${JSON.stringify(badRes)}`);
+  for (const w of ['unsupported_tex_macro', 'unclosed_details', 'app_external_cdn']) {
+    if (!warnCodes.has(w)) throw new Error(`Expected warning ${w}: ${JSON.stringify(badRes)}`);
+  }
+  const teacherLint = NL.lintNodeMarkdown('> [!OBJECTIVES] G\n> - A\n\n:::cards\nA :: B\n:::\n\n:::steps\n1. S\n:::\n\n:::solution\nD\n:::\n\n:::rubric\n- [ ] X (5 pts)\n:::\n\nCheck: 1+1?\nAnswer: 2\n');
+  if (!teacherLint.ok || teacherLint.warnings.length > 0 || teacherLint.stats.cards !== 1 || teacherLint.stats.steps !== 1 || teacherLint.stats.solutions !== 1 || teacherLint.stats.rubrics !== 1 || teacherLint.stats.checks !== 1) {
+    throw new Error(`Teacher v1.3 lint stats failed: ${JSON.stringify(teacherLint)}`);
+  }
+  const unclosedCards = NL.lintNodeMarkdown(':::cards\nA :: B\n');
+  if (!unclosedCards.warnings.some((w) => w.code === 'unclosed_block')) {
+    throw new Error(`Expected unclosed_block warning for unclosed :::cards: ${JSON.stringify(unclosedCards)}`);
+  }
+
+  // TeX symbol sync guardrail: every key in renderer TEX_SYMBOLS must be in SUPPORTED_TEX_MACROS
+  const rendWin = {};
+  const tinyDoc = {
+    createElement: (t) => ({ tag: t, children: [], attrs: {}, style: {}, dataset: {}, setAttribute() {}, appendChild() {}, append() {}, replaceChildren() {}, addEventListener() {}, classList: { add() {}, remove() {}, contains: () => false } }),
+    createElementNS: (_, t) => ({ tag: t, children: [], attrs: {}, style: {}, dataset: {}, setAttribute() {}, appendChild() {}, append() {}, replaceChildren() {}, addEventListener() {}, classList: { add() {}, remove() {}, contains: () => false } }),
+    createTextNode: (s) => ({ tag: '#text', text: String(s) }),
+  };
+  new Function('window', 'document', fs.readFileSync('node-lang/renderer.js', 'utf8'))(rendWin, tinyDoc);
+  const missingSymbols = Object.keys(rendWin.ThreadsNodeLangRenderer.TEX_SYMBOLS || {}).filter((k) => !NL.SUPPORTED_TEX_MACROS.has(k));
+  if (missingSymbols.length > 0) {
+    throw new Error(`Renderer TEX_SYMBOLS missing from SUPPORTED_TEX_MACROS: ${missingSymbols.join(', ')}`);
+  }
+  const arrowLint = NL.lintNodeMarkdown('Pitch rises $\\nearrow$ and falls $\\searrow$ with $a_n \\uparrow L \\iff x \\in \\mathbb{R} \\setminus \\{0\\}$');
+  if (!arrowLint.ok || arrowLint.warnings.length > 0) {
+    throw new Error(`Expected 0 warnings for expanded arrows/symbols: ${JSON.stringify(arrowLint)}`);
+  }
+
+  // Blank-line tolerance regression for Quiz: & Check: (AI often inserts blank line before * [ ] options)
+  const spacedQuizMd = [
+    'Quiz: You walk into a café and want a tea. Which sounds **polite and natural**?',
+    '',
+    '* [ ] Give me a tea.',
+    '* [ ] I want buy a tea.',
+    '* [x] Could I get a tea, please?',
+    '* [ ] Tea, now.',
+    '',
+    'Explain: "Could I get [item], please?" is polite and versatile.',
+    '',
+    'Quiz: Which words are **stressed content words**? (Select all that apply)',
+    '',
+    '* [x] where',
+    '* [ ] is',
+    '* [ ] the',
+    '* [x] station',
+    'Explain: Content words carry the stress.',
+    '',
+    'Check: What is 2 + 2?',
+    '',
+    'Answer: 4',
+    '',
+    'Hint: Even number.',
+    '',
+    'Explain: 2 + 2 = 4.',
+  ].join('\n');
+  const mkMiniNode = (tag, text = '') => ({
+    tag, text, className: '', children: [], attrs: {}, style: {}, dataset: {},
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    appendChild(c) { this.children.push(c); return c; },
+    append(...xs) { xs.forEach((x) => this.appendChild(x)); },
+    replaceChildren(...xs) { this.children = []; this.append(...xs); },
+    addEventListener() {},
+    classList: { add() {}, remove() {}, contains: () => false },
+  });
+  const walkMini = (n, out = []) => { out.push(n); for (const c of (n.children || [])) walkMini(c, out); return out; };
+  const spacedWin = {};
+  const spacedDoc = {
+    createElement: (t) => mkMiniNode(t),
+    createElementNS: (_, t) => mkMiniNode(t),
+    createTextNode: (s) => mkMiniNode('#text', String(s)),
+  };
+  new Function('window', 'document', fs.readFileSync('node-lang/renderer.js', 'utf8'))(spacedWin, spacedDoc);
+  const spacedHost = mkMiniNode('div');
+  spacedWin.ThreadsNodeLangRenderer.render(spacedHost, spacedQuizMd);
+  const spacedNodes = walkMini(spacedHost);
+  const spacedQuizBoxes = spacedNodes.filter((n) => n.className === 'md-quiz');
+  const spacedCheckBoxes = spacedNodes.filter((n) => n.className === 'md-quiz md-check');
+  const leakedTasks = spacedNodes.filter((n) => String(n.className || '').includes('md-task'));
+  if (spacedQuizBoxes.length !== 2 || spacedCheckBoxes.length !== 1 || leakedTasks.length !== 0) {
+    throw new Error(`Blank-line Quiz/Check regression: quizzes=${spacedQuizBoxes.length}, checks=${spacedCheckBoxes.length}, leakedTasks=${leakedTasks.length}`);
+  }
+  if (!spacedNodes.some((n) => n.className === 'md-quiz-check-btn')) {
+    throw new Error('Spaced multi-select Quiz missing Check Answer button');
+  }
+  const spacedExplains = spacedNodes.filter((n) => n.className === 'md-quiz-explain');
+  if (spacedExplains.length !== 3 || spacedExplains.some((el) => !el.hidden)) {
+    throw new Error(`Expected 3 hidden Explain blocks, got ${spacedExplains.length}`);
+  }
+  const spacedLint = NL.lintNodeMarkdown(spacedQuizMd);
+  if (!spacedLint.ok || spacedLint.warnings.length > 0 || spacedLint.stats.quiz !== 2 || spacedLint.stats.checks !== 1) {
+    throw new Error(`Spaced Quiz/Check lint mismatch: ${JSON.stringify(spacedLint)}`);
+  }
+
+  // 4 Surgical Robustness Fixes: currency $, bolded directives + spaced options, indented fences, exact line numbers
+  const robustMd = [
+    'Coffee is $5 and tea is $3 (save $5-$10). Real math: $x^2 + 2x$.',
+    '',
+    '**Quiz:** Which is prime?',
+    '',
+    '* [ ] 4',
+    '',
+    '* [x] 5',
+    '',
+    '**Explain:** Only divisible by 1 and 5.',
+    '',
+    '**Check:** 2 + 2?',
+    '**Answer:** 4',
+    '**Hint:** Even.',
+    '**Explain:** 2+2=4.',
+    '',
+    ':::steps Indented code',
+    '1. Look:',
+    '  ```py',
+    '  def f():',
+    '      return 1',
+    '  ```',
+    ':::',
+  ].join('\n');
+  const robustHost = mkMiniNode('div');
+  spacedWin.ThreadsNodeLangRenderer.render(robustHost, robustMd);
+  const robustNodes = walkMini(robustHost);
+  const mathNodes = robustNodes.filter((n) => n.tag === 'math');
+  if (mathNodes.length !== 1) {
+    throw new Error(`Expected exactly 1 <math> node (not currency $5/$3), got ${mathNodes.length}`);
+  }
+  if (robustNodes.filter((n) => n.className === 'md-quiz').length !== 1) {
+    throw new Error('Bolded **Quiz:** with spaced options did not render .md-quiz');
+  }
+  if (robustNodes.filter((n) => n.className === 'md-quiz md-check').length !== 1) {
+    throw new Error('Bolded **Check:** / **Answer:** did not render .md-check');
+  }
+  if (robustNodes.filter((n) => String(n.className || '').includes('md-task')).length !== 0) {
+    throw new Error('Bolded Quiz leaked plain .md-task checklist');
+  }
+  if (!robustNodes.some((n) => String(n.className || '').includes('md-code-block') && n.className.includes('md-code-cell')) && !robustNodes.some((n) => String(n.className || '').includes('md-code-block'))) {
+    throw new Error('Indented ```py fence inside :::steps did not render .md-code-block');
+  }
+  const robustLint = NL.lintNodeMarkdown(robustMd);
+  if (!robustLint.ok || robustLint.warnings.length > 0 || robustLint.stats.quiz !== 1 || robustLint.stats.checks !== 1) {
+    throw new Error(`Robust lint mismatch: ${JSON.stringify(robustLint)}`);
+  }
+
+  // Exact 1-based line numbers in lintNodeMarkdown reporter
+  const lineCheck = NL.lintNodeMarkdown([
+    '# Title',
+    'Line 2 ok',
+    '$$\\newcommand{\\a}{b}$$',
+    '```js',
+    'const bad = ;',
+    '```',
+    'Quiz: No answer?',
+    '- [ ] A',
+    ':::details Unclosed',
+    'body',
+  ].join('\n'));
+  const byCode = (code) => [...lineCheck.errors, ...lineCheck.warnings].find((x) => x.code === code);
+  if (byCode('unsupported_tex_macro')?.line !== 3 || !byCode('unsupported_tex_macro').message.startsWith('Line 3:')) {
+    throw new Error(`Wrong line for unsupported_tex_macro: ${JSON.stringify(byCode('unsupported_tex_macro'))}`);
+  }
+  if (byCode('js_syntax_error')?.line !== 4 || !byCode('js_syntax_error').message.startsWith('Line 4:')) {
+    throw new Error(`Wrong line for js_syntax_error: ${JSON.stringify(byCode('js_syntax_error'))}`);
+  }
+  if (byCode('ungraded_quiz')?.line !== 7 || !byCode('ungraded_quiz').message.startsWith('Line 7:')) {
+    throw new Error(`Wrong line for ungraded_quiz: ${JSON.stringify(byCode('ungraded_quiz'))}`);
+  }
+  if (byCode('unclosed_details')?.line !== 9 || !byCode('unclosed_details').message.startsWith('Line 9:')) {
+    throw new Error(`Wrong line for unclosed_details: ${JSON.stringify(byCode('unclosed_details'))}`);
+  }
+
+  // deriveNodeFilename helper
+  const fn1 = NL.deriveNodeFilename('# **Lecture 1:** *Ridge* & $L_2$ ==Penalty==!\n\nBody text.');
+  if (fn1 !== 'lecture-1-ridge-l-2-penalty.md') {
+    throw new Error(`Unexpected derived filename: ${fn1}`);
+  }
+  const fn2 = NL.deriveNodeFilename('No heading here, just prose.');
+  if (fn2 !== 'node.md') {
+    throw new Error(`Unexpected fallback filename: ${fn2}`);
+  }
+
+  ok('The Node Language (node-lang/index.js) v1.3 spec, prompt & linter checks OK');
+} catch (err) {
+  fail(`ThreadsNodeLang check failed: ${err.message}`);
+}
+
+// 5k. Pure ZIP & Raw Markdown Archive round-trip checks (core/zip.js)
+try {
+  const zlib = await import('node:zlib');
+  const zWin = {};
+  new Function('window', 'globalThis', fs.readFileSync('node-lang/index.js', 'utf8'))(zWin, zWin);
+  new Function('window', 'globalThis', fs.readFileSync('core/zip.js', 'utf8'))(zWin, zWin);
+  const Z = zWin.ThreadsZip;
+  if (!Z || typeof Z.buildZip !== 'function' || typeof Z.parseZip !== 'function') {
+    throw new Error('ThreadsZip exports missing');
+  }
+  // 1) Store ZIP round-trip (UTF-8 path & content)
+  const stored = Z.buildZip([
+    { name: '01-intro/01-hello.md', data: '# Hello 🌍\n\nCafé & $5.' },
+    { name: '__MACOSX/._junk.md', data: 'ignore' },
+  ]);
+  const parsedStored = await Z.parseZip(stored);
+  if (parsedStored.length !== 1 || parsedStored[0].name !== '01-intro/01-hello.md' || !parsedStored[0].text.includes('🌍')) {
+    throw new Error(`Store ZIP round-trip failed: ${JSON.stringify(parsedStored)}`);
+  }
+  // 2) Deflate (method 8) ZIP reader check
+  const rawPayload = Buffer.from('# Deflated Lesson\n\nWorks with zlib deflate!', 'utf8');
+  const deflated = zlib.deflateRawSync(rawPayload);
+  const nameBuf = Buffer.from('01-deflated.md', 'utf8');
+  const crcVal = Z.crc32(new Uint8Array(rawPayload));
+  const localH = Buffer.alloc(30 + nameBuf.length);
+  localH.writeUInt32LE(0x04034b50, 0);
+  localH.writeUInt16LE(20, 4);
+  localH.writeUInt16LE(0x0800, 6);
+  localH.writeUInt16LE(8, 8);
+  localH.writeUInt32LE(crcVal, 14);
+  localH.writeUInt32LE(deflated.length, 18);
+  localH.writeUInt32LE(rawPayload.length, 22);
+  localH.writeUInt16LE(nameBuf.length, 26);
+  nameBuf.copy(localH, 30);
+  const cdH = Buffer.alloc(46 + nameBuf.length);
+  cdH.writeUInt32LE(0x02014b50, 0);
+  cdH.writeUInt16LE(20, 4);
+  cdH.writeUInt16LE(20, 6);
+  cdH.writeUInt16LE(0x0800, 8);
+  cdH.writeUInt16LE(8, 10);
+  cdH.writeUInt32LE(crcVal, 16);
+  cdH.writeUInt32LE(deflated.length, 20);
+  cdH.writeUInt32LE(rawPayload.length, 24);
+  cdH.writeUInt16LE(nameBuf.length, 28);
+  cdH.writeUInt32LE(0, 42);
+  nameBuf.copy(cdH, 46);
+  const eocdH = Buffer.alloc(22);
+  eocdH.writeUInt32LE(0x06054b50, 0);
+  eocdH.writeUInt16LE(1, 8);
+  eocdH.writeUInt16LE(1, 10);
+  eocdH.writeUInt32LE(cdH.length, 12);
+  eocdH.writeUInt32LE(localH.length + deflated.length, 16);
+  const deflateZip = new Uint8Array(Buffer.concat([localH, deflated, cdH, eocdH]));
+  const parsedDeflate = await Z.parseZip(deflateZip);
+  if (parsedDeflate.length !== 1 || !parsedDeflate[0].text.includes('zlib deflate!')) {
+    throw new Error(`Deflate ZIP parse failed: ${JSON.stringify(parsedDeflate)}`);
+  }
+  // 3) Thread Raw ZIP -> archive parse (single-folder -> kind: 'thread')
+  const thZip = Z.buildThreadRawZip({
+    title: 'Week 1: Intro',
+    messages: [
+      { id: '1', text: '# First Node\n\nAlpha.' },
+      { id: '2', text: '# Second Node\n\nBeta ![img](media:abc)' },
+    ],
+  });
+  if (thZip.count !== 2 || !thZip.hasLocalMedia || !thZip.entries[0].name.startsWith('01-') || !thZip.entries[1].name.startsWith('02-')) {
+    throw new Error(`Thread raw zip mismatch: ${JSON.stringify({ count: thZip.count, hasLocalMedia: thZip.hasLocalMedia, names: thZip.entries.map((e) => e.name) })}`);
+  }
+  const thArchive = Z.parseRawMarkdownArchive(await Z.parseZip(thZip.bytes), thZip.filename);
+  if (thArchive.kind !== 'thread' || thArchive.nodes.length !== 2 || !thArchive.nodes[0].text.includes('Alpha')) {
+    throw new Error(`Thread archive parse failed: ${JSON.stringify(thArchive)}`);
+  }
+  // 4) Workspace Raw ZIP -> wrapper folder + __MACOSX -> round-trip parse
+  const wsZip = Z.buildWorkspaceRawZip({
+    title: 'ML 101 Course',
+    threads: [
+      { title: 'Week 1', messages: [{ text: '# Linear Regression\n\nMSE.' }] },
+      { title: 'Week 2', messages: [{ text: '# Logistic Regression\n\nSigmoid.' }] },
+    ],
+    notebookTabs: [
+      { title: 'Cheatsheet', content: '# Formulas\n\n$y = mx + b$' },
+      { title: 'Glossary', content: 'Bias vs Variance' },
+    ],
+  });
+  if (wsZip.threadCount !== 2 || wsZip.nodeCount !== 2 || wsZip.notebookCount !== 2) {
+    throw new Error(`Workspace raw zip counts mismatch: ${JSON.stringify(wsZip)}`);
+  }
+  const wrappedEntries = [
+    ...(await Z.parseZip(wsZip.bytes)).map((e) => ({ name: `ml-101-course/${e.name}`, text: e.text })),
+    { name: '__MACOSX/._ds.md', text: 'junk' },
+  ];
+  const wsArchive = Z.parseRawMarkdownArchive(wrappedEntries, 'fallback.zip');
+  if (
+    wsArchive.kind !== 'workspace' ||
+    wsArchive.bundle.format !== 'threads-workspace-v1' ||
+    wsArchive.bundle.threads.length !== 2 ||
+    !wsArchive.bundle.threads[0].notebook ||
+    !wsArchive.bundle.threads[0].notebook.cheatsheet.includes('Formulas') ||
+    wsArchive.bundle.threads[0].notebook.tabs.length !== 1
+  ) {
+    throw new Error(`Workspace archive round-trip failed: ${JSON.stringify(wsArchive)}`);
+  }
+  ok('Pure ZIP & Raw Markdown Archive (core/zip.js) Store/Deflate & 2-way round-trip OK');
+} catch (err) {
+  fail(`ThreadsZip check failed: ${err.message}`);
+}
+
 try {
   const RELAY = 'https://mock-conflict.local';
   const storeChannels = new Map();
@@ -2085,6 +2668,7 @@ try {
     new Function('window', fs.readFileSync('core/chain.js', 'utf8'))(win);
     new Function('window', 'fetch', fs.readFileSync('core/sync.js', 'utf8'))(win, conflictFetch);
     new Function('window', fs.readFileSync('core/node-schema.js', 'utf8'))(win);
+    new Function('window', fs.readFileSync('node-lang/index.js', 'utf8'))(win);
     new Function('window', fs.readFileSync('core/domain.js', 'utf8'))(win);
     new Function('window', fs.readFileSync('core/workspace-domain.js', 'utf8'))(win);
     new Function('window', fs.readFileSync('core/course-schedule.js', 'utf8'))(win);
@@ -2152,6 +2736,7 @@ try {
 try {
   const csWin = {};
   new Function('window', fs.readFileSync('core/node-schema.js', 'utf8'))(csWin);
+  new Function('window', fs.readFileSync('node-lang/index.js', 'utf8'))(csWin);
   new Function('window', fs.readFileSync('core/domain.js', 'utf8'))(csWin);
   new Function('window', fs.readFileSync('core/workspace-domain.js', 'utf8'))(csWin);
   new Function('window', fs.readFileSync('core/course-schedule.js', 'utf8'))(csWin);

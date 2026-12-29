@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en" translate="yes">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy"
+    content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: http://127.0.0.1:* http://localhost:*; frame-src 'self' https://www.youtube-nocookie.com https://player.vimeo.com https://www.youtube.com https:; worker-src 'self';" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>The Node Language — Live Playground</title>
+  <meta name="description"
+    content="Plain Markdown built for humans & AI: offline TeX math, cloze blanks, quizzes, runnable JS cells, and sandboxed offline mini-apps. Try it live with zero signup." />
+  <link rel="icon" type="image/svg+xml" href="../icon.svg" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="The Node Language" />
+  <meta property="og:title" content="The Node Language — Live Playground" />
+  <meta property="og:description"
+    content="Plain Markdown for humans & AI: offline TeX math, {{cloze}}, Quiz+Explain, runnable JS cells, and offline interactive mini-apps." />
+  <meta property="og:url" content="https://max-dtu.github.io/threads/node-lang/playground.html" />
+  <meta property="og:image" content="https://max-dtu.github.io/threads/og-card.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="The Node Language — Live Playground" />
+  <meta name="twitter:description"
+    content="Plain Markdown for humans & AI: offline TeX math, {{cloze}}, Quiz+Explain, runnable JS cells, and sandboxed mini-apps." />
+  <meta name="twitter:image" content="https://max-dtu.github.io/threads/og-card.png" />
+  <link rel="stylesheet" href="styles.css?v=480" />
+</head>
+
+<body class="nl-playground">
+  <header class="nl-pg-header">
+    <div class="nl-pg-brand">
+      <strong>The Node Language</strong>
+      <span id="pg-version-badge" class="help-lang-badge">v1.3</span>
+      <select id="pg-preset-select" class="nl-pg-select" aria-label="Load example preset">
+        <option value="lecture">Lecture Demo</option>
+        <option value="cheatsheet">Cheat Sheet</option>
+        <option value="blank">Blank</option>
+      </select>
+      <button id="pg-lint-pill" type="button" class="nl-pg-lint is-ok" aria-live="polite">✓ Valid</button>
+    </div>
+    <div class="nl-pg-actions">
+      <button id="pg-copy-prompt-btn" type="button" class="btn btn-primary">📋 Copy AI Prompt</button>
+      <button id="pg-share-btn" type="button" class="btn">🔗 Share Link</button>
+      <input id="pg-open-file-input" type="file" accept=".md,.markdown,text/markdown,text/plain" hidden />
+      <button id="pg-open-md-btn" type="button" class="btn" title="Open a local .md file">📂 Open .md</button>
+      <button id="pg-save-md-btn" type="button" class="btn" title="Download as a .md file">⬇ Save .md</button>
+      <button id="pg-copy-md-btn" type="button" class="btn">Copy .md</button>
+      <button id="pg-theme-btn" type="button" class="btn" aria-label="Toggle theme" title="Toggle theme">🌓</button>
+      <a href="./SPEC.md" target="_blank" rel="noopener noreferrer" class="btn">Spec ↗</a>
+      <a href="../index.html" class="btn">Open Threads ↗</a>
+    </div>
+  </header>
+
+  <nav class="nl-pg-mobile-tabs" role="tablist" aria-label="Editor view">
+    <button id="pg-tab-write" type="button" class="nl-pg-tab" role="tab" aria-selected="false">Write</button>
+    <button id="pg-tab-preview" type="button" class="nl-pg-tab is-active" role="tab" aria-selected="true">Preview</button>
+  </nav>
+
+  <main id="pg-main" class="nl-pg-main is-show-preview">
+    <section class="nl-pg-pane nl-pg-editor-pane" aria-label="Markdown editor">
+      <textarea id="pg-editor" class="nl-pg-editor" spellcheck="false" translate="no"
+        aria-label="Node Language source editor" placeholder="Write in The Node Language..."></textarea>
+      <footer id="pg-stats" class="nl-pg-stats" aria-live="polite"></footer>
+    </section>
+    <section class="nl-pg-pane nl-pg-preview-pane" aria-label="Live rendered preview">
+      <article id="pg-preview" class="message-text nl-pg-preview" translate="no"></article>
+    </section>
+  </main>
+
+  <div id="pg-toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="index.js?v=480"></script>
+  <script src="renderer.js?v=480"></script>
+  <script src="playground.js?v=480"></script>
+</body>
+
+</html>

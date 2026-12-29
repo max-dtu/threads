@@ -1,0 +1,40 @@
+{
+  "name": "node-lang",
+  "version": "1.3.0",
+  "description": "The Node Language — plain-text teaching language for humans & AI course creators: flashcards, steps, worked solutions, rubrics, auto-checks, offline TeX, runnable JS cells & mini-apps.",
+  "license": "MIT",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./renderer": "./renderer.js",
+    "./styles.css": "./styles.css"
+  },
+  "files": [
+    "index.js",
+    "renderer.js",
+    "sandbox-frame.html",
+    "styles.css",
+    "SPEC.md",
+    "README.md",
+    "LICENSE",
+    "examples"
+  ],
+  "homepage": "https://max-dtu.github.io/threads/node-lang/playground.html",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/max-dtu/threads.git",
+    "directory": "node-lang"
+  },
+  "keywords": [
+    "markdown",
+    "education",
+    "ai",
+    "tex",
+    "mathml",
+    "interactive",
+    "cloze",
+    "quiz",
+    "sandbox",
+    "offline-first"
+  ]
+}

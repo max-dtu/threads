@@ -559,6 +559,11 @@
       addItem('Share (.html)', () => {
         if (actions.onShareNode) actions.onShareNode(thread, msg);
       });
+      if (actions.onExportMarkdown) {
+        addItem('⬇ Download .md', () => {
+          actions.onExportMarkdown(thread, msg);
+        });
+      }
       if (actions.onExportPdf) {
         addItem('🖨 Export PDF', () => {
           actions.onExportPdf(thread, msg);
@@ -694,7 +699,7 @@
       if (renderedText) {
         const textEl = document.createElement('div');
         textEl.className = 'message-text';
-        window.ThreadsUI.renderMarkdown(textEl, renderedText);
+        window.ThreadsUI.renderMarkdown(textEl, renderedText, { checklistKey: `${thread.id}:${msg.id}` });
         enhanceInlineDrawings(textEl, {
           attachments: Array.isArray(msg.attachments) ? msg.attachments : [],
           readOnly: Boolean(thread.sync && thread.sync.readOnly),

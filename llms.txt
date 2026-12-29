@@ -5,6 +5,8 @@
 Threads (https://max-dtu.github.io/threads/) is an offline-first, zero-signup, end-to-end encrypted messaging & study platform. Lessons, labs, math, flashcards, quizzes, runnable code cells, polls, and interactive mini-apps are all **plain Markdown** — designed equally for humans and AI agents.
 
 - App URL: https://max-dtu.github.io/threads/
+- The Node Language Spec (`node-lang.md`): https://max-dtu.github.io/threads/node-lang.md
+- Live Node Language Playground: https://max-dtu.github.io/threads/node-lang/playground.html
 - Workspace JSON Schema (`threads-workspace-v1`): https://max-dtu.github.io/threads/workspace-schema.json
 - Legacy Course JSON Schema (`threads-course-v1`): https://max-dtu.github.io/threads/course-schema.json
 - Agent Skill (`ai/SKILL.md`): https://max-dtu.github.io/threads/ai/SKILL.md
@@ -103,7 +105,7 @@ If an agent outputs `threads-course-v1` (with `announcements`, `lectures`, `labs
 
 ## Supported Threads Markdown Features
 - **Headings & Outline** (`# H1 / ## H2 / ### H3`): Builds automatic floating Outline rail and nested notebook outline.
-- **TeX Math** (`$inline$ and $$block$$`): Offline TeX-to-MathML renderer (supports \frac, \sqrt, \binom, Greek/operators, \mathbb, \mathbf/\mathcal, \text/\operatorname, accents, and pmatrix/bmatrix/cases/aligned; avoid \underset, \overset, \underbrace, \boxed, \color).
+- **TeX Math** (`$inline$ and $$block$$`): Offline TeX-to-MathML renderer (supports \frac, \sqrt, \binom, \boxed, \underset, \overset, \underbrace, \|, \color, Greek/operators, \mathbb, \mathbf/\mathcal, \text/\operatorname, accents, and matrix/pmatrix/bmatrix/cases/aligned/array; avoid \newcommand, \tikz, \usepackage).
 - **Active-Recall Blanks** (`{{hidden answer}}`): Blurred in Preview until clicked; visible when printed.
 - **Checklists** (`- [ ] Task / - [x] Done`): Interactive task lists inside lessons, labs, and notebooks.
 - **Self-Check Quiz** (`Quiz: ...\n- [x] Right\n- [ ] Wrong`): Graded self-check questions in plain Markdown.
@@ -156,8 +158,8 @@ flowchart LR
 ### Offline TeX MathML Subset
 Threads renders math with its built-in offline TeX-to-MathML converter (not full KaTeX/LaTeX):
 
-- **Supported:** `\frac` / `\dfrac` / `\tfrac`, `\sqrt[n]{x}`, `\binom`, Greek letters, standard operators/arrows/sets, `\mathbb{C,E,F,H,N,P,Q,R,Z}`, `\mathbf` / `\boldsymbol` / `\bm` / `\mathcal`, `\text` / `\mathrm` / `\operatorname`, accents (`\hat`, `\bar`, `\overline`, `\vec`, `\tilde`, `\dot`, `\ddot`), functions (`\sin`..`\softmax`), and environments `pmatrix`, `bmatrix`, `Bmatrix`, `vmatrix`, `Vmatrix`, `cases`, `aligned`.
-- **Avoid (unsupported):** `\underset`, `\overset`, `\stackrel`, `\underbrace`, `\boxed`, `\color`, `\phantom`.
+- **Supported:** `\frac` / `\dfrac` / `\tfrac`, `\sqrt[n]{x}`, `\binom`, `\boxed`, `\underset`, `\overset`, `\underbrace`, `\color`, `\phantom`, `\|`, Greek letters, standard operators/arrows/sets, `\mathbb{C,E,F,H,N,P,Q,R,Z}`, `\mathbf` / `\boldsymbol` / `\bm` / `\mathcal`, `\text` / `\mathrm` / `\operatorname`, accents (`\hat`, `\bar`, `\overline`, `\vec`, `\tilde`, `\dot`, `\ddot`), functions (`\sin`..`\softmax`), and environments `matrix`, `pmatrix`, `bmatrix`, `Bmatrix`, `vmatrix`, `Vmatrix`, `cases`, `aligned`, `array`.
+- **Avoid (unsupported):** `\newcommand`, `\def`, `\tikz`, `\includegraphics`, `\href`, `\usepackage`.
 
 ### Typed Verifiable Nodes (`poll`, `decision`, `ledger`)
 On verifiable threads (`verifiable: true`, `broadcast`, or `collab`), nodes can be structured objects instead of plain Markdown strings:
@@ -228,6 +230,7 @@ Creation and editing are undoable; destructive actions (deleteThread, erase) rem
 - `window.ThreadsAgent.describe(...)` *(discover)* — Return live runtime capabilities manifest, URLs, and workspace status.
 - `window.ThreadsAgent.getCapabilities(...)` *(discover)* — Return capabilities summary, supported formats, and method list.
 - `window.ThreadsAgent.getSchema(...)` *(discover)* — Return workspace/course formats, AI teacher prompt, and example bundles.
+- `window.ThreadsAgent.getNodeLanguage(...)` *(discover)* — Return The Node Language v1.0 spec, hosted node-lang.md URL, and paste-ready AI prompt.
 - `window.ThreadsAgent.validateWorkspace(...)` *(discover)* — Validate a threads-workspace-v1 (or course-v1) bundle, checking schema, JS syntax, media refs, TeX macros, and design lints, and return a dry-run summary.
 - `window.ThreadsAgent.listThreads(...)` *(read)* — List threads currently stored in the workspace.
 - `window.ThreadsAgent.getThread(...)` *(read)* — Read a thread and its resolved message nodes.

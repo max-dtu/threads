@@ -567,6 +567,108 @@
     };
   }
 
+  function renderNodeLanguageHelp(popEl, { onInsertFlashcards, onInsertWhiteboard, onCopySpec } = {}) {
+    if (!popEl || !window.ThreadsNodeLang || !window.ThreadsNodeLang.NODE_LANGUAGE_SPEC) return;
+    const spec = window.ThreadsNodeLang.NODE_LANGUAGE_SPEC;
+    popEl.replaceChildren();
+
+    const header = document.createElement('div');
+    header.className = 'help-header-row';
+    const titleWrap = document.createElement('div');
+    titleWrap.className = 'help-header-title';
+    const titleEl = document.createElement('strong');
+    titleEl.textContent = spec.name;
+    const verBadge = document.createElement('span');
+    verBadge.className = 'help-lang-badge';
+    verBadge.textContent = `v${spec.version}`;
+    titleWrap.append(titleEl, verBadge);
+
+    const headerActions = document.createElement('div');
+    headerActions.className = 'help-header-actions';
+    const specLink = document.createElement('a');
+    specLink.className = 'ai-course-llms-link';
+    specLink.href = spec.specFile || 'node-lang.md';
+    specLink.target = '_blank';
+    specLink.rel = 'noopener noreferrer';
+    specLink.textContent = `${spec.specFile || 'node-lang.md'} ↗`;
+    const copyBtn = document.createElement('button');
+    copyBtn.id = 'copy-node-lang-ai-btn';
+    copyBtn.type = 'button';
+    copyBtn.className = 'btn btn-ghost small-btn help-copy-ai-btn';
+    copyBtn.textContent = '📋 Copy for AI';
+    copyBtn.addEventListener('click', () => {
+      if (typeof onCopySpec === 'function') onCopySpec();
+    });
+    headerActions.append(specLink, copyBtn);
+    header.append(titleWrap, headerActions);
+    popEl.appendChild(header);
+
+    for (const sec of spec.sections || []) {
+      const secTitle = document.createElement('strong');
+      secTitle.className = 'help-title';
+      secTitle.textContent = sec.title;
+      popEl.appendChild(secTitle);
+
+      for (const item of sec.items || []) {
+        const row = document.createElement('div');
+        row.className = 'help-row';
+        const code = document.createElement('code');
+        code.textContent = item.syntax;
+        const desc = document.createElement('span');
+        desc.textContent = item.desc;
+        row.append(code, desc);
+        popEl.appendChild(row);
+
+        if (item.example) {
+          const pre = document.createElement('pre');
+          pre.className = 'help-example';
+          pre.textContent = item.example;
+          popEl.appendChild(pre);
+        }
+      }
+
+      if (sec.id === 'media') {
+        const insertRow = document.createElement('div');
+        insertRow.className = 'help-insert-row';
+        const fcBtn = document.createElement('button');
+        fcBtn.id = 'insert-flashcards-app-btn';
+        fcBtn.type = 'button';
+        fcBtn.className = 'btn btn-ghost small-btn';
+        fcBtn.textContent = '+ Flashcards App';
+        fcBtn.addEventListener('click', () => {
+          if (typeof onInsertFlashcards === 'function') onInsertFlashcards();
+        });
+        const wbBtn = document.createElement('button');
+        wbBtn.id = 'insert-whiteboard-app-btn';
+        wbBtn.type = 'button';
+        wbBtn.className = 'btn btn-ghost small-btn';
+        wbBtn.textContent = '+ Whiteboard App';
+        wbBtn.addEventListener('click', () => {
+          if (typeof onInsertWhiteboard === 'function') onInsertWhiteboard();
+        });
+        insertRow.append(fcBtn, wbBtn);
+        popEl.appendChild(insertRow);
+      }
+    }
+
+    if (Array.isArray(spec.shortcuts) && spec.shortcuts.length > 0) {
+      const scTitle = document.createElement('strong');
+      scTitle.className = 'help-title';
+      scTitle.textContent = 'Shortcuts';
+      popEl.appendChild(scTitle);
+      for (const sc of spec.shortcuts) {
+        const row = document.createElement('div');
+        row.className = 'help-row';
+        const code = document.createElement('code');
+        code.textContent = sc.keys;
+        const desc = document.createElement('span');
+        desc.textContent = sc.desc;
+        row.append(code, desc);
+        popEl.appendChild(row);
+      }
+    }
+  }
+
   window.ThreadsMdEditor = {
     insertAtCursor,
     readImageDimTag,
@@ -576,6 +678,7 @@
     saveInlineFiles,
     isCursorOnImageTag,
     openPhotoMarkup,
+    renderNodeLanguageHelp,
     attach,
   };
 })();

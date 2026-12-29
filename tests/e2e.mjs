@@ -2836,11 +2836,22 @@ try {
   const aliceTab2 = await alice.openTab(appUrl);
   try {
     await aliceTab2.waitFor(`Boolean(window.ThreadsAgent && document.getElementById('workspace-switcher-btn'))`, 8000, 'Alice Tab 2 booted');
+    await aliceTab2.waitFor(
+      `Boolean(window.ThreadsAgent && window.ThreadsAgent.describe().runtime.initialized && window.ThreadsAgent.listThreads().length > 0)`,
+      8000,
+      'Alice Tab 2 hydrated from IndexedDB'
+    );
     await aliceTab2.click('#workspace-switcher-btn');
     await aliceTab2.waitFor(`!document.getElementById('workspace-switcher-menu').hidden`, 3000, 'Tab 2 switcher menu');
+    await aliceTab2.waitFor(
+      `Array.from(document.querySelectorAll('#workspace-switcher-menu button')).some((b) => b.textContent.includes('DTU School'))`,
+      5000,
+      'Tab 2 switcher lists DTU School'
+    );
     await aliceTab2.evalJs(`(() => {
       const btn = Array.from(document.querySelectorAll('#workspace-switcher-menu button')).find((b) => b.textContent.includes('DTU School'));
-      if (btn) btn.click();
+      if (!btn) throw new Error('DTU School button missing');
+      btn.click();
     })()`);
     await aliceTab2.waitFor(`document.getElementById('workspace-switcher-label')?.textContent?.trim() === 'DTU School'`, 4000, 'Tab 2 switched to DTU School');
     const createdInTab2 = await aliceTab2.evalJs(`window.ThreadsAgent.createThread({ title: 'Cross-Tab Work Note', type: 'local', messages: ['# Synced across tabs'] })`);
@@ -3221,6 +3232,248 @@ try {
     'Dismissing desktop install/shortcut tip persisted in localStorage'
   );
   ok('24. Desktop OS/Browser Install & Shortcut Tip Visible, Non-Overlapping & Dismissible OK');
+
+  // 25. The Node Language (dynamic ? help, Agent API, AI Prompts modal, quiet lint pill)
+  const nodeLangCheck = await alice.evalJs(`(() => {
+    const pop = document.getElementById('composer-help-pop');
+    const aiCopyBtn = document.getElementById('ai-node-lang-copy-btn');
+    const aiSpecLink = document.querySelector('#ai-course-modal a[href="node-lang.md"]');
+    const api = window.ThreadsAgent && window.ThreadsAgent.getNodeLanguage ? window.ThreadsAgent.getNodeLanguage('SVD') : null;
+    return {
+      popOk: Boolean(
+        pop &&
+        pop.textContent.includes('The Node Language') &&
+        pop.textContent.includes('{{hidden answer}}') &&
+        pop.textContent.includes(':::details') &&
+        document.getElementById('copy-node-lang-ai-btn') &&
+        document.getElementById('insert-flashcards-app-btn')
+      ),
+      modalOk: Boolean(aiCopyBtn && aiSpecLink),
+      apiOk: Boolean(
+        api &&
+        api.name === 'The Node Language' &&
+        String(api.url || '').endsWith('node-lang.md') &&
+        String(api.markdown || '').includes('# The Node Language') &&
+        String(api.prompt || '').includes('SVD')
+      ),
+    };
+  })()`);
+  if (!nodeLangCheck || !nodeLangCheck.popOk || !nodeLangCheck.modalOk || !nodeLangCheck.apiOk) {
+    fail(`The Node Language UI/API check failed: ${JSON.stringify(nodeLangCheck)}`);
+  }
+
+  // Test quiet lint pill in desktop split editor (local thread -> Write mode)
+  await alice.setViewport(1280, 800);
+  await alice.click('#new-thread-btn');
+  await alice.waitFor(
+    `!document.getElementById('split-editor-pane').hidden && Boolean(document.querySelector('#split-editor-pane .docs-inline-editor'))`,
+    6000,
+    'local thread split editor opened for lint pill check'
+  );
+  const initialLintHidden = await alice.evalJs(`Boolean(document.querySelector('#split-editor-pane .docs-lint-pill')?.hidden)`);
+  if (!initialLintHidden) fail('Expected .docs-lint-pill hidden on empty/clean draft');
+  await alice.fill('#split-editor-pane .docs-inline-editor', '# Demo\n\n$$\\newcommand{\\foo}{x}$$');
+  await alice.waitFor(
+    `Boolean(document.querySelector('#split-editor-pane .docs-lint-pill') && !document.querySelector('#split-editor-pane .docs-lint-pill').hidden)`,
+    5000,
+    'Lint pill appeared for unsupported \\newcommand macro'
+  );
+  await alice.fill(
+    '#split-editor-pane .docs-inline-editor',
+    '# Demo\n\n==Key term==\n\n$$\\boxed{\\underset{x}{\\min} \\|x\\|_2}$$\n\n- Parent\n  - Nested child\n- [ ] Check me\n\nQuiz: 1+1?\n- [x] 2\n- [ ] 3\nExplain: Basic arithmetic.\n\n```py\ndef hi():\n    return True\n```'
+  );
+  await alice.waitFor(
+    `Boolean(document.querySelector('#split-editor-pane .docs-lint-pill')?.hidden)`,
+    5000,
+    'Lint pill hid again on valid v1.1 TeX (\\boxed, \\underset, \\|)'
+  );
+  // Switch split editor to Preview mode to verify interactive v1.1 rendering
+  await alice.click('#split-editor-pane .docs-inline-pill[aria-pressed]');
+  await alice.waitFor(
+    `Boolean(document.querySelector('#split-editor-pane mark.md-inline-hl') && document.querySelector('#split-editor-pane li ul') && document.querySelector('#split-editor-pane .md-code-block .md-code-copy-btn') && document.querySelector('#split-editor-pane .md-code-block .tok-keyword'))`,
+    5000,
+    'v1.1 Preview rendered highlight, nested list, and highlighted Python block with Copy'
+  );
+  await alice.evalJs(`(() => {
+    const cb = document.querySelector('#split-editor-pane li.md-task input[type="checkbox"]');
+    if (!cb || cb.disabled) throw new Error('Checklist checkbox missing or disabled');
+    cb.click();
+  })()`);
+  await alice.waitFor(
+    `Boolean(document.querySelector('#split-editor-pane li.md-task.is-checked'))`,
+    5000,
+    'Clicking checklist item checked it off'
+  );
+  await alice.evalJs(`document.querySelector('#split-editor-pane .md-quiz-opt')?.click()`);
+  await alice.waitFor(
+    `Boolean(document.querySelector('#split-editor-pane .md-quiz-explain') && !document.querySelector('#split-editor-pane .md-quiz-explain').hidden)`,
+    5000,
+    'Quiz Explain revealed after answering'
+  );
+  const mdFileChecks = await alice.evalJs(`(() => ({
+    hasMdBtn: Boolean(document.querySelector('#split-editor-pane .docs-md-btn')),
+    hasImportMenu: Boolean(document.querySelector('#thread-menu [data-action="import-md-nodes"]')),
+  }))()`);
+  if (!mdFileChecks.hasMdBtn || !mdFileChecks.hasImportMenu) {
+    fail(`Missing .md node UI controls: ${JSON.stringify(mdFileChecks)}`);
+  }
+  await alice.evalJs(`(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File(['# Dropped File Node\\n\\nLoaded directly as a node.'], '01-dropped.md', { type: 'text/markdown' }));
+    document.getElementById('chat-pane').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+  })()`);
+  await alice.waitFor(
+    `Boolean(window.ThreadsAgent && window.ThreadsAgent.listThreads().some((t) => {
+      const th = window.ThreadsAgent.getThread ? window.ThreadsAgent.getThread(t.id) : null;
+      return th && Array.isArray(th.messages) && th.messages.some((m) => String(m.text || '').includes('Dropped File Node'));
+    }) || (document.getElementById('split-editor-pane')?.textContent || '').includes('Dropped File Node'))`,
+    6000,
+    'Dropped .md file imported directly as a node'
+  );
+  // 3x3 export/share verification: Thread Raw .zip drop, fixed Node/Thread HTML, Workspace Raw .zip & Offline HTML
+  const export3x3Check = await alice.evalJs(`(async () => {
+    const z = window.ThreadsZip.buildThreadRawZip({
+      title: 'Zip Pack',
+      messages: [
+        { id: 'z1', text: '# Zip Node One\\n\\nFirst node from zip.' },
+        { id: 'z2', text: '# Zip Node Two\\n\\nSecond node from zip.' },
+      ],
+    });
+    const dt = new DataTransfer();
+    dt.items.add(new File([z.bytes], z.filename, { type: 'application/zip' }));
+    document.getElementById('chat-pane').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+
+    const singleHtml = await window.ThreadsPublish.generateOfflineHtml({
+      id: 't-html',
+      title: 'HTML Check',
+      color: '#2ea87e',
+      verifiable: false,
+      createdAt: Date.now(),
+      messages: [{ id: 'm1', kind: 'message', text: '# Offline Title\\n\\n:::cards\\nA :: B\\n:::', createdAt: Date.now(), attachments: [] }],
+    }, { passphrase: null });
+    const wsHtml = await window.ThreadsPublish.generateWorkspaceOfflineHtml({
+      title: 'Course HTML Viewer',
+      threads: [
+        { id: 'w1', title: 'Module 1', color: '#2ea87e', verifiable: false, createdAt: Date.now(), messages: [{ id: 'm1', kind: 'message', text: '# Intro', createdAt: Date.now(), attachments: [] }] },
+        { id: 'w2', title: 'Module 2', color: '#2563eb', verifiable: false, createdAt: Date.now(), messages: [{ id: 'm2', kind: 'message', text: '# Deep Dive', createdAt: Date.now(), attachments: [] }] },
+      ],
+      notebookTabs: [{ title: 'Cheatsheet', content: '# Key Formula' }],
+    });
+    return {
+      zipNames: z.entries.map((e) => e.name),
+      singleHasRenderer: singleHtml.includes('ThreadsNodeLangRenderer'),
+      wsHasRenderer: wsHtml.includes('ThreadsNodeLangRenderer'),
+      wsHasBothThreads: wsHtml.includes('Module 1') && wsHtml.includes('Module 2') && wsHtml.includes('Cheatsheet'),
+      hasWsZipBtn: Boolean(document.getElementById('export-ws-zip-btn')),
+      hasWsHtmlBtn: Boolean(document.getElementById('export-ws-html-btn')),
+      hasWsJsonBtn: Boolean(document.getElementById('export-ws-submit-btn')),
+    };
+  })()`);
+  if (
+    !export3x3Check ||
+    export3x3Check.zipNames[0] !== '01-zip-node-one.md' ||
+    !export3x3Check.singleHasRenderer ||
+    !export3x3Check.wsHasRenderer ||
+    !export3x3Check.wsHasBothThreads ||
+    !export3x3Check.hasWsZipBtn ||
+    !export3x3Check.hasWsHtmlBtn ||
+    !export3x3Check.hasWsJsonBtn
+  ) {
+    fail(`3x3 export/share check failed: ${JSON.stringify(export3x3Check)}`);
+  }
+  await alice.waitFor(
+    `Boolean(window.ThreadsAgent && window.ThreadsAgent.listThreads().some((t) => {
+      const th = window.ThreadsAgent.getThread ? window.ThreadsAgent.getThread(t.id) : null;
+      return th && Array.isArray(th.messages) && th.messages.some((m) => String(m.text || '').includes('Zip Node Two'));
+    }))`,
+    6000,
+    'Dropped Thread Raw .zip imported its .md files as nodes'
+  );
+  // Drop a multi-folder Workspace Raw .zip and confirm it creates a new workspace
+  await alice.evalJs(`(() => {
+    const wsZip = window.ThreadsZip.buildWorkspaceRawZip({
+      title: 'Zipped Course',
+      threads: [
+        { title: 'Week 1', messages: [{ text: '# W1 Hello' }] },
+        { title: 'Week 2', messages: [{ text: '# W2 World' }] },
+      ],
+      notebookTabs: [{ title: 'Cheatsheet', content: '# Formula Sheet' }],
+    });
+    const dt = new DataTransfer();
+    dt.items.add(new File([wsZip.bytes], wsZip.filename, { type: 'application/zip' }));
+    document.getElementById('chat-pane').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+  })()`);
+  await alice.waitFor(
+    `document.getElementById('workspace-switcher-label')?.textContent?.toLowerCase().includes('zipped course')`,
+    8000,
+    'Dropped multi-folder Workspace Raw .zip created and switched to new workspace'
+  );
+  ok('25. The Node Language v1.1 (Help Popover, AI Prompts, Agent API, Lint Pill, Checklists, Highlight, Nested Lists, Multi-Lang Code & Quiz Explain) OK');
+
+  // 26. Standalone node-lang/playground.html live rendering, sandboxed execution & #doc= share link
+  const pgUrl = new URL('node-lang/playground.html', appUrl).href;
+  await device3.evalJs(`window.location.href = ${JSON.stringify(pgUrl)}`);
+  await device3.waitFor(`window.location.pathname.endsWith('/node-lang/playground.html')`, 6000, 'navigated to node-lang/playground.html');
+  await device3.setViewport(1280, 800);
+  await device3.waitFor(
+    `Boolean(!window.ThreadsUI && window.ThreadsNodeLangRenderer && document.getElementById('pg-editor')?.value.includes('Regularization') && document.getElementById('pg-lint-pill')?.textContent.includes('Valid') && document.querySelector('#pg-preview .md-callout.is-objectives') && document.querySelector('#pg-preview .md-cards') && document.querySelector('#pg-preview .md-steps') && document.querySelector('#pg-preview .md-solution') && document.querySelector('#pg-preview .md-rubric') && document.querySelector('#pg-preview .md-check') && document.querySelector('#pg-preview mark.md-inline-hl') && document.querySelector('#pg-preview section.md-footnotes') && document.querySelector('#pg-preview .md-code-cell .md-code-run-btn') && document.querySelector('#pg-preview .md-embed-card.is-app'))`,
+    8000,
+    'node-lang/playground.html loaded v1.3 Teacher Edition standalone with all blocks & Valid lint status'
+  );
+  // Test interactive v1.3 Teacher Edition blocks live in Chromium
+  await device3.click('#pg-preview .md-cards-stage');
+  await device3.waitFor(`Boolean(document.querySelector('#pg-preview .md-cards-stage.is-flipped'))`, 4000, 'Flashcard flipped');
+  await device3.click('#pg-preview .md-steps-next-btn');
+  await device3.waitFor(`Boolean(document.querySelector('#pg-preview .md-steps-progress')?.textContent.includes('Step 2'))`, 4000, 'Steps revealed Step 2');
+  await device3.fill('#pg-preview .md-check-input', '2');
+  await device3.click('#pg-preview .md-check-submit-btn');
+  await device3.waitFor(`Boolean(document.querySelector('#pg-preview .md-check .md-quiz-fb.is-correct') && !document.querySelector('#pg-preview .md-check .md-quiz-explain').hidden)`, 4000, 'Check: graded 2 correct and revealed Explain');
+  const rubricBefore = await device3.evalJs(`document.querySelector('#pg-preview .md-rubric-total')?.textContent || ''`);
+  await device3.click('#pg-preview .md-rubric-item:not(.is-checked) input[type="checkbox"]');
+  await device3.waitFor(`document.querySelector('#pg-preview .md-rubric-total')?.textContent !== ${JSON.stringify(rubricBefore)}`, 4000, 'Rubric total updated live');
+  await device3.click('#pg-preview .md-code-cell .md-code-run-btn');
+  await device3.waitFor(
+    `Boolean(document.querySelector('#pg-preview .md-code-output:not([hidden])')?.textContent.includes('exact = 2.0000'))`,
+    8000,
+    'Playground JS cell executed cleanly inside node-lang/sandbox-frame.html'
+  );
+  await device3.click('#pg-preview .md-embed-card.is-app .md-embed-run-btn');
+  await device3.waitFor(
+    `Boolean(document.querySelector('#pg-preview .md-embed-card.is-app iframe[sandbox="allow-scripts"]'))`,
+    6000,
+    'Playground mini-app mounted inside sandboxed iframe'
+  );
+  // Test #doc= shareable link round-trip
+  await device3.fill('#pg-editor', '# Shared Demo\n\n==It works== with {{magic}}!');
+  await device3.click('#pg-share-btn');
+  await device3.waitFor(`window.location.hash.startsWith('#doc=')`, 4000, '#doc= hash created by Share Link');
+  const sharedHashUrl = await device3.evalJs(`window.location.href`);
+  await device3.evalJs(`window.location.href = 'about:blank'`);
+  await device3.evalJs(`window.location.href = ${JSON.stringify(sharedHashUrl)}`);
+  await device3.waitFor(
+    `Boolean(document.getElementById('pg-editor')?.value.includes('Shared Demo') && document.querySelector('#pg-preview mark.md-inline-hl')?.textContent.includes('It works'))`,
+    8000,
+    '#doc= shared playground link restored custom document cleanly'
+  );
+  // Test Open/Save .md controls & drag-and-drop .node.md file into Playground
+  const pgFileBtns = await device3.evalJs(`(() => ({
+    hasOpen: Boolean(document.getElementById('pg-open-md-btn')),
+    hasSave: Boolean(document.getElementById('pg-save-md-btn')),
+  }))()`);
+  if (!pgFileBtns.hasOpen || !pgFileBtns.hasSave) {
+    fail(`Missing Playground Open/Save .md buttons: ${JSON.stringify(pgFileBtns)}`);
+  }
+  await device3.evalJs(`(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File(['# Local Lesson\\n\\nCheck: 2+2?\\nAnswer: 4'], 'local-lesson.node.md', { type: 'text/markdown' }));
+    document.getElementById('pg-main').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+  })()`);
+  await device3.waitFor(
+    `Boolean(document.getElementById('pg-editor')?.value.includes('Local Lesson') && document.querySelector('#pg-preview .md-check'))`,
+    6000,
+    'Dropped .node.md file opened cleanly in Playground'
+  );
+  ok('26. Standalone node-lang/playground.html (Zero ThreadsUI, Footnotes, Sandbox, #doc= Share Link) OK');
 
   // Verify zero uncaught page exceptions across all 4 browser contexts
   const allErrors = [

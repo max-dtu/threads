@@ -788,7 +788,7 @@
     ],
     markdownFeatures: [
       { id: 'headings', label: 'Headings & Outline', syntax: '# H1 / ## H2 / ### H3', description: 'Builds automatic floating Outline rail and nested notebook outline.' },
-      { id: 'tex-math', label: 'TeX Math', syntax: '$inline$ and $$block$$', description: 'Offline TeX-to-MathML renderer (supports \\frac, \\sqrt, \\binom, Greek/operators, \\mathbb, \\mathbf/\\mathcal, \\text/\\operatorname, accents, and pmatrix/bmatrix/cases/aligned; avoid \\underset, \\overset, \\underbrace, \\boxed, \\color).' },
+      { id: 'tex-math', label: 'TeX Math', syntax: '$inline$ and $$block$$', description: 'Offline TeX-to-MathML renderer (supports \\frac, \\sqrt, \\binom, \\boxed, \\underset, \\overset, \\underbrace, \\|, \\color, Greek/operators, \\mathbb, \\mathbf/\\mathcal, \\text/\\operatorname, accents, and matrix/pmatrix/bmatrix/cases/aligned/array; avoid \\newcommand, \\tikz, \\usepackage).' },
       { id: 'cloze', label: 'Active-Recall Blanks', syntax: '{{hidden answer}}', description: 'Blurred in Preview until clicked; visible when printed.' },
       { id: 'checklist', label: 'Checklists', syntax: '- [ ] Task / - [x] Done', description: 'Interactive task lists inside lessons, labs, and notebooks.' },
       { id: 'quiz', label: 'Self-Check Quiz', syntax: 'Quiz: ...\\n- [x] Right\\n- [ ] Wrong', description: 'Graded self-check questions in plain Markdown.' },
@@ -828,6 +828,7 @@
       { name: 'describe', category: 'discover', summary: 'Return live runtime capabilities manifest, URLs, and workspace status.' },
       { name: 'getCapabilities', category: 'discover', summary: 'Return capabilities summary, supported formats, and method list.' },
       { name: 'getSchema', category: 'discover', summary: 'Return workspace/course formats, AI teacher prompt, and example bundles.' },
+      { name: 'getNodeLanguage', category: 'discover', summary: 'Return The Node Language v1.0 spec, hosted node-lang.md URL, and paste-ready AI prompt.' },
       { name: 'validateWorkspace', category: 'discover', summary: 'Validate a threads-workspace-v1 (or course-v1) bundle, checking schema, JS syntax, media refs, TeX macros, and design lints, and return a dry-run summary.' },
       { name: 'listThreads', category: 'read', summary: 'List threads currently stored in the workspace.' },
       { name: 'getThread', category: 'read', summary: 'Read a thread and its resolved message nodes.' },
@@ -1344,35 +1345,10 @@
     };
   }
 
-  const SUPPORTED_TEX_MACROS = new Set([
-    'alpha', 'beta', 'gamma', 'delta', 'epsilon', 'varepsilon',
-    'zeta', 'eta', 'theta', 'vartheta', 'iota', 'kappa',
-    'lambda', 'mu', 'nu', 'xi', 'pi', 'rho', 'sigma',
-    'tau', 'upsilon', 'phi', 'varphi', 'chi', 'psi', 'omega',
-    'Gamma', 'Delta', 'Theta', 'Lambda', 'Xi', 'Pi',
-    'Sigma', 'Phi', 'Psi', 'Omega', 'ell', 'hbar',
-    'partial', 'nabla', 'infty', 'pm', 'mp', 'times',
-    'cdot', 'div', 'circ', 'star', 'oplus', 'otimes',
-    'leq', 'le', 'geq', 'ge', 'neq', 'ne',
-    'approx', 'sim', 'simeq', 'cong', 'equiv', 'propto',
-    'to', 'rightarrow', 'leftarrow', 'mapsto',
-    'Rightarrow', 'Leftarrow', 'implies', 'iff',
-    'in', 'notin', 'subset', 'subseteq', 'supset', 'supseteq',
-    'cup', 'cap', 'emptyset', 'varnothing',
-    'forall', 'exists', 'neg', 'land', 'lor',
-    'perp', 'parallel', 'mid', 'angle', 'triangle',
-    'therefore', 'because', 'sum', 'prod', 'int', 'iint', 'oint',
-    'ldots', 'cdots', 'vdots', 'ddots',
-    'langle', 'rangle', 'lceil', 'rceil', 'lfloor', 'rfloor',
-    'quad', 'qquad',
-    'hat', 'widehat', 'bar', 'overline', 'vec', 'tilde', 'widetilde', 'dot', 'ddot',
-    'sin', 'cos', 'tan', 'cot', 'sec', 'csc', 'arcsin', 'arccos', 'arctan',
-    'sinh', 'cosh', 'tanh', 'log', 'ln', 'exp', 'lim', 'limsup', 'liminf',
-    'sup', 'inf', 'max', 'min', 'arg', 'argmax', 'argmin', 'det', 'dim', 'Pr', 'deg', 'gcd', 'mod', 'softmax',
-    'begin', 'end', 'frac', 'dfrac', 'tfrac', 'binom', 'sqrt',
-    'text', 'mathrm', 'operatorname', 'mathbb', 'mathbf', 'boldsymbol', 'bm', 'mathcal',
-    'left', 'right', 'big', 'Big', 'bigg',
-  ]);
+  const _nodeLang = () => (typeof window !== 'undefined' && window.ThreadsNodeLang ? window.ThreadsNodeLang : null);
+  const SUPPORTED_TEX_MACROS = _nodeLang() && _nodeLang().SUPPORTED_TEX_MACROS
+    ? _nodeLang().SUPPORTED_TEX_MACROS
+    : new Set();
 
   function extractRailLabelKey(title) {
     const cleaned = String(title || '').replace(/^[^\p{L}\p{N}]+/u, '').trim();
@@ -1421,105 +1397,19 @@
     const scanTextCommon = (text, loc) => {
       const str = String(text || '');
       if (!str) return;
+      const nl = _nodeLang();
+      if (nl && nl.lintNodeMarkdown) {
+        const res = nl.lintNodeMarkdown(str, { knownMediaIds: knownMedia });
+        for (const err of res.errors) errors.push({ ...err, ...loc });
+        for (const warn of res.warnings) warnings.push({ ...warn, ...loc });
+        for (const key of Object.keys(features)) {
+          features[key] += res.stats[key] || 0;
+        }
+        return;
+      }
       for (const refId of extractReferencedMediaIds(str)) {
         if (!knownMedia.has(refId)) {
           errors.push({ code: 'missing_media_ref', ...loc, message: `Missing media reference: media:${refId}` });
-        }
-      }
-
-      const fenceRe = /```([^\n]*)\n([\s\S]*?)```/g;
-      let match;
-      while ((match = fenceRe.exec(str)) !== null) {
-        const lang = String(match[1] || '').trim().toLowerCase();
-        const body = match[2] || '';
-        if (lang === 'js' || lang === 'javascript' || lang === 'run') {
-          features.jsCells += 1;
-          try {
-            // Parse syntax only — never invoke the constructed function.
-            // eslint-disable-next-line no-new-func
-            new Function(body);
-          } catch (err) {
-            errors.push({
-              code: 'js_syntax_error',
-              ...loc,
-              message: `JS syntax error: ${err && err.message ? err.message : 'invalid syntax'}`,
-            });
-          }
-        } else if (lang === 'app' || lang === 'html-app') {
-          features.appWidgets += 1;
-        } else if (lang === 'mermaid') {
-          features.mermaidDiagrams += 1;
-        } else if (lang === 'embed') {
-          features.embeds += 1;
-        }
-      }
-
-      const noFences = str.replace(/```[^\n]*\n[\s\S]*?```/g, ' ');
-      const noInlineCode = noFences.replace(/`[^`\n]+`/g, ' ');
-
-      const seenBadMacros = new Set();
-      const checkTexExpr = (expr) => {
-        features.texMath += 1;
-        const macRe = /\\([a-zA-Z]+)/g;
-        let mm;
-        while ((mm = macRe.exec(expr)) !== null) {
-          const macro = mm[1];
-          if (!SUPPORTED_TEX_MACROS.has(macro) && !seenBadMacros.has(macro)) {
-            seenBadMacros.add(macro);
-            warnings.push({
-              code: 'unsupported_tex_macro',
-              ...loc,
-              message: `Unsupported TeX macro \\${macro} (not in offline MathML renderer)`,
-            });
-          }
-        }
-      };
-
-      const withoutDisplay = noInlineCode.replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => {
-        checkTexExpr(expr);
-        return ' ';
-      });
-      withoutDisplay.replace(/(?<!\\)\$(?!\s)([^$\n]+?)(?<!\s)\$/g, (_, expr) => {
-        if (/^\d+(?:[.,]\d+)?$/.test(expr.trim())) return _;
-        checkTexExpr(expr);
-        return ' ';
-      });
-
-      const clozeMatches = noInlineCode.match(/\{\{[^}\n]+\}\}/g);
-      if (clozeMatches) features.cloze += clozeMatches.length;
-
-      const embedLineMatches = noInlineCode.match(/^\[embed(?::[^\]]+)?\]\(https?:\/\/[^\s)]+\)$/gim);
-      if (embedLineMatches) features.embeds += embedLineMatches.length;
-
-      const tableMatches = noInlineCode.match(/^\|?[\s:-]+\|[\s|:-]*$/gm);
-      if (tableMatches) features.tables += tableMatches.length;
-
-      const lines = noFences.split('\n');
-      for (let li = 0; li < lines.length; li += 1) {
-        const trimmed = lines[li].trim();
-        if (/^[-*]\s+\[[ xX]\]\s+/.test(trimmed)) {
-          features.checklists += 1;
-        }
-        if (/^quiz\s*:\s*.+$/i.test(trimmed)) {
-          let hasOpt = false;
-          let hasCorrect = false;
-          for (let j = li + 1; j < lines.length; j += 1) {
-            const optLine = lines[j].trim();
-            const optMatch = optLine.match(/^[-*]\s+\[([ xX])\]\s+/);
-            if (!optMatch) break;
-            hasOpt = true;
-            if (optMatch[1].toLowerCase() === 'x') hasCorrect = true;
-          }
-          if (hasOpt) {
-            features.quiz += 1;
-            if (!hasCorrect) {
-              warnings.push({
-                code: 'ungraded_quiz',
-                ...loc,
-                message: `Quiz block has no [x] correct answer marked`,
-              });
-            }
-          }
         }
       }
     };
@@ -2179,6 +2069,10 @@
     buildCoursePackSpecsFromBundle,
     exportCourseBundleFromThreads,
     SUPPORTED_TEX_MACROS,
+    NODE_LANGUAGE_SPEC: _nodeLang() ? _nodeLang().NODE_LANGUAGE_SPEC : null,
+    buildNodeLanguageMarkdown: (...args) => (_nodeLang() ? _nodeLang().buildNodeLanguageMarkdown(...args) : ''),
+    buildNodeLanguagePrompt: (...args) => (_nodeLang() ? _nodeLang().buildNodeLanguagePrompt(...args) : ''),
+    lintNodeMarkdown: (...args) => (_nodeLang() ? _nodeLang().lintNodeMarkdown(...args) : { ok: true, errors: [], warnings: [], stats: {} }),
     validateWorkspaceBundle,
     mergeNotebookPatch,
     planWorkspaceMerge,

@@ -248,6 +248,8 @@
   let exportWsListEl = null;
   let exportWsCountEl = null;
   let exportWsSubmitBtn = null;
+  let exportWsZipBtn = null;
+  let exportWsHtmlBtn = null;
   let shareWsTitleInp = null;
   let shareWsListEl = null;
   let shareWsCountEl = null;
@@ -716,6 +718,10 @@
     const checked = listEl.querySelectorAll('input[type="checkbox"]:checked').length;
     countEl.textContent = `${checked} selected`;
     if (submitBtn) submitBtn.disabled = checked === 0;
+    if (listEl === exportWsListEl) {
+      if (exportWsZipBtn) exportWsZipBtn.disabled = checked === 0;
+      if (exportWsHtmlBtn) exportWsHtmlBtn.disabled = checked === 0;
+    }
     return checked;
   }
 
@@ -859,6 +865,8 @@
     }
     if (aiImportBtn) aiImportBtn.hidden = next !== 'import';
     if (exportWsSubmitBtn) exportWsSubmitBtn.hidden = next !== 'export';
+    if (exportWsZipBtn) exportWsZipBtn.hidden = next !== 'export';
+    if (exportWsHtmlBtn) exportWsHtmlBtn.hidden = next !== 'export';
     if (shareWsSubmitBtn) shareWsSubmitBtn.hidden = next !== 'share';
     syncUndoBtn();
     if (next === 'import') {
@@ -1030,6 +1038,8 @@
     const aiClose = document.getElementById('ai-course-close-btn');
     const aiCancel = document.getElementById('ai-course-cancel-btn');
     const aiCopyPrompt = document.getElementById('ai-course-copy-prompt-btn');
+    const aiNodeTopicInp = document.getElementById('ai-node-lang-topic');
+    const aiNodeCopyBtn = document.getElementById('ai-node-lang-copy-btn');
     const aiFileBtn = document.getElementById('ai-course-file-btn');
     const aiFileInp = document.getElementById('ai-course-file-input');
     aiImportBtn = document.getElementById('ai-course-import-btn');
@@ -1085,12 +1095,58 @@
         }
       });
     }
+    if (aiNodeCopyBtn) {
+      aiNodeCopyBtn.addEventListener('click', async () => {
+        const topic = aiNodeTopicInp ? aiNodeTopicInp.value.trim() : '';
+        const siteUrl = `${window.location.origin}${window.location.pathname}`;
+        const prompt = window.ThreadsNodeLang && window.ThreadsNodeLang.buildNodeLanguagePrompt
+          ? window.ThreadsNodeLang.buildNodeLanguagePrompt(topic, siteUrl)
+          : '';
+        if (!prompt) return;
+        try {
+          await navigator.clipboard.writeText(prompt);
+          if (hooks.showToast) hooks.showToast('✓ Copied Node Language prompt — paste into any AI!');
+        } catch {
+          window.prompt('Copy Node Language prompt:', prompt);
+        }
+      });
+    }
     if (aiFileBtn && aiFileInp) {
       aiFileBtn.addEventListener('click', () => aiFileInp.click());
       aiFileInp.addEventListener('change', async () => {
         const f = aiFileInp.files && aiFileInp.files[0];
         aiFileInp.value = '';
         if (!f) return;
+        if (/\.zip$/i.test(String(f.name || '')) && window.ThreadsZip) {
+          try {
+            const entries = await window.ThreadsZip.parseZip(await f.arrayBuffer());
+            const parsed = window.ThreadsZip.parseRawMarkdownArchive(entries, f.name);
+            let bundleObj = null;
+            if (parsed.kind === 'workspace') {
+              bundleObj = parsed.bundle;
+            } else if (parsed.kind === 'thread' && parsed.nodes.length > 0) {
+              bundleObj = {
+                format: 'threads-workspace-v1',
+                title: parsed.title || 'Imported Notes',
+                threads: [{
+                  title: parsed.title || 'Imported Thread',
+                  verifiable: false,
+                  messages: parsed.nodes.map((n) => ({ kind: 'message', text: n.text })),
+                }],
+              };
+            }
+            if (!bundleObj) {
+              if (hooks.showToast) hooks.showToast('No .md files found inside that .zip archive');
+              return;
+            }
+            if (aiJsonInp) aiJsonInp.value = JSON.stringify(bundleObj, null, 2);
+            updateAiCourseStatus();
+            if (hooks.showToast) hooks.showToast(`✓ Loaded ${f.name} — review and click Import Workspace`);
+          } catch (err) {
+            if (hooks.showToast) hooks.showToast((err && err.message) || 'Could not read .zip file');
+          }
+          return;
+        }
         const text = await f.text();
         if (aiJsonInp) aiJsonInp.value = text;
         updateAiCourseStatus();
@@ -1114,6 +1170,8 @@
     exportWsListEl = document.getElementById('export-ws-list');
     exportWsCountEl = document.getElementById('export-ws-count');
     exportWsSubmitBtn = document.getElementById('export-ws-submit-btn');
+    exportWsZipBtn = document.getElementById('export-ws-zip-btn');
+    exportWsHtmlBtn = document.getElementById('export-ws-html-btn');
     const exportWsAll = document.getElementById('export-ws-select-all-btn');
     const exportWsClear = document.getElementById('export-ws-clear-btn');
     wireThreadPickerBulkButtons(
@@ -1122,6 +1180,73 @@
       exportWsClear,
       () => updateThreadPickerCount(exportWsListEl, exportWsCountEl, exportWsSubmitBtn)
     );
+    if (exportWsZipBtn && exportWsListEl) {
+      exportWsZipBtn.addEventListener('click', () => {
+        const ids = getCheckedThreadIds(exportWsListEl);
+        if (ids.length === 0 || !window.ThreadsZip) return;
+        const title = (exportWsTitleInp && exportWsTitleInp.value.trim()) || 'Workspace';
+        const threads = hooks && hooks.getThreadObjects ? hooks.getThreadObjects(ids) : [];
+        const notebookTabs = hooks && hooks.getActiveWorkspaceNotebookTabs ? hooks.getActiveWorkspaceNotebookTabs() : [];
+        const res = window.ThreadsZip.buildWorkspaceRawZip(
+          { title, threads, notebookTabs },
+          {
+            getNodeText: (msg, raw) =>
+              window.ThreadsMessageView && window.ThreadsMessageView.getRenderedNodeText
+                ? window.ThreadsMessageView.getRenderedNodeText(msg, raw)
+                : raw,
+          }
+        );
+        if (!res || res.nodeCount + res.notebookCount === 0) {
+          if (hooks.showToast) hooks.showToast('No text nodes to export');
+          return;
+        }
+        const blob = new Blob([res.bytes], { type: 'application/zip' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = res.filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        if (hooks.showToast) {
+          const mediaNote = res.hasLocalMedia ? ' (local media: stays in Threads — use Offline HTML to bundle images)' : '';
+          hooks.showToast(`✓ Exported ${res.filename} (${res.threadCount} folders, ${res.nodeCount} .md files)${mediaNote}`, res.hasLocalMedia ? 4800 : 2800);
+        }
+        closeManageWorkspaceModal();
+      });
+    }
+    if (exportWsHtmlBtn && exportWsListEl) {
+      exportWsHtmlBtn.addEventListener('click', async () => {
+        const ids = getCheckedThreadIds(exportWsListEl);
+        if (ids.length === 0 || !window.ThreadsPublish || !window.ThreadsPublish.generateWorkspaceOfflineHtml) return;
+        const title = (exportWsTitleInp && exportWsTitleInp.value.trim()) || 'Workspace';
+        const threads = hooks && hooks.getThreadObjects ? hooks.getThreadObjects(ids) : [];
+        const notebookTabs = hooks && hooks.getActiveWorkspaceNotebookTabs ? hooks.getActiveWorkspaceNotebookTabs() : [];
+        exportWsHtmlBtn.disabled = true;
+        exportWsHtmlBtn.textContent = 'Building…';
+        try {
+          const html = await window.ThreadsPublish.generateWorkspaceOfflineHtml({ title, threads, notebookTabs });
+          const filename = `${slugify(title)}.html`;
+          const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          if (hooks.showToast) hooks.showToast(`✓ Saved standalone offline HTML (${filename})`);
+          closeManageWorkspaceModal();
+        } catch (err) {
+          if (hooks.showToast) hooks.showToast((err && err.message) || 'Could not build offline HTML');
+        } finally {
+          exportWsHtmlBtn.textContent = '🌐 Offline HTML';
+          updateThreadPickerCount(exportWsListEl, exportWsCountEl, exportWsSubmitBtn);
+        }
+      });
+    }
     if (exportWsSubmitBtn && exportWsListEl) {
       exportWsSubmitBtn.addEventListener('click', () => {
         const ids = getCheckedThreadIds(exportWsListEl);

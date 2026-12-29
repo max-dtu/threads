@@ -17,15 +17,15 @@ const DEFAULT_ROOT = path.resolve(SCRIPT_DIR, '..');
 
 function loadCapabilities(rootDir = DEFAULT_ROOT) {
   const win = {};
-  for (const rel of ['node-schema.js', 'domain.js', 'workspace-domain.js', 'course-schedule.js']) {
-    const src = fs.readFileSync(path.join(rootDir, 'core', rel), 'utf8');
+  for (const rel of ['core/node-schema.js', 'node-lang/index.js', 'core/domain.js', 'core/workspace-domain.js', 'core/course-schedule.js']) {
+    const src = fs.readFileSync(path.join(rootDir, rel), 'utf8');
     new Function('window', src)(win);
   }
   const caps = win.ThreadsDomain && win.ThreadsDomain.THREADS_CAPABILITIES;
   if (!caps) {
     throw new Error('THREADS_CAPABILITIES missing from core/domain.js');
   }
-  return caps;
+  return { caps, nodeLang: win.ThreadsNodeLang };
 }
 
 function buildWorkspaceSchema(caps) {
@@ -228,6 +228,8 @@ function buildLlmsTxt(caps) {
     'Threads (https://max-dtu.github.io/threads/) is an offline-first, zero-signup, end-to-end encrypted messaging & study platform. Lessons, labs, math, flashcards, quizzes, runnable code cells, polls, and interactive mini-apps are all **plain Markdown** — designed equally for humans and AI agents.',
     '',
     '- App URL: https://max-dtu.github.io/threads/',
+    '- The Node Language Spec (`node-lang.md`): https://max-dtu.github.io/threads/node-lang.md',
+    '- Live Node Language Playground: https://max-dtu.github.io/threads/node-lang/playground.html',
     `- Workspace JSON Schema (\`${caps.workspaceFormat}\`): https://max-dtu.github.io/threads/workspace-schema.json`,
     `- Legacy Course JSON Schema (\`${caps.legacyCourseFormat}\`): https://max-dtu.github.io/threads/course-schema.json`,
     '- Agent Skill (`ai/SKILL.md`): https://max-dtu.github.io/threads/ai/SKILL.md',
@@ -341,8 +343,8 @@ function buildLlmsTxt(caps) {
     '### Offline TeX MathML Subset',
     'Threads renders math with its built-in offline TeX-to-MathML converter (not full KaTeX/LaTeX):',
     '',
-    '- **Supported:** `\\frac` / `\\dfrac` / `\\tfrac`, `\\sqrt[n]{x}`, `\\binom`, Greek letters, standard operators/arrows/sets, `\\mathbb{C,E,F,H,N,P,Q,R,Z}`, `\\mathbf` / `\\boldsymbol` / `\\bm` / `\\mathcal`, `\\text` / `\\mathrm` / `\\operatorname`, accents (`\\hat`, `\\bar`, `\\overline`, `\\vec`, `\\tilde`, `\\dot`, `\\ddot`), functions (`\\sin`..`\\softmax`), and environments `pmatrix`, `bmatrix`, `Bmatrix`, `vmatrix`, `Vmatrix`, `cases`, `aligned`.',
-    '- **Avoid (unsupported):** `\\underset`, `\\overset`, `\\stackrel`, `\\underbrace`, `\\boxed`, `\\color`, `\\phantom`.',
+    '- **Supported:** `\\frac` / `\\dfrac` / `\\tfrac`, `\\sqrt[n]{x}`, `\\binom`, `\\boxed`, `\\underset`, `\\overset`, `\\underbrace`, `\\color`, `\\phantom`, `\\|`, Greek letters, standard operators/arrows/sets, `\\mathbb{C,E,F,H,N,P,Q,R,Z}`, `\\mathbf` / `\\boldsymbol` / `\\bm` / `\\mathcal`, `\\text` / `\\mathrm` / `\\operatorname`, accents (`\\hat`, `\\bar`, `\\overline`, `\\vec`, `\\tilde`, `\\dot`, `\\ddot`), functions (`\\sin`..`\\softmax`), and environments `matrix`, `pmatrix`, `bmatrix`, `Bmatrix`, `vmatrix`, `Vmatrix`, `cases`, `aligned`, `array`.',
+    '- **Avoid (unsupported):** `\\newcommand`, `\\def`, `\\tikz`, `\\includegraphics`, `\\href`, `\\usepackage`.',
     '',
     '### Typed Verifiable Nodes (`poll`, `decision`, `ledger`)',
     'On verifiable threads (`verifiable: true`, `broadcast`, or `collab`), nodes can be structured objects instead of plain Markdown strings:',
@@ -461,19 +463,24 @@ function buildLlmsTxt(caps) {
 }
 
 export function generateAgentDocs(rootDir = DEFAULT_ROOT) {
-  const caps = loadCapabilities(rootDir);
+  const { caps, nodeLang } = loadCapabilities(rootDir);
   const workspaceSchemaJson = `${JSON.stringify(buildWorkspaceSchema(caps), null, 2)}\n`;
   const llmsTxt = buildLlmsTxt(caps);
-  return { caps, llmsTxt, workspaceSchemaJson };
+  const nodeLangMd = nodeLang && nodeLang.buildNodeLanguageMarkdown
+    ? nodeLang.buildNodeLanguageMarkdown('https://max-dtu.github.io/threads/')
+    : '';
+  return { caps, llmsTxt, workspaceSchemaJson, nodeLangMd };
 }
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 if (isMain) {
   const checkOnly = process.argv.includes('--check');
-  const { llmsTxt, workspaceSchemaJson } = generateAgentDocs(DEFAULT_ROOT);
+  const { llmsTxt, workspaceSchemaJson, nodeLangMd } = generateAgentDocs(DEFAULT_ROOT);
   const targets = [
     { file: path.join(DEFAULT_ROOT, 'llms.txt'), name: 'llms.txt', content: llmsTxt },
     { file: path.join(DEFAULT_ROOT, 'workspace-schema.json'), name: 'workspace-schema.json', content: workspaceSchemaJson },
+    { file: path.join(DEFAULT_ROOT, 'node-lang.md'), name: 'node-lang.md', content: nodeLangMd },
+    { file: path.join(DEFAULT_ROOT, 'node-lang', 'SPEC.md'), name: 'node-lang/SPEC.md', content: nodeLangMd },
   ];
   if (checkOnly) {
     let stale = false;
@@ -485,11 +492,12 @@ if (isMain) {
       }
     }
     if (stale) process.exit(1);
-    console.log('✓ Agent docs in sync (llms.txt, workspace-schema.json)');
+    console.log('✓ Agent docs in sync (llms.txt, workspace-schema.json, node-lang.md, node-lang/SPEC.md)');
   } else {
     for (const t of targets) {
+      fs.mkdirSync(path.dirname(t.file), { recursive: true });
       fs.writeFileSync(t.file, t.content, 'utf8');
     }
-    console.log('✓ Generated llms.txt and workspace-schema.json from THREADS_CAPABILITIES');
+    console.log('✓ Generated llms.txt, workspace-schema.json, node-lang.md, and node-lang/SPEC.md from core registries');
   }
 }

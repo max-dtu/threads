@@ -16,7 +16,7 @@ Use this workflow whenever asked to build, audit, update, or publish a course, s
 - **Omit `avatar` by default** and make the **first 2 words of each `title` distinct** (e.g. `"Announcements"`, `"Lectures & Labs"`, `"Q&A & Polls"`).
 - **Start every node with `# Heading` + 1–2 sentence overview** (bubbles land collapsed showing the title + ~2 lines, and headings drive the floating Outline rail).
 - Use the full Markdown toolkit:
-  - Offline TeX math (`$inline$`, `$$block$$`) sticking to Threads' MathML subset (avoid `\underset`, `\overset`, `\stackrel`, `\underbrace`, `\boxed`, `\color`, `\phantom`).
+  - Offline TeX math (`$inline$`, `$$block$$`) sticking to Threads' MathML subset (supports `\boxed`, `\underset`, `\overset`, `\underbrace`, `\|`, `\color`, `matrix`, `array`; avoid `\newcommand`, `\def`, `\tikz`, `\usepackage`).
   - Active-recall blanks (`{{hidden answer}}`), checklists (`- [ ]`), and graded `Quiz:` blocks with `- [x]` correct answers.
   - ```` ```mermaid ```` diagrams for architectures, pipelines, and flows.
   - ```` ```js ```` for headless computation (`console.log` + auto-prints final expression) and ```` ```app ```` (`<!-- title: ... -->`, `<!-- height: 160-900 -->`) for interactive sliders, Canvas/SVG plots, and visualizers.

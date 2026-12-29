@@ -31,6 +31,7 @@ function parseFlags(rawArgs) {
     help: false,
     verifiable: false,
     merge: false,
+    prompt: false,
     title: '',
     url: '',
     allowThreads: process.env.THREADS_ALLOW_THREADS || '',
@@ -132,6 +133,8 @@ function parseFlags(rawArgs) {
       opts.confirm = true;
     } else if (a === '--merge') {
       opts.merge = true;
+    } else if (a === '--prompt') {
+      opts.prompt = true;
     } else if (a === '--offline') {
       opts.offline = true;
     } else if (a === '-v' || a === '--verifiable') {
@@ -169,6 +172,7 @@ ${bold('One-shot commands:')}
   browse publish <num|id> --confirm [--category c] [--location "..."]
                                   Publish confirmed thread to public Browse board
   describe                        Show live THREADS_CAPABILITIES manifest
+  spec [--prompt [topic]] [--json] Print The Node Language v1.0 spec or AI prompt
   name <displayName> [role]       Set display name and optional role
   ls [query]                      List threads
   new <title> [--verifiable|-v]   Create a thread
@@ -1121,6 +1125,27 @@ async function main() {
       }
     } else if (cmd === 'blocked') {
       printBlocked();
+    } else if (cmd === 'spec') {
+      const nl = domain && domain.NODE_LANGUAGE_SPEC ? domain : null;
+      const specObj = nl ? nl.NODE_LANGUAGE_SPEC : null;
+      const topic = args.join(' ').trim();
+      const siteUrl = 'https://max-dtu.github.io/threads/';
+      const markdown = nl && nl.buildNodeLanguageMarkdown ? nl.buildNodeLanguageMarkdown(siteUrl) : '';
+      const prompt = nl && nl.buildNodeLanguagePrompt ? nl.buildNodeLanguagePrompt(topic, siteUrl) : '';
+      if (opts.json) {
+        console.log(JSON.stringify({
+          name: (specObj && specObj.name) || 'The Node Language',
+          version: (specObj && specObj.version) || '1.0',
+          url: `${siteUrl}${(specObj && specObj.specFile) || 'node-lang.md'}`,
+          spec: specObj,
+          prompt,
+          markdown,
+        }, null, 2));
+      } else if (opts.prompt) {
+        console.log(prompt);
+      } else {
+        console.log(markdown);
+      }
     } else if (cmd === 'workspace' || cmd === 'course') {
       const isCourse = cmd === 'course';
       const sub = (args[0] || '').toLowerCase();

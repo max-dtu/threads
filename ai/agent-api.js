@@ -99,6 +99,7 @@
       version: (reg && reg.version) || '2.0',
       siteUrl: getSiteUrl(),
       llmsUrl: `${base}llms.txt`,
+      nodeLangUrl: `${base}node-lang.md`,
       workspaceSchemaUrl: `${base}workspace-schema.json`,
       courseSchemaUrl: `${base}course-schema.json`,
       capabilities: reg || {
@@ -123,6 +124,7 @@
       format: (reg && reg.workspaceFormat) || 'threads-workspace-v1',
       legacyFormat: (reg && reg.legacyCourseFormat) || 'threads-course-v1',
       llmsUrl: `${base}llms.txt`,
+      nodeLangUrl: `${base}node-lang.md`,
       workspaceSchemaUrl: `${base}workspace-schema.json`,
       schemaUrl: `${base}course-schema.json`,
       features: reg ? reg.markdownFeatures.map((f) => f.id) : [],
@@ -142,6 +144,20 @@
       prompt,
       example: EXAMPLE_WORKSPACE_BUNDLE,
       legacyExample: EXAMPLE_COURSE_BUNDLE,
+    };
+  }
+
+  function getNodeLanguage(topicHint = '') {
+    const base = getBaseUrl();
+    const nl = typeof window !== 'undefined' && window.ThreadsNodeLang ? window.ThreadsNodeLang : null;
+    const spec = nl ? nl.NODE_LANGUAGE_SPEC : null;
+    return {
+      name: (spec && spec.name) || 'The Node Language',
+      version: (spec && spec.version) || '1.0',
+      url: `${base}${(spec && spec.specFile) || 'node-lang.md'}`,
+      spec,
+      markdown: nl && nl.buildNodeLanguageMarkdown ? nl.buildNodeLanguageMarkdown(getSiteUrl()) : '',
+      prompt: nl && nl.buildNodeLanguagePrompt ? nl.buildNodeLanguagePrompt(topicHint, getSiteUrl()) : '',
     };
   }
 
@@ -516,6 +532,12 @@
         execute: async (input) => publishBrowseListing(input && input.threadId, input || {}),
       },
       {
+        name: 'threads_get_node_language',
+        description: 'Return The Node Language v1.0 spec, hosted node-lang.md URL, and paste-ready AI prompt for writing a single Threads node.',
+        inputSchema: { type: 'object', properties: { topic: { type: 'string' } } },
+        execute: async (input) => getNodeLanguage((input && input.topic) || ''),
+      },
+      {
         name: 'threads_validate_workspace',
         description: 'Validate a threads-workspace-v1 (or course-v1) bundle, checking schema, JS syntax, media refs, TeX macros, and design lints, and return a dry-run summary.',
         inputSchema: { type: 'object', properties: { bundle: {} }, required: ['bundle'] },
@@ -586,6 +608,7 @@
     describe,
     getCapabilities,
     getSchema,
+    getNodeLanguage,
     validateWorkspace,
     listThreads,
     getThread,
