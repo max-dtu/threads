@@ -327,6 +327,8 @@
     publishThreadBtn: document.getElementById('publish-thread-btn'),
     publishBtnLabel: document.getElementById('publish-btn-label'),
     studyNotebookBtn: document.getElementById('study-notebook-btn'),
+    threadMembersBtn: document.getElementById('thread-members-btn'),
+    threadMembersCount: document.getElementById('thread-members-count'),
     pinThreadBtn: document.getElementById('pin-thread-btn'),
     threadMenuBtn: document.getElementById('thread-menu-btn'),
     threadMenu: document.getElementById('thread-menu'),
@@ -1358,6 +1360,20 @@
     el.pinThreadBtn.classList.toggle('is-active', Boolean(thread.pinned));
     el.pinThreadBtn.title = thread.pinned ? 'Unpin thread' : 'Pin thread';
     el.pinThreadBtn.setAttribute('aria-label', thread.pinned ? 'Unpin thread' : 'Pin thread');
+
+    if (el.threadMembersBtn && el.threadMembersCount) {
+      const myFp = normalizeFp(signingIdentity && signingIdentity.fingerprint);
+      const members = collectThreadMembers(thread, myFp);
+      const showMembers = !thread.isBroadcast && (members.length > 1 || (thread.isGroup && members.length > 0));
+      el.threadMembersBtn.hidden = !showMembers;
+      if (showMembers) {
+        el.threadMembersCount.textContent = String(members.length);
+        const names = members.slice(0, 5).map((m) => (m.isMe ? 'You' : m.name)).join(', ');
+        const extra = members.length > 5 ? ` +${members.length - 5}` : '';
+        el.threadMembersBtn.title = `People & Access: ${names}${extra}`;
+        el.threadMembersBtn.setAttribute('aria-label', `${members.length} people in this thread`);
+      }
+    }
 
     updatePutOnChainButton(thread);
     updatePublishButton(thread);
@@ -3580,7 +3596,7 @@
     el.identityFingerprint.textContent = ident.fingerprint;
     el.identityForm.hidden = false;
     if (el.identitySavedView) el.identitySavedView.hidden = true;
-    el.identityModal.hidden = false;
+    window.ThreadsUI.openDialog(el.identityModal);
     requestAnimationFrame(() => {
       el.identityNameInput.focus();
       el.identityNameInput.select();
@@ -3588,7 +3604,7 @@
   }
 
   function closeIdentityModal() {
-    el.identityModal.hidden = true;
+    window.ThreadsUI.closeDialog(el.identityModal);
     pendingAfterIdentity = null;
   }
 
@@ -3607,7 +3623,7 @@
     pendingAfterIdentity = null;
 
     if (nextAction) {
-      el.identityModal.hidden = true;
+      window.ThreadsUI.closeDialog(el.identityModal);
       showToast(`Saved as "${name}" · ID: ${ident.fingerprint}`);
       await nextAction(signingIdentity);
       return;
@@ -3624,7 +3640,7 @@
       el.identityDoneBtn.textContent = 'Done';
       el.identitySavedView.hidden = false;
     } else {
-      el.identityModal.hidden = true;
+      window.ThreadsUI.closeDialog(el.identityModal);
       showToast(`Saved as "${name}" · ID: ${ident.fingerprint}`);
     }
   }
@@ -4464,7 +4480,7 @@
     if (!thread || !el.saveTemplateModal) return;
     el.saveTemplateName.value = getThreadDisplayTitle(thread) || '';
     el.saveTemplateSub.value = '';
-    el.saveTemplateModal.hidden = false;
+    window.ThreadsUI.openDialog(el.saveTemplateModal);
     requestAnimationFrame(() => {
       el.saveTemplateName.focus();
       el.saveTemplateName.select();
@@ -4472,7 +4488,7 @@
   }
 
   function closeSaveTemplateModal() {
-    if (el.saveTemplateModal) el.saveTemplateModal.hidden = true;
+    if (el.saveTemplateModal) window.ThreadsUI.closeDialog(el.saveTemplateModal);
   }
 
   async function handleSaveTemplateSubmit(e) {
@@ -4823,7 +4839,7 @@
     renderAvatarPresets();
     renderColorSwatches();
     renderAvatarPreview();
-    el.modalBackdrop.hidden = false;
+    window.ThreadsUI.openDialog(el.modalBackdrop);
     requestAnimationFrame(() => {
       el.threadNameInput.focus();
       el.threadNameInput.select();
@@ -4831,7 +4847,7 @@
   }
 
   function closeModal() {
-    el.modalBackdrop.hidden = true;
+    window.ThreadsUI.closeDialog(el.modalBackdrop);
   }
 
   function handleModalSubmit(e) {
@@ -4878,22 +4894,12 @@
     closeModal();
   }
 
-  // ---------- Dropdowns ----------
+  // ---------- Dropdowns (native Popover API) ----------
   function closeDropdowns() {
-    el.dataMenu.hidden = true;
-    el.dataMenuBtn.setAttribute('aria-expanded', 'false');
-    el.threadMenu.hidden = true;
-    el.threadMenuBtn.setAttribute('aria-expanded', 'false');
-    if (el.workspaceSwitcherMenu) el.workspaceSwitcherMenu.hidden = true;
-    if (el.workspaceSwitcherBtn) el.workspaceSwitcherBtn.setAttribute('aria-expanded', 'false');
-  }
-
-  function toggleDropdown(menu, btn) {
-    const isHidden = menu.hidden;
-    closeDropdowns();
-    if (isHidden) {
-      menu.hidden = false;
-      btn.setAttribute('aria-expanded', 'true');
+    for (const m of [el.dataMenu, el.threadMenu, el.workspaceSwitcherMenu]) {
+      if (m && m.matches && m.matches(':popover-open') && m.hidePopover) {
+        m.hidePopover();
+      }
     }
   }
 
@@ -5444,6 +5450,9 @@
       }
     });
 
+    if (el.threadMembersBtn) {
+      el.threadMembersBtn.addEventListener('click', openCollabDialog);
+    }
     el.pinThreadBtn.addEventListener('click', togglePinActiveThread);
     if (el.audioCallBtn) {
       el.audioCallBtn.addEventListener('click', () => {
@@ -5463,26 +5472,22 @@
       tabBtn.addEventListener('click', () => setActiveThreadTab(tabBtn.dataset.tab));
     }
 
-    // Dropdown toggles
+    // Dropdown toggles (handled natively via popovertarget; refresh lazy labels on open)
     if (window.ThreadsWorkspaceController) window.ThreadsWorkspaceController.bindEvents();
-    el.dataMenuBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      toggleDropdown(el.dataMenu, el.dataMenuBtn);
-      if (el.menuPublicIdLabel && (!el.menuPublicIdLabel.textContent || el.menuPublicIdLabel.textContent === '…')) {
-        ensureIdentity()
-          .then((ident) => {
-            if (ident && ident.fingerprint && el.menuPublicIdLabel) {
-              el.menuPublicIdLabel.textContent = ident.fingerprint;
-            }
-          })
-          .catch(() => { });
-      }
-    });
-
-    el.threadMenuBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      toggleDropdown(el.threadMenu, el.threadMenuBtn);
-    });
+    if (el.dataMenu) {
+      el.dataMenu.addEventListener('beforetoggle', (e) => {
+        if (e.newState !== 'open') return;
+        if (el.menuPublicIdLabel && (!el.menuPublicIdLabel.textContent || el.menuPublicIdLabel.textContent === '…')) {
+          ensureIdentity()
+            .then((ident) => {
+              if (ident && ident.fingerprint && el.menuPublicIdLabel) {
+                el.menuPublicIdLabel.textContent = ident.fingerprint;
+              }
+            })
+            .catch(() => { });
+        }
+      });
+    }
 
     el.dataMenu.addEventListener('click', (e) => {
       const item = e.target.closest('[data-action]');
@@ -5550,7 +5555,7 @@
         updateThemeLabel();
         render();
         setComposerKind(composerKind);
-        if (!el.modalBackdrop.hidden) renderTemplateGrid();
+        if (window.ThreadsUI.isDialogOpen(el.modalBackdrop)) renderTemplateGrid();
       }
       if (action === 'toggle-theme') toggleTheme();
       if (action === 'manage-data' && window.ThreadsBackup) window.ThreadsBackup.openManageDataDialog('backup');
@@ -5651,9 +5656,6 @@
       if (signingIdentity && signingIdentity.fingerprint) {
         copyMessage(signingIdentity.fingerprint);
       }
-    });
-    el.identityModal.addEventListener('click', (e) => {
-      if (e.target === el.identityModal) closeIdentityModal();
     });
 
     // Attachments & Voice
@@ -5928,9 +5930,6 @@
     el.modalForm.addEventListener('submit', handleModalSubmit);
     el.modalCloseBtn.addEventListener('click', closeModal);
     el.modalCancelBtn.addEventListener('click', closeModal);
-    el.modalBackdrop.addEventListener('click', (e) => {
-      if (e.target === el.modalBackdrop) closeModal();
-    });
     if (el.chatAvatar) {
       el.chatAvatar.addEventListener('click', () => {
         if (getActiveThread()) openModal('rename');
@@ -6028,7 +6027,102 @@
       showToast,
     });
 
-    // Split-Pane Markdown Editor controller
+    // Split-Pane Markdown Editor (Pure View — mutations routed through engine + controller callbacks)
+    let splitAutoSaveTimer = null;
+    const onCreateLocalNode = (thread, { text, attachments = [], onCreated = null }) => {
+      if (!thread || thread.verifiable) return null;
+      const now = Date.now();
+      const firstMsg = { id: createId(), text: String(text || ''), createdAt: now, attachments };
+      thread.messages.push(firstMsg);
+      thread.updatedAt = now;
+      if (thread.autoTitle) {
+        const firstLine = String(text || '').trim().split('\n')[0].replace(/^#+\s*/, '').trim();
+        if (firstLine) {
+          thread.title = firstLine.length > 42 ? `${firstLine.slice(0, 42).trim()}…` : firstLine;
+          thread.autoTitle = false;
+        }
+      }
+      if (typeof onCreated === 'function') onCreated(firstMsg.id);
+      persistState();
+      renderThreadList();
+      renderMessages(thread, { scrollToBottom: true });
+      return firstMsg.id;
+    };
+    const onInsertSplitMedia = async (thread, messageId, { text, metas = [], onCreated = null }) => {
+      if (!thread) return null;
+      let realMsg = messageId ? (thread.messages || []).find((x) => x && x.id === messageId) : null;
+      if (!realMsg) {
+        const now = Date.now();
+        realMsg = { id: createId(), text: String(text || ''), createdAt: now, attachments: [] };
+        thread.messages.push(realMsg);
+        if (typeof onCreated === 'function') onCreated(realMsg.id);
+      }
+      if (!Array.isArray(realMsg.attachments)) realMsg.attachments = [];
+      for (const meta of metas) realMsg.attachments.push(meta);
+      await engine.editMessage(thread.id, realMsg.id, text, { persist: true, preserveWhitespace: true });
+      renderThreadList();
+      updateThreadTabUI(thread);
+      renderMessages(thread, { scrollToBottom: false });
+      return realMsg.id;
+    };
+    const onUpdateLocalNodeText = (thread, messageId, nextText) => {
+      if (!thread || thread.verifiable) return;
+      const realMsg = (thread.messages || []).find((x) => x && x.id === messageId);
+      if (!realMsg) return;
+      engine.editMessage(thread.id, messageId, nextText, { persist: false, preserveWhitespace: true });
+      if (window.ThreadsMessageView && window.ThreadsMessageView.updateBubbleText) {
+        window.ThreadsMessageView.updateBubbleText(el.messagesList, realMsg, nextText, {
+          readOnly: Boolean(thread.sync && thread.sync.readOnly),
+          openLightbox,
+          onEditDrawing: handleEditDrawingAttachment,
+        });
+      }
+      clearTimeout(splitAutoSaveTimer);
+      splitAutoSaveTimer = setTimeout(() => {
+        persistState();
+        renderThreadList();
+      }, 400);
+    };
+    const onToggleLocalChecklist = async (thread, messageId, nextText) => {
+      if (!thread || thread.verifiable) return;
+      await engine.editMessage(thread.id, messageId, nextText, { persist: true, preserveWhitespace: true });
+      renderMessages(thread, { scrollToBottom: false });
+      renderSplitEditorPane(thread);
+    };
+    const onSaveMarkupAttachment = async (thread, messageId, att, nextFile) => {
+      if (!thread || !att || !nextFile) return;
+      const realMsg = (thread.messages || []).find((x) => x && x.id === messageId);
+      if (!realMsg) return;
+      att.drawingData = null;
+      att.size = nextFile.size;
+      att.mime = nextFile.type || 'image/png';
+      realMsg.editedAt = Date.now();
+      thread.updatedAt = realMsg.editedAt;
+      await persistState();
+      renderMessages(thread, { scrollToBottom: false });
+      renderSplitEditorPane(thread);
+    };
+    const onSaveVerifiableRevision = async (thread, messageId, nextText) => {
+      if (!thread) return;
+      const revCheck = await checkBrowseListingEditable(thread, messageId);
+      if (revCheck.locked) {
+        showToast('Announcement can only be edited while it is open');
+        return;
+      }
+      const res = await engine.editMessage(thread.id, messageId, nextText, { persist: true, preserveWhitespace: true });
+      if (res && res.error) {
+        showToast(res.error);
+        return;
+      }
+      const syncedBrowse = await updateBrowseListingFromRevision(thread, messageId, nextText, revCheck.existing);
+      renderThreadList();
+      renderMessages(thread, { scrollToBottom: false });
+      renderSplitEditorPane(thread);
+      if (syncedBrowse.published) showToast('✓ Revision saved & published to Browse!');
+      else if (syncedBrowse.updated) showToast('✓ Signed revision saved & Browse card updated');
+      else if (!syncedBrowse.failed) showToast('✓ Signed revision saved');
+    };
+
     window.ThreadsSplitEditor.init({
       el,
       getActiveThreadTab: () => activeThreadTab,
@@ -6052,15 +6146,16 @@
         markdown: (m && m.text) || '',
         attachments: (m && Array.isArray(m.attachments)) ? m.attachments : [],
       }),
-      persistState,
+      onCreateLocalNode,
+      onInsertSplitMedia,
+      onUpdateLocalNodeText,
+      onToggleLocalChecklist,
+      onSaveMarkupAttachment,
+      onSaveVerifiableRevision,
       renderThreadList,
       updateThreadTabUI,
       renderMessages,
       sendMessageWithAttachments,
-      checkBrowseListingEditable,
-      ensureIdentity,
-      updateBrowseListingFromRevision,
-      syncPushThread,
       voteActions: {
         onCastVote: castSignedVote,
         onSetQuorum: promptSetQuorum,
@@ -7106,11 +7201,6 @@
     if (el.saveTemplateCloseBtn) el.saveTemplateCloseBtn.addEventListener('click', closeSaveTemplateModal);
     if (el.saveTemplateCancelBtn) el.saveTemplateCancelBtn.addEventListener('click', closeSaveTemplateModal);
     if (el.saveTemplateForm) el.saveTemplateForm.addEventListener('submit', handleSaveTemplateSubmit);
-    if (el.saveTemplateModal) {
-      el.saveTemplateModal.addEventListener('click', (e) => {
-        if (e.target === el.saveTemplateModal) closeSaveTemplateModal();
-      });
-    }
 
     // Sync Relay Modal
     el.syncCloseBtn.addEventListener('click', closeSyncModal);
@@ -7134,54 +7224,37 @@
       }
     });
 
-    // Global clicks & keyboard shortcuts
-    document.addEventListener('click', closeDropdowns);
+    // Single delegated backdrop-click handler for all native <dialog> modals
+    let backdropDownTarget = null;
+    document.addEventListener('mousedown', (e) => {
+      backdropDownTarget = e.target && e.target.tagName === 'DIALOG' ? e.target : null;
+    });
+    document.addEventListener('click', (e) => {
+      const dlg = e.target;
+      const wasDown = backdropDownTarget === dlg;
+      backdropDownTarget = null;
+      if (!wasDown || !dlg || dlg.tagName !== 'DIALOG' || !dlg.open || dlg.classList.contains('lightbox')) return;
+      const r = dlg.getBoundingClientRect();
+      const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      if (!inside) window.ThreadsUI.closeDialog(dlg);
+    });
 
+    // Global keyboard shortcuts (native <dialog> & popover handle Escape automatically)
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        const hasOpenDialog = Boolean(document.querySelector('dialog[open]'));
+        if (hasOpenDialog) return;
         const expandedEmbed = document.querySelector('.md-embed-card.is-expanded .md-embed-expand-btn');
-        if (!el.lightbox.hidden) {
-          closeLightbox();
-        } else if (expandedEmbed) {
+        if (expandedEmbed) {
           expandedEmbed.click();
-        } else if (!el.modalBackdrop.hidden) {
-          closeModal();
-        } else if (!el.securityModal.hidden) {
-          closeSecurityModal();
-        } else if (!el.publishModal.hidden) {
-          closePublishModal();
-        } else if (!el.syncModal.hidden) {
-          closeSyncModal();
-        } else if (window.ThreadsRedact && window.ThreadsRedact.isOpen()) {
-          window.ThreadsRedact.close();
-        } else if (window.ThreadsDrawing && window.ThreadsDrawing.isOpen()) {
-          window.ThreadsDrawing.close();
-        } else if (window.ThreadsQrCard && window.ThreadsQrCard.isOpen()) {
-          window.ThreadsQrCard.close();
-        } else if (window.ThreadsClassroom && window.ThreadsClassroom.isManageWorkspaceModalOpen && window.ThreadsClassroom.isManageWorkspaceModalOpen()) {
-          window.ThreadsClassroom.closeManageWorkspaceModal();
-        } else if (window.ThreadsClassroom && window.ThreadsClassroom.isAiCourseModalOpen && window.ThreadsClassroom.isAiCourseModalOpen()) {
-          window.ThreadsClassroom.closeAiCourseModal();
         } else if (window.ThreadsClassroom && window.ThreadsClassroom.isProjectorOpen()) {
           window.ThreadsClassroom.closePollProjector();
-        } else if (window.ThreadsDiscover && window.ThreadsDiscover.isOpen()) {
-          window.ThreadsDiscover.close();
-        } else if (el.publishChannelModal && !el.publishChannelModal.hidden) {
-          closePublishChannelModal();
-        } else if (el.viewOnceModal && !el.viewOnceModal.hidden) {
-          closeAndClearViewOnce();
-        } else if (el.saveTemplateModal && !el.saveTemplateModal.hidden) {
-          closeSaveTemplateModal();
-        } else if (!el.identityModal.hidden) {
-          closeIdentityModal();
         } else if (window.ThreadsStudyLayer && window.ThreadsStudyLayer.isModalOpen && window.ThreadsStudyLayer.isModalOpen()) {
           window.ThreadsStudyLayer.closeModals();
         } else if (window.ThreadsStudyLayer && window.ThreadsStudyLayer.isToolbarOpen && window.ThreadsStudyLayer.isToolbarOpen()) {
           window.ThreadsStudyLayer.hideToolbar();
         } else if (el.searchWrap && el.searchWrap.classList.contains('is-open')) {
           setRailSearchOpen(false);
-        } else if (!el.dataMenu.hidden || !el.threadMenu.hidden) {
-          closeDropdowns();
         } else if (editingMessageId) {
           cancelEdit();
         }
@@ -7320,10 +7393,7 @@
   function initPaneResizers() {
     const PANE_KEY = 'threads_pane_widths_v2';
     const SPLIT_DEFAULT = 500;
-    const SPLIT_MIN = 240;
-    const SPLIT_MAX = 820;
-    const SNAP_COLLAPSE_PX = 110;
-    const SPLIT_EDITOR_MIN = 260;
+    const SNAP_EDGE_PX = 64;
 
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
     const isRtl = () => document.documentElement.dir === 'rtl';
@@ -7331,15 +7401,20 @@
     let prefs = {
       splitChatWidth: SPLIT_DEFAULT,
       splitChatCollapsed: false,
+      splitEditorCollapsed: false,
     };
 
     try {
       const saved = JSON.parse(localStorage.getItem(PANE_KEY) || 'null');
       if (saved && typeof saved === 'object') {
-        if (Number.isFinite(saved.splitChatWidth)) {
-          prefs.splitChatWidth = clamp(Math.round(saved.splitChatWidth), SPLIT_MIN, SPLIT_MAX);
+        if (Number.isFinite(saved.splitChatWidth) && saved.splitChatWidth >= 0) {
+          prefs.splitChatWidth = Math.round(saved.splitChatWidth);
         }
         prefs.splitChatCollapsed = Boolean(saved.splitChatCollapsed);
+        prefs.splitEditorCollapsed = Boolean(saved.splitEditorCollapsed);
+        if (prefs.splitChatCollapsed && prefs.splitEditorCollapsed) {
+          prefs.splitEditorCollapsed = false;
+        }
       }
     } catch {
       // ignore restricted storage
@@ -7357,6 +7432,16 @@
       if (el.chatWorkspace) {
         el.chatWorkspace.style.setProperty('--split-chat-width', `${prefs.splitChatWidth}px`);
         el.chatWorkspace.classList.toggle('chat-col-collapsed', Boolean(prefs.splitChatCollapsed));
+        el.chatWorkspace.classList.toggle('split-editor-collapsed', Boolean(prefs.splitEditorCollapsed));
+      }
+      if (el.splitResizer) {
+        if (prefs.splitChatCollapsed) {
+          el.splitResizer.title = 'Drag right or double-click to reopen messages';
+        } else if (prefs.splitEditorCollapsed) {
+          el.splitResizer.title = 'Drag left or double-click to reopen editor';
+        } else {
+          el.splitResizer.title = 'Drag to resize · Double-click to reset';
+        }
       }
     };
 
@@ -7373,35 +7458,47 @@
         if (!el.chatWorkspace) return;
         const rect = el.chatWorkspace.getBoundingClientRect();
         const raw = isRtl() ? rect.right - ev.clientX : ev.clientX - rect.left;
-        const maxW = Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, Math.round(rect.width - SPLIT_EDITOR_MIN)));
-        if (raw < SNAP_COLLAPSE_PX) {
+        if (raw <= SNAP_EDGE_PX) {
           prefs.splitChatCollapsed = true;
+          prefs.splitEditorCollapsed = false;
+        } else if (raw >= rect.width - SNAP_EDGE_PX) {
+          prefs.splitChatCollapsed = false;
+          prefs.splitEditorCollapsed = true;
         } else {
           prefs.splitChatCollapsed = false;
-          prefs.splitChatWidth = clamp(Math.round(raw), SPLIT_MIN, maxW);
+          prefs.splitEditorCollapsed = false;
+          prefs.splitChatWidth = Math.round(raw);
         }
         applyPrefs();
       },
       onEnd: savePrefs,
       onDblClick() {
-        if (prefs.splitChatCollapsed) {
-          prefs.splitChatCollapsed = false;
-          prefs.splitChatWidth = clamp(prefs.splitChatWidth || SPLIT_DEFAULT, SPLIT_MIN, SPLIT_MAX);
-        } else {
-          prefs.splitChatWidth = SPLIT_DEFAULT;
-        }
+        prefs.splitChatCollapsed = false;
+        prefs.splitEditorCollapsed = false;
+        prefs.splitChatWidth = SPLIT_DEFAULT;
         applyPrefs();
         savePrefs();
       },
       onKeyStep(delta) {
-        if (prefs.splitChatCollapsed && delta > 0) {
+        const totalW = el.chatWorkspace
+          ? Math.round(el.chatWorkspace.getBoundingClientRect().width)
+          : 1200;
+        const cur = prefs.splitChatCollapsed
+          ? 0
+          : prefs.splitEditorCollapsed
+            ? totalW
+            : prefs.splitChatWidth;
+        const next = clamp(cur + delta, 0, totalW);
+        if (next <= SNAP_EDGE_PX) {
+          prefs.splitChatCollapsed = true;
+          prefs.splitEditorCollapsed = false;
+        } else if (next >= totalW - SNAP_EDGE_PX) {
           prefs.splitChatCollapsed = false;
-          prefs.splitChatWidth = clamp(prefs.splitChatWidth || SPLIT_DEFAULT, SPLIT_MIN, SPLIT_MAX);
-        } else if (!prefs.splitChatCollapsed) {
-          const maxW = el.chatWorkspace
-            ? Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, Math.round(el.chatWorkspace.getBoundingClientRect().width - SPLIT_EDITOR_MIN)))
-            : SPLIT_MAX;
-          prefs.splitChatWidth = clamp(prefs.splitChatWidth + delta, SPLIT_MIN, maxW);
+          prefs.splitEditorCollapsed = true;
+        } else {
+          prefs.splitChatCollapsed = false;
+          prefs.splitEditorCollapsed = false;
+          prefs.splitChatWidth = Math.round(next);
         }
         applyPrefs();
         savePrefs();
@@ -7600,7 +7697,6 @@
         renderThreadList,
         renderActiveThread,
         closeDropdowns,
-        toggleDropdown,
         showToast,
         createId,
         getThreadDisplayTitle,

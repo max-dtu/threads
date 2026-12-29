@@ -2015,18 +2015,8 @@
     modalsBound = true;
     const fcModal = document.getElementById('study-flashcards-modal');
     const fcClose = document.getElementById('study-fc-close-btn');
-    let fcBackdropDown = false;
     if (fcClose) fcClose.addEventListener('click', closeFlashcardsModal);
-    if (fcModal) {
-      fcModal.addEventListener('mousedown', (ev) => {
-        fcBackdropDown = ev.target === fcModal;
-      });
-      fcModal.addEventListener('click', (ev) => {
-        const shouldClose = fcBackdropDown && ev.target === fcModal;
-        fcBackdropDown = false;
-        if (shouldClose) closeFlashcardsModal();
-      });
-    }
+    if (fcModal) fcModal.addEventListener('close', () => { fcState = null; });
     const sheetModal = document.getElementById('study-sheet-modal');
     const sheetDialog = sheetModal ? sheetModal.querySelector('.study-sheet-modal') : null;
     const sheetDragBar = document.getElementById('study-sheet-drag-bar');
@@ -2620,7 +2610,7 @@
       reviewCount: 0,
     };
     renderFlashcardView();
-    modal.hidden = false;
+    window.ThreadsUI.openDialog(modal);
   }
 
   function showFloatingNotebook(thread, { slideMsgId = null, tabId = 'cheatsheet', focusEnd = false } = {}) {
@@ -2678,7 +2668,7 @@
 
   function closeFlashcardsModal() {
     const fcModal = document.getElementById('study-flashcards-modal');
-    if (fcModal) fcModal.hidden = true;
+    if (fcModal) window.ThreadsUI.closeDialog(fcModal);
     fcState = null;
   }
 
@@ -2706,7 +2696,7 @@
   function isModalOpen() {
     const fcModal = document.getElementById('study-flashcards-modal');
     const sheetModal = document.getElementById('study-sheet-modal');
-    return Boolean((fcModal && !fcModal.hidden) || (sheetModal && !sheetModal.hidden));
+    return Boolean((fcModal && window.ThreadsUI.isDialogOpen(fcModal)) || (sheetModal && !sheetModal.hidden));
   }
 
   function appendMetaIndicator(bubble, thread, messageId, entry) {

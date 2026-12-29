@@ -111,12 +111,12 @@
     el.syncStatusMsg.textContent = syncConfig && syncConfig.disabled
       ? 'Live Sync is currently disabled (local-only mode).'
       : 'Connected to zero-knowledge E2EE relay. Only encrypted ciphertext ever leaves your device.';
-    el.syncModal.hidden = false;
+    window.ThreadsUI.openDialog(el.syncModal);
     requestAnimationFrame(() => el.syncRelayUrl.focus());
   }
 
   function closeSyncModal() {
-    deps.el.syncModal.hidden = true;
+    window.ThreadsUI.closeDialog(deps.el.syncModal);
   }
 
   async function handleSyncSave(e) {

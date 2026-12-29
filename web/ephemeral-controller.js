@@ -18,7 +18,7 @@
   }
 
   function isOpen() {
-    return Boolean(hooks && hooks.el && hooks.el.viewOnceModal && !hooks.el.viewOnceModal.hidden);
+    return Boolean(hooks && hooks.el && hooks.el.viewOnceModal && window.ThreadsUI.isDialogOpen(hooks.el.viewOnceModal));
   }
 
   async function cycleDisappearTimer() {
@@ -81,13 +81,13 @@
       el.viewOnceBody.appendChild(empty);
     }
     activeViewOnceContext = { thread, msg, objectUrls };
-    el.viewOnceModal.hidden = false;
+    window.ThreadsUI.openDialog(el.viewOnceModal);
   }
 
   async function closeAndClearViewOnce() {
     if (!hooks) return;
     const { el } = hooks;
-    if (el.viewOnceModal) el.viewOnceModal.hidden = true;
+    if (el.viewOnceModal) window.ThreadsUI.closeDialog(el.viewOnceModal);
     const ctx = activeViewOnceContext;
     activeViewOnceContext = null;
     if (el.viewOnceBody) el.viewOnceBody.replaceChildren();
@@ -125,6 +125,11 @@
     }
     if (el.viewOnceDoneBtn) {
       el.viewOnceDoneBtn.addEventListener('click', closeAndClearViewOnce);
+    }
+    if (el.viewOnceModal) {
+      el.viewOnceModal.addEventListener('close', () => {
+        if (activeViewOnceContext) closeAndClearViewOnce();
+      });
     }
   }
 

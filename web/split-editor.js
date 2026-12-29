@@ -1,12 +1,13 @@
 (() => {
   'use strict';
 
-  // Desktop split-pane Markdown node editor controller.
+  // Pure View for the desktop Split Editor pane.
+  // Never mutates state directly, never calls persistState() or syncPushThread(),
+  // and never queries message bubble DOM — delegates all mutations via hooks callbacks.
   let hooks = null;
   let splitNodeId = null;
   let splitPreview = true;
   let splitNewDraft = false;
-  let docsAutoSaveTimer = null;
   let lastNotifiedSplitId = null;
   let activeSplitEditor = null;
   let outlineScrollHandler = null;
@@ -225,23 +226,6 @@
     }
   }
 
-  function ensureRealMessage(thread, targetMsg, text) {
-    const { createId } = window.ThreadsDomain;
-    let realMsg = targetMsg ? thread.messages.find((x) => x.id === targetMsg.id) : null;
-    if (!realMsg && splitNodeId) {
-      realMsg = thread.messages.find((x) => x.id === splitNodeId) || null;
-    }
-    if (!realMsg) {
-      realMsg = { id: createId(), text, createdAt: Date.now(), attachments: [] };
-      thread.messages.push(realMsg);
-      splitNewDraft = false;
-      splitPreview = false;
-      splitNodeId = realMsg.id;
-    }
-    if (!Array.isArray(realMsg.attachments)) realMsg.attachments = [];
-    return realMsg;
-  }
-
   function attachSplitEditor(card, barAnchor, ta, thread, targetMsg) {
     destroySplitSlash();
     if (!hooks || !window.ThreadsMdEditor) return;
@@ -274,16 +258,9 @@
       },
       onMarkupSaved: async (att, nextFile) => {
         const realMsgId = targetMsg ? targetMsg.id : splitNodeId;
-        const realMsg = realMsgId ? thread.messages.find((x) => x.id === realMsgId) : null;
-        if (!realMsg) return;
-        att.drawingData = null;
-        att.size = nextFile.size;
-        att.mime = nextFile.type || 'image/png';
-        realMsg.editedAt = Date.now();
-        thread.updatedAt = realMsg.editedAt;
-        await hooks.persistState();
-        hooks.renderMessages(thread, { scrollToBottom: false });
-        renderSplitEditorPane(thread);
+        if (realMsgId && hooks.onSaveMarkupAttachment) {
+          await hooks.onSaveMarkupAttachment(thread, realMsgId, att, nextFile);
+        }
       },
       onDrawIntercept: () => {
         if (!thread.verifiable) return false;
@@ -299,16 +276,16 @@
       pasteToastText: '✓ Pasted as Markdown & added to Gallery',
       insertToastText: '✓ Inserted into node',
       onMediaInserted: async ({ text, metas }) => {
-        const now = Date.now();
-        const realMsg = ensureRealMessage(thread, targetMsg, text);
-        for (const meta of metas) realMsg.attachments.push(meta);
-        realMsg.text = text;
-        realMsg.editedAt = now;
-        thread.updatedAt = now;
-        await hooks.persistState();
-        hooks.renderThreadList();
-        hooks.updateThreadTabUI(thread);
-        hooks.renderMessages(thread, { scrollToBottom: false });
+        if (!hooks.onInsertSplitMedia) return;
+        await hooks.onInsertSplitMedia(thread, targetMsg ? targetMsg.id : splitNodeId, {
+          text,
+          metas,
+          onCreated: (createdId) => {
+            splitNewDraft = false;
+            splitPreview = false;
+            splitNodeId = createdId;
+          },
+        });
       },
     });
   }
@@ -362,17 +339,18 @@
       },
     });
     if (res.intercepted || res.tags.length === 0) return;
-    const now = Date.now();
     const { value: updatedText } = window.ThreadsMdEditor.insertAtCursor(taEl, res.tags.join('\n'));
-    const realMsg = ensureRealMessage(thread, targetMsg, updatedText);
-    for (const meta of res.metas) realMsg.attachments.push(meta);
-    realMsg.text = updatedText;
-    realMsg.editedAt = now;
-    thread.updatedAt = now;
-    await hooks.persistState();
-    hooks.renderThreadList();
-    hooks.updateThreadTabUI(thread);
-    hooks.renderMessages(thread, { scrollToBottom: false });
+    if (hooks.onInsertSplitMedia) {
+      await hooks.onInsertSplitMedia(thread, targetMsg ? targetMsg.id : splitNodeId, {
+        text: updatedText,
+        metas: res.metas,
+        onCreated: (createdId) => {
+          splitNewDraft = false;
+          splitPreview = false;
+          splitNodeId = createdId;
+        },
+      });
+    }
     if (activeSplitEditor) activeSplitEditor.refreshInlineBar();
     hooks.showToast('✓ Pasted as Markdown & added to Gallery');
     if (taEl) requestAnimationFrame(() => taEl.focus());
@@ -448,23 +426,16 @@
           ta.addEventListener('input', () => {
             if (activeSplitEditor && activeSplitEditor.isSlashOpen()) return;
             if (!ta.value) return;
-            const now = Date.now();
-            const firstMsg = { id: createId(), text: ta.value, createdAt: now, attachments: [] };
-            thread.messages.push(firstMsg);
-            thread.updatedAt = now;
-            if (thread.autoTitle) {
-              const firstLine = ta.value.trim().split('\n')[0].replace(/^#+\s*/, '').trim();
-              if (firstLine) {
-                thread.title = firstLine.length > 42 ? `${firstLine.slice(0, 42).trim()}…` : firstLine;
-                thread.autoTitle = false;
-              }
+            if (hooks.onCreateLocalNode) {
+              hooks.onCreateLocalNode(thread, {
+                text: ta.value,
+                onCreated: (createdId) => {
+                  splitNewDraft = false;
+                  splitPreview = false;
+                  splitNodeId = createdId;
+                },
+              });
             }
-            splitNewDraft = false;
-            splitPreview = false;
-            splitNodeId = firstMsg.id;
-            hooks.persistState();
-            hooks.renderThreadList();
-            hooks.renderMessages(thread, { scrollToBottom: true });
           });
         } else {
           const saveBtn = document.createElement('button');
@@ -646,62 +617,18 @@
         updateLintPill(lintPill, ta.value);
         updateOutline(ta.value);
         if (!thread.verifiable) {
-          const realMsg = thread.messages.find((x) => x.id === activeMsg.id);
-          if (!realMsg) return;
-          realMsg.text = ta.value;
-          realMsg.editedAt = Date.now();
-          thread.updatedAt = realMsg.editedAt;
-          const bubbleText = el.messagesList.querySelector(
-            `.message-row[data-message-id="${CSS.escape(activeMsg.id)}"] .message-text`
-          );
-          if (bubbleText) {
-            bubbleText.replaceChildren();
-            window.ThreadsUI.renderMarkdown(bubbleText, ta.value);
-            if (window.ThreadsMessageView && window.ThreadsMessageView.enhanceInlineDrawings) {
-              window.ThreadsMessageView.enhanceInlineDrawings(bubbleText, {
-                attachments: Array.isArray(realMsg.attachments) ? realMsg.attachments : [],
-                readOnly: isReadOnlyThread,
-                onOpenLightbox: hooks.openLightbox,
-                onEditDrawing: hooks.onEditDrawing ? (att) => hooks.onEditDrawing(realMsg, att) : null,
-              });
-            }
+          if (hooks.onUpdateLocalNodeText) {
+            hooks.onUpdateLocalNodeText(thread, activeMsg.id, ta.value);
           }
-          clearTimeout(docsAutoSaveTimer);
-          docsAutoSaveTimer = setTimeout(() => {
-            hooks.persistState();
-            hooks.renderThreadList();
-          }, 400);
         } else if (saveRevBtn) {
           saveRevBtn.hidden = ta.value === (activeMsg.text || '');
         }
       });
       if (saveRevBtn) {
         saveRevBtn.addEventListener('click', async () => {
-          const revCheck = await hooks.checkBrowseListingEditable(thread, activeMsg.id);
-          if (revCheck.locked) {
-            hooks.showToast('Announcement can only be edited while it is open');
-            return;
+          if (hooks.onSaveVerifiableRevision) {
+            await hooks.onSaveVerifiableRevision(thread, activeMsg.id, ta.value);
           }
-          const ident = await hooks.ensureIdentity();
-          const revNode = await window.ThreadsChain.createSignedNode({
-            thread,
-            identity: ident,
-            text: ta.value,
-            kind: 'revision',
-            revises: activeMsg.id,
-            id: createId(),
-          });
-          thread.messages.push(revNode);
-          thread.updatedAt = revNode.createdAt;
-          await hooks.persistState();
-          if (thread.sync) hooks.syncPushThread(thread);
-          const syncedBrowse = await hooks.updateBrowseListingFromRevision(thread, activeMsg.id, ta.value, revCheck.existing);
-          hooks.renderThreadList();
-          hooks.renderMessages(thread, { scrollToBottom: false });
-          renderSplitEditorPane(thread);
-          if (syncedBrowse.published) hooks.showToast('✓ Revision saved & published to Browse!');
-          else if (syncedBrowse.updated) hooks.showToast('✓ Signed revision saved & Browse card updated');
-          else if (!syncedBrowse.failed) hooks.showToast('✓ Signed revision saved');
         });
       }
       card.appendChild(ta);
@@ -733,14 +660,9 @@
           !thread.verifiable && canEdit
             ? {
                 onToggleChecklist: async (taskIdx, checked) => {
-                  const realMsg = thread.messages.find((x) => x.id === activeMsg.id);
-                  if (!realMsg) return;
-                  realMsg.text = toggleChecklistItemInMarkdown(realMsg.text || '', taskIdx, checked);
-                  realMsg.editedAt = Date.now();
-                  thread.updatedAt = realMsg.editedAt;
-                  activeMsg.text = realMsg.text;
-                  await hooks.persistState();
-                  hooks.renderMessages(thread, { scrollToBottom: false });
+                  if (!hooks.onToggleLocalChecklist) return;
+                  const nextText = toggleChecklistItemInMarkdown(activeMsg.text || '', taskIdx, checked);
+                  await hooks.onToggleLocalChecklist(thread, activeMsg.id, nextText);
                 },
               }
             : { checklistKey: `${thread.id}:${activeMsg.id}` };

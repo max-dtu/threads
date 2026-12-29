@@ -503,12 +503,9 @@
 
   function bindEvents() {
     const el = deps.el;
-    if (el.workspaceSwitcherBtn && el.workspaceSwitcherMenu) {
-      el.workspaceSwitcherBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const willOpen = el.workspaceSwitcherMenu.hidden;
-        if (willOpen) renderWorkspaceSwitcherMenu();
-        deps.toggleDropdown(el.workspaceSwitcherMenu, el.workspaceSwitcherBtn);
+    if (el.workspaceSwitcherMenu) {
+      el.workspaceSwitcherMenu.addEventListener('beforetoggle', (e) => {
+        if (e.newState === 'open') renderWorkspaceSwitcherMenu();
       });
     }
     if (el.moveWorkspaceCancelBtn && el.moveWorkspaceDialog) {

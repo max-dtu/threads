@@ -344,7 +344,7 @@
         }
         bgImage = img;
         resizeCanvases(w, h);
-        modal.hidden = false;
+        window.ThreadsUI.openDialog(modal);
         redraw();
       };
       img.onerror = () => {
@@ -353,21 +353,21 @@
       img.src = options.backgroundImageUrl;
       return;
     }
-    modal.hidden = false;
+    window.ThreadsUI.openDialog(modal);
     redraw();
   }
 
   function close() {
     if (!modal) return;
     hideTextInput({ commit: false });
-    modal.hidden = true;
+    window.ThreadsUI.closeDialog(modal);
     bgImage = null;
     activeStroke = null;
     activeOnSave = null;
   }
 
   function isOpen() {
-    return Boolean(modal && !modal.hidden);
+    return Boolean(modal && window.ThreadsUI.isDialogOpen(modal));
   }
 
   function handlePointerDown(ev) {
@@ -542,9 +542,7 @@
     if (cancelBtn) cancelBtn.addEventListener('click', close);
     if (insertBtn) insertBtn.addEventListener('click', handleInsert);
 
-    modal.addEventListener('click', (ev) => {
-      if (ev.target === modal) close();
-    });
+    modal.addEventListener('close', close);
 
     canvas.addEventListener('pointerdown', handlePointerDown);
     canvas.addEventListener('pointermove', handlePointerMove);

@@ -1406,12 +1406,13 @@
       return thread;
     }
 
-    async function editMessage(threadId, messageId, newText) {
+    async function editMessage(threadId, messageId, newText, options = {}) {
+      const { persist = true, preserveWhitespace = false } = options || {};
       const thread = getThread(threadId);
       if (!thread) return { error: 'Thread not found.' };
       const msg = (thread.messages || []).find((m) => m && m.id === messageId);
       if (!msg) return { error: 'Message not found.' };
-      const text = String(newText ?? '').trim();
+      const text = preserveWhitespace ? String(newText ?? '') : String(newText ?? '').trim();
 
       if (thread.verifiable) {
         if (thread.sealed || (thread.sync && thread.sync.readOnly)) {
@@ -1428,7 +1429,7 @@
         });
         thread.messages.push(revNode);
         thread.updatedAt = revNode.createdAt;
-        await persistState();
+        if (persist) await persistState();
         if (thread.sync) syncPushThread(thread);
         return { thread, revision: revNode };
       }
@@ -1436,7 +1437,7 @@
       msg.text = text;
       msg.editedAt = Date.now();
       thread.updatedAt = msg.editedAt;
-      await persistState();
+      if (persist) await persistState();
       return { thread, message: msg };
     }
 

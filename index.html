@@ -35,7 +35,7 @@
     title="Threads Workspace JSON Schema" />
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=threads" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="web/styles.css?v=480" />
+  <link rel="stylesheet" href="web/styles.css?v=489" />
 </head>
 
 <body>
@@ -50,12 +50,13 @@
       <header class="sidebar-header icon-top-bar">
         <div class="dropdown workspace-switcher-dropdown">
           <button id="workspace-switcher-btn" class="icon-btn workspace-switcher-btn" type="button"
-            aria-label="Switch workspace" aria-haspopup="true" aria-expanded="false" title="Workspace: Personal">
+            popovertarget="workspace-switcher-menu" aria-label="Switch workspace" aria-haspopup="true"
+            title="Workspace: Personal">
             <span id="workspace-switcher-icon" class="ws-switcher-icon" aria-hidden="true">🏠</span>
             <span id="workspace-switcher-label" class="ws-switcher-label">Personal</span>
             <span id="workspace-switcher-dot" class="ws-switcher-unread-dot" hidden></span>
           </button>
-          <div id="workspace-switcher-menu" class="dropdown-menu workspace-switcher-menu" role="menu" hidden></div>
+          <div id="workspace-switcher-menu" class="dropdown-menu workspace-switcher-menu" popover role="menu"></div>
         </div>
 
         <a class="icon-btn" href="./directory.html" aria-label="Browse Marketplace" title="Browse Marketplace">
@@ -89,8 +90,8 @@
         </button>
 
         <div class="dropdown">
-          <button id="data-menu-btn" class="icon-btn" type="button" aria-label="More options" aria-haspopup="true"
-            aria-expanded="false" title="More">
+          <button id="data-menu-btn" class="icon-btn" type="button" popovertarget="data-menu" aria-label="More options"
+            aria-haspopup="true" title="More">
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="1"></circle>
@@ -98,7 +99,7 @@
               <circle cx="12" cy="19" r="1"></circle>
             </svg>
           </button>
-          <div id="data-menu" class="dropdown-menu" role="menu" hidden>
+          <div id="data-menu" class="dropdown-menu" popover role="menu">
             <div class="menu-section-label">Community</div>
             <button id="announce-btn" type="button" class="dropdown-item" data-action="make-announcement"
               role="menuitem">
@@ -459,6 +460,18 @@
               </svg>
             </button>
 
+            <button id="thread-members-btn" class="icon-btn thread-members-btn" type="button"
+              aria-label="People in this thread" title="People &amp; Access" hidden>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                <circle cx="9" cy="7" r="4"></circle>
+                <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+              </svg>
+              <span id="thread-members-count" class="thread-members-count">0</span>
+            </button>
+
             <button id="study-notebook-btn" class="icon-btn study-notebook-btn" type="button" aria-label="My Notebook"
               title="My Notebook (Cheatsheet, Notes &amp; Highlights)">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -480,8 +493,8 @@
             </button>
 
             <div class="dropdown">
-              <button id="thread-menu-btn" class="icon-btn" type="button" aria-label="Thread options"
-                aria-haspopup="true" aria-expanded="false" title="Thread options">
+              <button id="thread-menu-btn" class="icon-btn" type="button" popovertarget="thread-menu"
+                aria-label="Thread options" aria-haspopup="true" title="Thread options">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                   stroke-linecap="round" stroke-linejoin="round">
                   <circle cx="12" cy="12" r="1"></circle>
@@ -489,7 +502,7 @@
                   <circle cx="12" cy="19" r="1"></circle>
                 </svg>
               </button>
-              <div id="thread-menu" class="dropdown-menu" role="menu" hidden>
+              <div id="thread-menu" class="dropdown-menu" popover role="menu">
                 <div id="thread-chain-menu-group" hidden>
                   <button id="chain-status-pill" class="dropdown-item" type="button" role="menuitem"
                     title="Click for technical details &amp; participants" data-i18n="checking">Checking…</button>
@@ -1006,8 +1019,7 @@
   </div>
 
   <!-- Create / Rename Thread Modal -->
-  <div id="thread-modal" class="modal-backdrop" hidden>
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+  <dialog id="thread-modal" class="modal native-dialog" aria-labelledby="modal-title">
       <div class="modal-header">
         <h3 id="modal-title">New thread</h3>
         <button id="modal-close-btn" class="icon-btn small" type="button" aria-label="Close">
@@ -1072,12 +1084,10 @@
           <button id="modal-submit-btn" class="btn btn-primary" type="submit" data-i18n="create">Create</button>
         </div>
       </form>
-    </div>
-  </div>
+    </dialog>
 
   <!-- Passphrase & Local Encryption Modal -->
-  <div id="security-modal" class="modal-backdrop" hidden>
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="security-modal-title">
+  <dialog id="security-modal" class="modal native-dialog" aria-labelledby="security-modal-title">
       <div class="modal-header">
         <h3 id="security-modal-title">Local Encryption &amp; Lock</h3>
         <button id="security-close-btn" class="icon-btn small" type="button" aria-label="Close">
@@ -1123,8 +1133,7 @@
           <button id="security-disable-btn" class="btn btn-danger-outline" type="button">Disable Encryption</button>
         </div>
       </div>
-    </div>
-  </div>
+    </dialog>
 
   <!-- Lock Screen Overlay -->
   <div id="lock-screen" class="lock-screen" hidden>
@@ -1149,7 +1158,7 @@
   </div>
 
   <!-- Image Lightbox -->
-  <div id="lightbox" class="lightbox" hidden>
+  <dialog id="lightbox" class="lightbox" aria-label="Image preview">
     <div class="lightbox-toolbar">
       <span id="lightbox-caption" class="lightbox-caption"></span>
       <div class="header-actions">
@@ -1176,11 +1185,10 @@
       </div>
     </div>
     <img id="lightbox-img" class="lightbox-img" alt="" />
-  </div>
+  </dialog>
 
   <!-- Publish & Private Share Modal -->
-  <div id="publish-modal" class="modal-backdrop" hidden>
-    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="publish-modal-title">
+  <dialog id="publish-modal" class="modal native-dialog modal-wide" aria-labelledby="publish-modal-title">
       <div class="modal-header">
         <h3 id="publish-modal-title">Publish &amp; Share</h3>
         <button id="publish-close-btn" class="icon-btn small" type="button" aria-label="Close">
@@ -1350,8 +1358,7 @@
           </div>
         </div>
       </div>
-    </div>
-  </div>
+    </dialog>
 
   <!-- Quick Video Recorder Native Dialog -->
   <dialog id="video-rec-dialog" class="modal native-dialog video-rec-dialog">
@@ -1826,8 +1833,7 @@
   </dialog>
 
   <!-- Signing Identity Modal -->
-  <div id="identity-modal" class="modal-backdrop" hidden>
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="identity-modal-title">
+  <dialog id="identity-modal" class="modal native-dialog" aria-labelledby="identity-modal-title">
       <div class="modal-header">
         <h3 id="identity-modal-title" data-i18n="whoSigningTitle">Who is signing this?</h3>
         <button id="identity-close-btn" class="icon-btn small" type="button" aria-label="Close">
@@ -1871,12 +1877,10 @@
           <button id="identity-done-btn" class="btn btn-primary" type="button">Done</button>
         </div>
       </div>
-    </div>
-  </div>
+    </dialog>
 
   <!-- Photo Redaction / Privacy Blur Modal -->
-  <div id="redact-modal" class="modal-backdrop" hidden>
-    <div class="modal modal-redact" role="dialog" aria-modal="true" aria-labelledby="redact-modal-title">
+  <dialog id="redact-modal" class="modal native-dialog modal-redact" aria-labelledby="redact-modal-title">
       <div class="modal-header">
         <h3 id="redact-modal-title" data-i18n="redactTitle">Blur Faces or Sensitive Info</h3>
         <button id="redact-close-btn" class="icon-btn small" type="button" aria-label="Close">
@@ -1906,12 +1910,10 @@
           </div>
         </div>
       </div>
-    </div>
-  </div>
+    </dialog>
 
   <!-- Insert Drawing / Math Whiteboard Modal -->
-  <div id="drawing-modal" class="modal-backdrop" hidden>
-    <div class="modal modal-wide drawing-modal" role="dialog" aria-modal="true" aria-labelledby="drawing-modal-title">
+  <dialog id="drawing-modal" class="modal native-dialog modal-wide drawing-modal" aria-labelledby="drawing-modal-title">
       <div class="modal-header">
         <h3 id="drawing-modal-title">Insert Drawing / Math Whiteboard</h3>
         <button id="drawing-close-btn" class="icon-btn small" type="button" aria-label="Close">
@@ -1974,12 +1976,10 @@
           <button id="drawing-insert-btn" class="btn btn-primary" type="button">Insert Drawing</button>
         </div>
       </div>
-    </div>
-  </div>
+    </dialog>
 
   <!-- Save Thread as Reusable Template Modal -->
-  <div id="save-template-modal" class="modal-backdrop" hidden>
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="save-template-title">
+  <dialog id="save-template-modal" class="modal native-dialog" aria-labelledby="save-template-title">
       <div class="modal-header">
         <h3 id="save-template-title">Save as Template</h3>
         <button id="save-template-close-btn" class="icon-btn small" type="button" aria-label="Close">
@@ -2004,12 +2004,10 @@
           <button id="save-template-submit-btn" class="btn btn-primary" type="submit">Save Template</button>
         </div>
       </form>
-    </div>
-  </div>
+    </dialog>
 
   <!-- Shareable QR Card PNG Modal -->
-  <div id="qr-card-modal" class="modal-backdrop" hidden>
-    <div class="modal modal-qr-card" role="dialog" aria-modal="true" aria-labelledby="qr-card-modal-title">
+  <dialog id="qr-card-modal" class="modal native-dialog modal-qr-card" aria-labelledby="qr-card-modal-title">
       <div class="modal-header">
         <h3 id="qr-card-modal-title">QR Share Card</h3>
         <button id="qr-card-close-btn" class="icon-btn small" type="button" aria-label="Close">
@@ -2030,12 +2028,10 @@
           <button id="qr-card-download-btn" class="btn btn-primary" type="button">Download PNG</button>
         </div>
       </div>
-    </div>
-  </div>
+    </dialog>
 
   <!-- Ephemeral View-Once Viewer Modal -->
-  <div id="view-once-modal" class="modal-backdrop" hidden>
-    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="view-once-modal-title">
+  <dialog id="view-once-modal" class="modal native-dialog modal-wide" aria-labelledby="view-once-modal-title">
       <div class="modal-header">
         <h3 id="view-once-modal-title">👁 View-Once Message</h3>
       </div>
@@ -2047,12 +2043,10 @@
           <button id="view-once-done-btn" class="btn btn-primary" type="button">Close &amp; Clear</button>
         </div>
       </div>
-    </div>
-  </div>
+    </dialog>
 
   <!-- Discover Public Broadcast Channels Modal -->
-  <div id="discover-modal" class="modal-backdrop" hidden>
-    <div class="modal modal-wide discover-modal" role="dialog" aria-modal="true" aria-labelledby="discover-modal-title">
+  <dialog id="discover-modal" class="modal native-dialog modal-wide discover-modal" aria-labelledby="discover-modal-title">
       <div class="modal-header">
         <h3 id="discover-modal-title">📢 Discover Channels</h3>
         <div style="display:flex;align-items:center;gap:6px">
@@ -2087,12 +2081,10 @@
           </div>
         </div>
       </div>
-    </div>
-  </div>
+    </dialog>
 
   <!-- Publish Broadcast Channel to Discover Modal -->
-  <div id="publish-channel-modal" class="modal-backdrop" hidden>
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="publish-channel-title">
+  <dialog id="publish-channel-modal" class="modal native-dialog" aria-labelledby="publish-channel-title">
       <div class="modal-header">
         <h3 id="publish-channel-title">Publish to Discover</h3>
         <button id="publish-channel-close-btn" class="icon-btn small" type="button" aria-label="Close">
@@ -2121,12 +2113,10 @@
           <button id="publish-channel-submit-btn" class="btn btn-primary" type="submit">Publish Channel</button>
         </div>
       </form>
-    </div>
-  </div>
+    </dialog>
 
   <!-- Zero-Knowledge Live Sync Relay Modal -->
-  <div id="sync-modal" class="modal-backdrop" hidden>
-    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="sync-modal-title">
+  <dialog id="sync-modal" class="modal native-dialog modal-wide" aria-labelledby="sync-modal-title">
       <div class="modal-header">
         <h3 id="sync-modal-title">Zero-Knowledge Live Sync</h3>
         <button id="sync-close-btn" class="icon-btn small" type="button" aria-label="Close">
@@ -2153,8 +2143,7 @@
           <button id="sync-save-btn" class="btn btn-primary" type="submit">Test &amp; Save</button>
         </div>
       </form>
-    </div>
-  </div>
+    </dialog>
 
   <!-- Hidden file inputs -->
   <input id="attach-file-input" type="file" multiple hidden />
@@ -2191,8 +2180,7 @@
   </div>
 
   <!-- Study Flashcards Drill Modal -->
-  <div id="study-flashcards-modal" class="modal-backdrop" hidden>
-    <div class="modal study-modal" role="dialog" aria-modal="true" aria-labelledby="study-fc-title">
+  <dialog id="study-flashcards-modal" class="modal native-dialog study-modal" aria-labelledby="study-fc-title">
       <div class="modal-header">
         <div>
           <h3 id="study-fc-title">🎴 Flashcards</h3>
@@ -2201,8 +2189,7 @@
         <button id="study-fc-close-btn" class="icon-btn small" type="button" aria-label="Close">✕</button>
       </div>
       <div id="study-fc-body" class="modal-body study-fc-body"></div>
-    </div>
-  </div>
+    </dialog>
 
   <!-- My Notebook Floating Window (Cheatsheet + Slide Note + custom + tabs) -->
   <div id="study-sheet-modal" class="modal-backdrop study-sheet-backdrop" hidden>
@@ -2269,8 +2256,7 @@
   </div>
 
   <!-- AI Prompts Modal -->
-  <div id="ai-course-modal" class="modal-backdrop" hidden>
-    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="ai-course-modal-title">
+  <dialog id="ai-course-modal" class="modal native-dialog modal-wide" aria-labelledby="ai-course-modal-title">
       <div class="modal-header">
         <h3 id="ai-course-modal-title">AI Prompts</h3>
         <button id="ai-course-close-btn" class="icon-btn small" type="button" aria-label="Close">✕</button>
@@ -2307,12 +2293,10 @@
         <button id="ai-prompts-open-import-btn" class="btn btn-ghost" type="button">Import Workspace →</button>
         <button id="ai-course-cancel-btn" class="btn btn-ghost" type="button">Close</button>
       </div>
-    </div>
-  </div>
+    </dialog>
 
   <!-- Manage Workspace Modal (Import / Export / Share Link & QR) -->
-  <div id="manage-workspace-modal" class="modal-backdrop" hidden>
-    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="manage-ws-modal-title">
+  <dialog id="manage-workspace-modal" class="modal native-dialog modal-wide" aria-labelledby="manage-ws-modal-title">
       <div class="modal-header">
         <h3 id="manage-ws-modal-title">Manage Workspace</h3>
         <button id="manage-ws-close-btn" class="icon-btn small" type="button" aria-label="Close">✕</button>
@@ -2401,8 +2385,7 @@
         <button id="export-ws-submit-btn" class="btn btn-primary" type="button" hidden>Download .threads.json</button>
         <button id="share-ws-submit-btn" class="btn btn-primary" type="button" hidden>Generate Link &amp; QR</button>
       </div>
-    </div>
-  </div>
+    </dialog>
 
   <!-- Course Schedule & Study Plan Onboarding Dialog -->
   <dialog id="course-schedule-dialog" class="modal native-dialog">
@@ -2449,51 +2432,51 @@
   <!-- Subtle toast notification -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="core/config.js?v=480"></script>
-  <script src="node-lang/renderer.js?v=480"></script>
-  <script src="web/ui.js?v=480"></script>
-  <script src="web/i18n.js?v=480"></script>
-  <script src="core/node-schema.js?v=480"></script>
-  <script src="node-lang/index.js?v=480"></script>
-  <script src="core/zip.js?v=480"></script>
-  <script src="core/domain.js?v=480"></script>
-  <script src="core/workspace-domain.js?v=480"></script>
-  <script src="core/course-schedule.js?v=480"></script>
-  <script src="core/mini-apps.js?v=480"></script>
-  <script src="core/crypto.js?v=480"></script>
-  <script src="web/storage.js?v=480"></script>
-  <script src="core/chain.js?v=480"></script>
-  <script src="core/sync.js?v=480"></script>
-  <script src="core/publish.js?v=480"></script>
-  <script src="web/call.js?v=480"></script>
-  <script src="web/push.js?v=480"></script>
-  <script src="core/qr.js?v=480"></script>
-  <script src="web/qr-card.js?v=480"></script>
-  <script src="web/redact.js?v=480"></script>
-  <script src="web/drawing-modal.js?v=480"></script>
-  <script src="web/backup.js?v=480"></script>
-  <script src="web/fund.js?v=480"></script>
-  <script src="web/message-view.js?v=480"></script>
-  <script src="web/chain-view.js?v=480"></script>
-  <script src="web/pwa-banners.js?v=480"></script>
-  <script src="web/support-controller.js?v=480"></script>
-  <script src="web/media-controller.js?v=480"></script>
-  <script src="web/md-editor.js?v=480"></script>
-  <script src="web/split-editor.js?v=480"></script>
-  <script src="web/publish-controller.js?v=480"></script>
-  <script src="core/engine.js?v=480"></script>
-  <script src="web/slash-menu.js?v=480"></script>
-  <script src="web/discover-modal.js?v=480"></script>
-  <script src="web/ephemeral-controller.js?v=480"></script>
-  <script src="web/broadcast-controller.js?v=480"></script>
-  <script src="web/classroom-controller.js?v=480"></script>
-  <script src="ai/agent-api.js?v=480"></script>
-  <script src="web/study-layer.js?v=480"></script>
-  <script src="web/schedule-controller.js?v=480"></script>
-  <script src="web/workspace-controller.js?v=480"></script>
-  <script src="web/sync-controller.js?v=480"></script>
-  <script src="web/security-controller.js?v=480"></script>
-  <script src="web/app.js?v=480"></script>
+  <script src="core/config.js?v=489"></script>
+  <script src="node-lang/renderer.js?v=489"></script>
+  <script src="web/ui.js?v=489"></script>
+  <script src="web/i18n.js?v=489"></script>
+  <script src="core/node-schema.js?v=489"></script>
+  <script src="node-lang/index.js?v=489"></script>
+  <script src="core/zip.js?v=489"></script>
+  <script src="core/domain.js?v=489"></script>
+  <script src="core/workspace-domain.js?v=489"></script>
+  <script src="core/course-schedule.js?v=489"></script>
+  <script src="core/mini-apps.js?v=489"></script>
+  <script src="core/crypto.js?v=489"></script>
+  <script src="web/storage.js?v=489"></script>
+  <script src="core/chain.js?v=489"></script>
+  <script src="core/sync.js?v=489"></script>
+  <script src="core/publish.js?v=489"></script>
+  <script src="web/call.js?v=489"></script>
+  <script src="web/push.js?v=489"></script>
+  <script src="core/qr.js?v=489"></script>
+  <script src="web/qr-card.js?v=489"></script>
+  <script src="web/redact.js?v=489"></script>
+  <script src="web/drawing-modal.js?v=489"></script>
+  <script src="web/backup.js?v=489"></script>
+  <script src="web/fund.js?v=489"></script>
+  <script src="web/message-view.js?v=489"></script>
+  <script src="web/chain-view.js?v=489"></script>
+  <script src="web/pwa-banners.js?v=489"></script>
+  <script src="web/support-controller.js?v=489"></script>
+  <script src="web/media-controller.js?v=489"></script>
+  <script src="web/md-editor.js?v=489"></script>
+  <script src="web/split-editor.js?v=489"></script>
+  <script src="web/publish-controller.js?v=489"></script>
+  <script src="core/engine.js?v=489"></script>
+  <script src="web/slash-menu.js?v=489"></script>
+  <script src="web/discover-modal.js?v=489"></script>
+  <script src="web/ephemeral-controller.js?v=489"></script>
+  <script src="web/broadcast-controller.js?v=489"></script>
+  <script src="web/classroom-controller.js?v=489"></script>
+  <script src="ai/agent-api.js?v=489"></script>
+  <script src="web/study-layer.js?v=489"></script>
+  <script src="web/schedule-controller.js?v=489"></script>
+  <script src="web/workspace-controller.js?v=489"></script>
+  <script src="web/sync-controller.js?v=489"></script>
+  <script src="web/security-controller.js?v=489"></script>
+  <script src="web/app.js?v=489"></script>
 </body>
 
 </html>

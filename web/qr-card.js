@@ -141,16 +141,16 @@
     }
     if (titleEl) titleEl.textContent = opts.modalTitle || 'QR Share Card';
     if (hintEl) hintEl.textContent = opts.caption || 'Print it, post it, or let someone scan it with their phone camera.';
-    modal.hidden = false;
+    window.ThreadsUI.openDialog(modal);
     return true;
   }
 
   function close() {
-    if (modal) modal.hidden = true;
+    if (modal) window.ThreadsUI.closeDialog(modal);
   }
 
   function isOpen() {
-    return Boolean(modal && !modal.hidden);
+    return Boolean(modal && window.ThreadsUI.isDialogOpen(modal));
   }
 
   function init(nextHooks) {
@@ -165,9 +165,6 @@
     closeBtn = document.getElementById('qr-card-close-btn');
 
     if (closeBtn) closeBtn.addEventListener('click', close);
-    modal.addEventListener('click', (ev) => {
-      if (ev.target === modal) close();
-    });
     if (copyBtn) {
       copyBtn.addEventListener('click', async () => {
         if (!currentUrl) return;

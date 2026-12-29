@@ -144,16 +144,16 @@
     if (!modal) return;
     activeTopic = 'all';
     renderTopics();
-    modal.hidden = false;
+    window.ThreadsUI.openDialog(modal);
     refresh();
   }
 
   function close() {
-    if (modal) modal.hidden = true;
+    if (modal) window.ThreadsUI.closeDialog(modal);
   }
 
   function isOpen() {
-    return Boolean(modal && !modal.hidden);
+    return Boolean(modal && window.ThreadsUI.isDialogOpen(modal));
   }
 
   function init(nextHooks) {
@@ -167,9 +167,6 @@
 
     if (closeBtn) closeBtn.addEventListener('click', close);
     if (refreshBtn) refreshBtn.addEventListener('click', refresh);
-    modal.addEventListener('click', (ev) => {
-      if (ev.target === modal) close();
-    });
 
     const starterBtns = Array.from(modal.querySelectorAll('.discover-starter-btn[data-wedge]'));
     for (const btn of starterBtns) {

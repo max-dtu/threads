@@ -6,12 +6,12 @@
   let hooks = null;
 
   function isPublishModalOpen() {
-    return Boolean(hooks && hooks.el && hooks.el.publishChannelModal && !hooks.el.publishChannelModal.hidden);
+    return Boolean(hooks && hooks.el && hooks.el.publishChannelModal && window.ThreadsUI.isDialogOpen(hooks.el.publishChannelModal));
   }
 
   function closePublishChannelModal() {
     if (hooks && hooks.el && hooks.el.publishChannelModal) {
-      hooks.el.publishChannelModal.hidden = true;
+      window.ThreadsUI.closeDialog(hooks.el.publishChannelModal);
     }
   }
 
@@ -164,7 +164,7 @@
     if (el.publishChannelModal) {
       if (el.publishChannelTopic) el.publishChannelTopic.value = thread.channelTopic || 'community';
       if (el.publishChannelDesc) el.publishChannelDesc.value = thread.channelDesc || '';
-      el.publishChannelModal.hidden = false;
+      window.ThreadsUI.openDialog(el.publishChannelModal);
       requestAnimationFrame(() => el.publishChannelDesc && el.publishChannelDesc.focus());
     }
   }
@@ -298,11 +298,6 @@
     if (el.publishChannelCloseBtn) el.publishChannelCloseBtn.addEventListener('click', closePublishChannelModal);
     if (el.publishChannelCancelBtn) el.publishChannelCancelBtn.addEventListener('click', closePublishChannelModal);
     if (el.publishChannelForm) el.publishChannelForm.addEventListener('submit', handlePublishChannelSubmit);
-    if (el.publishChannelModal) {
-      el.publishChannelModal.addEventListener('click', (e) => {
-        if (e.target === el.publishChannelModal) closePublishChannelModal();
-      });
-    }
   }
 
   window.ThreadsBroadcast = {

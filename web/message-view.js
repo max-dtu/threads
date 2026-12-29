@@ -724,16 +724,14 @@
 
     const replies = Array.isArray(ctx && ctx.replies) ? ctx.replies : [];
     if (replies.length > 0) {
-      const wrap = document.createElement('div');
+      const wrap = document.createElement('details');
       wrap.className = 'node-replies-wrap';
-      const toggle = document.createElement('button');
-      toggle.type = 'button';
+      wrap.addEventListener('click', (ev) => ev.stopPropagation());
+      const toggle = document.createElement('summary');
       toggle.className = 'node-replies-toggle';
-      toggle.setAttribute('aria-expanded', 'false');
       toggle.textContent = `💬 ${replies.length} ${replies.length === 1 ? 'reply' : 'replies'}`;
       const drawer = document.createElement('div');
       drawer.className = 'node-replies-drawer';
-      drawer.hidden = true;
       for (const rep of replies) {
         const item = document.createElement('div');
         item.className = 'node-reply-item';
@@ -761,12 +759,6 @@
         });
         drawer.appendChild(replyBtn);
       }
-      toggle.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        const open = drawer.hidden;
-        drawer.hidden = !open;
-        toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-      });
       wrap.append(toggle, drawer);
       bubble.appendChild(wrap);
     }
@@ -1402,9 +1394,27 @@
     }
   }
 
+  function updateBubbleText(messagesListEl, msg, text, { readOnly = false, openLightbox = null, onEditDrawing = null } = {}) {
+    if (!messagesListEl || !msg || !msg.id) return false;
+    const bubbleText = messagesListEl.querySelector(
+      `.message-row[data-message-id="${CSS.escape(msg.id)}"] .message-text`
+    );
+    if (!bubbleText) return false;
+    bubbleText.replaceChildren();
+    window.ThreadsUI.renderMarkdown(bubbleText, text);
+    enhanceInlineDrawings(bubbleText, {
+      attachments: Array.isArray(msg.attachments) ? msg.attachments : [],
+      readOnly,
+      onOpenLightbox: openLightbox,
+      onEditDrawing: onEditDrawing ? (att) => onEditDrawing(msg, att) : null,
+    });
+    return true;
+  }
+
   window.ThreadsMessageView = {
     createAttachmentElement,
     enhanceInlineDrawings,
+    updateBubbleText,
     buildKindBadge,
     getRenderedNodeText,
     buildVotePanel,

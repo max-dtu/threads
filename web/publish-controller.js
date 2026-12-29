@@ -204,7 +204,7 @@
       if (el.easyPassRow) el.easyPassRow.hidden = true;
       if (el.easyPassInput) el.easyPassInput.value = '';
       syncPublishBrowseCard(thread);
-      el.publishModal.hidden = false;
+      window.ThreadsUI.openDialog(el.publishModal);
       return;
     }
 
@@ -220,7 +220,7 @@
       if (el.ghSupportInput) el.ghSupportInput.value = (publishConfig && publishConfig.supportUrl) || '';
       el.ghTokenInput.value = (publishConfig && publishConfig.token) || '';
       el.publishSetupSubmit.textContent = publishConfig ? 'Save & Sync Website' : 'Create My Website';
-      el.publishModal.hidden = false;
+      window.ThreadsUI.openDialog(el.publishModal);
       requestAnimationFrame(() => el.ghTokenInput.focus());
       return;
     }
@@ -257,7 +257,7 @@
       }
     }
 
-    el.publishModal.hidden = false;
+    window.ThreadsUI.openDialog(el.publishModal);
   }
 
   async function handleEasySendVoucher() {
@@ -347,11 +347,11 @@
 
   function closePublishModal() {
     if (!hooks || isPublishingNow) return;
-    hooks.el.publishModal.hidden = true;
+    window.ThreadsUI.closeDialog(hooks.el.publishModal);
   }
 
   function isModalOpen() {
-    return Boolean(hooks && hooks.el.publishModal && !hooks.el.publishModal.hidden);
+    return Boolean(hooks && hooks.el.publishModal && window.ThreadsUI.isDialogOpen(hooks.el.publishModal));
   }
 
   async function handlePublishSetupSubmit(e) {
@@ -588,9 +588,6 @@
     el.downloadHtmlBtn.addEventListener('click', handleDownloadOfflineHtml);
     el.copyPublishedUrlBtn.addEventListener('click', () => {
       if (el.publishedUrlInput.value) hooks.copyMessage(el.publishedUrlInput.value);
-    });
-    el.publishModal.addEventListener('click', (e) => {
-      if (e.target === el.publishModal) closePublishModal();
     });
   }
 

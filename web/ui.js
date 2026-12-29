@@ -285,8 +285,34 @@
     });
   }
 
+  function openDialog(dlg) {
+    if (!dlg) return;
+    if (typeof dlg.showModal === 'function') {
+      if (!dlg.open) dlg.showModal();
+    } else {
+      dlg.hidden = false;
+    }
+  }
+
+  function closeDialog(dlg) {
+    if (!dlg) return;
+    if (typeof dlg.close === 'function') {
+      if (dlg.open) dlg.close();
+    } else {
+      dlg.hidden = true;
+    }
+  }
+
+  function isDialogOpen(dlg) {
+    if (!dlg) return false;
+    return typeof dlg.showModal === 'function' ? Boolean(dlg.open) : !dlg.hidden;
+  }
+
   window.ThreadsUI = {
     h,
+    openDialog,
+    closeDialog,
+    isDialogOpen,
     renderMarkdown,
     exportLedgerCsv,
     initTheme,

@@ -2014,6 +2014,33 @@ try {
   }
 }
 
+// 5g-view. View-Purity Guardrail (pure views never persist, sync, or write storage directly)
+{
+  const PURE_VIEW_FILES = [
+    'web/message-view.js',
+    'web/split-editor.js',
+    'web/chain-view.js',
+    'node-lang/renderer.js',
+  ];
+  const FORBIDDEN_VIEW_RE = /\bpersistState\s*\(|\bsaveState\s*\(|\bsaveThread\s*\(|\bsyncPushThread\s*\(|\bThreadsStorage\.(?!getMediaBlob\b)/g;
+  const viewLeaks = [];
+  for (const file of PURE_VIEW_FILES) {
+    const raw = fs.readFileSync(file, 'utf8');
+    const stripped = raw
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/(^|[^:])\/\/.*$/gm, '$1');
+    const hits = stripped.match(FORBIDDEN_VIEW_RE);
+    if (hits && hits.length > 0) {
+      viewLeaks.push(`${file} (${hits.join(', ')})`);
+    }
+  }
+  if (viewLeaks.length > 0) {
+    fail(`Storage/sync leak detected in pure view module(s): ${viewLeaks.join('; ')}`);
+  } else {
+    ok(`View-Purity Guardrail OK (${PURE_VIEW_FILES.length} pure view modules, 0 storage/sync leaks)`);
+  }
+}
+
 // 5g-bis. Agent-Sync Guardrail (single THREADS_CAPABILITIES registry <-> slash menu <-> ThreadsAgent <-> generated docs)
 try {
   const domWin = {};
@@ -3125,6 +3152,12 @@ try {
     const msgId = th.messages[0].id;
     const editRes = await hApp.engine.editMessage(th.id, msgId, 'Revised signed terminal note');
     if (editRes.error || !editRes.revision) throw new Error('editMessage signed revision failed');
+    const localTh = await hApp.engine.createThread({ title: 'Whitespace Check', verifiable: false });
+    const localSent = await hApp.engine.sendMessage(localTh.id, { text: 'initial' });
+    const wsRes = await hApp.engine.editMessage(localTh.id, localSent.message.id, '  keep spaces  ', { persist: false, preserveWhitespace: true });
+    if (wsRes.error || wsRes.message.text !== '  keep spaces  ') {
+      throw new Error(`editMessage preserveWhitespace failed: ${JSON.stringify(wsRes)}`);
+    }
     const encRes = await hApp.chain.encodeThreadForLink(hApp.engine.getThread(th.id));
     if (!encRes || !encRes.fitsInUrl || !encRes.encoded) throw new Error('encodeThreadForLink failed');
     const recLink = `https://max-dtu.github.io/threads/#record=${encRes.encoded}`;

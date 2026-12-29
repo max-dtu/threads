@@ -1837,15 +1837,13 @@
         };
         for (const it of items) {
           const li = document.createElement('li');
-          li.className = it.checked ? 'md-rubric-item is-checked' : 'md-rubric-item';
+          li.className = 'md-rubric-item';
           const cb = document.createElement('input');
           cb.type = 'checkbox';
           cb.checked = it.checked;
           cb.addEventListener('change', (ev) => {
             if (ev && ev.stopPropagation) ev.stopPropagation();
             it.checked = cb.checked;
-            if (cb.checked) li.classList.add('is-checked');
-            else li.classList.remove('is-checked');
             updateTotal();
           });
           li.appendChild(cb);
@@ -2394,7 +2392,7 @@
               persisted && Object.prototype.hasOwnProperty.call(persisted, checkKey)
                 ? Boolean(persisted[checkKey])
                 : taskMatch[3].toLowerCase() === 'x';
-            li.className = isChecked ? 'md-task is-checked' : 'md-task';
+            li.className = 'md-task';
             const cb = document.createElement('input');
             cb.type = 'checkbox';
             cb.disabled = false;
@@ -2402,8 +2400,6 @@
             cb.dataset.taskIndex = String(taskIdx);
             cb.addEventListener('change', (ev) => {
               if (ev && ev.stopPropagation) ev.stopPropagation();
-              if (cb.checked) li.classList.add('is-checked');
-              else li.classList.remove('is-checked');
               if (typeof renderOpts.onToggleChecklist === 'function') {
                 renderOpts.onToggleChecklist(taskIdx, cb.checked);
               } else if (checkKey) {

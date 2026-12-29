@@ -129,7 +129,7 @@
     const enabled = window.ThreadsStorage.isEncryptionEnabled();
     el.securityEnableForm.hidden = enabled;
     el.securityActivePanel.hidden = !enabled;
-    el.securityModal.hidden = false;
+    window.ThreadsUI.openDialog(el.securityModal);
 
     if (!enabled) {
       requestAnimationFrame(() => el.passphraseInput.focus());
@@ -137,7 +137,7 @@
   }
 
   function closeSecurityModal() {
-    deps.el.securityModal.hidden = true;
+    window.ThreadsUI.closeDialog(deps.el.securityModal);
   }
 
   async function handleEnableEncryption(e) {

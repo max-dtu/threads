@@ -438,7 +438,7 @@
     if (el.lightboxBlurBtn) {
       el.lightboxBlurBtn.hidden = !lightboxOnBlur;
     }
-    el.lightbox.hidden = false;
+    window.ThreadsUI.openDialog(el.lightbox);
   }
 
   function closeLightbox() {
@@ -448,12 +448,12 @@
     lightboxOnBlur = null;
     if (el.lightboxEditBtn) el.lightboxEditBtn.hidden = true;
     if (el.lightboxBlurBtn) el.lightboxBlurBtn.hidden = true;
-    el.lightbox.hidden = true;
+    window.ThreadsUI.closeDialog(el.lightbox);
     el.lightboxImg.src = '';
   }
 
   function isLightboxOpen() {
-    return Boolean(hooks && hooks.el.lightbox && !hooks.el.lightbox.hidden);
+    return Boolean(hooks && hooks.el.lightbox && window.ThreadsUI.isDialogOpen(hooks.el.lightbox));
   }
 
   function init(configHooks) {
@@ -492,6 +492,7 @@
       el.lightbox.addEventListener('click', (e) => {
         if (e.target === el.lightbox) closeLightbox();
       });
+      el.lightbox.addEventListener('close', closeLightbox);
     }
   }
 

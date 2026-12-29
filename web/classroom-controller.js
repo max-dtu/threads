@@ -676,7 +676,7 @@
 
   function openAiCourseModal() {
     if (!aiModal) return;
-    aiModal.hidden = false;
+    window.ThreadsUI.openDialog(aiModal);
     requestAnimationFrame(() => {
       if (aiTopicInp) aiTopicInp.focus();
     });
@@ -684,11 +684,11 @@
 
   function closeAiCourseModal() {
     if (!aiModal) return;
-    aiModal.hidden = true;
+    window.ThreadsUI.closeDialog(aiModal);
   }
 
   function isAiCourseModalOpen() {
-    return Boolean(aiModal && !aiModal.hidden);
+    return Boolean(aiModal && window.ThreadsUI.isDialogOpen(aiModal));
   }
 
   function exportWorkspaceToFile(threadIds, customTitle = '') {
@@ -891,16 +891,16 @@
   function openManageWorkspaceModal(initialTab = 'import', presetThreadIds = null) {
     if (!manageWsModal) return;
     setManageWorkspaceTab(initialTab, { focus: true, presetThreadIds });
-    manageWsModal.hidden = false;
+    window.ThreadsUI.openDialog(manageWsModal);
   }
 
   function closeManageWorkspaceModal() {
     if (!manageWsModal) return;
-    manageWsModal.hidden = true;
+    window.ThreadsUI.closeDialog(manageWsModal);
   }
 
   function isManageWorkspaceModalOpen() {
-    return Boolean(manageWsModal && !manageWsModal.hidden);
+    return Boolean(manageWsModal && window.ThreadsUI.isDialogOpen(manageWsModal));
   }
 
   function openImportWorkspaceModal() {
@@ -1059,11 +1059,6 @@
     }
     if (manageWsClose) manageWsClose.addEventListener('click', closeManageWorkspaceModal);
     if (manageWsCancel) manageWsCancel.addEventListener('click', closeManageWorkspaceModal);
-    if (manageWsModal) {
-      manageWsModal.addEventListener('click', (ev) => {
-        if (ev.target === manageWsModal) closeManageWorkspaceModal();
-      });
-    }
     if (aiUndoBtn) {
       aiUndoBtn.addEventListener('click', () => {
         undoLastImport();
@@ -1071,11 +1066,6 @@
     }
     if (aiClose) aiClose.addEventListener('click', closeAiCourseModal);
     if (aiCancel) aiCancel.addEventListener('click', closeAiCourseModal);
-    if (aiModal) {
-      aiModal.addEventListener('click', (ev) => {
-        if (ev.target === aiModal) closeAiCourseModal();
-      });
-    }
     if (aiJsonInp) {
       aiJsonInp.addEventListener('input', updateAiCourseStatus);
     }

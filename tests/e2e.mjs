@@ -505,7 +505,7 @@ try {
   await alice.click('#new-thread-btn');
   await alice.waitFor(`!document.getElementById('thread-view').hidden`, 8000, 'thread view open');
   await alice.click('#put-on-chain-btn');
-  await alice.waitFor(`!document.getElementById('identity-modal').hidden`, 8000, 'identity modal open');
+  await alice.waitFor(`document.getElementById('identity-modal').open`, 8000, 'identity modal open');
   await alice.fill('#identity-name-input', 'Alice');
   await alice.evalJs(`document.getElementById('identity-form').requestSubmit()`);
   await alice.waitFor(`!document.getElementById('entry-type-bar').hidden`, 10000, 'verifiable entry bar');
@@ -655,7 +655,7 @@ try {
   if (!reminderVisible) fail('Backup reminder tip should be visible for Alice with real threads');
 
   await alice.click('#data-menu-btn');
-  await alice.waitFor(`!document.getElementById('data-menu').hidden`, 3000, 'More menu opened for Data & Backup');
+  await alice.waitFor(`document.getElementById('data-menu').matches(':popover-open')`, 3000, 'More menu opened for Data & Backup');
   await alice.click('#manage-data-btn');
   await alice.waitFor(`document.getElementById('manage-data-dialog').open`, 5000, 'manage data dialog open');
   await alice.click('[data-data-tab="transfer"]');
@@ -702,7 +702,7 @@ try {
 
   // 6. Encrypted Backup Export + Passphrase Unlock (wrong then right passphrase)
   await device3.click('#data-menu-btn');
-  await device3.waitFor(`!document.getElementById('data-menu').hidden`, 3000, 'Device 3 More menu open');
+  await device3.waitFor(`document.getElementById('data-menu').matches(':popover-open')`, 3000, 'Device 3 More menu open');
   await device3.click('#manage-data-btn');
   await device3.waitFor(
     `document.getElementById('manage-data-dialog').open && !document.getElementById('manage-data-panel-backup').hidden`,
@@ -776,7 +776,7 @@ try {
   // 7. Erase All Local Data Modal (Backup Key Only, Backup All, Erase, Key-Only Restore)
   await device3.evalJs(`window.__capturedBlobs = [];`);
   await device3.click('#data-menu-btn');
-  await device3.waitFor(`!document.getElementById('data-menu').hidden`, 3000, 'Device 3 More menu open for erase');
+  await device3.waitFor(`document.getElementById('data-menu').matches(':popover-open')`, 3000, 'Device 3 More menu open for erase');
   await device3.click('#manage-data-btn');
   await device3.waitFor(`document.getElementById('manage-data-dialog').open`, 5000, 'manage data dialog open for erase');
   await device3.click('[data-data-tab="erase"]');
@@ -1067,7 +1067,7 @@ try {
 
   // Insert Drawing modal -> toggle Math Grid -> draw stroke -> attach PNG
   await alice.click('#draw-btn');
-  await alice.waitFor(`!document.getElementById('drawing-modal').hidden`, 5000, 'drawing modal open');
+  await alice.waitFor(`document.getElementById('drawing-modal').open`, 5000, 'drawing modal open');
   await alice.click('#drawing-grid-btn');
   await alice.evalJs(`(() => {
     const c = document.getElementById('drawing-canvas');
@@ -1079,7 +1079,7 @@ try {
     c.dispatchEvent(new PointerEvent('pointerup', { clientX: x2, clientY: y2, button: 0, pointerId: 1, pointerType: 'mouse', bubbles: true }));
   })()`);
   await alice.click('#drawing-insert-btn');
-  await alice.waitFor(`document.getElementById('drawing-modal').hidden`, 5000, 'drawing modal closed');
+  await alice.waitFor(`!document.getElementById('drawing-modal').open`, 5000, 'drawing modal closed');
   await alice.waitFor(
     `(() => {
       const txt = document.getElementById('pending-attachments').innerText;
@@ -1131,7 +1131,7 @@ try {
   await alice.evalJs(`document.getElementById('message-input').dispatchEvent(new Event('input', { bubbles: true }))`);
   await alice.waitFor(`!document.getElementById('slash-menu').hidden && document.getElementById('slash-menu').innerText.includes('/draw')`, 5000, 'expanded composer slash menu /draw');
   await alice.evalJs(`document.getElementById('message-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`);
-  await alice.waitFor(`!document.getElementById('drawing-modal').hidden`, 5000, 'drawing modal opened in expanded composer');
+  await alice.waitFor(`document.getElementById('drawing-modal').open`, 5000, 'drawing modal opened in expanded composer');
   await alice.evalJs(`(() => {
     const c = document.getElementById('drawing-canvas');
     const r = c.getBoundingClientRect();
@@ -1140,12 +1140,12 @@ try {
     c.dispatchEvent(new PointerEvent('pointerup', { clientX: r.left + r.width * 0.7, clientY: r.top + r.height * 0.6, button: 0, pointerId: 11, pointerType: 'mouse', bubbles: true }));
   })()`);
   await alice.click('#drawing-insert-btn');
-  await alice.waitFor(`document.getElementById('drawing-modal').hidden && document.getElementById('message-input').value.includes('](media:')`, 5000, 'expanded composer inserted inline media tag');
+  await alice.waitFor(`!document.getElementById('drawing-modal').open && document.getElementById('message-input').value.includes('](media:')`, 5000, 'expanded composer inserted inline media tag');
   await alice.waitFor(`!document.getElementById('composer-inline-media-bar').hidden && Boolean(document.querySelector('#composer-inline-media-bar .inline-media-edit-btn'))`, 5000, 'expanded composer inline media bar visible');
   await alice.click('#composer-inline-media-bar .inline-media-edit-btn');
-  await alice.waitFor(`!document.getElementById('drawing-modal').hidden && document.getElementById('drawing-modal-title').textContent.includes('Edit Drawing')`, 5000, 'Edit Drawing modal opened from expanded composer bar');
+  await alice.waitFor(`document.getElementById('drawing-modal').open && document.getElementById('drawing-modal-title').textContent.includes('Edit Drawing')`, 5000, 'Edit Drawing modal opened from expanded composer bar');
   await alice.click('#drawing-insert-btn');
-  await alice.waitFor(`document.getElementById('drawing-modal').hidden`, 5000, 'Edit Drawing modal saved');
+  await alice.waitFor(`!document.getElementById('drawing-modal').open`, 5000, 'Edit Drawing modal saved');
 
   // Expanded composer pasting an image inserts inline Markdown with dimensions (no top chip)
   await alice.evalJs(`(async () => {
@@ -1182,9 +1182,9 @@ try {
   })()`);
   await alice.waitFor(`!document.getElementById('composer-inline-media-bar').hidden && Boolean(document.querySelector('#composer-inline-media-bar .inline-media-bar-thumb')?.getAttribute('src'))`, 5000, 'reloaded expanded draft inline media bar shows thumbnail');
   await alice.click('#composer-inline-media-bar .inline-media-edit-btn');
-  await alice.waitFor(`!document.getElementById('drawing-modal').hidden && document.getElementById('drawing-modal-title').textContent.includes('Edit Drawing')`, 5000, 'Edit Drawing vector data survived page reload');
+  await alice.waitFor(`document.getElementById('drawing-modal').open && document.getElementById('drawing-modal-title').textContent.includes('Edit Drawing')`, 5000, 'Edit Drawing vector data survived page reload');
   await alice.click('#drawing-close-btn');
-  await alice.waitFor(`document.getElementById('drawing-modal').hidden`, 5000, 'drawing modal closed after reload check');
+  await alice.waitFor(`!document.getElementById('drawing-modal').open`, 5000, 'drawing modal closed after reload check');
 
   // Expanded composer attaching .txt and .pdf inserts inline between paragraphs (no top chip)
   await alice.evalJs(`(() => {
@@ -1243,7 +1243,7 @@ try {
   await alice.evalJs(`document.getElementById('message-input').dispatchEvent(new Event('input', { bubbles: true }))`);
   await alice.waitFor(`!document.getElementById('slash-menu').hidden && document.getElementById('slash-menu').innerText.includes('/draw')`, 5000, 'slash menu /draw');
   await alice.evalJs(`document.getElementById('message-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`);
-  await alice.waitFor(`!document.getElementById('drawing-modal').hidden`, 5000, 'drawing modal opened via /draw');
+  await alice.waitFor(`document.getElementById('drawing-modal').open`, 5000, 'drawing modal opened via /draw');
   await alice.click('.drawing-tool-btn[data-tool="arrow"]');
   await alice.evalJs(`(() => {
     const c = document.getElementById('drawing-canvas');
@@ -1262,42 +1262,42 @@ try {
   await alice.fill('#drawing-text-input', 'E=mc2');
   await alice.evalJs(`document.getElementById('drawing-text-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`);
   await alice.click('#drawing-insert-btn');
-  await alice.waitFor(`document.getElementById('drawing-modal').hidden && !document.getElementById('send-btn').disabled`, 5000, 'upgraded drawing attached');
+  await alice.waitFor(`!document.getElementById('drawing-modal').open && !document.getElementById('send-btn').disabled`, 5000, 'upgraded drawing attached');
   await alice.click('#send-btn');
   await alice.waitFor(`Boolean(document.querySelector('.attachment-edit-drawing-btn'))`, 8000, 'posted drawing Edit button rendered');
   await alice.click('.attachment-edit-drawing-btn');
-  await alice.waitFor(`!document.getElementById('drawing-modal').hidden && document.getElementById('drawing-modal-title').textContent.includes('Edit Drawing')`, 5000, 're-edit drawing modal open');
+  await alice.waitFor(`document.getElementById('drawing-modal').open && document.getElementById('drawing-modal-title').textContent.includes('Edit Drawing')`, 5000, 're-edit drawing modal open');
   await alice.click('#drawing-insert-btn');
-  await alice.waitFor(`document.getElementById('drawing-modal').hidden`, 5000, 're-edited drawing saved');
+  await alice.waitFor(`!document.getElementById('drawing-modal').open`, 5000, 're-edited drawing saved');
 
   // 13c. Verify empty Templates state first, then Save as Template -> appears & clones
   await alice.click('#data-menu-btn');
-  await alice.waitFor(`!document.getElementById('data-menu').hidden`, 5000, 'data menu open for empty templates');
+  await alice.waitFor(`document.getElementById('data-menu').matches(':popover-open')`, 5000, 'data menu open for empty templates');
   await alice.click('#my-templates-btn');
-  await alice.waitFor(`!document.getElementById('thread-modal').hidden && document.getElementById('template-grid').innerText.includes('No saved templates yet')`, 5000, 'empty templates state shown');
+  await alice.waitFor(`document.getElementById('thread-modal').open && document.getElementById('template-grid').innerText.includes('No saved templates yet')`, 5000, 'empty templates state shown');
   await alice.click('#modal-close-btn');
-  await alice.waitFor(`document.getElementById('thread-modal').hidden`, 5000, 'templates modal closed');
+  await alice.waitFor(`!document.getElementById('thread-modal').open`, 5000, 'templates modal closed');
 
   await alice.click('#thread-menu-btn');
-  await alice.waitFor(`!document.getElementById('thread-menu').hidden`, 5000, 'thread menu open');
+  await alice.waitFor(`document.getElementById('thread-menu').matches(':popover-open')`, 5000, 'thread menu open');
   await alice.click('#save-template-btn');
-  await alice.waitFor(`!document.getElementById('save-template-modal').hidden`, 5000, 'save template modal open');
+  await alice.waitFor(`document.getElementById('save-template-modal').open`, 5000, 'save template modal open');
   await alice.fill('#save-template-name', 'My Study Pack');
   await alice.evalJs(`document.getElementById('save-template-form').requestSubmit()`);
-  await alice.waitFor(`document.getElementById('save-template-modal').hidden`, 5000, 'save template modal closed');
+  await alice.waitFor(`!document.getElementById('save-template-modal').open`, 5000, 'save template modal closed');
   await alice.click('#data-menu-btn');
-  await alice.waitFor(`!document.getElementById('data-menu').hidden`, 5000, 'data menu open');
+  await alice.waitFor(`document.getElementById('data-menu').matches(':popover-open')`, 5000, 'data menu open');
   await alice.click('#my-templates-btn');
-  await alice.waitFor(`!document.getElementById('thread-modal').hidden && document.getElementById('template-grid').innerText.includes('My Study Pack')`, 5000, 'custom template listed');
+  await alice.waitFor(`document.getElementById('thread-modal').open && document.getElementById('template-grid').innerText.includes('My Study Pack')`, 5000, 'custom template listed');
   await alice.fill('#thread-name-input', 'Study Copy');
   await alice.evalJs(`document.getElementById('thread-modal-form').requestSubmit()`);
   await alice.waitFor(`document.getElementById('chat-title').textContent.includes('Study Copy') && document.getElementById('messages-list').innerText.includes('Welcome to your Sandbox')`, 8000, 'custom template cloned messages');
 
   // 13d. Broadcast Channel (Alice publishes read-only #live= link -> Bob subscribes read-only)
   await alice.click('#data-menu-btn');
-  await alice.waitFor(`!document.getElementById('data-menu').hidden`, 5000, 'data menu open for broadcast');
+  await alice.waitFor(`document.getElementById('data-menu').matches(':popover-open')`, 5000, 'data menu open for broadcast');
   await alice.click('#new-broadcast-btn');
-  await alice.waitFor(`!document.getElementById('thread-modal').hidden`, 5000, 'new broadcast modal open');
+  await alice.waitFor(`document.getElementById('thread-modal').open`, 5000, 'new broadcast modal open');
   await alice.fill('#thread-name-input', 'Village News');
   await alice.evalJs(`document.getElementById('thread-modal-form').requestSubmit()`);
   await alice.waitFor(`document.getElementById('chat-title').textContent.includes('Village News')`, 8000, 'broadcast channel created');
@@ -1340,9 +1340,9 @@ try {
   // 14. Snapchat Features: Photo Markup + QR Share Card PNG + View-Once & Disappearing Messages
   // 14a. QR Share Card PNG for Alice's Public ID and Broadcast Channel
   await alice.click('#data-menu-btn');
-  await alice.waitFor(`!document.getElementById('data-menu').hidden`, 5000, 'data menu open for QR card');
+  await alice.waitFor(`document.getElementById('data-menu').matches(':popover-open')`, 5000, 'data menu open for QR card');
   await alice.click('#my-qr-card-btn');
-  await alice.waitFor(`!document.getElementById('qr-card-modal').hidden`, 5000, 'QR card modal open');
+  await alice.waitFor(`document.getElementById('qr-card-modal').open`, 5000, 'QR card modal open');
   const myQrMeta = await alice.evalJs(`(() => {
     const c = document.getElementById('qr-card-canvas');
     return { w: c.width, h: c.height, png: c.toDataURL('image/png').length };
@@ -1351,11 +1351,11 @@ try {
     fail(`Invalid My QR card canvas: ${JSON.stringify(myQrMeta)}`);
   }
   await alice.click('#qr-card-close-btn');
-  await alice.waitFor(`document.getElementById('qr-card-modal').hidden`, 5000, 'QR card modal closed');
+  await alice.waitFor(`!document.getElementById('qr-card-modal').open`, 5000, 'QR card modal closed');
 
   // Broadcast Channel QR Card from owner banner
   await alice.click('#readonly-qr-btn');
-  await alice.waitFor(`!document.getElementById('qr-card-modal').hidden && document.getElementById('qr-card-modal-title').textContent.includes('Channel QR')`, 8000, 'Broadcast Channel QR card open');
+  await alice.waitFor(`document.getElementById('qr-card-modal').open && document.getElementById('qr-card-modal-title').textContent.includes('Channel QR')`, 8000, 'Broadcast Channel QR card open');
   await alice.click('#qr-card-close-btn');
 
   // 14b. Switch to Sandbox -> Photo Markup -> View-Once -> Disappearing Timer
@@ -1381,7 +1381,7 @@ try {
   })()`);
   await alice.waitFor(`Boolean(document.querySelector('.pending-chip-open'))`, 5000, 'tappable thumbnail chip on photo');
   await alice.click('.pending-chip-open');
-  await alice.waitFor(`!document.getElementById('drawing-modal').hidden && document.getElementById('lightbox').hidden && document.getElementById('drawing-modal-title').textContent.includes('Markup Photo') && Boolean(document.querySelector('.drawing-tool-btn[data-tool="blur"]'))`, 5000, 'thumbnail opens Markup Photo modal directly with Blur tool');
+  await alice.waitFor(`document.getElementById('drawing-modal').open && !document.getElementById('lightbox').open && document.getElementById('drawing-modal-title').textContent.includes('Markup Photo') && Boolean(document.querySelector('.drawing-tool-btn[data-tool="blur"]'))`, 5000, 'thumbnail opens Markup Photo modal directly with Blur tool');
   await alice.click('.drawing-tool-btn[data-tool="blur"]');
   await alice.evalJs(`(() => {
     const c = document.getElementById('drawing-canvas');
@@ -1399,7 +1399,7 @@ try {
     c.dispatchEvent(new PointerEvent('pointerup', { clientX: r.left + r.width * 0.7, clientY: r.top + r.height * 0.7, button: 0, pointerId: 4, pointerType: 'mouse', bubbles: true }));
   })()`);
   await alice.click('#drawing-insert-btn');
-  await alice.waitFor(`document.getElementById('drawing-modal').hidden && document.getElementById('pending-attachments').innerText.includes('markup-')`, 5000, 'markup PNG applied');
+  await alice.waitFor(`!document.getElementById('drawing-modal').open && document.getElementById('pending-attachments').innerText.includes('markup-')`, 5000, 'markup PNG applied');
   await alice.evalJs(`document.querySelector('.pending-chip-remove')?.click()`);
 
   // View-Once text message -> hidden until tapped -> opened -> cleared on close
@@ -1411,13 +1411,13 @@ try {
   const voLeaked = await alice.evalJs(`document.getElementById('messages-list').innerText.includes('9944')`);
   if (voLeaked) fail('View-once plaintext leaked into message list before opening');
   await alice.click('.view-once-pill.is-sealed');
-  await alice.waitFor(`!document.getElementById('view-once-modal').hidden && document.getElementById('view-once-body').innerText.includes('9944')`, 5000, 'view-once modal opened');
+  await alice.waitFor(`document.getElementById('view-once-modal').open && document.getElementById('view-once-body').innerText.includes('9944')`, 5000, 'view-once modal opened');
   await alice.click('#view-once-done-btn');
-  await alice.waitFor(`document.getElementById('view-once-modal').hidden && Boolean(document.querySelector('.view-once-pill.is-opened'))`, 5000, 'view-once cleared pill rendered');
+  await alice.waitFor(`!document.getElementById('view-once-modal').open && Boolean(document.querySelector('.view-once-pill.is-opened'))`, 5000, 'view-once cleared pill rendered');
 
   // Disappearing timer toggle -> 24h -> timer badge on new message
   await alice.click('#thread-menu-btn');
-  await alice.waitFor(`!document.getElementById('thread-menu').hidden`, 5000, 'thread menu open for timer');
+  await alice.waitFor(`document.getElementById('thread-menu').matches(':popover-open')`, 5000, 'thread menu open for timer');
   await alice.click('#disappear-timer-btn');
   await alice.waitFor(`document.getElementById('disappear-timer-label').textContent.includes('24h')`, 5000, 'disappearing timer set to 24h');
   await alice.fill('#message-input', 'Temp 24h note');
@@ -1433,10 +1433,10 @@ try {
   })()`);
   await alice.waitFor(`document.getElementById('chat-title').textContent.includes('Village News')`, 5000, 'Village News open');
   await alice.click('#readonly-discover-btn');
-  await alice.waitFor(`!document.getElementById('publish-channel-modal').hidden`, 5000, 'publish channel modal open');
+  await alice.waitFor(`document.getElementById('publish-channel-modal').open`, 5000, 'publish channel modal open');
   await alice.fill('#publish-channel-desc', 'Direct village harvest & real prices');
   await alice.evalJs(`document.getElementById('publish-channel-form').requestSubmit()`);
-  await alice.waitFor(`document.getElementById('publish-channel-modal').hidden && document.getElementById('readonly-discover-btn').textContent.includes('In Discover')`, 8000, 'channel published to Discover');
+  await alice.waitFor(`!document.getElementById('publish-channel-modal').open && document.getElementById('readonly-discover-btn').textContent.includes('In Discover')`, 8000, 'channel published to Discover');
 
   // Alice reacts 🔥 on First broadcast update
   await alice.evalJs(`(() => {
@@ -1448,9 +1448,9 @@ try {
 
   // Charlie opens Discover Channels -> clicks Follow -> lands in Village News read-only
   await charlie.click('#data-menu-btn');
-  await charlie.waitFor(`!document.getElementById('data-menu').hidden`, 5000, 'Charlie data menu open');
+  await charlie.waitFor(`document.getElementById('data-menu').matches(':popover-open')`, 5000, 'Charlie data menu open');
   await charlie.click('#discover-channels-btn');
-  await charlie.waitFor(`!document.getElementById('discover-modal').hidden && document.getElementById('discover-channel-list').innerText.includes('Village News')`, 8000, 'Discover modal lists Village News');
+  await charlie.waitFor(`document.getElementById('discover-modal').open && document.getElementById('discover-channel-list').innerText.includes('Village News')`, 8000, 'Discover modal lists Village News');
   await charlie.evalJs(`(() => {
     const btn = Array.from(document.querySelectorAll('#discover-channel-list button')).find((b) => b.textContent.trim() === 'Follow');
     if (!btn) throw new Error('Follow button not found');
@@ -1481,7 +1481,7 @@ try {
   })()`);
   await alice.waitFor(`Boolean(document.querySelector('#split-editor-pane .slash-menu:not([hidden])')) && document.querySelector('#split-editor-pane .slash-menu').innerText.includes('/draw')`, 5000, 'split editor slash menu /draw');
   await alice.evalJs(`document.querySelector('#split-editor-pane .docs-inline-editor').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`);
-  await alice.waitFor(`!document.getElementById('drawing-modal').hidden`, 5000, 'drawing modal opened from split editor /draw');
+  await alice.waitFor(`document.getElementById('drawing-modal').open`, 5000, 'drawing modal opened from split editor /draw');
   await alice.evalJs(`(() => {
     const c = document.getElementById('drawing-canvas');
     const r = c.getBoundingClientRect();
@@ -1490,7 +1490,7 @@ try {
     c.dispatchEvent(new PointerEvent('pointerup', { clientX: r.left + r.width * 0.8, clientY: r.top + r.height * 0.7, button: 0, pointerId: 9, pointerType: 'mouse', bubbles: true }));
   })()`);
   await alice.click('#drawing-insert-btn');
-  await alice.waitFor(`document.getElementById('drawing-modal').hidden && document.querySelector('#split-editor-pane .docs-inline-editor').value.includes('![drawing-')`, 5000, 'drawing inserted inline into split editor');
+  await alice.waitFor(`!document.getElementById('drawing-modal').open && document.querySelector('#split-editor-pane .docs-inline-editor').value.includes('![drawing-')`, 5000, 'drawing inserted inline into split editor');
   await alice.evalJs(`(() => {
     const ta = document.querySelector('#split-editor-pane .docs-inline-editor');
     const idx = ta.value.indexOf('media:');
@@ -1499,9 +1499,9 @@ try {
   })()`);
   await alice.waitFor(`Boolean(document.querySelector('#split-editor-pane .inline-media-bar:not([hidden])')) && Boolean(document.querySelector('#split-editor-pane .inline-media-edit-btn'))`, 5000, 'split editor inline media bar visible');
   await alice.click('#split-editor-pane .inline-media-edit-btn');
-  await alice.waitFor(`!document.getElementById('drawing-modal').hidden && document.getElementById('drawing-modal-title').textContent.includes('Edit Drawing')`, 5000, 'Edit Drawing modal opened from split editor bar');
+  await alice.waitFor(`document.getElementById('drawing-modal').open && document.getElementById('drawing-modal-title').textContent.includes('Edit Drawing')`, 5000, 'Edit Drawing modal opened from split editor bar');
   await alice.click('#drawing-close-btn');
-  await alice.waitFor(`document.getElementById('drawing-modal').hidden`, 5000, 'drawing modal closed');
+  await alice.waitFor(`!document.getElementById('drawing-modal').open`, 5000, 'drawing modal closed');
 
   // /insert in Desktop Split Editor creates file input and inserts picked PNG inline
   await alice.evalJs(`(() => {
@@ -1593,9 +1593,38 @@ try {
     const cw = ws.style.getPropertyValue('--split-chat-width');
     const saved = JSON.parse(localStorage.getItem('threads_pane_widths_v2') || '{}');
 
+    // Drag all the way left (collapse chat col)
+    const dragTo = (x) => {
+      const r = sp.getBoundingClientRect();
+      sp.dispatchEvent(new PointerEvent('pointerdown', { clientX: r.left + r.width / 2, button: 0, pointerId: 43, pointerType: 'mouse', bubbles: true }));
+      sp.dispatchEvent(new PointerEvent('pointermove', { clientX: x, button: 0, pointerId: 43, pointerType: 'mouse', bubbles: true }));
+      sp.dispatchEvent(new PointerEvent('pointerup', { clientX: x, button: 0, pointerId: 43, pointerType: 'mouse', bubbles: true }));
+    };
+    const editorPane = document.getElementById('split-editor-pane');
+    dragTo(wsRect.left + 8);
+    const spLeftRect = sp.getBoundingClientRect();
+    const leftCollapsed = ws.classList.contains('chat-col-collapsed') &&
+      Math.round(chatCol.getBoundingClientRect().width) === 0 &&
+      spLeftRect.width >= 12;
+
+    // Drag all the way right (collapse editor pane)
+    dragTo(wsRect.right - 8);
+    const spRightRect = sp.getBoundingClientRect();
+    const rightCollapsed = ws.classList.contains('split-editor-collapsed') &&
+      Math.round(editorPane.getBoundingClientRect().width) === 0 &&
+      spRightRect.width >= 12 &&
+      spRightRect.right <= wsRect.right + 1;
+
+    // Double-click resets to default 500px split
+    sp.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+    const resetOk = !ws.classList.contains('chat-col-collapsed') &&
+      !ws.classList.contains('split-editor-collapsed') &&
+      ws.style.getPropertyValue('--split-chat-width') === '500px';
+
     return {
-      ok: searchOpened && searchClosed && defaultChatW >= 480 && cw === '560px' && saved.splitChatWidth === 560,
-      sidebarW, headerDir, searchOpened, searchClosed, defaultChatW, cw, saved,
+      ok: searchOpened && searchClosed && defaultChatW >= 480 && cw === '560px' && saved.splitChatWidth === 560 && leftCollapsed && rightCollapsed && resetOk,
+      sidebarW, headerDir, searchOpened, searchClosed, defaultChatW, cw, saved, leftCollapsed, rightCollapsed, resetOk,
+      spRightEdge: Math.round(spRightRect.right), wsRightEdge: Math.round(wsRect.right),
     };
   })()`);
   if (!resizerCheck.ok) {
@@ -1604,7 +1633,7 @@ try {
 
   // Custom thread avatars: emoji + color, photo upload, and reset
   await alice.click('#chat-avatar');
-  await alice.waitFor(`!document.getElementById('thread-modal').hidden`, 5000, 'thread modal open from header avatar');
+  await alice.waitFor(`document.getElementById('thread-modal').open`, 5000, 'thread modal open from header avatar');
   await alice.evalJs(`(() => {
     const emojiBtn = Array.from(document.querySelectorAll('#avatar-emoji-presets .avatar-emoji-btn')).find((b) => b.textContent.trim() === '📚');
     if (!emojiBtn) throw new Error('📚 preset button not found');
@@ -1615,7 +1644,7 @@ try {
   })()`);
   await alice.click('#modal-submit-btn');
   await alice.waitFor(
-    `document.getElementById('thread-modal').hidden && document.getElementById('chat-avatar').textContent.trim() === '📚' && document.querySelector('.thread-item.is-selected .avatar')?.textContent.trim() === '📚'`,
+    `!document.getElementById('thread-modal').open && document.getElementById('chat-avatar').textContent.trim() === '📚' && document.querySelector('.thread-item.is-selected .avatar')?.textContent.trim() === '📚'`,
     5000,
     'emoji avatar saved and rendered in header and rail'
   );
@@ -1628,7 +1657,7 @@ try {
   }
 
   await alice.click('#chat-avatar');
-  await alice.waitFor(`!document.getElementById('thread-modal').hidden`, 5000, 'thread modal open for photo avatar');
+  await alice.waitFor(`document.getElementById('thread-modal').open`, 5000, 'thread modal open for photo avatar');
   await alice.evalJs(`(async () => {
     const c = document.createElement('canvas');
     c.width = 200; c.height = 120;
@@ -1645,7 +1674,7 @@ try {
   await alice.waitFor(`Boolean(document.querySelector('#thread-avatar-preview img.avatar-img'))`, 5000, 'avatar photo preview rendered');
   await alice.click('#modal-submit-btn');
   await alice.waitFor(
-    `document.getElementById('thread-modal').hidden && (document.querySelector('#chat-avatar img.avatar-img')?.getAttribute('src') || '').startsWith('data:image/') && (document.querySelector('.thread-item.is-selected .avatar img.avatar-img')?.getAttribute('src') || '').startsWith('data:image/')`,
+    `!document.getElementById('thread-modal').open && (document.querySelector('#chat-avatar img.avatar-img')?.getAttribute('src') || '').startsWith('data:image/') && (document.querySelector('.thread-item.is-selected .avatar img.avatar-img')?.getAttribute('src') || '').startsWith('data:image/')`,
     5000,
     'photo avatar saved and rendered in header and rail'
   );
@@ -1658,12 +1687,12 @@ try {
   }
 
   await alice.click('#chat-avatar');
-  await alice.waitFor(`!document.getElementById('thread-modal').hidden && !document.getElementById('thread-avatar-reset-btn').hidden`, 5000, 'reset button visible');
+  await alice.waitFor(`document.getElementById('thread-modal').open && !document.getElementById('thread-avatar-reset-btn').hidden`, 5000, 'reset button visible');
   await alice.click('#thread-avatar-reset-btn');
   await alice.fill('#thread-name-input', '📚 Course 101 — Lecture Notes');
   await alice.click('#modal-submit-btn');
   await alice.waitFor(
-    `document.getElementById('thread-modal').hidden && !document.querySelector('#chat-avatar img') && document.getElementById('chat-avatar').textContent.trim() === '📚 Course 101' && document.querySelector('.thread-item.is-selected .avatar')?.textContent.trim() === '📚 Course 101'`,
+    `!document.getElementById('thread-modal').open && !document.querySelector('#chat-avatar img') && document.getElementById('chat-avatar').textContent.trim() === '📚 Course 101' && document.querySelector('.thread-item.is-selected .avatar')?.textContent.trim() === '📚 Course 101'`,
     5000,
     'avatar reset back to 2-word label ignoring icon'
   );
@@ -1731,9 +1760,9 @@ try {
 
   // 18. Classroom / Course Pack + Slide-1 QR + Live Poll Projector Mode + CSV Export & /checkin
   await alice.click('#data-menu-btn');
-  await alice.waitFor(`!document.getElementById('data-menu').hidden`, 3000, 'data menu open for classroom pack');
+  await alice.waitFor(`document.getElementById('data-menu').matches(':popover-open')`, 3000, 'data menu open for classroom pack');
   await alice.click('#new-classroom-btn');
-  await alice.waitFor(`!document.getElementById('thread-modal').hidden`, 5000, 'course pack modal open');
+  await alice.waitFor(`document.getElementById('thread-modal').open`, 5000, 'course pack modal open');
   await alice.fill('#thread-name-input', 'Algorithms 101');
   await alice.click('#modal-submit-btn');
   await alice.waitFor(
@@ -2033,13 +2062,13 @@ try {
     fail(`Docs stats / floating outline check failed: ${JSON.stringify(docsSuiteCheck)}`);
   }
   await alice.click('#study-sheet-highlights .study-flashcards-btn');
-  await alice.waitFor(`!document.getElementById('study-flashcards-modal').hidden && document.querySelector('#study-fc-body .flashcard-box')?.innerText.includes('lecture slides')`, 5000, 'flashcards modal opened');
+  await alice.waitFor(`document.getElementById('study-flashcards-modal').open && document.querySelector('#study-fc-body .flashcard-box')?.innerText.includes('lecture slides')`, 5000, 'flashcards modal opened');
   await alice.click('#study-fc-body .flashcard-box');
   await alice.waitFor(`document.querySelector('#study-fc-body .flashcard-box')?.innerText.includes('Ask TA about this slide formula')`, 5000, 'flashcard flipped to highlight note');
   await alice.click('#study-fc-body .study-fc-ok-btn');
   await alice.click('#study-fc-close-btn');
   await alice.waitFor(
-    `document.getElementById('study-flashcards-modal').hidden && !document.getElementById('study-sheet-modal').hidden && document.querySelector('#study-sheet-highlights .study-flashcards-btn')?.textContent.includes('1 due · 2')`,
+    `!document.getElementById('study-flashcards-modal').open && !document.getElementById('study-sheet-modal').hidden && document.querySelector('#study-sheet-highlights .study-flashcards-btn')?.textContent.includes('1 due · 2')`,
     5000,
     'flashcards closed and SRS due count updated to 1 due · 2'
   );
@@ -2556,19 +2585,19 @@ try {
   );
   // Open AI Prompts modal and jump to Import Workspace modal from Workspace section
   await alice.click('#data-menu-btn');
-  await alice.waitFor(`!document.getElementById('data-menu').hidden`, 3000, 'More menu opened for AI Prompts');
+  await alice.waitFor(`document.getElementById('data-menu').matches(':popover-open')`, 3000, 'More menu opened for AI Prompts');
   await alice.click('#ai-course-btn');
-  await alice.waitFor(`!document.getElementById('ai-course-modal').hidden`, 3000, 'AI Prompts modal opened');
+  await alice.waitFor(`document.getElementById('ai-course-modal').open`, 3000, 'AI Prompts modal opened');
   await alice.click('#ai-course-close-btn');
-  await alice.waitFor(`document.getElementById('ai-course-modal').hidden`, 3000, 'AI Prompts modal closed');
+  await alice.waitFor(`!document.getElementById('ai-course-modal').open`, 3000, 'AI Prompts modal closed');
 
   const hasManageWsInMore = await alice.evalJs(`Boolean(document.getElementById('manage-workspace-btn'))`);
   if (hasManageWsInMore) fail('Expected Manage Workspace button to be removed from More menu');
   await alice.click('#workspace-switcher-btn');
-  await alice.waitFor(`!document.getElementById('workspace-switcher-menu').hidden`, 3000, 'Workspace menu opened for Manage Workspace');
+  await alice.waitFor(`document.getElementById('workspace-switcher-menu').matches(':popover-open')`, 3000, 'Workspace menu opened for Manage Workspace');
   await alice.click('#ws-menu-manage-btn');
   await alice.waitFor(
-    `!document.getElementById('manage-workspace-modal').hidden && !document.getElementById('manage-ws-panel-import').hidden && document.getElementById('manage-ws-modal-title')?.textContent?.includes('AI ML 101')`,
+    `document.getElementById('manage-workspace-modal').open && !document.getElementById('manage-ws-panel-import').hidden && document.getElementById('manage-ws-modal-title')?.textContent?.includes('AI ML 101')`,
     3000,
     'Manage Workspace modal opened directly on Import tab for auto-created AI ML 101 workspace'
   );
@@ -2583,7 +2612,7 @@ try {
     'Manage Workspace Export tab rendered thread checklist'
   );
   await alice.click('#manage-ws-close-btn');
-  await alice.waitFor(`document.getElementById('manage-workspace-modal').hidden`, 3000, 'Manage Workspace modal closed');
+  await alice.waitFor(`!document.getElementById('manage-workspace-modal').open`, 3000, 'Manage Workspace modal closed');
 
   // Share Workspace Link / QR (Alice Teacher -> Bob Student 1-scan join)
   const shareWsPrep = await alice.evalJs(`(async () => {
@@ -2617,9 +2646,9 @@ try {
     fail(`Failed to prepare workspace for Share Link / QR test: ${JSON.stringify(shareWsPrep)}`);
   }
   await alice.click('#workspace-switcher-btn');
-  await alice.waitFor(`!document.getElementById('workspace-switcher-menu').hidden`, 3000, 'Workspace menu opened for Manage Workspace Share tab');
+  await alice.waitFor(`document.getElementById('workspace-switcher-menu').matches(':popover-open')`, 3000, 'Workspace menu opened for Manage Workspace Share tab');
   await alice.click('#ws-menu-manage-btn');
-  await alice.waitFor(`!document.getElementById('manage-workspace-modal').hidden`, 3000, 'Manage Workspace modal opened');
+  await alice.waitFor(`document.getElementById('manage-workspace-modal').open`, 3000, 'Manage Workspace modal opened');
   await alice.click('[data-ws-tab="share"]');
   await alice.waitFor(
     `!document.getElementById('manage-ws-panel-share').hidden && document.querySelectorAll('#share-ws-list input[type="checkbox"]:checked').length === 3`,
@@ -2627,7 +2656,7 @@ try {
     'Manage Workspace Share tab opened with 3 imported threads pre-checked'
   );
   await alice.click('#manage-ws-close-btn');
-  await alice.waitFor(`document.getElementById('manage-workspace-modal').hidden`, 3000, 'Manage Workspace modal closed');
+  await alice.waitFor(`!document.getElementById('manage-workspace-modal').open`, 3000, 'Manage Workspace modal closed');
 
   const shareRes = await alice.evalJs(`window.ThreadsAgent.shareWorkspace(${JSON.stringify(shareWsPrep.threadIds)}, { title: 'ML 101 Live', openQr: true })`);
   if (!shareRes || !shareRes.ok || !shareRes.url || !shareRes.url.includes('#workspace=') || shareRes.threadCount !== 3) {
@@ -2644,7 +2673,7 @@ try {
   const wsAutoLabel = await alice.evalJs(`document.getElementById('workspace-switcher-label')?.textContent?.trim()`);
   if (wsAutoLabel !== 'ML 101 Live') fail(`Expected importWorkspace to auto-create & switch to "ML 101 Live", got "${wsAutoLabel}"`);
   await alice.click('#workspace-switcher-btn');
-  await alice.waitFor(`!document.getElementById('workspace-switcher-menu').hidden`, 3000, 'workspace switcher menu open');
+  await alice.waitFor(`document.getElementById('workspace-switcher-menu').matches(':popover-open')`, 3000, 'workspace switcher menu open');
   const wsMenuCheck = await alice.evalJs(`(() => {
     const txt = document.getElementById('workspace-switcher-menu')?.textContent || '';
     return { hasPersonal: txt.includes('Personal'), hasAuto: txt.includes('ML 101 Live'), hasLegacyWorkSchool: txt.includes('Work / School') };
@@ -2659,7 +2688,7 @@ try {
   await alice.waitFor(`document.getElementById('workspace-switcher-label')?.textContent?.trim() === 'Personal'`, 4000, 'Switched to Personal');
   const personalCountBefore = await alice.evalJs(`document.querySelectorAll('#thread-list .thread-item').length`);
   await alice.click('#workspace-switcher-btn');
-  await alice.waitFor(`!document.getElementById('workspace-switcher-menu').hidden`, 3000, 'workspace switcher menu open for +');
+  await alice.waitFor(`document.getElementById('workspace-switcher-menu').matches(':popover-open')`, 3000, 'workspace switcher menu open for +');
   await alice.click('#ws-menu-add-btn');
   await alice.waitFor(
     `Boolean(document.getElementById('create-workspace-dialog')?.open)`,
@@ -2700,7 +2729,7 @@ try {
   await alice.waitFor(`document.getElementById('study-sheet-modal').hidden`, 3000, 'Closed shared notebook');
 
   await alice.click('#workspace-switcher-btn');
-  await alice.waitFor(`!document.getElementById('workspace-switcher-menu').hidden`, 3000, 'workspace switcher menu reopened');
+  await alice.waitFor(`document.getElementById('workspace-switcher-menu').matches(':popover-open')`, 3000, 'workspace switcher menu reopened');
   await alice.evalJs(`(() => {
     const btn = Array.from(document.querySelectorAll('#workspace-switcher-menu button')).find((b) => b.textContent.includes('Personal'));
     if (btn) btn.click();
@@ -2842,7 +2871,7 @@ try {
       'Alice Tab 2 hydrated from IndexedDB'
     );
     await aliceTab2.click('#workspace-switcher-btn');
-    await aliceTab2.waitFor(`!document.getElementById('workspace-switcher-menu').hidden`, 3000, 'Tab 2 switcher menu');
+    await aliceTab2.waitFor(`document.getElementById('workspace-switcher-menu').matches(':popover-open')`, 3000, 'Tab 2 switcher menu');
     await aliceTab2.waitFor(
       `Array.from(document.querySelectorAll('#workspace-switcher-menu button')).some((b) => b.textContent.includes('DTU School'))`,
       5000,
@@ -2946,7 +2975,7 @@ try {
     });
   })()`);
   await alice.click('#data-menu-btn');
-  await alice.waitFor(`!document.getElementById('data-menu').hidden`, 3000, 'More menu opened for GC test');
+  await alice.waitFor(`document.getElementById('data-menu').matches(':popover-open')`, 3000, 'More menu opened for GC test');
   await alice.click('#manage-data-btn');
   await alice.waitFor(`document.getElementById('manage-data-dialog').open && Boolean(document.getElementById('storage-gc-btn'))`, 4000, 'Data & Backup dialog opened with storage health box');
   await alice.click('#storage-gc-btn');
@@ -3064,15 +3093,15 @@ try {
       );
     })()`);
     await vaultCtx.click('#data-menu-btn');
-    await vaultCtx.waitFor(`!document.getElementById('data-menu').hidden`, 3000, 'More menu opened in vault context');
+    await vaultCtx.waitFor(`document.getElementById('data-menu').matches(':popover-open')`, 3000, 'More menu opened in vault context');
     await vaultCtx.click('[data-action="security-settings"]');
-    await vaultCtx.waitFor(`!document.getElementById('security-modal').hidden`, 3000, 'Security modal opened');
+    await vaultCtx.waitFor(`document.getElementById('security-modal').open`, 3000, 'Security modal opened');
     await vaultCtx.evalJs(`(() => {
       document.getElementById('passphrase-input').value = 'Passphrase123';
       document.getElementById('passphrase-confirm-input').value = 'Passphrase123';
       document.getElementById('security-enable-btn').click();
     })()`);
-    await vaultCtx.waitFor(`document.getElementById('security-modal').hidden && window.ThreadsStorage.isEncryptionEnabled()`, 8000, 'AES-256 vault enabled');
+    await vaultCtx.waitFor(`!document.getElementById('security-modal').open && window.ThreadsStorage.isEncryptionEnabled()`, 8000, 'AES-256 vault enabled');
 
     const rawCheck = await vaultCtx.evalJs(`(async () => {
       const db = await new Promise((resolve, reject) => {
@@ -3300,7 +3329,7 @@ try {
     cb.click();
   })()`);
   await alice.waitFor(
-    `Boolean(document.querySelector('#split-editor-pane li.md-task.is-checked'))`,
+    `Boolean(document.querySelector('#split-editor-pane li.md-task > input[type="checkbox"]:checked'))`,
     5000,
     'Clicking checklist item checked it off'
   );
@@ -3429,7 +3458,7 @@ try {
   await device3.click('#pg-preview .md-check-submit-btn');
   await device3.waitFor(`Boolean(document.querySelector('#pg-preview .md-check .md-quiz-fb.is-correct') && !document.querySelector('#pg-preview .md-check .md-quiz-explain').hidden)`, 4000, 'Check: graded 2 correct and revealed Explain');
   const rubricBefore = await device3.evalJs(`document.querySelector('#pg-preview .md-rubric-total')?.textContent || ''`);
-  await device3.click('#pg-preview .md-rubric-item:not(.is-checked) input[type="checkbox"]');
+  await device3.click('#pg-preview .md-rubric-item input[type="checkbox"]:not(:checked)');
   await device3.waitFor(`document.querySelector('#pg-preview .md-rubric-total')?.textContent !== ${JSON.stringify(rubricBefore)}`, 4000, 'Rubric total updated live');
   await device3.click('#pg-preview .md-code-cell .md-code-run-btn');
   await device3.waitFor(

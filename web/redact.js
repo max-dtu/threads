@@ -33,7 +33,7 @@
       redactCanvas.height = h;
       const ctx = redactCanvas.getContext('2d', { willReadFrequently: true });
       ctx.drawImage(img, 0, 0, w, h);
-      redactModal.hidden = false;
+      window.ThreadsUI.openDialog(redactModal);
     };
     img.src = url;
   }
@@ -62,7 +62,7 @@
   }
 
   function close() {
-    if (redactModal) redactModal.hidden = true;
+    if (redactModal) window.ThreadsUI.closeDialog(redactModal);
     redactTargetId = null;
     redactCustomTarget = null;
     redactOriginalImg = null;
@@ -71,7 +71,7 @@
   }
 
   function isOpen() {
-    return Boolean(redactModal && !redactModal.hidden);
+    return Boolean(redactModal && window.ThreadsUI.isDialogOpen(redactModal));
   }
 
   function pushSnapshot() {
@@ -255,6 +255,7 @@
       });
     }
     if (redactCanvas) {
+      if (redactModal) redactModal.addEventListener('close', close);
       redactCanvas.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         redactCanvas.setPointerCapture(e.pointerId);
