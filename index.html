@@ -3,6 +3,8 @@
 
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy"
+    content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: http://127.0.0.1:* http://localhost:*; frame-src 'self' https://www.youtube-nocookie.com https://player.vimeo.com https://www.youtube.com https:; worker-src 'self';" />
   <meta http-equiv="Content-Language" content="en" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Threads — Private Messaging &amp; Verified Community Trust</title>
@@ -29,10 +31,11 @@
   <meta name="twitter:image" content="https://max-dtu.github.io/threads/og-card.png" />
   <link rel="manifest" href="manifest.json" />
   <link rel="alternate" type="text/plain" href="llms.txt" title="Threads AI Agent &amp; Course Guide" />
-  <link rel="describedby" type="application/schema+json" href="workspace-schema.json" title="Threads Workspace JSON Schema" />
+  <link rel="describedby" type="application/schema+json" href="workspace-schema.json"
+    title="Threads Workspace JSON Schema" />
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=threads" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="web/styles.css?v=452" />
+  <link rel="stylesheet" href="web/styles.css?v=467" />
 </head>
 
 <body>
@@ -45,6 +48,16 @@
     <!-- Sidebar: Thread List -->
     <aside class="sidebar" aria-label="Threads">
       <header class="sidebar-header icon-top-bar">
+        <div class="dropdown workspace-switcher-dropdown">
+          <button id="workspace-switcher-btn" class="icon-btn workspace-switcher-btn" type="button"
+            aria-label="Switch workspace" aria-haspopup="true" aria-expanded="false" title="Workspace: Personal">
+            <span id="workspace-switcher-icon" class="ws-switcher-icon" aria-hidden="true">🏠</span>
+            <span id="workspace-switcher-label" class="ws-switcher-label">Personal</span>
+            <span id="workspace-switcher-dot" class="ws-switcher-unread-dot" hidden></span>
+          </button>
+          <div id="workspace-switcher-menu" class="dropdown-menu workspace-switcher-menu" role="menu" hidden></div>
+        </div>
+
         <a class="icon-btn" href="./directory.html" aria-label="Browse Marketplace" title="Browse Marketplace">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -87,7 +100,8 @@
           </button>
           <div id="data-menu" class="dropdown-menu" role="menu" hidden>
             <div class="menu-section-label">Community</div>
-            <button id="announce-btn" type="button" class="dropdown-item" data-action="make-announcement" role="menuitem">
+            <button id="announce-btn" type="button" class="dropdown-item" data-action="make-announcement"
+              role="menuitem">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1z"></path>
@@ -96,7 +110,8 @@
               </svg>
               <span>Make Announcement</span>
             </button>
-            <button id="new-broadcast-btn" type="button" class="dropdown-item" data-action="new-broadcast-channel" role="menuitem">
+            <button id="new-broadcast-btn" type="button" class="dropdown-item" data-action="new-broadcast-channel"
+              role="menuitem">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="2"></circle>
@@ -107,7 +122,8 @@
               </svg>
               <span>New Broadcast Channel</span>
             </button>
-            <button id="new-classroom-btn" type="button" class="dropdown-item" data-action="new-classroom-pack" role="menuitem">
+            <button id="new-classroom-btn" type="button" class="dropdown-item" data-action="new-classroom-pack"
+              role="menuitem">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M22 10v6M2 10l10-5 10 5-10 5z"></path>
@@ -122,16 +138,8 @@
               </svg>
               <span>AI Prompts</span>
             </button>
-            <button id="manage-workspace-btn" type="button" class="dropdown-item" data-action="manage-workspace" role="menuitem">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
-                <polyline points="2 17 12 22 22 17"></polyline>
-                <polyline points="2 12 12 17 22 12"></polyline>
-              </svg>
-              <span>Manage Workspace</span>
-            </button>
-            <button id="new-fund-btn" type="button" class="dropdown-item" data-action="new-donation-fund" role="menuitem">
+            <button id="new-fund-btn" type="button" class="dropdown-item" data-action="new-donation-fund"
+              role="menuitem">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <line x1="12" y1="1" x2="12" y2="23"></line>
@@ -139,7 +147,8 @@
               </svg>
               <span>Start a Donation Fund</span>
             </button>
-            <button id="discover-channels-btn" type="button" class="dropdown-item" data-action="open-discover-channels" role="menuitem">
+            <button id="discover-channels-btn" type="button" class="dropdown-item" data-action="open-discover-channels"
+              role="menuitem">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="11" cy="11" r="8"></circle>
@@ -147,7 +156,8 @@
               </svg>
               <span>Discover Channels</span>
             </button>
-            <button id="my-templates-btn" type="button" class="dropdown-item" data-action="open-templates" role="menuitem">
+            <button id="my-templates-btn" type="button" class="dropdown-item" data-action="open-templates"
+              role="menuitem">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect x="3" y="3" width="7" height="7"></rect>
@@ -203,9 +213,11 @@
                 <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
                 <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
               </svg>
-              <span id="menu-public-id-label" translate="no" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace">…</span>
+              <span id="menu-public-id-label" translate="no"
+                style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace">…</span>
             </button>
-            <button id="my-qr-card-btn" type="button" class="dropdown-item" data-action="open-my-qr-card" role="menuitem">
+            <button id="my-qr-card-btn" type="button" class="dropdown-item" data-action="open-my-qr-card"
+              role="menuitem">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect x="3" y="3" width="7" height="7"></rect>
@@ -244,7 +256,8 @@
               <span>Notifications</span>
               <span id="push-status-badge" class="privacy-badge" style="margin-inline-start:auto">Off</span>
             </button>
-            <button id="blocked-contacts-btn" type="button" class="dropdown-item" data-action="manage-blocked" role="menuitem" hidden>
+            <button id="blocked-contacts-btn" type="button" class="dropdown-item" data-action="manage-blocked"
+              role="menuitem" hidden>
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="10"></circle>
@@ -286,41 +299,43 @@
         </div>
       </header>
 
-      <div id="home-shortcut-tip" class="home-shortcut-tip" hidden>
-        <span id="home-shortcut-tip-text" class="home-shortcut-tip-text"></span>
-        <button id="home-shortcut-tip-close" class="home-shortcut-tip-close" type="button" aria-label="Close"
-          title="Dismiss">✕</button>
-      </div>
-
-      <div id="backup-reminder-tip" class="backup-reminder-tip" hidden>
-        <div class="backup-reminder-body">
-          <span class="backup-reminder-icon" aria-hidden="true">🔑</span>
-          <span id="backup-reminder-text">Save your backup key so you never lose your ID or chats.</span>
-        </div>
-        <div class="backup-reminder-actions">
-          <button id="backup-reminder-save-btn" class="backup-reminder-save-btn" type="button">Save Backup</button>
-          <button id="backup-reminder-close-btn" class="home-shortcut-tip-close" type="button" aria-label="Remind me later"
-            title="Remind me later">✕</button>
-        </div>
-      </div>
-
-      <div id="ai-contact-tip" class="ai-contact-tip" hidden>
-        <div class="ai-contact-tip-body">
-          <span aria-hidden="true">🤖</span>
-          <span>You can also add an AI assistant as an encrypted contact.</span>
-        </div>
-        <div class="ai-contact-tip-actions">
-          <button id="ai-contact-guide-btn" class="ai-contact-guide-btn" type="button">How?</button>
-          <button id="ai-contact-tip-close" class="home-shortcut-tip-close" type="button" aria-label="Dismiss"
+      <div class="sidebar-tips-stack">
+        <div id="home-shortcut-tip" class="home-shortcut-tip" hidden>
+          <span id="home-shortcut-tip-text" class="home-shortcut-tip-text"></span>
+          <button id="home-shortcut-tip-close" class="home-shortcut-tip-close" type="button" aria-label="Close"
             title="Dismiss">✕</button>
+        </div>
+
+        <div id="backup-reminder-tip" class="backup-reminder-tip" hidden>
+          <div class="backup-reminder-body">
+            <span class="backup-reminder-icon" aria-hidden="true">🔑</span>
+            <span id="backup-reminder-text">Save your backup key so you never lose your ID or chats.</span>
+          </div>
+          <div class="backup-reminder-actions">
+            <button id="backup-reminder-save-btn" class="backup-reminder-save-btn" type="button">Save Backup</button>
+            <button id="backup-reminder-close-btn" class="home-shortcut-tip-close" type="button"
+              aria-label="Remind me later" title="Remind me later">✕</button>
+          </div>
+        </div>
+
+        <div id="ai-contact-tip" class="ai-contact-tip" hidden>
+          <div class="ai-contact-tip-body">
+            <span aria-hidden="true">🤖</span>
+            <span>You can also add an AI assistant as an encrypted contact.</span>
+          </div>
+          <div class="ai-contact-tip-actions">
+            <button id="ai-contact-guide-btn" class="ai-contact-guide-btn" type="button">How?</button>
+            <button id="ai-contact-tip-close" class="home-shortcut-tip-close" type="button" aria-label="Dismiss"
+              title="Dismiss">✕</button>
+          </div>
         </div>
       </div>
 
       <div id="search-wrap" class="search-wrap">
         <button id="rail-search-btn" class="icon-btn rail-search-btn" type="button"
           aria-label="Search threads or messages" aria-expanded="false" title="Search threads or messages">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="11" cy="11" r="8"></circle>
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
           </svg>
@@ -337,11 +352,15 @@
       </div>
 
       <div id="sidebar-folder-tabs" class="sidebar-folder-tabs" role="tablist" aria-label="Thread folders">
-        <button type="button" class="sidebar-folder-pill is-active" data-folder="all" role="tab" aria-selected="true">All</button>
-        <button type="button" class="sidebar-folder-pill" data-folder="courses" role="tab" aria-selected="false">Courses</button>
-        <button type="button" class="sidebar-folder-pill" data-folder="dms" role="tab" aria-selected="false">DMs</button>
+        <button type="button" class="sidebar-folder-pill is-active" data-folder="all" role="tab"
+          aria-selected="true">All</button>
+        <button type="button" class="sidebar-folder-pill" data-folder="courses" role="tab"
+          aria-selected="false">Courses</button>
+        <button type="button" class="sidebar-folder-pill" data-folder="dms" role="tab"
+          aria-selected="false">DMs</button>
         <button type="button" class="sidebar-folder-pill" data-folder="ai" role="tab" aria-selected="false">AI</button>
-        <button type="button" class="sidebar-folder-pill" data-folder="channels" role="tab" aria-selected="false">Channels</button>
+        <button type="button" class="sidebar-folder-pill" data-folder="channels" role="tab"
+          aria-selected="false">Channels</button>
       </div>
 
       <div id="thread-list" class="thread-list" role="listbox" aria-label="Thread list"></div>
@@ -349,6 +368,7 @@
 
     <!-- Main Chat Pane -->
     <main id="chat-pane" class="chat-pane" aria-label="Active thread">
+      <div id="study-plan-banner" class="study-plan-banner" role="region" aria-label="Course study plan" hidden></div>
       <!-- Drag & Drop Overlay -->
       <div id="drop-overlay" class="drop-overlay" hidden>
         <div class="drop-overlay-card">
@@ -417,8 +437,8 @@
                 <polyline points="15 18 9 12 15 6"></polyline>
               </svg>
             </button>
-            <button id="chat-avatar" class="avatar chat-avatar-btn" type="button"
-              title="Change thread avatar" aria-label="Change thread avatar"></button>
+            <button id="chat-avatar" class="avatar chat-avatar-btn" type="button" title="Change thread avatar"
+              aria-label="Change thread avatar"></button>
             <div class="chat-meta">
               <div class="chat-title-row">
                 <h2 id="chat-title" class="chat-title"></h2>
@@ -485,7 +505,8 @@
                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <circle cx="12" cy="12" r="10"></circle>
                     <line x1="2" y1="12" x2="22" y2="12"></line>
-                    <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z">
+                    <path
+                      d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z">
                     </path>
                   </svg>
                   <span id="publish-btn-label">Publish</span>
@@ -509,7 +530,8 @@
                   </svg>
                   <span id="menu-add-collab-label">Add People</span>
                 </button>
-                <button id="mute-thread-btn" type="button" class="dropdown-item" data-action="toggle-mute-thread" role="menuitem">
+                <button id="mute-thread-btn" type="button" class="dropdown-item" data-action="toggle-mute-thread"
+                  role="menuitem">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
@@ -520,7 +542,8 @@
                   </svg>
                   <span id="mute-thread-label">Mute notifications</span>
                 </button>
-                <button id="disappear-timer-btn" type="button" class="dropdown-item" data-action="cycle-disappear-timer" role="menuitem">
+                <button id="disappear-timer-btn" type="button" class="dropdown-item" data-action="cycle-disappear-timer"
+                  role="menuitem">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <circle cx="12" cy="12" r="9"></circle>
@@ -536,7 +559,8 @@
                   </svg>
                   Rename thread
                 </button>
-                <button id="share-channel-btn" type="button" class="dropdown-item" data-action="share-broadcast-link" role="menuitem" hidden>
+                <button id="share-channel-btn" type="button" class="dropdown-item" data-action="share-broadcast-link"
+                  role="menuitem" hidden>
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <circle cx="18" cy="5" r="3"></circle>
@@ -547,7 +571,8 @@
                   </svg>
                   Share Subscribe Link
                 </button>
-                <button id="channel-qr-btn" type="button" class="dropdown-item" data-action="open-broadcast-qr" role="menuitem" hidden>
+                <button id="channel-qr-btn" type="button" class="dropdown-item" data-action="open-broadcast-qr"
+                  role="menuitem" hidden>
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <rect x="3" y="3" width="7" height="7"></rect>
@@ -558,7 +583,8 @@
                   </svg>
                   Channel QR Card
                 </button>
-                <button id="channel-discover-btn" type="button" class="dropdown-item" data-action="toggle-discover-channel" role="menuitem" hidden>
+                <button id="channel-discover-btn" type="button" class="dropdown-item"
+                  data-action="toggle-discover-channel" role="menuitem" hidden>
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <circle cx="12" cy="12" r="10"></circle>
@@ -566,7 +592,18 @@
                   </svg>
                   <span id="channel-discover-label">Publish to Discover</span>
                 </button>
-                <button id="save-template-btn" type="button" class="dropdown-item" data-action="save-template" role="menuitem">
+                <button id="move-thread-ws-btn" type="button" class="dropdown-item" data-action="move-thread-workspace"
+                  role="menuitem" hidden>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+                    <polyline points="2 17 12 22 22 17"></polyline>
+                    <polyline points="2 12 12 17 22 12"></polyline>
+                  </svg>
+                  <span>Move to Workspace</span>
+                </button>
+                <button id="save-template-btn" type="button" class="dropdown-item" data-action="save-template"
+                  role="menuitem">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
@@ -606,7 +643,8 @@
                   <span data-i18n="pdfReport">PDF Report</span>
                 </button>
                 <div class="dropdown-divider"></div>
-                <button id="block-contact-btn" type="button" class="dropdown-item danger" data-action="toggle-block-contact" role="menuitem" hidden>
+                <button id="block-contact-btn" type="button" class="dropdown-item danger"
+                  data-action="toggle-block-contact" role="menuitem" hidden>
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <circle cx="12" cy="12" r="10"></circle>
@@ -614,7 +652,8 @@
                   </svg>
                   <span id="block-contact-label">Block</span>
                 </button>
-                <button id="leave-thread-btn" type="button" class="dropdown-item danger" data-action="leave-thread" role="menuitem" hidden>
+                <button id="leave-thread-btn" type="button" class="dropdown-item danger" data-action="leave-thread"
+                  role="menuitem" hidden>
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
@@ -641,8 +680,8 @@
             data-tab="messages">
             <span data-i18n="tabMessages">Messages</span>
           </button>
-          <button id="tab-ledger" class="thread-tab" type="button" role="tab" aria-selected="false"
-            data-tab="ledger" hidden>
+          <button id="tab-ledger" class="thread-tab" type="button" role="tab" aria-selected="false" data-tab="ledger"
+            hidden>
             <span>Fund</span> <span id="tab-count-ledger" class="tab-count" hidden>0</span>
           </button>
           <button id="tab-gallery" class="thread-tab" type="button" role="tab" aria-selected="false" data-tab="gallery">
@@ -673,7 +712,8 @@
               creator's Donor Inbox (keeping the public chain clean &amp; spam-free).</span>
             <button id="readonly-action-btn" class="btn btn-primary small-btn" type="button" hidden></button>
             <button id="readonly-qr-btn" class="btn btn-ghost small-btn" type="button" hidden>QR Card</button>
-            <button id="readonly-discover-btn" class="btn btn-ghost small-btn" type="button" hidden>Publish to Discover</button>
+            <button id="readonly-discover-btn" class="btn btn-ghost small-btn" type="button" hidden>Publish to
+              Discover</button>
           </div>
           <div id="blocked-banner" class="blocked-banner" hidden>
             <span id="blocked-banner-text">You blocked this contact. Messages and calls from them are ignored.</span>
@@ -700,27 +740,33 @@
               <button id="active-tag-filter-btn" class="active-tag-filter-btn" type="button" hidden
                 title="Clear tag filter"></button>
               <div id="study-filter-wrap" class="study-filter-wrap" hidden>
-                <svg class="study-filter-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                  stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <svg class="study-filter-icon" width="13" height="13" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"
+                  aria-hidden="true">
                   <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
                 </svg>
-                <select id="study-filter-select" class="study-filter-select" aria-label="Filter slides by study status" title="Filter slides">
+                <select id="study-filter-select" class="study-filter-select" aria-label="Filter slides by study status"
+                  title="Filter slides">
                   <option value="all">Filter: All</option>
                   <option value="review">Needs Review</option>
                   <option value="annotated">Highlights &amp; Notes</option>
                   <option value="mastered">Understood</option>
                 </select>
-                <svg class="study-filter-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                  stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <svg class="study-filter-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"
+                  aria-hidden="true">
                   <polyline points="6 9 12 15 18 9"></polyline>
                 </svg>
-                <button id="study-filter-clear" class="study-filter-clear" type="button" hidden aria-label="Clear filter" title="Clear filter">✕</button>
+                <button id="study-filter-clear" class="study-filter-clear" type="button" hidden
+                  aria-label="Clear filter" title="Clear filter">✕</button>
               </div>
               <button id="filter-starred-btn" class="chat-col-icon-btn filter-starred-btn" type="button"
                 aria-pressed="false" aria-label="Show starred nodes only" title="Show starred nodes only" hidden>
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                   stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+                  <polygon
+                    points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2">
+                  </polygon>
                 </svg>
               </button>
               <button id="new-node-btn" class="chat-col-icon-btn new-node-btn" type="button" aria-label="New node"
@@ -761,7 +807,8 @@
                     data-i18n="kindLedger">Ledger +/-</button>
                   <button type="button" class="entry-pill" data-kind="decision" role="radio" aria-checked="false"
                     data-i18n="kindDecision">Decision</button>
-                  <button type="button" class="entry-pill" data-kind="poll" role="radio" aria-checked="false">Vote</button>
+                  <button type="button" class="entry-pill" data-kind="poll" role="radio"
+                    aria-checked="false">Vote</button>
                 </div>
                 <div id="ledger-fields" class="ledger-fields" hidden>
                   <div class="dir-toggle">
@@ -815,7 +862,8 @@
 
               <div id="composer-reply-bar" class="composer-reply-bar" hidden>
                 <span id="composer-reply-label"></span>
-                <button id="composer-reply-cancel" type="button" class="icon-btn small" aria-label="Cancel reply" title="Cancel reply">✕</button>
+                <button id="composer-reply-cancel" type="button" class="icon-btn small" aria-label="Cancel reply"
+                  title="Cancel reply">✕</button>
               </div>
               <form id="composer-form" class="composer-form">
                 <div class="composer-edit-area">
@@ -886,7 +934,8 @@
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                         stroke-linecap="round" stroke-linejoin="round">
                         <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                        <text x="12" y="15.5" text-anchor="middle" font-size="10" font-weight="700" fill="currentColor" stroke="none">1</text>
+                        <text x="12" y="15.5" text-anchor="middle" font-size="10" font-weight="700" fill="currentColor"
+                          stroke="none">1</text>
                       </svg>
                     </button>
                     <button id="composer-expand-btn" class="composer-tool-btn" type="button" aria-pressed="false"
@@ -934,7 +983,8 @@
                       <div class="help-row"><code>[[Thread name]]</code><span>Link to another thread</span></div>
                       <div class="help-row"><code>#tag</code><span>Tag (click to filter)</span></div>
                       <strong class="help-title">Embeds &amp; Mini-Apps</strong>
-                      <div class="help-row"><code>[embed:Title](https://...)</code><span>Quick website embed</span></div>
+                      <div class="help-row"><code>[embed:Title](https://...)</code><span>Quick website embed</span>
+                      </div>
                       <pre class="help-example">```embed
 url: https://example.com
 title: My Web App
@@ -947,8 +997,10 @@ height: 400
 &lt;script&gt;b.onclick=()=>b.textContent++&lt;/script&gt;
 ```</pre>
                       <div class="help-insert-row">
-                        <button id="insert-flashcards-app-btn" class="btn btn-ghost small-btn" type="button">+ Flashcards App</button>
-                        <button id="insert-whiteboard-app-btn" class="btn btn-ghost small-btn" type="button">+ Whiteboard App</button>
+                        <button id="insert-flashcards-app-btn" class="btn btn-ghost small-btn" type="button">+
+                          Flashcards App</button>
+                        <button id="insert-whiteboard-app-btn" class="btn btn-ghost small-btn" type="button">+
+                          Whiteboard App</button>
                       </div>
                       <strong class="help-title">For published pages</strong>
                       <div class="help-row"><code>Summary:</code><span>Shown in Summary view</span></div>
@@ -1016,7 +1068,8 @@ height: 400
             <div id="thread-avatar-preview" class="avatar avatar-preview" aria-hidden="true"></div>
             <div class="avatar-picker-actions">
               <input id="thread-avatar-file" type="file" accept="image/*" hidden />
-              <button id="thread-avatar-upload-btn" class="btn btn-secondary small-btn" type="button">Upload photo</button>
+              <button id="thread-avatar-upload-btn" class="btn btn-secondary small-btn" type="button">Upload
+                photo</button>
               <button id="thread-avatar-reset-btn" class="btn btn-ghost small-btn" type="button" hidden>Reset</button>
             </div>
           </div>
@@ -1135,8 +1188,10 @@ height: 400
     <div class="lightbox-toolbar">
       <span id="lightbox-caption" class="lightbox-caption"></span>
       <div class="header-actions">
-        <button id="lightbox-edit-btn" class="btn btn-primary small-btn lightbox-action-btn" type="button" hidden>✎ Edit</button>
-        <button id="lightbox-blur-btn" class="btn btn-secondary small-btn lightbox-action-btn" type="button" hidden>Blur</button>
+        <button id="lightbox-edit-btn" class="btn btn-primary small-btn lightbox-action-btn" type="button" hidden>✎
+          Edit</button>
+        <button id="lightbox-blur-btn" class="btn btn-secondary small-btn lightbox-action-btn" type="button"
+          hidden>Blur</button>
         <a id="lightbox-download" class="icon-btn lightbox-btn" download aria-label="Download image" title="Download">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
             stroke-linecap="round" stroke-linejoin="round">
@@ -1404,7 +1459,8 @@ height: 400
 
       <button id="contact-add-more-btn" class="text-link" type="button" style="margin-top:8px;display:inline-block">+
         Add more members</button>
-      <button id="contact-ai-guide-link" class="text-link ai-contact-inline-link" type="button">🤖 Adding an AI assistant? See how</button>
+      <button id="contact-ai-guide-link" class="text-link ai-contact-inline-link" type="button">🤖 Adding an AI
+        assistant? See how</button>
 
       <div id="contact-more-members-box" hidden style="margin-top:10px">
         <div id="contact-picker-wrap" hidden style="margin-bottom:10px">
@@ -1439,19 +1495,24 @@ height: 400
           <strong>1. Create an AI Assistant profile &amp; get its Public ID</strong>
           <a class="ai-course-llms-link" href="llms.txt" target="_blank" rel="noopener noreferrer">llms.txt ↗</a>
         </div>
-        <p class="modal-desc">Paste this prompt into Antigravity, Claude Code, Codex, Cursor, or any MCP-capable AI agent. It uses your Public ID so the AI can pair directly with you:</p>
+        <p class="modal-desc">Paste this prompt into Antigravity, Claude Code, Codex, Cursor, or any MCP-capable AI
+          agent. It uses your Public ID so the AI can pair directly with you:</p>
         <pre id="ai-guide-prompt-code" class="ai-guide-code"></pre>
         <div class="ai-guide-actions-row">
-          <button id="ai-guide-copy-prompt-btn" class="btn btn-secondary small-btn" type="button">📋 Copy Prompt for AI</button>
+          <button id="ai-guide-copy-prompt-btn" class="btn btn-secondary small-btn" type="button">📋 Copy Prompt for
+            AI</button>
         </div>
       </div>
       <div class="ai-guide-step">
         <strong>2. Add the AI's Public ID in Threads</strong>
-        <p class="modal-desc">When the AI replies with its <code>xxxx-xxxx-xxxx</code> Public ID (or a <code>#dm=</code> link), click <strong>Add Contact</strong> and paste it. No account or email is needed.</p>
+        <p class="modal-desc">When the AI replies with its <code>xxxx-xxxx-xxxx</code> Public ID (or a <code>#dm=</code>
+          link), click <strong>Add Contact</strong> and paste it. No account or email is needed.</p>
       </div>
       <div class="ai-guide-step">
         <strong>3. Chat end-to-end encrypted</strong>
-        <p class="modal-desc">Messages from the assistant show a signed <code>🤖 AI Assistant · works for You</code> badge. You can send text or voice notes, tap quick-reply buttons, build courses, or draft aid requests — and it will ask before sending any feature request.</p>
+        <p class="modal-desc">Messages from the assistant show a signed <code>🤖 AI Assistant · works for You</code>
+          badge. You can send text or voice notes, tap quick-reply buttons, build courses, or draft aid requests — and
+          it will ask before sending any feature request.</p>
       </div>
       <div class="modal-actions">
         <button id="ai-guide-close-btn" class="btn btn-ghost" type="button">Close</button>
@@ -1511,10 +1572,12 @@ height: 400
       </form>
     </div>
     <div class="modal-body">
-      <p class="modal-desc">Message a verified local voucher or copy an invite link so they can vouch &amp; sign off on your listing.</p>
+      <p class="modal-desc">Message a verified local voucher or copy an invite link so they can vouch &amp; sign off on
+        your listing.</p>
       <div id="vouchers-picker-list" class="voucher-picker-list"></div>
       <div class="modal-actions feedback-actions">
-        <button id="vouchers-copy-invite-btn" class="btn btn-ghost small-btn" type="button">Copy Vouch Invite Link</button>
+        <button id="vouchers-copy-invite-btn" class="btn btn-ghost small-btn" type="button">Copy Vouch Invite
+          Link</button>
         <button id="vouchers-picker-close-btn" class="btn btn-primary" type="button">Done</button>
       </div>
     </div>
@@ -1547,16 +1610,21 @@ height: 400
     </div>
     <div class="modal-body">
       <div class="transfer-tabs manage-data-tabs" role="tablist" aria-label="Data &amp; Backup actions">
-        <button type="button" class="transfer-tab is-active" data-data-tab="backup" role="tab" aria-selected="true" aria-controls="manage-data-panel-backup">Backup</button>
-        <button type="button" class="transfer-tab" data-data-tab="restore" role="tab" aria-selected="false" aria-controls="manage-data-panel-restore">Restore</button>
-        <button type="button" class="transfer-tab" data-data-tab="transfer" role="tab" aria-selected="false" aria-controls="manage-data-panel-transfer">Transfer</button>
-        <button type="button" class="transfer-tab is-danger" data-data-tab="erase" role="tab" aria-selected="false" aria-controls="manage-data-panel-erase">Erase</button>
+        <button type="button" class="transfer-tab is-active" data-data-tab="backup" role="tab" aria-selected="true"
+          aria-controls="manage-data-panel-backup">Backup</button>
+        <button type="button" class="transfer-tab" data-data-tab="restore" role="tab" aria-selected="false"
+          aria-controls="manage-data-panel-restore">Restore</button>
+        <button type="button" class="transfer-tab" data-data-tab="transfer" role="tab" aria-selected="false"
+          aria-controls="manage-data-panel-transfer">Transfer</button>
+        <button type="button" class="transfer-tab is-danger" data-data-tab="erase" role="tab" aria-selected="false"
+          aria-controls="manage-data-panel-erase">Erase</button>
       </div>
 
       <!-- Tab 1: Backup (Export JSON + Emergency Key Card) -->
       <div id="manage-data-panel-backup" class="manage-data-panel" role="tabpanel">
         <form id="backup-export-form">
-          <p class="modal-desc">Your backup includes your identity key, threads, contacts, and files. Add a passphrase to encrypt it with <strong>AES-256-GCM</strong> so you can safely save it in email or cloud storage.</p>
+          <p class="modal-desc">Your backup includes your identity key, threads, contacts, and files. Add a passphrase
+            to encrypt it with <strong>AES-256-GCM</strong> so you can safely save it in email or cloud storage.</p>
           <label class="field-label" for="backup-export-pass">Passphrase (optional, recommended)</label>
           <input id="backup-export-pass" class="text-input" type="password" autocomplete="new-password"
             placeholder="Leave blank for unencrypted JSON" />
@@ -1564,9 +1632,17 @@ height: 400
           <input id="backup-export-confirm" class="text-input" type="password" autocomplete="new-password"
             placeholder="Re-enter passphrase" />
           <p id="backup-export-error" class="field-error" hidden></p>
+          <div id="storage-health-box" class="storage-health-box">
+            <div class="storage-health-meta">
+              <span id="storage-usage-label" class="storage-usage-label">Checking local storage…</span>
+              <span id="storage-persist-badge" class="privacy-badge">Local</span>
+            </div>
+            <button id="storage-gc-btn" class="btn btn-ghost small-btn" type="button">Clean Unused Media</button>
+          </div>
           <div class="modal-actions feedback-actions">
             <div class="feedback-actions-left">
-              <button id="backup-export-card-btn" class="btn btn-ghost small-btn" type="button">Emergency Key Card</button>
+              <button id="backup-export-card-btn" class="btn btn-ghost small-btn" type="button">Emergency Key
+                Card</button>
             </div>
             <div class="feedback-actions-right">
               <button id="backup-export-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
@@ -1578,8 +1654,10 @@ height: 400
 
       <!-- Tab 2: Restore (Import JSON Backup) -->
       <div id="manage-data-panel-restore" class="manage-data-panel" role="tabpanel" hidden>
-        <p class="modal-desc">Restore your identity key, threads, contacts, and files from a <code>.json</code> or encrypted <code>.encrypted.json</code> backup file.</p>
-        <p class="modal-desc">Key-only backups restore your Public ID without deleting existing threads on this device.</p>
+        <p class="modal-desc">Restore your identity key, threads, contacts, and files from a <code>.json</code> or
+          encrypted <code>.encrypted.json</code> backup file.</p>
+        <p class="modal-desc">Key-only backups restore your Public ID without deleting existing threads on this device.
+        </p>
         <div class="modal-actions">
           <button id="manage-data-restore-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
           <button id="manage-data-import-btn" class="btn btn-primary" type="button">Import JSON Backup</button>
@@ -1589,17 +1667,21 @@ height: 400
       <!-- Tab 3: Transfer to Another Device -->
       <div id="manage-data-panel-transfer" class="manage-data-panel" role="tabpanel" hidden>
         <div class="transfer-tabs transfer-subtabs" role="tablist" aria-label="Transfer mode">
-          <button id="transfer-tab-send" class="transfer-tab is-active" type="button" role="tab" aria-selected="true">Send from This Device</button>
-          <button id="transfer-tab-receive" class="transfer-tab" type="button" role="tab" aria-selected="false">Receive on This Device</button>
+          <button id="transfer-tab-send" class="transfer-tab is-active" type="button" role="tab"
+            aria-selected="true">Send from This Device</button>
+          <button id="transfer-tab-receive" class="transfer-tab" type="button" role="tab" aria-selected="false">Receive
+            on This Device</button>
         </div>
 
         <div id="transfer-panel-send">
-          <p class="modal-desc">Creates a single-use, end-to-end encrypted transfer (expires in 10 minutes, deleted immediately after download).</p>
+          <p class="modal-desc">Creates a single-use, end-to-end encrypted transfer (expires in 10 minutes, deleted
+            immediately after download).</p>
           <label class="feedback-check-row" style="margin-bottom:10px">
             <input id="transfer-include-media" type="checkbox" checked />
             <span>Include media attachments</span>
           </label>
-          <button id="transfer-generate-btn" class="btn btn-primary" type="button" style="width:100%">Generate Transfer QR &amp; Code</button>
+          <button id="transfer-generate-btn" class="btn btn-primary" type="button" style="width:100%">Generate Transfer
+            QR &amp; Code</button>
           <p id="transfer-send-error" class="field-error" hidden></p>
 
           <div id="transfer-result-box" class="transfer-result-box" hidden>
@@ -1615,12 +1697,14 @@ height: 400
         </div>
 
         <div id="transfer-panel-receive" hidden>
-          <p class="modal-desc">Paste the transfer code or link from your other device (or scan its QR code with your phone camera).</p>
+          <p class="modal-desc">Paste the transfer code or link from your other device (or scan its QR code with your
+            phone camera).</p>
           <label class="field-label" for="transfer-receive-input">Transfer Code or Link</label>
           <input id="transfer-receive-input" class="text-input" type="text" autocomplete="off" translate="no"
             placeholder="Paste transfer code or link..." />
           <p id="transfer-receive-error" class="field-error" hidden></p>
-          <button id="transfer-receive-btn" class="btn btn-primary field-gap" type="button" style="width:100%">Transfer &amp; Restore</button>
+          <button id="transfer-receive-btn" class="btn btn-primary field-gap" type="button" style="width:100%">Transfer
+            &amp; Restore</button>
         </div>
 
         <div class="modal-actions">
@@ -1638,7 +1722,8 @@ height: 400
         </ul>
 
         <div class="erase-backup-box">
-          <label class="field-label" for="erase-backup-pass" style="margin-bottom:6px">Save a backup first (optional)</label>
+          <label class="field-label" for="erase-backup-pass" style="margin-bottom:6px">Save a backup first
+            (optional)</label>
           <input id="erase-backup-pass" class="text-input" type="password" autocomplete="new-password"
             placeholder="Optional passphrase to encrypt backup (min 4 chars)" />
           <div class="erase-backup-actions">
@@ -1656,6 +1741,50 @@ height: 400
     </div>
   </dialog>
 
+  <!-- Create New Workspace Dialog -->
+  <dialog id="create-workspace-dialog" class="modal native-dialog">
+    <div class="modal-header">
+      <h3>New Workspace</h3>
+      <form method="dialog">
+        <button class="icon-btn small" type="submit" aria-label="Close">✕</button>
+      </form>
+    </div>
+    <div class="modal-body">
+      <div class="ws-create-box">
+        <div class="ws-preset-row">
+          <button type="button" class="ws-preset-btn is-active" data-ws-preset="school">🎓 School</button>
+          <button type="button" class="ws-preset-btn" data-ws-preset="work">💼 Work</button>
+          <button type="button" class="ws-preset-btn" data-ws-preset="custom">📁 Custom</button>
+        </div>
+        <div class="ws-create-row">
+          <input id="ws-create-name" class="text-input" type="text" maxlength="32"
+            placeholder="e.g. School, DTU, Work..." autocomplete="off" />
+          <button id="ws-create-btn" class="btn btn-primary small-btn" type="button">Create</button>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button id="ws-create-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Move Thread to Workspace Dialog -->
+  <dialog id="move-workspace-dialog" class="modal native-dialog">
+    <div class="modal-header">
+      <h3>Move Thread to Workspace</h3>
+      <form method="dialog">
+        <button class="icon-btn small" type="submit" aria-label="Close">✕</button>
+      </form>
+    </div>
+    <div class="modal-body">
+      <p id="move-workspace-desc" class="modal-desc">Choose a workspace for this thread:</p>
+      <div id="move-workspace-list" class="ws-manager-list"></div>
+      <div class="modal-actions">
+        <button id="move-workspace-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
+      </div>
+    </div>
+  </dialog>
+
   <!-- Unlock Encrypted Backup Dialog -->
   <dialog id="backup-unlock-dialog" class="modal native-dialog">
     <div class="modal-header">
@@ -1665,7 +1794,8 @@ height: 400
       </form>
     </div>
     <form id="backup-unlock-form" class="modal-body">
-      <p class="modal-desc">This backup file is encrypted. Enter its passphrase to restore your identity key and threads.</p>
+      <p class="modal-desc">This backup file is encrypted. Enter its passphrase to restore your identity key and
+        threads.</p>
       <label class="field-label" for="backup-unlock-pass">Backup Passphrase</label>
       <input id="backup-unlock-pass" class="text-input" type="password" required autocomplete="current-password"
         placeholder="Enter backup passphrase" />
@@ -1686,7 +1816,8 @@ height: 400
       </form>
     </div>
     <form id="voucher-apply-form" class="modal-body">
-      <p class="modal-desc">Help verify schools, community requests, and local producers in your area. No GitHub account needed.</p>
+      <p class="modal-desc">Help verify schools, community requests, and local producers in your area. No GitHub account
+        needed.</p>
 
       <label class="field-label" for="va-name">Full Name or Organization</label>
       <input id="va-name" class="text-input" type="text" required maxlength="80"
@@ -1701,8 +1832,8 @@ height: 400
         placeholder="e.g. Aleppo, Syria · Copenhagen, Denmark" autocomplete="off" />
 
       <label class="field-label field-gap" for="va-email">Email (optional)</label>
-      <input id="va-email" class="text-input" type="email" maxlength="120"
-        placeholder="name@example.com" autocomplete="email" />
+      <input id="va-email" class="text-input" type="email" maxlength="120" placeholder="name@example.com"
+        autocomplete="email" />
 
       <label class="field-label field-gap" for="va-social">Public Proof / Social Link (optional)</label>
       <input id="va-social" class="text-input" type="url" maxlength="200"
@@ -1829,32 +1960,49 @@ height: 400
       <div class="modal-body">
         <div class="drawing-toolbar" role="toolbar" aria-label="Drawing tools">
           <div class="drawing-tool-group">
-            <button class="btn btn-ghost small-btn drawing-tool-btn is-active" type="button" data-tool="pen" aria-pressed="true">Pen</button>
-            <button class="btn btn-ghost small-btn drawing-tool-btn" type="button" data-tool="line" aria-pressed="false">Line</button>
-            <button class="btn btn-ghost small-btn drawing-tool-btn" type="button" data-tool="arrow" aria-pressed="false">Arrow</button>
-            <button class="btn btn-ghost small-btn drawing-tool-btn" type="button" data-tool="rect" aria-pressed="false">Rect</button>
-            <button class="btn btn-ghost small-btn drawing-tool-btn" type="button" data-tool="circle" aria-pressed="false">Circle</button>
-            <button class="btn btn-ghost small-btn drawing-tool-btn" type="button" data-tool="text" aria-pressed="false">Text</button>
-            <button class="btn btn-ghost small-btn drawing-tool-btn" type="button" data-tool="eraser" aria-pressed="false">Eraser</button>
-            <button class="btn btn-ghost small-btn drawing-tool-btn" type="button" data-tool="blur" aria-pressed="false">Blur</button>
+            <button class="btn btn-ghost small-btn drawing-tool-btn is-active" type="button" data-tool="pen"
+              aria-pressed="true">Pen</button>
+            <button class="btn btn-ghost small-btn drawing-tool-btn" type="button" data-tool="line"
+              aria-pressed="false">Line</button>
+            <button class="btn btn-ghost small-btn drawing-tool-btn" type="button" data-tool="arrow"
+              aria-pressed="false">Arrow</button>
+            <button class="btn btn-ghost small-btn drawing-tool-btn" type="button" data-tool="rect"
+              aria-pressed="false">Rect</button>
+            <button class="btn btn-ghost small-btn drawing-tool-btn" type="button" data-tool="circle"
+              aria-pressed="false">Circle</button>
+            <button class="btn btn-ghost small-btn drawing-tool-btn" type="button" data-tool="text"
+              aria-pressed="false">Text</button>
+            <button class="btn btn-ghost small-btn drawing-tool-btn" type="button" data-tool="eraser"
+              aria-pressed="false">Eraser</button>
+            <button class="btn btn-ghost small-btn drawing-tool-btn" type="button" data-tool="blur"
+              aria-pressed="false">Blur</button>
           </div>
           <div class="drawing-tool-group">
-            <button class="drawing-color-btn is-active" type="button" data-color="#111827" style="background:#111827" aria-label="Ink black" aria-pressed="true"></button>
-            <button class="drawing-color-btn" type="button" data-color="#10b981" style="background:#10b981" aria-label="Emerald" aria-pressed="false"></button>
-            <button class="drawing-color-btn" type="button" data-color="#2563eb" style="background:#2563eb" aria-label="Blue" aria-pressed="false"></button>
-            <button class="drawing-color-btn" type="button" data-color="#ef4444" style="background:#ef4444" aria-label="Red" aria-pressed="false"></button>
-            <button class="drawing-color-btn" type="button" data-color="#d97706" style="background:#d97706" aria-label="Amber" aria-pressed="false"></button>
-            <input id="drawing-size" class="drawing-size-slider" type="range" min="2" max="16" value="4" aria-label="Stroke width" />
+            <button class="drawing-color-btn is-active" type="button" data-color="#111827" style="background:#111827"
+              aria-label="Ink black" aria-pressed="true"></button>
+            <button class="drawing-color-btn" type="button" data-color="#10b981" style="background:#10b981"
+              aria-label="Emerald" aria-pressed="false"></button>
+            <button class="drawing-color-btn" type="button" data-color="#2563eb" style="background:#2563eb"
+              aria-label="Blue" aria-pressed="false"></button>
+            <button class="drawing-color-btn" type="button" data-color="#ef4444" style="background:#ef4444"
+              aria-label="Red" aria-pressed="false"></button>
+            <button class="drawing-color-btn" type="button" data-color="#d97706" style="background:#d97706"
+              aria-label="Amber" aria-pressed="false"></button>
+            <input id="drawing-size" class="drawing-size-slider" type="range" min="2" max="16" value="4"
+              aria-label="Stroke width" />
           </div>
           <div class="drawing-tool-group">
-            <button id="drawing-grid-btn" class="btn btn-ghost small-btn drawing-tool-btn" type="button" aria-pressed="false">Math Grid</button>
+            <button id="drawing-grid-btn" class="btn btn-ghost small-btn drawing-tool-btn" type="button"
+              aria-pressed="false">Math Grid</button>
             <button id="drawing-undo-btn" class="btn btn-ghost small-btn" type="button">Undo</button>
             <button id="drawing-clear-btn" class="btn btn-ghost small-btn" type="button">Clear</button>
           </div>
         </div>
         <div class="drawing-canvas-wrap">
-          <canvas id="drawing-canvas" class="drawing-canvas" width="960" height="540" aria-label="Drawing canvas"></canvas>
-          <input id="drawing-text-input" class="drawing-text-input" type="text" placeholder="Type label, Enter to place" aria-label="Canvas text label" hidden />
+          <canvas id="drawing-canvas" class="drawing-canvas" width="960" height="540"
+            aria-label="Drawing canvas"></canvas>
+          <input id="drawing-text-input" class="drawing-text-input" type="text" placeholder="Type label, Enter to place"
+            aria-label="Canvas text label" hidden />
         </div>
         <div class="modal-actions">
           <button id="drawing-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
@@ -1878,11 +2026,14 @@ height: 400
         </button>
       </div>
       <form id="save-template-form" class="modal-body">
-        <p class="modal-desc">Save this thread's structure so you can spin up a fresh copy in one tap from <strong>Templates</strong>.</p>
+        <p class="modal-desc">Save this thread's structure so you can spin up a fresh copy in one tap from
+          <strong>Templates</strong>.</p>
         <label class="field-label" for="save-template-name">Template name</label>
-        <input id="save-template-name" class="text-input" type="text" maxlength="60" required placeholder="e.g. Weekly Meeting Notes" autocomplete="off" />
+        <input id="save-template-name" class="text-input" type="text" maxlength="60" required
+          placeholder="e.g. Weekly Meeting Notes" autocomplete="off" />
         <label class="field-label field-gap" for="save-template-sub">Short description (optional)</label>
-        <input id="save-template-sub" class="text-input" type="text" maxlength="90" placeholder="e.g. Agenda, action items &amp; decisions" autocomplete="off" />
+        <input id="save-template-sub" class="text-input" type="text" maxlength="90"
+          placeholder="e.g. Agenda, action items &amp; decisions" autocomplete="off" />
         <div class="modal-actions">
           <button id="save-template-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
           <button id="save-template-submit-btn" class="btn btn-primary" type="submit">Save Template</button>
@@ -1905,8 +2056,10 @@ height: 400
         </button>
       </div>
       <div class="modal-body qr-card-modal-body">
-        <canvas id="qr-card-canvas" class="qr-card-canvas" width="720" height="900" aria-label="Shareable QR card"></canvas>
-        <p id="qr-card-hint" class="modal-desc qr-card-hint">Print it, post it, or let someone scan it with their phone camera.</p>
+        <canvas id="qr-card-canvas" class="qr-card-canvas" width="720" height="900"
+          aria-label="Shareable QR card"></canvas>
+        <p id="qr-card-hint" class="modal-desc qr-card-hint">Print it, post it, or let someone scan it with their phone
+          camera.</p>
         <div class="modal-actions">
           <button id="qr-card-copy-btn" class="btn btn-ghost" type="button">Copy Link</button>
           <button id="qr-card-download-btn" class="btn btn-primary" type="button">Download PNG</button>
@@ -1923,7 +2076,8 @@ height: 400
       </div>
       <div class="modal-body">
         <div id="view-once-body" class="view-once-body"></div>
-        <p class="modal-desc" style="margin-top:12px;margin-bottom:0">This message clears as soon as you close it. (Note: screenshots are still possible on this device.)</p>
+        <p class="modal-desc" style="margin-top:12px;margin-bottom:0">This message clears as soon as you close it.
+          (Note: screenshots are still possible on this device.)</p>
         <div class="modal-actions">
           <button id="view-once-done-btn" class="btn btn-primary" type="button">Close &amp; Clear</button>
         </div>
@@ -1985,7 +2139,8 @@ height: 400
         </button>
       </div>
       <form id="publish-channel-form" class="modal-body">
-        <p class="modal-desc">List your read-only Broadcast Channel in <strong>Discover Channels</strong> so anyone can follow in one tap.</p>
+        <p class="modal-desc">List your read-only Broadcast Channel in <strong>Discover Channels</strong> so anyone can
+          follow in one tap.</p>
         <label class="field-label" for="publish-channel-topic">Topic</label>
         <select id="publish-channel-topic" class="text-input">
           <option value="learning">Learning (English &amp; Skills)</option>
@@ -1994,7 +2149,8 @@ height: 400
           <option value="other">Other</option>
         </select>
         <label class="field-label field-gap" for="publish-channel-desc">Short description</label>
-        <input id="publish-channel-desc" class="text-input" type="text" maxlength="200" required placeholder="e.g. Daily 5-card English practice, offline &amp; free" autocomplete="off" />
+        <input id="publish-channel-desc" class="text-input" type="text" maxlength="200" required
+          placeholder="e.g. Daily 5-card English practice, offline &amp; free" autocomplete="off" />
         <div class="modal-actions">
           <button id="publish-channel-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
           <button id="publish-channel-submit-btn" class="btn btn-primary" type="submit">Publish Channel</button>
@@ -2042,7 +2198,8 @@ height: 400
   <input id="import-file-input" type="file" accept="application/json,.json" hidden />
   <input id="import-vthread-input" type="file" accept="application/json,.json,.vthread.json" hidden />
 
-  <div id="poll-projector-modal" class="poll-projector-modal" role="dialog" aria-modal="true" aria-labelledby="projector-title" hidden>
+  <div id="poll-projector-modal" class="poll-projector-modal" role="dialog" aria-modal="true"
+    aria-labelledby="projector-title" hidden>
     <div class="projector-header">
       <div class="projector-title-wrap">
         <span class="projector-badge">LIVE CLASSROOM POLL</span>
@@ -2083,18 +2240,21 @@ height: 400
 
   <!-- My Notebook Floating Window (Cheatsheet + Slide Note + custom + tabs) -->
   <div id="study-sheet-modal" class="modal-backdrop study-sheet-backdrop" hidden>
-    <div class="modal study-modal study-sheet-modal" role="dialog" aria-modal="false" aria-labelledby="study-sheet-title">
+    <div class="modal study-modal study-sheet-modal" role="dialog" aria-modal="false"
+      aria-labelledby="study-sheet-title">
       <div id="study-sheet-drag-bar" class="modal-header study-sheet-header">
         <div class="study-sheet-title-group">
-          <span class="study-sheet-grip" aria-hidden="true">⠿</span>
           <h3 id="study-sheet-title" class="study-sheet-title">My Notebook</h3>
           <span id="study-sheet-stats" class="docs-stats-pill">0 words</span>
         </div>
         <div class="study-sheet-head-actions">
-          <button id="study-sheet-mode-btn" class="docs-inline-pill" type="button" aria-pressed="false" title="Toggle Preview (side-by-side when wide)">Preview</button>
+          <button id="study-sheet-mode-btn" class="docs-inline-pill" type="button" aria-pressed="false"
+            title="Toggle Preview (side-by-side when wide)">Preview</button>
           <div id="study-sheet-share-wrap" class="study-sheet-share-wrap">
-            <button id="study-sheet-share-btn" class="icon-btn small" type="button" aria-label="Export or share tab" title="Export .md / Share tab" aria-expanded="false">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <button id="study-sheet-share-btn" class="icon-btn small" type="button" aria-label="Export or share tab"
+              title="Export .md / Share tab" aria-expanded="false">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path>
                 <polyline points="16 6 12 2 8 6"></polyline>
                 <line x1="12" y1="2" x2="12" y2="15"></line>
@@ -2102,29 +2262,38 @@ height: 400
             </button>
             <div id="study-sheet-share-menu" class="study-sheet-share-menu" role="menu" hidden></div>
           </div>
-          <button id="study-sheet-pdf-btn" class="icon-btn small" type="button" aria-label="Print or export PDF" title="Print / Export PDF">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <button id="study-sheet-pdf-btn" class="icon-btn small" type="button" aria-label="Print or export PDF"
+            title="Print / Export PDF">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polyline points="6 9 6 2 18 2 18 9"></polyline>
               <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
               <rect x="6" y="14" width="12" height="8"></rect>
             </svg>
           </button>
-          <button id="study-sheet-close-btn" class="icon-btn small" type="button" aria-label="Close" title="Close">✕</button>
+          <button id="study-sheet-close-btn" class="icon-btn small" type="button" aria-label="Close"
+            title="Close">✕</button>
         </div>
       </div>
       <div class="study-sheet-workspace">
-        <div id="study-sheet-tabs" class="study-sheet-tabs" role="tablist" aria-orientation="vertical" aria-label="Notebook tabs"></div>
+        <div id="study-sheet-tabs" class="study-sheet-tabs" role="tablist" aria-orientation="vertical"
+          aria-label="Notebook tabs"></div>
         <div id="study-sheet-tabs-resizer" class="pane-resizer pane-resizer-study-tabs" role="separator"
           aria-orientation="vertical" aria-label="Resize notebook tabs sidebar" tabindex="0"
           title="Drag to resize · Double-click to reset"></div>
         <div class="study-sheet-main">
           <div id="study-sheet-cheatsheet-bar" class="study-sheet-tab-bar" hidden>
-            <button id="study-sheet-import-btn" class="docs-inline-pill" type="button" title="Import highlights &amp; private slide notes">+ Import highlights &amp; notes</button>
+            <button id="study-sheet-import-btn" class="docs-inline-pill" type="button"
+              title="Import highlights &amp; private slide notes">+ Import highlights &amp; notes</button>
           </div>
           <div class="study-sheet-panes">
             <textarea id="study-sheet-editor" class="study-sheet-editor" spellcheck="true"
               placeholder="Write your Cheatsheet (Markdown, $math$, or type / for commands)..."></textarea>
-            <div id="study-sheet-slash-menu" class="slash-menu is-study-sheet" role="listbox" aria-label="Slash commands" hidden></div>
+            <div id="study-sheet-slash-menu" class="slash-menu is-study-sheet" role="listbox"
+              aria-label="Slash commands" hidden></div>
+            <div id="study-sheet-split-resizer" class="pane-resizer pane-resizer-study-split" role="separator"
+              aria-orientation="vertical" aria-label="Resize raw editor and preview" tabindex="0"
+              title="Drag to resize · Double-click to reset 50/50" hidden></div>
             <div id="study-sheet-preview" class="study-sheet-preview message-text" hidden></div>
             <div id="study-sheet-highlights" class="study-sheet-highlights" hidden></div>
           </div>
@@ -2143,13 +2312,15 @@ height: 400
       <div class="modal-body ai-course-body">
         <div class="ai-course-step">
           <div class="ai-course-step-head">
-            <span class="ai-course-step-title">Generate a workspace or course with Grok, Claude, ChatGPT, or Antigravity</span>
+            <span class="ai-course-step-title">Generate a workspace or course with Grok, Claude, ChatGPT, or
+              Antigravity</span>
             <a class="ai-course-llms-link" href="llms.txt" target="_blank" rel="noopener noreferrer">llms.txt ↗</a>
           </div>
           <div class="ai-course-prompt-row">
             <input id="ai-course-topic" class="input" type="text" maxlength="140"
               placeholder="e.g. Machine Learning (10 lectures with 10 labs &amp; exam prep)" />
-            <button id="ai-course-copy-prompt-btn" class="btn btn-primary small-btn" type="button">📋 Copy AI Prompt</button>
+            <button id="ai-course-copy-prompt-btn" class="btn btn-primary small-btn" type="button">📋 Copy AI
+              Prompt</button>
           </div>
         </div>
       </div>
@@ -2169,16 +2340,21 @@ height: 400
       </div>
       <div class="modal-body share-ws-body">
         <div class="transfer-tabs manage-ws-tabs" role="tablist" aria-label="Workspace actions">
-          <button type="button" class="transfer-tab is-active" data-ws-tab="import" role="tab" aria-selected="true" aria-controls="manage-ws-panel-import">Import</button>
-          <button type="button" class="transfer-tab" data-ws-tab="export" role="tab" aria-selected="false" aria-controls="manage-ws-panel-export">Export</button>
-          <button type="button" class="transfer-tab" data-ws-tab="share" role="tab" aria-selected="false" aria-controls="manage-ws-panel-share">Share (Link / QR)</button>
+          <button type="button" class="transfer-tab is-active" data-ws-tab="import" role="tab" aria-selected="true"
+            aria-controls="manage-ws-panel-import">Import</button>
+          <button type="button" class="transfer-tab" data-ws-tab="export" role="tab" aria-selected="false"
+            aria-controls="manage-ws-panel-export">Export</button>
+          <button type="button" class="transfer-tab" data-ws-tab="share" role="tab" aria-selected="false"
+            aria-controls="manage-ws-panel-share">Share (Link / QR)</button>
         </div>
 
         <!-- Tab 1: Import -->
         <div id="manage-ws-panel-import" class="manage-ws-panel" role="tabpanel">
+          <p id="import-ws-target-hint" class="modal-desc" style="margin:0"></p>
           <div class="ai-course-step">
             <div class="ai-course-step-head">
-              <span class="ai-course-step-title">Paste or upload <code>threads-workspace-v1</code> (or <code>threads-course-v1</code>) JSON</span>
+              <span class="ai-course-step-title">Paste or upload <code>threads-workspace-v1</code> (or
+                <code>threads-course-v1</code>) JSON</span>
               <div class="ai-course-toolbar">
                 <button id="ai-course-file-btn" class="btn btn-ghost small-btn" type="button">Upload .json</button>
                 <input id="ai-course-file-input" type="file" accept=".json,application/json" hidden />
@@ -2186,7 +2362,8 @@ height: 400
             </div>
             <textarea id="ai-course-json-input" class="ai-course-json-input" spellcheck="false"
               placeholder="Paste threads-workspace-v1 or threads-course-v1 JSON here..."></textarea>
-            <p id="ai-course-status" class="ai-course-status">Paste or upload a threads-workspace-v1 (or threads-course-v1) JSON file.</p>
+            <p id="ai-course-status" class="ai-course-status">Paste or upload a threads-workspace-v1 (or
+              threads-course-v1) JSON file.</p>
             <div id="ai-course-lint-list" class="ai-course-lint-list" hidden></div>
             <label class="ai-course-merge-row">
               <input id="ai-course-merge-cb" type="checkbox" />
@@ -2197,9 +2374,11 @@ height: 400
 
         <!-- Tab 2: Export -->
         <div id="manage-ws-panel-export" class="manage-ws-panel" role="tabpanel" hidden>
-          <p class="modal-desc">Download selected threads as one portable <code>.threads.json</code> bundle. Includes starter <strong>My Notebook</strong> tabs and anonymized poll tallies; excludes private keys and DMs.</p>
+          <p class="modal-desc">Download selected threads as one portable <code>.threads.json</code> bundle. Includes
+            starter <strong>My Notebook</strong> tabs and anonymized poll tallies; excludes private keys and DMs.</p>
           <label class="field-label" for="export-ws-title">Workspace title</label>
-          <input id="export-ws-title" class="text-input" type="text" maxlength="80" placeholder="e.g. Machine Learning 101" autocomplete="off" />
+          <input id="export-ws-title" class="text-input" type="text" maxlength="80"
+            placeholder="e.g. Machine Learning 101" autocomplete="off" />
           <div class="share-ws-bar">
             <span id="export-ws-count" class="share-ws-count">0 selected</span>
             <div class="share-ws-bar-actions">
@@ -2212,9 +2391,12 @@ height: 400
 
         <!-- Tab 3: Share (Link / QR) -->
         <div id="manage-ws-panel-share" class="manage-ws-panel" role="tabpanel" hidden>
-          <p class="modal-desc">Bundle multiple threads into <strong>one encrypted link &amp; QR code</strong>. Broadcast threads stay read-only, Q&amp;A / collab threads stay interactive, and starter <strong>My Notebook</strong> tabs are included.</p>
+          <p class="modal-desc">Bundle multiple threads into <strong>one encrypted link &amp; QR code</strong>.
+            Broadcast threads stay read-only, Q&amp;A / collab threads stay interactive, and starter <strong>My
+              Notebook</strong> tabs are included.</p>
           <label class="field-label" for="share-ws-title">Workspace title</label>
-          <input id="share-ws-title" class="text-input" type="text" maxlength="80" placeholder="e.g. Machine Learning 101" autocomplete="off" />
+          <input id="share-ws-title" class="text-input" type="text" maxlength="80"
+            placeholder="e.g. Machine Learning 101" autocomplete="off" />
           <div class="share-ws-bar">
             <span id="share-ws-count" class="share-ws-count">0 selected</span>
             <div class="share-ws-bar-actions">
@@ -2223,6 +2405,7 @@ height: 400
             </div>
           </div>
           <div id="share-ws-list" class="share-ws-list" role="group" aria-label="Select threads to share"></div>
+          <div id="share-ws-schedule-wrap" class="share-ws-schedule-wrap"></div>
           <div class="share-ws-relay-row">
             <span id="share-ws-relay-label" class="share-ws-relay-label"></span>
             <button id="share-ws-sync-btn" class="btn btn-ghost small-btn" type="button">Sync Settings</button>
@@ -2239,6 +2422,17 @@ height: 400
       </div>
     </div>
   </div>
+
+  <!-- Course Schedule & Study Plan Onboarding Dialog -->
+  <dialog id="course-schedule-dialog" class="modal native-dialog">
+    <div class="modal-header">
+      <h3 id="course-schedule-title">📅 Study Plan</h3>
+      <form method="dialog">
+        <button class="icon-btn small" type="submit" aria-label="Close">✕</button>
+      </form>
+    </div>
+    <div id="course-schedule-body" class="modal-body"></div>
+  </dialog>
 
   <!-- Mobile PWA Install Banner (shown only on installable mobile browsers) -->
   <div id="pwa-install-banner" class="pwa-install-banner" role="region" aria-label="Install Threads" hidden>
@@ -2274,41 +2468,48 @@ height: 400
   <!-- Subtle toast notification -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="core/config.js?v=386"></script>
-  <script src="web/ui.js?v=434"></script>
-  <script src="web/i18n.js?v=378"></script>
-  <script src="core/domain.js?v=440"></script>
-  <script src="core/mini-apps.js?v=357"></script>
-  <script src="core/crypto.js?v=415"></script>
-  <script src="web/storage.js?v=388"></script>
-  <script src="core/chain.js?v=382"></script>
-  <script src="core/sync.js?v=438"></script>
-  <script src="core/publish.js?v=374"></script>
-  <script src="web/call.js?v=415"></script>
-  <script src="web/push.js?v=415"></script>
-  <script src="core/qr.js?v=356"></script>
-  <script src="web/qr-card.js?v=415"></script>
-  <script src="web/redact.js?v=415"></script>
-  <script src="web/drawing-modal.js?v=415"></script>
-  <script src="web/backup.js?v=386"></script>
-  <script src="web/fund.js?v=347"></script>
-  <script src="web/message-view.js?v=437"></script>
-  <script src="web/chain-view.js?v=357"></script>
-  <script src="web/pwa-banners.js?v=415"></script>
-  <script src="web/support-controller.js?v=348"></script>
-  <script src="web/media-controller.js?v=370"></script>
-  <script src="web/md-editor.js?v=424"></script>
-  <script src="web/split-editor.js?v=437"></script>
-  <script src="web/publish-controller.js?v=348"></script>
-  <script src="core/engine.js?v=388"></script>
-  <script src="web/slash-menu.js?v=424"></script>
-  <script src="web/discover-modal.js?v=357"></script>
-  <script src="web/ephemeral-controller.js?v=362"></script>
-  <script src="web/broadcast-controller.js?v=362"></script>
-  <script src="web/classroom-controller.js?v=440"></script>
-  <script src="ai/agent-api.js?v=440"></script>
-  <script src="web/study-layer.js?v=424"></script>
-  <script src="web/app.js?v=440"></script>
+  <script src="core/config.js?v=467"></script>
+  <script src="web/ui.js?v=467"></script>
+  <script src="web/i18n.js?v=467"></script>
+  <script src="core/node-schema.js?v=467"></script>
+  <script src="core/domain.js?v=467"></script>
+  <script src="core/workspace-domain.js?v=467"></script>
+  <script src="core/course-schedule.js?v=467"></script>
+  <script src="core/mini-apps.js?v=467"></script>
+  <script src="core/crypto.js?v=467"></script>
+  <script src="web/storage.js?v=467"></script>
+  <script src="core/chain.js?v=467"></script>
+  <script src="core/sync.js?v=467"></script>
+  <script src="core/publish.js?v=467"></script>
+  <script src="web/call.js?v=467"></script>
+  <script src="web/push.js?v=467"></script>
+  <script src="core/qr.js?v=467"></script>
+  <script src="web/qr-card.js?v=467"></script>
+  <script src="web/redact.js?v=467"></script>
+  <script src="web/drawing-modal.js?v=467"></script>
+  <script src="web/backup.js?v=467"></script>
+  <script src="web/fund.js?v=467"></script>
+  <script src="web/message-view.js?v=467"></script>
+  <script src="web/chain-view.js?v=467"></script>
+  <script src="web/pwa-banners.js?v=467"></script>
+  <script src="web/support-controller.js?v=467"></script>
+  <script src="web/media-controller.js?v=467"></script>
+  <script src="web/md-editor.js?v=467"></script>
+  <script src="web/split-editor.js?v=467"></script>
+  <script src="web/publish-controller.js?v=467"></script>
+  <script src="core/engine.js?v=467"></script>
+  <script src="web/slash-menu.js?v=467"></script>
+  <script src="web/discover-modal.js?v=467"></script>
+  <script src="web/ephemeral-controller.js?v=467"></script>
+  <script src="web/broadcast-controller.js?v=467"></script>
+  <script src="web/classroom-controller.js?v=467"></script>
+  <script src="ai/agent-api.js?v=467"></script>
+  <script src="web/study-layer.js?v=467"></script>
+  <script src="web/schedule-controller.js?v=467"></script>
+  <script src="web/workspace-controller.js?v=467"></script>
+  <script src="web/sync-controller.js?v=467"></script>
+  <script src="web/security-controller.js?v=467"></script>
+  <script src="web/app.js?v=467"></script>
 </body>
 
 </html>

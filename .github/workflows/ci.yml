@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev-max, "dev-*"]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check AI docs sync
+        run: node ai/gen-docs.mjs --check
+
+      - name: Check cache-bust versions & Service Worker assets
+        run: node scripts/bump-version.mjs --check
+
+      - name: Run smoke & unit test suite
+        run: node tests/smoke.mjs
+
+      - name: Locate Chromium / Chrome for E2E tests
+        id: chrome
+        run: |
+          if command -v google-chrome >/dev/null 2>&1; then
+            echo "path=$(command -v google-chrome)" >> "$GITHUB_OUTPUT"
+          elif command -v chromium >/dev/null 2>&1; then
+            echo "path=$(command -v chromium)" >> "$GITHUB_OUTPUT"
+          elif command -v chromium-browser >/dev/null 2>&1; then
+            echo "path=$(command -v chromium-browser)" >> "$GITHUB_OUTPUT"
+          else
+            npx --yes playwright install chromium
+            CHROME_BIN=$(find "$HOME/.cache/ms-playwright" -name chrome-headless-shell -type f | head -n 1)
+            echo "path=$CHROME_BIN" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run real-browser E2E suite
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.path }}
+        run: node tests/e2e.mjs

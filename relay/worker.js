@@ -285,15 +285,29 @@ async function hashIpShort(request) {
     .slice(0, 16);
 }
 
+const MEM_RATE_LIMITS = new Map();
+const MAX_MEM_RATE_LIMITS = 2000;
+
 async function checkRateLimit(env, ipHash, bucket, maxPerHour) {
   const hourSlot = Math.floor(Date.now() / (60 * 60 * 1000));
   const key = `rl:${bucket}:${ipHash}:${hourSlot}`;
   const raw = await env.THREADS_RELAY.get(key);
-  const count = raw ? Number(raw) || 0 : 0;
+  const kvCount = raw ? Number(raw) || 0 : 0;
+  const memCount = MEM_RATE_LIMITS.get(key) || 0;
+  const count = Math.max(kvCount, memCount);
   if (count >= maxPerHour) {
     return false;
   }
-  await env.THREADS_RELAY.put(key, String(count + 1), { expirationTtl: 3700 });
+  const nextCount = count + 1;
+  if (MEM_RATE_LIMITS.size >= MAX_MEM_RATE_LIMITS) {
+    MEM_RATE_LIMITS.clear();
+  }
+  MEM_RATE_LIMITS.set(key, nextCount);
+  try {
+    await env.THREADS_RELAY.put(key, String(nextCount), { expirationTtl: 3700 });
+  } catch {
+    // KV enforces 1 write/sec per key; in-memory count still guards bursts.
+  }
   return true;
 }
 
@@ -306,15 +320,135 @@ function isPublicItemVisible(item, now) {
   return true;
 }
 
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
+};
+
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
+    headers: { 'Content-Type': 'application/json', ...CORS_HEADERS, ...SECURITY_HEADERS },
   });
 }
 
 export default {
   async fetch(request, env) {
+    try {
+      return await handleRequest(request, env);
+    } catch {
+      return json({ error: 'Relay temporarily unavailable. Please retry.' }, 503);
+    }
+  },
+  async scheduled(event, env) {
+    try {
+      await runStudyPushCron(env, event && event.scheduledTime ? Number(event.scheduledTime) : Date.now());
+    } catch {
+      // non-fatal
+    }
+  },
+};
+
+function sanitizeZkPushSchedule(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const tzOffsetMin = Number.isFinite(Number(raw.tzOffsetMin))
+    ? Math.max(-840, Math.min(840, Math.round(Number(raw.tzOffsetMin))))
+    : 0;
+  const weeklySlots = [];
+  for (const s of Array.isArray(raw.weeklySlots) ? raw.weeklySlots : []) {
+    if (weeklySlots.length >= 32) break;
+    if (!s || typeof s !== 'object') continue;
+    const wsId = typeof s.wsId === 'string' ? s.wsId.trim() : '';
+    const day = Number(s.day);
+    const minuteOfDay = Number(s.minuteOfDay);
+    if (!/^[a-zA-Z0-9._-]{1,40}$/.test(wsId)) continue;
+    if (!Number.isInteger(day) || day < 0 || day > 6) continue;
+    if (!Number.isFinite(minuteOfDay) || minuteOfDay < 0 || minuteOfDay >= 1440) continue;
+    weeklySlots.push({ wsId, day, minuteOfDay: Math.round(minuteOfDay) });
+  }
+  const oneShotUtcMs = [];
+  for (const o of Array.isArray(raw.oneShotUtcMs) ? raw.oneShotUtcMs : []) {
+    if (oneShotUtcMs.length >= 60) break;
+    if (!o || typeof o !== 'object') continue;
+    const wsId = typeof o.wsId === 'string' ? o.wsId.trim() : '';
+    const triggerAtMs = Number(o.triggerAtMs);
+    if (!/^[a-zA-Z0-9._-]{1,40}$/.test(wsId)) continue;
+    if (!Number.isFinite(triggerAtMs) || triggerAtMs <= 0) continue;
+    oneShotUtcMs.push({ wsId, triggerAtMs: Math.round(triggerAtMs) });
+  }
+  return { tzOffsetMin, weeklySlots, oneShotUtcMs };
+}
+
+async function runStudyPushCron(env, nowMs) {
+  const indexRaw = await env.THREADS_RELAY.get('pushsched_index');
+  if (!indexRaw) return;
+  let fps;
+  try {
+    fps = JSON.parse(indexRaw);
+  } catch {
+    return;
+  }
+  if (!Array.isArray(fps) || fps.length === 0) return;
+
+  const WINDOW_MS = 15 * 60 * 1000;
+  for (const fp of fps.slice(0, 500)) {
+    const raw = await env.THREADS_RELAY.get(`pushsched:${fp}`);
+    if (!raw) continue;
+    let rec;
+    try {
+      rec = JSON.parse(raw);
+    } catch {
+      continue;
+    }
+    if (!rec) continue;
+    const tzOffsetMin = Number(rec.tzOffsetMin) || 0;
+    const localNow = new Date(nowMs - tzOffsetMin * 60 * 1000);
+    const localDay = localNow.getUTCDay();
+    const localMin = localNow.getUTCHours() * 60 + localNow.getUTCMinutes();
+    const dateKey = `${localNow.getUTCFullYear()}-${localNow.getUTCMonth() + 1}-${localNow.getUTCDate()}`;
+    const lastSent = new Set(Array.isArray(rec.lastSentKeys) ? rec.lastSentKeys : []);
+    let dirty = false;
+
+    for (const slot of Array.isArray(rec.weeklySlots) ? rec.weeklySlots : []) {
+      if (slot.day !== localDay) continue;
+      if (localMin >= slot.minuteOfDay && localMin < slot.minuteOfDay + 15) {
+        const key = `w:${slot.wsId}:${dateKey}:${slot.minuteOfDay}`;
+        if (!lastSent.has(key)) {
+          await triggerPushForFingerprint(env, fp, { kind: 'study', wsId: slot.wsId, ts: nowMs });
+          lastSent.add(key);
+          dirty = true;
+        }
+      }
+    }
+
+    const remainingOneShots = [];
+    for (const o of Array.isArray(rec.oneShotUtcMs) ? rec.oneShotUtcMs : []) {
+      if (o.triggerAtMs <= nowMs && o.triggerAtMs > nowMs - WINDOW_MS) {
+        const key = `o:${o.wsId}:${o.triggerAtMs}`;
+        if (!lastSent.has(key)) {
+          await triggerPushForFingerprint(env, fp, { kind: 'study', wsId: o.wsId, ts: nowMs });
+          lastSent.add(key);
+          dirty = true;
+        }
+      } else if (o.triggerAtMs > nowMs) {
+        remainingOneShots.push(o);
+      } else {
+        dirty = true;
+      }
+    }
+
+    if (dirty) {
+      rec.oneShotUtcMs = remainingOneShots;
+      rec.lastSentKeys = Array.from(lastSent).slice(-40);
+      await env.THREADS_RELAY.put(`pushsched:${fp}`, JSON.stringify(rec), {
+        expirationTtl: PUSH_SUB_TTL_SECONDS,
+      });
+    }
+  }
+}
+
+async function handleRequest(request, env) {
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
@@ -924,7 +1058,65 @@ export default {
       }
       await env.THREADS_RELAY.delete(`pushsub:${fp}`);
       await env.THREADS_RELAY.delete(`pushhint:${fp}`);
+      await env.THREADS_RELAY.delete(`pushsched:${fp}`);
       return json({ ok: true });
+    }
+
+    if (url.pathname === '/push/schedule' && request.method === 'POST') {
+      const ipHash = await hashIpShort(request);
+      if (!(await checkRateLimit(env, ipHash, 'pushsched', RATE_LIMIT_RELAY_PER_HOUR))) {
+        return json({ error: 'Rate limit reached. Please try again later.' }, 429);
+      }
+      let body;
+      try {
+        body = JSON.parse(await request.text());
+      } catch {
+        return json({ error: 'Invalid JSON' }, 400);
+      }
+      const fp = body && typeof body.fingerprint === 'string' ? body.fingerprint.trim().toLowerCase() : '';
+      if (!/^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(fp)) {
+        return json({ error: 'Valid fingerprint required' }, 400);
+      }
+      const authed = await verifyOwnerAuth(fp, body.publicJwk, body.ts, body.signature, 'threads-push-sched-v1');
+      if (!authed) {
+        return json({ error: 'Unauthorized: valid device signature required' }, 403);
+      }
+      const sched = sanitizeZkPushSchedule(body.schedule);
+      if (!sched) {
+        return json({ error: 'Valid numeric schedule payload required' }, 400);
+      }
+      const indexRaw = await env.THREADS_RELAY.get('pushsched_index');
+      let indexList = [];
+      if (indexRaw) {
+        try {
+          const parsed = JSON.parse(indexRaw);
+          if (Array.isArray(parsed)) indexList = parsed.filter((x) => typeof x === 'string');
+        } catch {
+          indexList = [];
+        }
+      }
+      if (sched.weeklySlots.length === 0 && sched.oneShotUtcMs.length === 0) {
+        await env.THREADS_RELAY.delete(`pushsched:${fp}`);
+        const nextIdx = indexList.filter((x) => x !== fp);
+        if (nextIdx.length !== indexList.length) {
+          await env.THREADS_RELAY.put('pushsched_index', JSON.stringify(nextIdx));
+        }
+        return json({ ok: true, cleared: true });
+      }
+      await env.THREADS_RELAY.put(
+        `pushsched:${fp}`,
+        JSON.stringify({ ...sched, lastSentKeys: [] }),
+        { expirationTtl: PUSH_SUB_TTL_SECONDS }
+      );
+      if (!indexList.includes(fp)) {
+        indexList.push(fp);
+        await env.THREADS_RELAY.put('pushsched_index', JSON.stringify(indexList.slice(-500)));
+      }
+      return json({
+        ok: true,
+        weeklyCount: sched.weeklySlots.length,
+        oneShotCount: sched.oneShotUtcMs.length,
+      });
     }
 
     const pushHintMatch = url.pathname.match(/^\/push\/hint\/([a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4})$/i);
@@ -1303,5 +1495,4 @@ export default {
     }
 
     return json({ error: 'Method not allowed' }, 405);
-  },
-};
+}

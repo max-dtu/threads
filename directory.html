@@ -2,6 +2,7 @@
 <html lang="en" translate="yes">
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: http://127.0.0.1:* http://localhost:*; frame-src 'self' https://www.youtube-nocookie.com https://player.vimeo.com https://www.youtube.com https:; worker-src 'self';" />
   <meta http-equiv="Content-Language" content="en" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Browse — Donations, Services &amp; Goods · Threads</title>
@@ -21,8 +22,8 @@
   <meta name="twitter:image" content="https://max-dtu.github.io/threads/og-card.png" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="web/styles.css?v=347" />
-  <link rel="stylesheet" href="web/boards.css?v=347" />
+  <link rel="stylesheet" href="web/styles.css?v=467" />
+  <link rel="stylesheet" href="web/boards.css?v=467" />
   <style>
     body {
       height: auto;
@@ -503,14 +504,17 @@
 
   <div id="dir-toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="core/config.js"></script>
-  <script src="web/ui.js?v=424"></script>
-  <script src="core/crypto.js"></script>
-  <script src="web/storage.js"></script>
-  <script src="core/chain.js"></script>
-  <script src="core/publish.js"></script>
-  <script src="core/domain.js?v=426"></script>
-  <script src="core/board-logic.js?v=347"></script>
-  <script src="web/directory.js?v=415"></script>
+  <script src="core/config.js?v=467"></script>
+  <script src="web/ui.js?v=467"></script>
+  <script src="core/crypto.js?v=467"></script>
+  <script src="web/storage.js?v=467"></script>
+  <script src="core/chain.js?v=467"></script>
+  <script src="core/publish.js?v=467"></script>
+  <script src="core/node-schema.js?v=467"></script>
+  <script src="core/domain.js?v=467"></script>
+  <script src="core/workspace-domain.js?v=467"></script>
+  <script src="core/course-schedule.js?v=467"></script>
+  <script src="core/board-logic.js?v=467"></script>
+  <script src="web/directory.js?v=467"></script>
 </body>
 </html>

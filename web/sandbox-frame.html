@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:;" />
+  <title>Threads Isolated Sandbox</title>
+</head>
+<body>
+<script>
+(function () {
+  'use strict';
+
+  var codeExecuted = false;
+  var appRendered = false;
+
+  function fmt(v) {
+    if (typeof v === 'string') return v;
+    if (v === undefined) return 'undefined';
+    if (v === null) return 'null';
+    if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'bigint' || typeof v === 'symbol') return String(v);
+    if (typeof v === 'function') return '[Function' + (v.name ? ': ' + v.name : '') + ']';
+    if (v instanceof Error) return (v.name || 'Error') + ': ' + (v.message || '');
+    try {
+      var seen = new WeakSet();
+      var s = JSON.stringify(v, function (k, val) {
+        if (typeof val === 'bigint') return val.toString() + 'n';
+        if (typeof val === 'object' && val !== null) {
+          if (seen.has(val)) return '[Circular]';
+          seen.add(val);
+        }
+        return val;
+      }, 2);
+      if (typeof s === 'string') return s.length > 4000 ? s.slice(0, 4000) + '…' : s;
+    } catch (e) {
+      // ignore
+    }
+    try { return String(v); } catch (e) { return '[Unprintable]'; }
+  }
+
+  function runCodeCell(runId, code, replySource) {
+    if (codeExecuted) return;
+    codeExecuted = true;
+    var logs = [];
+    var MAX_LOGS = 200;
+    function pushLog(level, args) {
+      if (logs.length >= MAX_LOGS) return;
+      logs.push({ level: level, text: Array.prototype.map.call(args, fmt).join(' ') });
+    }
+    console.log = function () { pushLog('log', arguments); };
+    console.info = function () { pushLog('log', arguments); };
+    console.warn = function () { pushLog('warn', arguments); };
+    console.error = function () { pushLog('error', arguments); };
+    console.table = function (data) { pushLog('log', [data]); };
+
+    var t0 = Date.now();
+    function send(payload) {
+      try {
+        var target = replySource || parent;
+        if (target && typeof target.postMessage === 'function') {
+          target.postMessage(Object.assign({ __threadsCodeRun: runId, ms: Date.now() - t0, logs: logs }, payload), '*');
+        }
+      } catch (e) {
+        // ignore
+      }
+    }
+
+    try {
+      var trimmed = String(code || '').trim();
+      var value;
+      try {
+        value = (0, eval)(trimmed);
+      } catch (syntaxErr) {
+        var lines = trimmed.split('\n');
+        var last = lines.pop() || '';
+        value = (0, eval)(lines.join('\n') + '\n;(' + last + ')');
+      }
+      Promise.resolve(value).then(
+        function (res) {
+          send({ status: 'ok', hasResult: res !== undefined, result: res !== undefined ? fmt(res) : '' });
+        },
+        function (err) {
+          send({ status: 'error', error: fmt(err) });
+        }
+      );
+    } catch (err) {
+      send({ status: 'error', error: fmt(err) });
+    }
+  }
+
+  function renderMiniApp(html) {
+    if (appRendered) return;
+    appRendered = true;
+    try {
+      document.open();
+      document.write(String(html || ''));
+      document.close();
+    } catch (e) {
+      // ignore
+    }
+  }
+
+  window.addEventListener('message', function (ev) {
+    var d = ev && ev.data;
+    if (!d || !d.__threadsSandbox) return;
+    if (d.__threadsSandbox === 'run-code') {
+      runCodeCell(String(d.runId || ''), String(d.code || ''), ev.source);
+    } else if (d.__threadsSandbox === 'render-app') {
+      renderMiniApp(String(d.html || ''));
+    }
+  });
+})();
+</script>
+</body>
+</html>

@@ -109,7 +109,9 @@
       return { ok: false, conflict: true, existing: data.existing || null };
     }
     if (!res.ok) {
-      throw new Error(data.error || `Relay push failed (${res.status})`);
+      const err = new Error(data.error || `Relay push failed (${res.status})`);
+      err.status = res.status;
+      throw err;
     }
     thread.sync.lastVersion = Number(data.version) || thread.sync.lastVersion;
     return { ok: true, version: thread.sync.lastVersion };
@@ -363,14 +365,27 @@
     return err.name === 'TypeError' || /failed to fetch|networkerror|load failed/i.test(msg);
   }
 
-  async function retryOnNetworkError(fn, delayMs = 350) {
-    try {
-      return await fn();
-    } catch (err) {
-      if (!isNetworkFetchError(err)) throw err;
-      await new Promise((resolve) => setTimeout(resolve, delayMs));
-      return fn();
+  function isTransientRelayError(err) {
+    if (!err) return false;
+    if (isNetworkFetchError(err)) return true;
+    const status = Number(err.status) || 0;
+    if (status >= 500 && status < 600) return true;
+    return /\((50[0-9]|52[0-9])\)/.test(String(err.message || ''));
+  }
+
+  async function retryOnNetworkError(fn, delays = [1100, 2200, 3500]) {
+    const waits = Array.isArray(delays) ? delays : [delays];
+    let lastErr;
+    for (let attempt = 0; attempt <= waits.length; attempt += 1) {
+      try {
+        return await fn();
+      } catch (err) {
+        lastErr = err;
+        if (!isTransientRelayError(err) || attempt === waits.length) throw err;
+        await new Promise((resolve) => setTimeout(resolve, waits[attempt]));
+      }
     }
+    throw lastErr;
   }
 
   function formatRelayUnreachableError(base, context = '') {
@@ -389,6 +404,7 @@
     threads = [],
     studyAnnotationsMap = {},
     ownerFp = '',
+    schedule = null,
     onProgress = null,
   } = {}) {
     const base = cleanRelayUrl(relayUrl);
@@ -407,6 +423,19 @@
       .slice(0, 80) || 'Shared Workspace';
 
     const sanitizeNb = window.ThreadsDomain && window.ThreadsDomain.sanitizeBundleNotebook;
+    const getWsNbKey = window.ThreadsDomain && window.ThreadsDomain.getWorkspaceNotebookKey;
+    const wsKey = getWsNbKey ? getWsNbKey(list[0] && list[0].workspaceId) : 'ws_nb:personal';
+    const wsSheetRec = studyAnnotationsMap && studyAnnotationsMap[wsKey] && studyAnnotationsMap[wsKey].__sheet__ && typeof studyAnnotationsMap[wsKey].__sheet__ === 'object'
+      ? studyAnnotationsMap[wsKey].__sheet__
+      : null;
+    const workspaceNotebook = wsSheetRec && sanitizeNb
+      ? sanitizeNb({
+          cheatsheet: wsSheetRec.sheet || '',
+          tabs: Array.isArray(wsSheetRec.tabs) ? wsSheetRec.tabs : [],
+          colorLabels: wsSheetRec.colorLabels,
+        })
+      : null;
+    const isLocalRelay = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(base);
     const entries = [];
     let liveCount = 0;
     let staticCount = 0;
@@ -428,6 +457,9 @@
 
       if (th.verifiable) {
         await ensureThreadSyncMeta(th, base);
+        if (!isLocalRelay && liveCount >= 8) {
+          await new Promise((resolve) => setTimeout(resolve, 1050));
+        }
         let pushRes;
         try {
           pushRes = await retryOnNetworkError(() => pushThread(th));
@@ -482,26 +514,40 @@
       }
     }
 
+    const cleanSchedule = window.ThreadsCourseSchedule && window.ThreadsCourseSchedule.sanitizeCourseSchedule
+      ? window.ThreadsCourseSchedule.sanitizeCourseSchedule(schedule)
+      : null;
     const manifest = {
       format: 'threads-workspace-share-v1',
       title: cleanTitle,
       createdAt: Date.now(),
       entries,
+      ...(workspaceNotebook ? { notebook: workspaceNotebook } : {}),
+      ...(cleanSchedule ? { schedule: cleanSchedule } : {}),
     };
     const manifestKey = window.ThreadsCrypto.generateSyncKeyB64Url();
     const manifestChannelId = await window.ThreadsCrypto.sha256Hex(
       `threads-zk-workspace-v1:${manifest.createdAt}:${manifestKey}`
     );
     const envelope = await window.ThreadsCrypto.encryptJSONWithRawKey(manifestKey, manifest);
+    if (!isLocalRelay && liveCount >= 8) {
+      await new Promise((resolve) => setTimeout(resolve, 1050));
+    }
     let res;
     try {
-      res = await retryOnNetworkError(() =>
-        fetch(`${base}/relay/${encodeURIComponent(manifestChannelId)}`, {
+      res = await retryOnNetworkError(async () => {
+        const r = await fetch(`${base}/relay/${encodeURIComponent(manifestChannelId)}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ envelope, nodeCount: entries.length }),
-        })
-      );
+        });
+        if (r.status >= 500) {
+          const err = new Error(`Could not publish workspace manifest (${r.status}).`);
+          err.status = r.status;
+          throw err;
+        }
+        return r;
+      });
     } catch (err) {
       if (isNetworkFetchError(err)) {
         throw new Error(formatRelayUnreachableError(base, 'Failed publishing workspace manifest'));
@@ -567,6 +613,8 @@
     return {
       format: 'threads-workspace-share-v1',
       title: String(manifest.title || 'Shared Workspace'),
+      notebook: manifest.notebook || null,
+      schedule: manifest.schedule || null,
       items,
     };
   }

@@ -9,8 +9,12 @@
   const COLORS = ['yellow', 'green', 'blue', 'pink'];
   const MODAL_PREFS_KEY = 'threads_study_modal_v1';
   const MOBILE_BREAKPOINT = 768;
-  const SIDE_BY_SIDE_MIN_MODAL_W = 840;
+  const SIDE_BY_SIDE_MIN_MODAL_W = 540;
   const TABS_DEFAULT_W = 192;
+  const SPLIT_DEFAULT_PCT = 50;
+  const SPLIT_MIN_PCT = 0;
+  const SPLIT_MAX_PCT = 100;
+  const SPLIT_SNAP_EDGE_PCT = 7;
   const TABS_MIN_W = 110;
   const TABS_MAX_W = 360;
   const TABS_SNAP_COLLAPSE = 60;
@@ -98,6 +102,45 @@
     return `${idx + 1}. ${short || `Node ${idx + 1}`}`;
   }
 
+  function getWorkspaceIdFor(threadOrWsId) {
+    if (typeof threadOrWsId === 'string') {
+      const s = threadOrWsId.trim();
+      if (s.startsWith('ws_nb:')) return s.slice('ws_nb:'.length) || 'personal';
+      if (s) return s;
+    }
+    if (threadOrWsId && typeof threadOrWsId === 'object' && typeof threadOrWsId.workspaceId === 'string' && threadOrWsId.workspaceId.trim()) {
+      return threadOrWsId.workspaceId.trim();
+    }
+    if (hooks && hooks.getActiveWorkspaceId) return hooks.getActiveWorkspaceId() || 'personal';
+    return 'personal';
+  }
+
+  function getNotebookKey(threadOrWsId) {
+    if (typeof threadOrWsId === 'string' && threadOrWsId.startsWith('ws_nb:')) return threadOrWsId;
+    const wsId = getWorkspaceIdFor(threadOrWsId);
+    if (window.ThreadsDomain && window.ThreadsDomain.getWorkspaceNotebookKey) {
+      return window.ThreadsDomain.getWorkspaceNotebookKey(wsId);
+    }
+    return `ws_nb:${wsId || 'personal'}`;
+  }
+
+  function getActiveWorkspaceLabel(thread) {
+    if (hooks && hooks.getActiveWorkspace) {
+      const ws = hooks.getActiveWorkspace();
+      if (ws && ws.name) return ws.name;
+    }
+    return getWorkspaceIdFor(thread) === 'personal' ? 'Personal' : getWorkspaceIdFor(thread);
+  }
+
+  function getWorkspaceThreads(thread) {
+    const wsId = getWorkspaceIdFor(thread);
+    if (hooks && hooks.getWorkspaceThreads) {
+      const list = hooks.getWorkspaceThreads(wsId);
+      if (Array.isArray(list) && list.length > 0) return list;
+    }
+    return thread ? [thread] : [];
+  }
+
   function mutateEntry(threadId, messageId, updater, { rerender = true } = {}) {
     if (!hooks || !threadId || !messageId) return null;
     const map = getAnnotationsMap();
@@ -125,11 +168,14 @@
     if (rerender && hooks.renderMessages && thread && thread.id === threadId) {
       hooks.renderMessages(thread, { scrollToBottom: false });
     }
-    if (activeSheetCtx && activeSheetCtx.thread && activeSheetCtx.thread.id === threadId) {
-      const sheetModal = document.getElementById('study-sheet-modal');
-      if (sheetModal && !sheetModal.hidden) {
-        renderNotebookTabs();
-        if (activeSheetCtx.activeTabId === 'highlights') renderHighlightsTab();
+    if (activeSheetCtx && activeSheetCtx.thread) {
+      const wsThreads = getWorkspaceThreads(activeSheetCtx.thread);
+      if (wsThreads.some((t) => t && t.id === threadId)) {
+        const sheetModal = document.getElementById('study-sheet-modal');
+        if (sheetModal && !sheetModal.hidden) {
+          renderNotebookTabs();
+          if (activeSheetCtx.activeTabId === 'highlights') renderHighlightsTab();
+        }
       }
     }
     return hasContent(draft) ? draft : null;
@@ -155,10 +201,13 @@
     return { annotated, review, mastered, highlights };
   }
 
-  function getNotebookData(threadId) {
-    if (!threadId) return { sheet: '', tabs: [], colorLabels: {}, srs: {} };
+  function getNotebookData(threadOrKey) {
+    if (!threadOrKey) return { sheet: '', tabs: [], colorLabels: {}, srs: {} };
+    const key = typeof threadOrKey === 'string' && threadOrKey.startsWith('ws_nb:')
+      ? threadOrKey
+      : getNotebookKey(threadOrKey);
     const map = getAnnotationsMap();
-    const rec = map[threadId] && map[threadId].__sheet__;
+    const rec = map[key] && map[key].__sheet__;
     if (!rec || typeof rec !== 'object') return { sheet: '', tabs: [], colorLabels: {}, srs: {} };
     return {
       sheet: typeof rec.sheet === 'string' ? rec.sheet : '',
@@ -168,10 +217,13 @@
     };
   }
 
-  function saveNotebookData(threadId, { sheet, tabs, colorLabels, srs }) {
-    if (!hooks || !threadId) return;
+  function saveNotebookData(threadOrKey, { sheet, tabs, colorLabels, srs }) {
+    if (!hooks || !threadOrKey) return;
+    const key = typeof threadOrKey === 'string' && threadOrKey.startsWith('ws_nb:')
+      ? threadOrKey
+      : getNotebookKey(threadOrKey);
     const map = getAnnotationsMap();
-    const existing = getNotebookData(threadId);
+    const existing = getNotebookData(key);
     const cleanSheet = typeof sheet === 'string' ? sheet.slice(0, 60000) : '';
     const cleanTabs = Array.isArray(tabs) ? tabs.slice(0, 24) : [];
     const rawLabels = colorLabels === undefined ? existing.colorLabels : colorLabels;
@@ -185,32 +237,32 @@
       : {};
     const hasSrs = Object.keys(cleanSrs).length > 0;
     if (cleanSheet.trim().length > 0 || cleanTabs.length > 0 || hasLabels || hasSrs) {
-      if (!map[threadId] || typeof map[threadId] !== 'object') map[threadId] = {};
-      map[threadId].__sheet__ = {
+      if (!map[key] || typeof map[key] !== 'object') map[key] = {};
+      map[key].__sheet__ = {
         sheet: cleanSheet,
         ...(cleanTabs.length > 0 ? { tabs: cleanTabs } : {}),
         ...(hasLabels ? { colorLabels: cleanLabels } : {}),
         ...(hasSrs ? { srs: cleanSrs } : {}),
         updatedAt: Date.now(),
       };
-    } else if (map[threadId]) {
-      delete map[threadId].__sheet__;
-      if (Object.keys(map[threadId]).length === 0) delete map[threadId];
+    } else if (map[key]) {
+      delete map[key].__sheet__;
+      if (Object.keys(map[key]).length === 0) delete map[key];
     }
     if (hooks.persistState) hooks.persistState();
   }
 
-  function getColorLabels(threadId) {
-    const custom = getNotebookData(threadId).colorLabels;
+  function getColorLabels(threadOrKey) {
+    const custom = getNotebookData(threadOrKey).colorLabels;
     if (window.ThreadsDomain && window.ThreadsDomain.resolveStudyHighlightLabels) {
       return window.ThreadsDomain.resolveStudyHighlightLabels(custom);
     }
     return { yellow: 'Key Idea', green: 'Definition', blue: 'Example', pink: 'Exam', ...custom };
   }
 
-  function refreshToolbarLabels(threadId) {
+  function refreshToolbarLabels(threadOrKey) {
     if (!toolbarEl) return;
-    const labels = getColorLabels(threadId);
+    const labels = getColorLabels(threadOrKey);
     for (const color of COLORS) {
       const btn = toolbarEl.querySelector(`.study-hl-color-btn[data-color="${color}"]`);
       if (!btn) continue;
@@ -220,20 +272,22 @@
     }
   }
 
-  function saveAllColorLabels(threadId, nextMap) {
-    if (!threadId) return;
-    const cur = getNotebookData(threadId);
-    saveNotebookData(threadId, { sheet: cur.sheet, tabs: cur.tabs, colorLabels: nextMap });
-    refreshToolbarLabels(threadId);
-    if (activeSheetCtx && activeSheetCtx.thread && activeSheetCtx.thread.id === threadId && activeSheetCtx.activeTabId === 'highlights') {
+  function saveAllColorLabels(threadOrKey, nextMap) {
+    if (!threadOrKey) return;
+    const key = getNotebookKey(threadOrKey);
+    const cur = getNotebookData(key);
+    saveNotebookData(key, { sheet: cur.sheet, tabs: cur.tabs, colorLabels: nextMap });
+    refreshToolbarLabels(key);
+    if (activeSheetCtx && activeSheetCtx.thread && activeSheetCtx.activeTabId === 'highlights') {
       renderHighlightsTab();
     }
   }
 
-  function saveColorLabel(threadId, color, nextName) {
-    if (!threadId || !COLORS.includes(color)) return;
-    const cur = getNotebookData(threadId);
-    saveAllColorLabels(threadId, { ...cur.colorLabels, [color]: nextName });
+  function saveColorLabel(threadOrKey, color, nextName) {
+    if (!threadOrKey || !COLORS.includes(color)) return;
+    const key = getNotebookKey(threadOrKey);
+    const cur = getNotebookData(key);
+    saveAllColorLabels(key, { ...cur.colorLabels, [color]: nextName });
   }
 
   function collectEligibleTextNodes(root) {
@@ -457,23 +511,23 @@
     if (!thread || thread.id !== threadId) return;
 
     const sheetModal = document.getElementById('study-sheet-modal');
+    const nbKey = getNotebookKey(thread);
     const targetTabId =
-      sheetModal && !sheetModal.hidden && activeSheetCtx && activeSheetCtx.thread && activeSheetCtx.thread.id === threadId &&
-      activeSheetCtx.activeTabId !== 'highlights'
+      sheetModal && !sheetModal.hidden && activeSheetCtx && activeSheetCtx.activeTabId !== 'highlights'
         ? activeSheetCtx.activeTabId
         : 'cheatsheet';
 
-    const cur = getNotebookData(threadId);
+    const cur = getNotebookData(nbKey);
     if (targetTabId === 'cheatsheet') {
       const nextSheet = cur.sheet && cur.sheet.trim() ? `${cur.sheet.trimEnd()}\n\n${prefix}` : prefix;
-      saveNotebookData(threadId, { sheet: nextSheet, tabs: cur.tabs });
+      saveNotebookData(nbKey, { sheet: nextSheet, tabs: cur.tabs });
     } else {
       const nextTabs = cur.tabs.map((t) =>
         t.id === targetTabId
           ? { ...t, content: t.content && t.content.trim() ? `${t.content.trimEnd()}\n\n${prefix}` : prefix, updatedAt: Date.now() }
           : t
       );
-      saveNotebookData(threadId, { sheet: cur.sheet, tabs: nextTabs });
+      saveNotebookData(nbKey, { sheet: cur.sheet, tabs: nextTabs });
     }
     showFloatingNotebook(thread, { slideMsgId: messageId, tabId: targetTabId, focusEnd: true });
     if (hooks && hooks.showToast) hooks.showToast('Added quote to My Notebook');
@@ -560,6 +614,9 @@
     mutateEntry(threadId, messageId, (draft) => {
       draft.status = draft.status === status ? '' : status;
     });
+    if (window.ThreadsScheduleController && window.ThreadsScheduleController.refresh) {
+      window.ThreadsScheduleController.refresh();
+    }
   }
 
   function setActiveMessageId(messageId) {
@@ -598,7 +655,7 @@
     openStudySheetModal(active);
   }
 
-  function resetForThreadSwitch() {
+  function resetForWorkspaceSwitch() {
     closeModals();
     activeMessageId = null;
     editingHlId = null;
@@ -607,6 +664,24 @@
     sheetSearchOpen = false;
     sheetSearchQuery = '';
     hideToolbar();
+  }
+
+  function resetForThreadSwitch(nextThread) {
+    const sheetModal = document.getElementById('study-sheet-modal');
+    const sameWorkspace = Boolean(
+      sheetModal && !sheetModal.hidden &&
+      activeSheetCtx && activeSheetCtx.thread &&
+      nextThread && getWorkspaceIdFor(activeSheetCtx.thread) === getWorkspaceIdFor(nextThread)
+    );
+    if (sameWorkspace) {
+      flushSheetSave({ rerender: false });
+      activeSheetCtx.thread = nextThread;
+      activeMessageId = null;
+      hideToolbar();
+      if (activeSheetCtx.activeTabId === 'highlights') renderHighlightsTab();
+      return;
+    }
+    resetForWorkspaceSwitch();
   }
 
   function jumpToHighlight(hlId) {
@@ -703,17 +778,24 @@
     const container = document.getElementById('study-sheet-highlights');
     if (!container || !activeSheetCtx || !activeSheetCtx.thread) return;
     const thread = activeSheetCtx.thread;
-    const msgs = getDisplayMessages(thread);
+    const nbKey = getNotebookKey(thread);
+    const wsThreads = getWorkspaceThreads(thread);
     container.replaceChildren();
 
     const groups = [];
-    for (let idx = 0; idx < msgs.length; idx += 1) {
-      const msg = msgs[idx];
-      if (!msg || !msg.id) continue;
-      const entry = getEntry(thread.id, msg.id);
-      const hls = entry && Array.isArray(entry.highlights) ? entry.highlights : [];
-      if (hls.length > 0) {
-        groups.push({ msg, idx, hls });
+    const threadIdsWithHls = new Set();
+    for (const th of wsThreads) {
+      if (!th || !th.id) continue;
+      const msgs = getDisplayMessages(th);
+      for (let idx = 0; idx < msgs.length; idx += 1) {
+        const msg = msgs[idx];
+        if (!msg || !msg.id) continue;
+        const entry = getEntry(th.id, msg.id);
+        const hls = entry && Array.isArray(entry.highlights) ? entry.highlights : [];
+        if (hls.length > 0) {
+          groups.push({ thread: th, msg, idx, hls });
+          threadIdsWithHls.add(th.id);
+        }
       }
     }
 
@@ -775,7 +857,7 @@
       filterBar.appendChild(notedChip);
     }
 
-    const labels = getColorLabels(thread.id);
+    const labels = getColorLabels(nbKey);
     const defaultLabels = (window.ThreadsDomain && window.ThreadsDomain.DEFAULT_STUDY_HIGHLIGHT_LABELS) || {
       yellow: 'Key Idea',
       green: 'Definition',
@@ -821,7 +903,7 @@
         const finish = (commit) => {
           if (finished) return;
           finished = true;
-          if (commit) saveColorLabel(thread.id, color, inp.value);
+          if (commit) saveColorLabel(nbKey, color, inp.value);
           else renderHighlightsTab();
         };
         inp.addEventListener('click', (e) => e.stopPropagation());
@@ -862,7 +944,7 @@
         const nextMap = {};
         for (const c of COLORS) nextMap[c] = inputs[c].value;
         editingColorLabels = false;
-        saveAllColorLabels(thread.id, nextMap);
+        saveAllColorLabels(nbKey, nextMap);
       };
       for (const color of COLORS) {
         const row = document.createElement('div');
@@ -899,7 +981,7 @@
       resetBtn.textContent = 'Reset defaults';
       resetBtn.addEventListener('click', () => {
         editingColorLabels = false;
-        saveAllColorLabels(thread.id, {});
+        saveAllColorLabels(nbKey, {});
       });
       const cancelBtn = document.createElement('button');
       cancelBtn.type = 'button';
@@ -938,12 +1020,14 @@
 
     const list = document.createElement('div');
     list.className = 'study-hl-list';
-    const showSlideLabels = filteredGroups.length > 1;
+    const showSlideLabels = filteredGroups.length > 1 || threadIdsWithHls.size > 1;
+    const multiThread = threadIdsWithHls.size > 1;
     for (const grp of filteredGroups) {
       if (showSlideLabels) {
         const label = document.createElement('div');
         label.className = 'study-hl-slide-label';
-        label.textContent = getSlideLabel(grp.msg, grp.idx);
+        const slideLbl = getSlideLabel(grp.msg, grp.idx);
+        label.textContent = multiThread ? `${grp.thread.title || 'Thread'} · ${slideLbl}` : slideLbl;
         list.appendChild(label);
       }
       for (const hl of grp.hls) {
@@ -962,7 +1046,10 @@
         qBtn.title = 'Jump to highlight';
         qBtn.textContent = hl.quote;
         qBtn.addEventListener('click', () => {
-          if (hooks && hooks.onSelectSplitNode && window.innerWidth >= 1025) {
+          if (grp.thread.id !== thread.id && hooks && hooks.onSelectThreadNode) {
+            hooks.onSelectThreadNode(grp.thread.id, grp.msg.id);
+            requestAnimationFrame(() => jumpToHighlight(hl.id));
+          } else if (hooks && hooks.onSelectSplitNode && window.innerWidth >= 1025) {
             hooks.onSelectSplitNode(grp.msg.id);
             requestAnimationFrame(() => jumpToHighlight(hl.id));
           } else {
@@ -991,7 +1078,7 @@
         quoteBtn.setAttribute('aria-label', 'Copy quote to Cheatsheet');
         quoteBtn.textContent = '❝';
         quoteBtn.addEventListener('click', () =>
-          quoteTextIntoNote(thread.id, grp.msg.id, hl.note && hl.note.trim() ? `${hl.quote}\n${hl.note.trim()}` : hl.quote)
+          quoteTextIntoNote(grp.thread.id, grp.msg.id, hl.note && hl.note.trim() ? `${hl.quote}\n${hl.note.trim()}` : hl.quote)
         );
 
         const delBtn = document.createElement('button');
@@ -1002,7 +1089,7 @@
         delBtn.textContent = '✕';
         delBtn.addEventListener('click', () => {
           if (editingHlId === hl.id) editingHlId = null;
-          removeHighlight(thread.id, grp.msg.id, hl.id);
+          removeHighlight(grp.thread.id, grp.msg.id, hl.id);
         });
 
         cardActions.append(noteBtn, quoteBtn, delBtn);
@@ -1085,13 +1172,18 @@
     }
     container.appendChild(list);
 
-    const tMap = getAnnotationsMap()[thread.id] || {};
-    const fcCards = window.ThreadsDomain && window.ThreadsDomain.buildStudyFlashcards
-      ? window.ThreadsDomain.buildStudyFlashcards(msgs, tMap)
-      : [];
+    const fcCards = [];
+    if (window.ThreadsDomain && window.ThreadsDomain.buildStudyFlashcards) {
+      for (const th of wsThreads) {
+        const tMap = getAnnotationsMap()[th.id] || {};
+        for (const c of window.ThreadsDomain.buildStudyFlashcards(getDisplayMessages(th), tMap)) {
+          fcCards.push({ ...c, threadId: th.id });
+        }
+      }
+    }
     if (fcCards.length > 0) {
       const srsInfo = window.ThreadsDomain && window.ThreadsDomain.orderStudyFlashcardsBySrs
-        ? window.ThreadsDomain.orderStudyFlashcardsBySrs(fcCards, getNotebookData(thread.id).srs)
+        ? window.ThreadsDomain.orderStudyFlashcardsBySrs(fcCards, getNotebookData(nbKey).srs)
         : { dueCount: fcCards.length, ordered: fcCards, dueCards: fcCards };
       const examRow = document.createElement('div');
       examRow.className = 'study-exam-actions';
@@ -1128,7 +1220,7 @@
   }
 
   function loadModalPrefs() {
-    const empty = { left: null, top: null, width: null, height: null, tabsWidth: null, tabsCollapsed: false, lastTabs: {} };
+    const empty = { left: null, top: null, width: null, height: null, tabsWidth: null, tabsCollapsed: false, splitRatio: null, previewOn: false, lastTabs: {} };
     try {
       const raw = localStorage.getItem(MODAL_PREFS_KEY);
       if (!raw) return empty;
@@ -1143,6 +1235,8 @@
           ? Math.max(TABS_MIN_W, Math.min(TABS_MAX_W, Math.round(parsed.tabsWidth)))
           : null,
         tabsCollapsed: Boolean(parsed.tabsCollapsed),
+        splitRatio: Number.isFinite(parsed.splitRatio) ? clampSplitPct(parsed.splitRatio) : null,
+        previewOn: Boolean(parsed.previewOn),
         lastTabs: parsed.lastTabs && typeof parsed.lastTabs === 'object' ? { ...parsed.lastTabs } : {},
       };
     } catch {
@@ -1164,6 +1258,40 @@
       workspace.style.removeProperty('--study-tabs-width');
     }
     workspace.classList.toggle('tabs-collapsed', Boolean(prefs.tabsCollapsed));
+  }
+
+  function clampSplitPct(pct) {
+    const n = Number(pct);
+    if (!Number.isFinite(n)) return SPLIT_DEFAULT_PCT;
+    return Math.max(SPLIT_MIN_PCT, Math.min(SPLIT_MAX_PCT, Math.round(n * 10) / 10));
+  }
+
+  function snapSplitPct(pct) {
+    const clamped = clampSplitPct(pct);
+    if (clamped < SPLIT_SNAP_EDGE_PCT) return 0;
+    if (clamped > 100 - SPLIT_SNAP_EDGE_PCT) return 100;
+    return clamped;
+  }
+
+  function applySplitRatioToDom(panesEl, pct) {
+    if (!panesEl) return;
+    const safePct = clampSplitPct(pct);
+    panesEl.style.setProperty('--study-split-ratio', `${safePct}%`);
+    panesEl.classList.toggle('is-editor-collapsed', safePct <= 0);
+    panesEl.classList.toggle('is-preview-collapsed', safePct >= 100);
+    if (safePct < 100 && isWideForSideBySide()) {
+      const preview = document.getElementById('study-sheet-preview');
+      if (preview && !preview.hidden && preview.childElementCount === 0 && activeSheetMd.trim()) {
+        renderPreviewContent(preview);
+      }
+    }
+  }
+
+  function applySavedSplitRatio(panesEl) {
+    if (!panesEl) return;
+    const prefs = loadModalPrefs();
+    const pct = Number.isFinite(prefs.splitRatio) ? clampSplitPct(prefs.splitRatio) : SPLIT_DEFAULT_PCT;
+    applySplitRatioToDom(panesEl, pct);
   }
 
   function saveModalPrefs(patch) {
@@ -1261,12 +1389,15 @@
   }
 
   function scheduleLivePreview() {
-    if (!activeSheetPreview || !isWideForSideBySide()) return;
     if (!activeSheetCtx || activeSheetCtx.activeTabId === 'highlights') return;
+    const sideBySide = isWideForSideBySide();
+    if (!sideBySide) return;
+    const panesEl = document.querySelector('#study-sheet-modal .study-sheet-panes');
+    if (panesEl && panesEl.classList.contains('is-preview-collapsed')) return;
     if (livePreviewTimer) clearTimeout(livePreviewTimer);
     livePreviewTimer = setTimeout(() => {
       livePreviewTimer = null;
-      if (!activeSheetPreview || !activeSheetCtx || activeSheetCtx.activeTabId === 'highlights') return;
+      if (!activeSheetCtx || activeSheetCtx.activeTabId === 'highlights' || !isWideForSideBySide()) return;
       renderPreviewContent(document.getElementById('study-sheet-preview'));
     }, 120);
   }
@@ -1274,24 +1405,41 @@
   function syncSideBySideLayout() {
     if (!activeSheetCtx || activeSheetCtx.activeTabId === 'highlights') return;
     const mainEl = document.querySelector('#study-sheet-modal .study-sheet-main');
+    const panesEl = document.querySelector('#study-sheet-modal .study-sheet-panes');
     const modeBtn = document.getElementById('study-sheet-mode-btn');
     const editor = document.getElementById('study-sheet-editor');
     const preview = document.getElementById('study-sheet-preview');
-    const sideBySide = activeSheetPreview && isWideForSideBySide();
+    const splitResizer = document.getElementById('study-sheet-split-resizer');
+    const sideBySide = isWideForSideBySide();
     if (mainEl) mainEl.classList.toggle('is-side-by-side', sideBySide);
     if (modeBtn) {
-      modeBtn.textContent = !activeSheetPreview ? 'Preview' : sideBySide ? 'Write only' : 'Write';
-      modeBtn.setAttribute('aria-pressed', activeSheetPreview ? 'true' : 'false');
+      // Desktop uses the full-range 0%–100% divider instead of a "Write only" toggle button
+      modeBtn.hidden = sideBySide;
+      if (!sideBySide) {
+        modeBtn.textContent = !activeSheetPreview ? 'Preview' : 'Write';
+        modeBtn.setAttribute('aria-pressed', activeSheetPreview ? 'true' : 'false');
+      }
     }
-    if (editor) {
-      editor.hidden = activeSheetPreview && !sideBySide;
-    }
-    if (preview) {
-      preview.hidden = !activeSheetPreview;
-      if (activeSheetPreview) renderPreviewContent(preview);
-    }
-    if (activeSheetPreview && !sideBySide && sheetEditorCtrl) {
-      sheetEditorCtrl.closeSlash();
+    if (sideBySide) {
+      if (editor) editor.hidden = false;
+      if (splitResizer) splitResizer.hidden = false;
+      if (preview) preview.hidden = false;
+      applySavedSplitRatio(panesEl);
+      const isPreviewCollapsed = Boolean(panesEl && panesEl.classList.contains('is-preview-collapsed'));
+      if (preview && !isPreviewCollapsed) renderPreviewContent(preview);
+    } else {
+      if (panesEl) {
+        panesEl.classList.remove('is-editor-collapsed', 'is-preview-collapsed');
+      }
+      if (editor) editor.hidden = activeSheetPreview;
+      if (splitResizer) splitResizer.hidden = true;
+      if (preview) {
+        preview.hidden = !activeSheetPreview;
+        if (activeSheetPreview) renderPreviewContent(preview);
+      }
+      if (activeSheetPreview && sheetEditorCtrl) {
+        sheetEditorCtrl.closeSlash();
+      }
     }
     if (sheetEditorCtrl) sheetEditorCtrl.refreshInlineBar();
   }
@@ -1302,7 +1450,7 @@
       return { id: 'highlights', label: 'Highlights', md: '', placeholder: '' };
     }
     if (ctx.activeTabId !== 'cheatsheet') {
-      const data = getNotebookData(ctx.thread.id);
+      const data = getNotebookData(getNotebookKey(ctx.thread));
       const tab = data.tabs.find((t) => t.id === ctx.activeTabId);
       if (tab) {
         return {
@@ -1316,25 +1464,25 @@
     return {
       id: 'cheatsheet',
       label: 'Cheatsheet',
-      md: getNotebookData(ctx.thread.id).sheet,
+      md: getNotebookData(getNotebookKey(ctx.thread)).sheet,
       placeholder: 'Write your Cheatsheet (Markdown & $math$)...',
     };
   }
 
   function saveActiveSheet(md, { rerender = false } = {}) {
     if (!activeSheetCtx || !activeSheetCtx.thread) return;
-    const thId = activeSheetCtx.thread.id;
+    const nbKey = getNotebookKey(activeSheetCtx.thread);
     const tabId = activeSheetCtx.activeTabId;
     if (tabId === 'highlights') return;
-    const data = getNotebookData(thId);
+    const data = getNotebookData(nbKey);
     if (tabId === 'cheatsheet') {
-      saveNotebookData(thId, { sheet: md, tabs: data.tabs });
+      saveNotebookData(nbKey, { sheet: md, tabs: data.tabs });
       return;
     }
     const nextTabs = data.tabs.map((t) =>
       t.id === tabId ? { ...t, content: typeof md === 'string' ? md.slice(0, 60000) : '', updatedAt: Date.now() } : t
     );
-    saveNotebookData(thId, { sheet: data.sheet, tabs: nextTabs });
+    saveNotebookData(nbKey, { sheet: data.sheet, tabs: nextTabs });
   }
 
   function flushSheetSave({ rerender = true } = {}) {
@@ -1373,33 +1521,38 @@
     activeSheetCtx.activeTabId = tabId;
     const meta = getActiveTabMeta(activeSheetCtx);
     activeSheetCtx.activeTabId = meta.id;
-    saveLastTab(activeSheetCtx.thread.id, meta.id);
+    saveLastTab(getNotebookKey(activeSheetCtx.thread), meta.id);
     activeSheetMd = meta.md;
-    activeSheetTitle = `${activeSheetCtx.thread.title || 'Course'} — ${meta.label}`;
-    activeSheetPreview = false;
+    activeSheetTitle = `${getActiveWorkspaceLabel(activeSheetCtx.thread)} — ${meta.label}`;
     syncCheatsheetBar(meta.id === 'cheatsheet');
     const editor = document.getElementById('study-sheet-editor');
     if (editor) editor.placeholder = meta.placeholder;
     renderNotebookTabs();
     renderSheetView();
-    if (focus && editor && meta.id !== 'highlights') {
-      requestAnimationFrame(() => {
-        if (Number.isFinite(jumpLine) && window.ThreadsMdEditor) {
-          window.ThreadsMdEditor.jumpToHeading({ lineIndex: jumpLine, index: 0, text: '' }, { textarea: editor });
-          return;
-        }
-        editor.focus();
-        if (focusEnd) editor.setSelectionRange(editor.value.length, editor.value.length);
-      });
+    if (focus && editor && !editor.hidden && meta.id !== 'highlights') {
+      const panesEl = document.querySelector('#study-sheet-modal .study-sheet-panes');
+      if (!panesEl || !panesEl.classList.contains('is-editor-collapsed')) {
+        requestAnimationFrame(() => {
+          if (Number.isFinite(jumpLine) && window.ThreadsMdEditor) {
+            window.ThreadsMdEditor.jumpToHeading({ lineIndex: jumpLine, index: 0, text: '' }, { textarea: editor });
+            return;
+          }
+          editor.focus();
+          if (focusEnd) editor.setSelectionRange(editor.value.length, editor.value.length);
+        });
+      }
     }
   }
 
   function jumpToSheetHeading(hd) {
     if (!hd || !window.ThreadsMdEditor) return;
-    const sideBySide = activeSheetPreview && isWideForSideBySide();
+    const sideBySide = isWideForSideBySide();
+    const panesEl = document.querySelector('#study-sheet-modal .study-sheet-panes');
+    const edCollapsed = Boolean(sideBySide && panesEl && panesEl.classList.contains('is-editor-collapsed'));
+    const pvCollapsed = Boolean(sideBySide && panesEl && panesEl.classList.contains('is-preview-collapsed'));
     window.ThreadsMdEditor.jumpToHeading(hd, {
-      textarea: (!activeSheetPreview || sideBySide) ? document.getElementById('study-sheet-editor') : null,
-      previewEl: activeSheetPreview ? document.getElementById('study-sheet-preview') : null,
+      textarea: ((sideBySide && !edCollapsed) || (!sideBySide && !activeSheetPreview)) ? document.getElementById('study-sheet-editor') : null,
+      previewEl: ((sideBySide && !pvCollapsed) || (!sideBySide && activeSheetPreview)) ? document.getElementById('study-sheet-preview') : null,
     });
   }
 
@@ -1474,7 +1627,8 @@
     const bar = document.getElementById('study-sheet-tabs');
     if (!bar || !activeSheetCtx || !activeSheetCtx.thread) return;
     const th = activeSheetCtx.thread;
-    const data = getNotebookData(th.id);
+    const nbKey = getNotebookKey(th);
+    const data = getNotebookData(nbKey);
     bar.replaceChildren();
 
     // Google Docs-style header row: "Document tabs" + search + "+"
@@ -1516,9 +1670,9 @@
     addBtn.addEventListener('click', () => {
       if (!activeSheetCtx || !activeSheetCtx.thread) return;
       flushSheetSave({ rerender: false });
-      const cur = getNotebookData(th.id);
+      const cur = getNotebookData(nbKey);
       if (cur.tabs.length >= 24) {
-        if (hooks && hooks.showToast) hooks.showToast('Maximum 24 custom tabs per course');
+        if (hooks && hooks.showToast) hooks.showToast('Maximum 24 custom tabs per workspace');
         return;
       }
       const used = new Set(cur.tabs.map((t) => t.title));
@@ -1526,7 +1680,7 @@
       while (used.has(`Note ${n}`)) n += 1;
       const rawId = hooks && hooks.createId ? hooks.createId().slice(0, 12) : `t-${Date.now()}`;
       const newTab = { id: `tab-${rawId}`, title: `Note ${n}`, content: '', updatedAt: Date.now() };
-      saveNotebookData(th.id, { sheet: cur.sheet, tabs: [...cur.tabs, newTab] });
+      saveNotebookData(nbKey, { sheet: cur.sheet, tabs: [...cur.tabs, newTab] });
       switchNotebookTab(newTab.id);
     });
     headActions.append(searchBtn, addBtn);
@@ -1553,7 +1707,15 @@
         const q = sheetSearchQuery.trim();
         if (!q || !window.ThreadsDomain || !window.ThreadsDomain.searchStudyNotebook) return;
         flushSheetSave({ rerender: false });
-        const hits = window.ThreadsDomain.searchStudyNotebook(getDisplayMessages(th), getAnnotationsMap()[th.id] || {}, q);
+        const annMap = getAnnotationsMap();
+        const combinedMap = { ...(annMap[nbKey] || {}) };
+        const wsMsgs = [];
+        for (const wth of getWorkspaceThreads(th)) {
+          if (!wth || !wth.id) continue;
+          if (annMap[wth.id]) Object.assign(combinedMap, annMap[wth.id]);
+          for (const m of getDisplayMessages(wth)) wsMsgs.push(m);
+        }
+        const hits = window.ThreadsDomain.searchStudyNotebook(wsMsgs, combinedMap, q);
         if (hits.length === 0) {
           const empty = document.createElement('div');
           empty.className = 'study-sb-hint';
@@ -1651,9 +1813,9 @@
           done = true;
           if (commit) {
             const nextName = input.value.trim().slice(0, 40) || label;
-            const cur = getNotebookData(th.id);
+            const cur = getNotebookData(nbKey);
             const updated = cur.tabs.map((t) => (t.id === id ? { ...t, title: nextName, updatedAt: Date.now() } : t));
-            saveNotebookData(th.id, { sheet: cur.sheet, tabs: updated });
+            saveNotebookData(nbKey, { sheet: cur.sheet, tabs: updated });
           }
           renderNotebookTabs();
         };
@@ -1730,7 +1892,7 @@
             if (activeSheetCtx && activeSheetCtx.activeTabId === id) {
               flushSheetSave({ rerender: false });
             }
-            const cur = getNotebookData(th.id);
+            const cur = getNotebookData(nbKey);
             const targetTab = cur.tabs.find((t) => t.id === id);
             const words = targetTab && window.ThreadsDomain && window.ThreadsDomain.computeDocStats
               ? window.ThreadsDomain.computeDocStats(targetTab.content || '').words
@@ -1740,7 +1902,7 @@
               : `Delete tab "${label}"? This cannot be undone.`;
             if (!window.confirm(confirmMsg)) return;
             const remaining = cur.tabs.filter((t) => t.id !== id);
-            saveNotebookData(th.id, { sheet: cur.sheet, tabs: remaining });
+            saveNotebookData(nbKey, { sheet: cur.sheet, tabs: remaining });
             if (activeSheetCtx && activeSheetCtx.activeTabId === id) {
               switchNotebookTab('cheatsheet');
             } else {
@@ -1829,6 +1991,8 @@
         sheetEditorCtrl.closeSlash();
         sheetEditorCtrl.refreshInlineBar();
       }
+      const splitResizer = document.getElementById('study-sheet-split-resizer');
+      if (splitResizer) splitResizer.hidden = true;
       if (editor) editor.hidden = true;
       if (preview) preview.hidden = true;
       if (hlPanel) {
@@ -2000,6 +2164,59 @@
         },
       });
     }
+    const splitResizer = document.getElementById('study-sheet-split-resizer');
+    const sheetPanes = sheetDialog ? sheetDialog.querySelector('.study-sheet-panes') : null;
+    if (splitResizer && sheetPanes && window.ThreadsUI && window.ThreadsUI.attachPaneResizer) {
+      const isRtl = () => document.documentElement.dir === 'rtl';
+      let liveSplitPct = SPLIT_DEFAULT_PCT;
+      const syncSplitFromPrefs = () => {
+        const p = loadModalPrefs();
+        liveSplitPct = Number.isFinite(p.splitRatio) ? clampSplitPct(p.splitRatio) : SPLIT_DEFAULT_PCT;
+      };
+      const applyLiveSplit = () => {
+        applySplitRatioToDom(sheetPanes, liveSplitPct);
+      };
+      splitResizer.addEventListener('pointerdown', syncSplitFromPrefs);
+      window.ThreadsUI.attachPaneResizer(splitResizer, {
+        onMove(ev) {
+          if (isMobileViewport()) return;
+          const rect = sheetPanes.getBoundingClientRect();
+          if (!rect.width) return;
+          const rawX = isRtl() ? rect.right - ev.clientX : ev.clientX - rect.left;
+          const prev = liveSplitPct;
+          liveSplitPct = snapSplitPct((rawX / rect.width) * 100);
+          applyLiveSplit();
+          if (prev >= 100 && liveSplitPct < 100) {
+            renderPreviewContent(document.getElementById('study-sheet-preview'));
+          }
+          if (sheetEditorCtrl) sheetEditorCtrl.refreshInlineBar();
+        },
+        onEnd() {
+          if (isMobileViewport()) return;
+          saveModalPrefs({ splitRatio: liveSplitPct });
+        },
+        onDblClick() {
+          if (isMobileViewport()) return;
+          liveSplitPct = SPLIT_DEFAULT_PCT;
+          applyLiveSplit();
+          renderPreviewContent(document.getElementById('study-sheet-preview'));
+          saveModalPrefs({ splitRatio: liveSplitPct });
+          if (sheetEditorCtrl) sheetEditorCtrl.refreshInlineBar();
+        },
+        onKeyStep(delta) {
+          if (isMobileViewport()) return;
+          syncSplitFromPrefs();
+          const prev = liveSplitPct;
+          liveSplitPct = clampSplitPct(liveSplitPct + (delta > 0 ? 5 : -5));
+          applyLiveSplit();
+          if (prev >= 100 && liveSplitPct < 100) {
+            renderPreviewContent(document.getElementById('study-sheet-preview'));
+          }
+          saveModalPrefs({ splitRatio: liveSplitPct });
+          if (sheetEditorCtrl) sheetEditorCtrl.refreshInlineBar();
+        },
+      });
+    }
     window.addEventListener('resize', () => {
       if (!sheetModal || sheetModal.hidden || !sheetDialog) return;
       applySavedModalGeometry(sheetDialog);
@@ -2145,7 +2362,14 @@
           inlineBarBefore: sheetWorkspace,
           inlineBarClass: 'inline-media-bar is-study-sheet-bar',
           inlineBarImagesOnly: true,
-          canShowInlineBar: () => Boolean(activeSheetCtx && activeSheetCtx.activeTabId !== 'highlights' && (!activeSheetPreview || isWideForSideBySide())),
+          canShowInlineBar: () => {
+            if (!activeSheetCtx || activeSheetCtx.activeTabId === 'highlights') return false;
+            if (isWideForSideBySide()) {
+              const panesEl = document.querySelector('#study-sheet-modal .study-sheet-panes');
+              return !(panesEl && panesEl.classList.contains('is-editor-collapsed'));
+            }
+            return !activeSheetPreview;
+          },
           resolveInlineMedia: async (mediaId) => {
             if (!window.ThreadsStorage || !window.ThreadsStorage.getMediaBlob) return null;
             const blob = await window.ThreadsStorage.getMediaBlob(mediaId).catch(() => null);
@@ -2153,7 +2377,7 @@
             return { id: mediaId, name: 'Image', mime: blob.type || 'image/png', kind: 'image', inline: true };
           },
           onMarkupSaved: async () => {
-            if (activeSheetPreview) renderPreviewContent(document.getElementById('study-sheet-preview'));
+            if (isWideForSideBySide() || activeSheetPreview) renderPreviewContent(document.getElementById('study-sheet-preview'));
           },
           onMediaInserted: ({ text }) => {
             activeSheetMd = text;
@@ -2169,6 +2393,7 @@
       sheetMode.addEventListener('click', () => {
         flushSheetSave({ rerender: true });
         activeSheetPreview = !activeSheetPreview;
+        saveModalPrefs({ previewOn: activeSheetPreview });
         renderSheetView();
       });
     }
@@ -2177,20 +2402,31 @@
         if (!activeSheetCtx || activeSheetCtx.activeTabId !== 'cheatsheet' || !activeSheetCtx.thread) return;
         if (!window.ThreadsDomain || !window.ThreadsDomain.buildStudySheetMarkdown) return;
         const th = activeSheetCtx.thread;
-        const st = getThreadStudyStats(th.id);
-        if (st.annotated === 0) {
+        const nbKey = getNotebookKey(th);
+        const wsThreads = getWorkspaceThreads(th);
+        const annMap = getAnnotationsMap();
+        const wsSheet = annMap[nbKey] && annMap[nbKey].__sheet__ ? annMap[nbKey].__sheet__ : null;
+        const sections = [];
+        for (const wth of wsThreads) {
+          if (!wth || !wth.id) continue;
+          const st = getThreadStudyStats(wth.id);
+          if (st.annotated === 0) continue;
+          const msgs = getDisplayMessages(wth);
+          const tMap = annMap[wth.id] || {};
+          const combined = wsSheet ? { ...tMap, __sheet__: wsSheet } : tMap;
+          sections.push(window.ThreadsDomain.buildStudySheetMarkdown(wth.title || 'Thread', msgs, combined));
+        }
+        if (sections.length === 0) {
           if (hooks && hooks.showToast) hooks.showToast('Highlight text or add slide notes first to import them');
           return;
         }
-        const msgs = getDisplayMessages(th);
-        const tMap = getAnnotationsMap()[th.id] || {};
-        const compiled = window.ThreadsDomain.buildStudySheetMarkdown(th.title || 'Course', msgs, tMap);
+        const compiled = sections.join('\n\n---\n\n');
         activeSheetMd = activeSheetMd.trim()
           ? `${activeSheetMd.trimEnd()}\n\n---\n\n${compiled}`
           : compiled;
         if (sheetEditor) sheetEditor.value = activeSheetMd;
-        const cur = getNotebookData(th.id);
-        saveNotebookData(th.id, { sheet: activeSheetMd, tabs: cur.tabs });
+        const cur = getNotebookData(nbKey);
+        saveNotebookData(nbKey, { sheet: activeSheetMd, tabs: cur.tabs });
         refreshActiveTabOutline(activeSheetMd);
         renderSheetView();
         if (hooks && hooks.showToast) hooks.showToast('✓ Imported highlights & notes');
@@ -2317,9 +2553,10 @@
 
     const recordSrs = (rating) => {
       if (!window.ThreadsDomain || !window.ThreadsDomain.computeNextSrsState) return;
-      const cur = getNotebookData(fcState.thread.id);
+      const nbKey = getNotebookKey(fcState.thread);
+      const cur = getNotebookData(nbKey);
       const nextEntry = window.ThreadsDomain.computeNextSrsState(cur.srs[card.id], rating);
-      saveNotebookData(fcState.thread.id, { sheet: cur.sheet, tabs: cur.tabs, srs: { ...cur.srs, [card.id]: nextEntry } });
+      saveNotebookData(nbKey, { sheet: cur.sheet, tabs: cur.tabs, srs: { ...cur.srs, [card.id]: nextEntry } });
     };
 
     const revBtn = document.createElement('button');
@@ -2329,7 +2566,7 @@
     revBtn.addEventListener('click', () => {
       fcState.reviewCount += 1;
       recordSrs('again');
-      mutateEntry(fcState.thread.id, card.messageId, (d) => { d.status = 'review'; }, { rerender: true });
+      mutateEntry(card.threadId || fcState.thread.id, card.messageId, (d) => { d.status = 'review'; }, { rerender: true });
       fcState.idx += 1;
       fcState.flipped = false;
       renderFlashcardView();
@@ -2342,7 +2579,7 @@
     okBtn.addEventListener('click', () => {
       fcState.masteredCount += 1;
       recordSrs('good');
-      mutateEntry(fcState.thread.id, card.messageId, (d) => { d.status = 'mastered'; }, { rerender: true });
+      mutateEntry(card.threadId || fcState.thread.id, card.messageId, (d) => { d.status = 'mastered'; }, { rerender: true });
       fcState.idx += 1;
       fcState.flipped = false;
       renderFlashcardView();
@@ -2356,15 +2593,19 @@
     ensureModalsBound();
     const modal = document.getElementById('study-flashcards-modal');
     if (!modal || !thread || !window.ThreadsDomain || !window.ThreadsDomain.buildStudyFlashcards) return;
-    const msgs = getDisplayMessages(thread);
-    const tMap = getAnnotationsMap()[thread.id] || {};
-    const rawCards = window.ThreadsDomain.buildStudyFlashcards(msgs, tMap);
+    const rawCards = [];
+    for (const th of getWorkspaceThreads(thread)) {
+      const tMap = getAnnotationsMap()[th.id] || {};
+      for (const c of window.ThreadsDomain.buildStudyFlashcards(getDisplayMessages(th), tMap)) {
+        rawCards.push({ ...c, threadId: th.id });
+      }
+    }
     if (rawCards.length === 0) {
       if (hooks && hooks.showToast) hooks.showToast('Highlight text or add a note first to generate flashcards');
       return;
     }
     const srsInfo = window.ThreadsDomain.orderStudyFlashcardsBySrs
-      ? window.ThreadsDomain.orderStudyFlashcardsBySrs(rawCards, getNotebookData(thread.id).srs)
+      ? window.ThreadsDomain.orderStudyFlashcardsBySrs(rawCards, getNotebookData(getNotebookKey(thread)).srs)
       : { ordered: rawCards, dueCards: rawCards, dueCount: rawCards.length };
     const useDue = srsInfo.dueCount > 0;
     fcState = {
@@ -2396,21 +2637,24 @@
     };
     const meta = getActiveTabMeta(activeSheetCtx);
     activeSheetCtx.activeTabId = meta.id;
-    saveLastTab(thread.id, meta.id);
-    activeSheetTitle = `${thread.title || 'Course'} — ${meta.label}`;
+    const wsLabel = getActiveWorkspaceLabel(thread);
+    saveLastTab(getNotebookKey(thread), meta.id);
+    activeSheetTitle = `${wsLabel} — ${meta.label}`;
     activeSheetMd = meta.md;
-    activeSheetPreview = false;
-    if (titleEl) titleEl.textContent = 'My Notebook';
+    activeSheetPreview = Boolean(loadModalPrefs().previewOn);
+    if (titleEl) titleEl.textContent = `My Notebook — ${wsLabel}`;
     syncCheatsheetBar(meta.id === 'cheatsheet');
     const editor = document.getElementById('study-sheet-editor');
     if (editor) editor.placeholder = meta.placeholder;
     renderNotebookTabs();
-    renderSheetView();
     modal.hidden = false;
     const dialog = modal.querySelector('.study-sheet-modal');
     applySavedModalGeometry(dialog);
     applySavedTabsWidth(dialog ? dialog.querySelector('.study-sheet-workspace') : null);
-    if (editor && meta.id !== 'highlights') {
+    applySavedSplitRatio(dialog ? dialog.querySelector('.study-sheet-panes') : null);
+    renderSheetView();
+    const panesEl = dialog ? dialog.querySelector('.study-sheet-panes') : null;
+    if (editor && !editor.hidden && meta.id !== 'highlights' && !(panesEl && panesEl.classList.contains('is-editor-collapsed'))) {
       requestAnimationFrame(() => {
         editor.focus();
         if (focusEnd) {
@@ -2423,7 +2667,7 @@
   function openStudySheetModal(thread) {
     if (!thread) return;
     const prefs = loadModalPrefs();
-    const remembered = prefs.lastTabs && prefs.lastTabs[thread.id];
+    const remembered = prefs.lastTabs && prefs.lastTabs[getNotebookKey(thread)];
     showFloatingNotebook(thread, { tabId: remembered || 'cheatsheet' });
   }
 
@@ -2622,6 +2866,7 @@
     openSidebarForMessage,
     openNoteForMessage,
     resetForThreadSwitch,
+    resetForWorkspaceSwitch,
     toggleStatus,
     addHighlight,
     removeHighlight,

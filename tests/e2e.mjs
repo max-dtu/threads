@@ -358,79 +358,89 @@ async function launchBrowser(binPath) {
 
   const createContext = async (url) => {
     const { browserContextId } = await send('Target.createBrowserContext');
-    const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId });
-    const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
-    const errors = [];
 
-    await send('Page.enable', {}, sessionId);
-    await send('Runtime.enable', {}, sessionId);
+    const attachPage = async (targetUrl) => {
+      const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId });
+      const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
+      const errors = [];
 
-    on(sessionId, 'Page.javascriptDialogOpening', () => {
-      send('Page.handleJavaScriptDialog', { accept: true }, sessionId).catch(() => {});
-    });
-    on(sessionId, 'Runtime.exceptionThrown', (params) => {
-      const desc = params?.exceptionDetails?.exception?.description || params?.exceptionDetails?.text || 'JS error';
-      errors.push(String(desc));
-    });
+      await send('Page.enable', {}, sessionId);
+      await send('Runtime.enable', {}, sessionId);
 
-    await send('Page.navigate', { url }, sessionId);
+      on(sessionId, 'Page.javascriptDialogOpening', () => {
+        send('Page.handleJavaScriptDialog', { accept: true }, sessionId).catch(() => {});
+      });
+      on(sessionId, 'Runtime.exceptionThrown', (params) => {
+        const desc = params?.exceptionDetails?.exception?.description || params?.exceptionDetails?.text || 'JS error';
+        errors.push(String(desc));
+      });
 
-    const evalJs = async (expression) => {
-      const res = await send(
-        'Runtime.evaluate',
-        { expression, returnByValue: true, awaitPromise: true },
-        sessionId
-      );
-      if (res.exceptionDetails) {
-        const msg = res.exceptionDetails.exception?.description || res.exceptionDetails.text || 'Eval error';
-        throw new Error(msg);
-      }
-      return res.result ? res.result.value : undefined;
+      await send('Page.navigate', { url: targetUrl }, sessionId);
+
+      const evalJs = async (expression) => {
+        const res = await send(
+          'Runtime.evaluate',
+          { expression, returnByValue: true, awaitPromise: true },
+          sessionId
+        );
+        if (res.exceptionDetails) {
+          const msg = res.exceptionDetails.exception?.description || res.exceptionDetails.text || 'Eval error';
+          throw new Error(msg);
+        }
+        return res.result ? res.result.value : undefined;
+      };
+
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+      const waitFor = async (expr, timeoutMs = 10000, label = expr) => {
+        const deadline = Date.now() + timeoutMs;
+        while (Date.now() < deadline) {
+          const val = await evalJs(expr);
+          if (val) return val;
+          await sleep(120);
+        }
+        throw new Error(`Timed out waiting for: ${label}`);
+      };
+
+      const click = async (selector) => {
+        await waitFor(`Boolean(document.querySelector(${JSON.stringify(selector)}))`, 10000, `element ${selector}`);
+        await evalJs(`document.querySelector(${JSON.stringify(selector)}).click()`);
+      };
+
+      const fill = async (selector, value) => {
+        await waitFor(`Boolean(document.querySelector(${JSON.stringify(selector)}))`, 10000, `input ${selector}`);
+        await evalJs(`(() => {
+          const el = document.querySelector(${JSON.stringify(selector)});
+          el.value = ${JSON.stringify(String(value))};
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        })()`);
+      };
+
+      const setViewport = async (width, height) => {
+        await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, sessionId);
+      };
+
+      return {
+        evalJs,
+        waitFor,
+        click,
+        fill,
+        sleep,
+        setViewport,
+        errors,
+        closeTab: () => send('Target.closeTarget', { targetId }).catch(() => {}),
+        close: async () => {
+          await send('Target.closeTarget', { targetId }).catch(() => {});
+          await send('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
+        },
+      };
     };
 
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-    const waitFor = async (expr, timeoutMs = 10000, label = expr) => {
-      const deadline = Date.now() + timeoutMs;
-      while (Date.now() < deadline) {
-        const val = await evalJs(expr);
-        if (val) return val;
-        await sleep(120);
-      }
-      throw new Error(`Timed out waiting for: ${label}`);
-    };
-
-    const click = async (selector) => {
-      await waitFor(`Boolean(document.querySelector(${JSON.stringify(selector)}))`, 10000, `element ${selector}`);
-      await evalJs(`document.querySelector(${JSON.stringify(selector)}).click()`);
-    };
-
-    const fill = async (selector, value) => {
-      await waitFor(`Boolean(document.querySelector(${JSON.stringify(selector)}))`, 10000, `input ${selector}`);
-      await evalJs(`(() => {
-        const el = document.querySelector(${JSON.stringify(selector)});
-        el.value = ${JSON.stringify(String(value))};
-        el.dispatchEvent(new Event('input', { bubbles: true }));
-        el.dispatchEvent(new Event('change', { bubbles: true }));
-      })()`);
-    };
-
-    const setViewport = async (width, height) => {
-      await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, sessionId);
-    };
-
+    const primary = await attachPage(url);
     return {
-      evalJs,
-      waitFor,
-      click,
-      fill,
-      sleep,
-      setViewport,
-      errors,
-      close: async () => {
-        await send('Target.closeTarget', { targetId }).catch(() => {});
-        await send('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
-      },
+      ...primary,
+      openTab: (tabUrl) => attachPage(tabUrl || url),
     };
   };
 
@@ -973,10 +983,17 @@ try {
   await alice.waitFor(`Boolean(document.querySelector('.md-embed-card.is-app iframe.md-embed-frame'))`, 5000, 'mini-app iframe mounted');
   const appFrameMeta = await alice.evalJs(`(() => {
     const f = document.querySelector('.md-embed-card.is-app iframe.md-embed-frame');
-    return { sandbox: f.getAttribute('sandbox'), hasSrcdoc: (f.getAttribute('srcdoc') || '').includes('Counter Widget') };
+    return {
+      sandbox: f.getAttribute('sandbox'),
+      src: f.getAttribute('src') || '',
+      ref: f.getAttribute('referrerpolicy') || '',
+      title: f.getAttribute('title') || '',
+    };
   })()`);
   if (appFrameMeta.sandbox !== 'allow-scripts') fail(`Expected sandbox="allow-scripts", got "${appFrameMeta.sandbox}"`);
-  if (!appFrameMeta.hasSrcdoc) fail('Mini-app iframe missing expected srcdoc');
+  if (!appFrameMeta.src.includes('sandbox-frame.html') || appFrameMeta.ref !== 'no-referrer' || !appFrameMeta.title.includes('Counter Widget')) {
+    fail(`Mini-app iframe missing expected isolated sandbox-frame attrs: ${JSON.stringify(appFrameMeta)}`);
+  }
   // Stop Mini-App -> iframe unmounts
   await alice.click('.md-embed-card.is-app .md-embed-btn.is-primary');
   await alice.waitFor(`!document.querySelector('.md-embed-card.is-app iframe.md-embed-frame')`, 5000, 'mini-app iframe unmounted');
@@ -1807,7 +1824,7 @@ try {
 
   // 2) Open unified My Notebook modal -> Highlights tab & verify no sidebar or inline study boxes
   await alice.click('#study-notebook-btn');
-  await alice.waitFor(`!document.getElementById('study-sheet-modal').hidden && document.getElementById('study-sheet-title').textContent.trim() === 'My Notebook'`, 5000, 'My Notebook modal opened from header icon');
+  await alice.waitFor(`!document.getElementById('study-sheet-modal').hidden && document.getElementById('study-sheet-title').textContent.trim().startsWith('My Notebook')`, 5000, 'My Notebook modal opened from header icon');
   await alice.click('#study-sheet-tabs .study-sheet-tab[data-tab-id="highlights"]');
   await alice.waitFor(
     `!document.getElementById('study-sheet-highlights').hidden && Boolean(document.querySelector('#study-sheet-highlights .study-hl-card.is-yellow'))`,
@@ -2029,7 +2046,7 @@ try {
 
   await alice.click('#study-sheet-tabs .study-sheet-tab[data-tab-id="cheatsheet"]');
   await alice.waitFor(
-    `!document.getElementById('study-sheet-modal').hidden && document.getElementById('study-sheet-title').textContent.trim() === 'My Notebook' && Boolean(document.querySelector('#study-sheet-tabs .study-sheet-tab[data-tab-id="cheatsheet"].is-active')) && !document.getElementById('study-sheet-cheatsheet-bar').hidden && !document.getElementById('study-sheet-import-btn').hidden && Boolean(document.querySelector('#study-sheet-modal .study-sheet-main #study-sheet-import-btn')) && !document.querySelector('#study-sheet-drag-bar #study-sheet-import-btn') && document.getElementById('study-sheet-editor').value === ''`,
+    `!document.getElementById('study-sheet-modal').hidden && document.getElementById('study-sheet-title').textContent.trim().startsWith('My Notebook') && Boolean(document.querySelector('#study-sheet-tabs .study-sheet-tab[data-tab-id="cheatsheet"].is-active')) && !document.getElementById('study-sheet-cheatsheet-bar').hidden && !document.getElementById('study-sheet-import-btn').hidden && Boolean(document.querySelector('#study-sheet-modal .study-sheet-main #study-sheet-import-btn')) && !document.querySelector('#study-sheet-drag-bar #study-sheet-import-btn') && document.getElementById('study-sheet-editor').value === ''`,
     5000,
     'My Notebook switched to built-in Cheatsheet tab blank with import button inside Cheatsheet row'
   );
@@ -2052,6 +2069,8 @@ try {
     dialog.style.height = '560px';
     const tabsW = Math.round(parseFloat(getComputedStyle(tabsBar).width));
     const afterEdW = Math.round(parseFloat(getComputedStyle(ed).width));
+    const prevEl = document.getElementById('study-sheet-preview');
+    const afterPrevW = prevEl && !prevEl.hidden ? Math.round(parseFloat(getComputedStyle(prevEl).width)) : 0;
     const afterEdH = Math.round(parseFloat(getComputedStyle(ed).height));
     const afterBarW = Math.round(parseFloat(getComputedStyle(dragBar).width));
     const wsH = Math.round(parseFloat(getComputedStyle(workspace).height));
@@ -2074,10 +2093,10 @@ try {
     const stayedOpen = !modal.hidden;
     return {
       ok: copyGone && isVertical && noBlur && passThrough && dialogResize === 'both'
-        && afterEdW + tabsW >= 868 && afterEdH > beforeEdH + 30 && afterBarW >= 870 && wsH >= afterEdH
+        && afterEdW + afterPrevW + tabsW >= 868 && afterEdH > beforeEdH + 30 && afterBarW >= 870 && wsH >= afterEdH
         && narrowBarH > wideBarH && noOverflow && movedOk && stayedOpen,
       copyGone, isVertical, noBlur, passThrough, dialogResize,
-      tabsW, beforeEdH, afterEdW, afterEdH, afterBarW, wsH, wideBarH, narrowBarH, noOverflow, movedOk, stayedOpen,
+      tabsW, beforeEdH, afterEdW, afterPrevW, afterEdH, afterBarW, wsH, wideBarH, narrowBarH, noOverflow, movedOk, stayedOpen,
     };
   })()`);
   if (!sheetResizeCheck.ok) {
@@ -2095,11 +2114,11 @@ try {
     5000,
     'study sheet imported highlights with custom color names and updated per-tab outline'
   );
-  await alice.click('#study-sheet-mode-btn');
+  // Desktop opens directly in side-by-side Raw | Preview mode with no "Write only" toggle button
   await alice.waitFor(
-    `!document.getElementById('study-sheet-preview').hidden && document.getElementById('study-sheet-preview').innerText.includes('My Midterm Cheat Sheet') && document.getElementById('study-sheet-preview').innerText.includes('lecture slides') && Boolean(document.querySelector('#study-sheet-preview button.md-cloze[aria-expanded="false"]'))`,
+    `document.getElementById('study-sheet-mode-btn').hidden && !document.getElementById('study-sheet-split-resizer').hidden && !document.getElementById('study-sheet-preview').hidden && document.getElementById('study-sheet-preview').innerText.includes('My Midterm Cheat Sheet') && document.getElementById('study-sheet-preview').innerText.includes('lecture slides') && Boolean(document.querySelector('#study-sheet-preview button.md-cloze[aria-expanded="false"]'))`,
     5000,
-    'study sheet preview rendered custom text, imported highlights, and blurred cloze blank'
+    'study sheet side-by-side preview rendered custom text, imported highlights, and blurred cloze blank without Write-only toggle'
   );
   await alice.click('#study-sheet-preview button.md-cloze');
   await alice.waitFor(
@@ -2137,10 +2156,16 @@ try {
   await alice.waitFor(`document.getElementById('study-sheet-modal').hidden`, 3000, 'study sheet modal closed');
   await alice.click('#study-notebook-btn');
   await alice.waitFor(
-    `!document.getElementById('study-sheet-modal').hidden && document.getElementById('study-sheet-editor').value.includes('My Midterm Cheat Sheet')`,
+    `!document.getElementById('study-sheet-modal').hidden && document.getElementById('study-sheet-editor').value.includes('My Midterm Cheat Sheet') && !document.getElementById('study-sheet-preview').hidden`,
     5000,
-    'custom study sheet persisted on reopen'
+    'custom study sheet & preview mode persisted on reopen'
   );
+  // Switch back to Write mode if narrow Preview hid the editor before slash-command tests
+  await alice.evalJs(`(() => {
+    const ed = document.getElementById('study-sheet-editor');
+    if (ed && ed.hidden) document.getElementById('study-sheet-mode-btn').click();
+  })()`);
+  await alice.waitFor(`!document.getElementById('study-sheet-editor').hidden`, 3000, 'returned to Write mode for slash command tests');
   // 6b) Slash command (/table), image paste + hydrated preview, live side-by-side Preview when wide & geometry/last-tab persistence
   await alice.evalJs(`(() => {
     const ed = document.getElementById('study-sheet-editor');
@@ -2217,23 +2242,24 @@ try {
     5000,
     'pasted image saved offline and inserted as media: markdown tag'
   );
-  // Resize wide (>= 840px) and toggle live side-by-side Preview
+  // Resize wide and verify live side-by-side Preview with hydrated pasted image (no Write-only toggle needed)
   await alice.evalJs(`(() => {
     const dialog = document.querySelector('#study-sheet-modal .study-sheet-modal');
     dialog.style.width = '900px';
     dialog.style.height = '560px';
+    window.dispatchEvent(new Event('resize'));
   })()`);
-  await alice.click('#study-sheet-mode-btn');
   await alice.waitFor(
     `(() => {
       const main = document.querySelector('#study-sheet-modal .study-sheet-main');
       const ed = document.getElementById('study-sheet-editor');
       const prev = document.getElementById('study-sheet-preview');
+      const modeBtn = document.getElementById('study-sheet-mode-btn');
       const img = prev.querySelector('img.md-img[data-media-id]');
-      return main.classList.contains('is-side-by-side') && !ed.hidden && !prev.hidden && Boolean(img && img.getAttribute('src'));
+      return main.classList.contains('is-side-by-side') && modeBtn.hidden && !ed.hidden && !prev.hidden && Boolean(img && img.getAttribute('src'));
     })()`,
     5000,
-    'wide My Notebook entered live side-by-side Preview with hydrated pasted image'
+    'wide My Notebook stays in live side-by-side Preview with hydrated pasted image and no Write-only toggle'
   );
   // Append text cleanly inside browser context to verify live update
   await alice.evalJs(`(() => {
@@ -2245,6 +2271,45 @@ try {
     `document.getElementById('study-sheet-preview').innerText.includes('LIVE_PREVIEW_SYNC_OK')`,
     5000,
     'side-by-side preview live-updated while typing'
+  );
+  // Drag Raw/Preview divider all the way to both ends (0% Preview-only, 100% Write-only), dblclick reset, then ~35% persist across tabs
+  const splitPersistCheck = await alice.evalJs(`(() => {
+    const panes = document.querySelector('#study-sheet-modal .study-sheet-panes');
+    const divider = document.getElementById('study-sheet-split-resizer');
+    if (!panes || !divider || divider.hidden) return { ok: false, reason: 'divider missing or hidden' };
+    const rect = panes.getBoundingClientRect();
+    const dragTo = (x) => {
+      divider.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: rect.left + rect.width * 0.5, pointerId: 2, button: 0 }));
+      divider.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: x, pointerId: 2, button: 0 }));
+      divider.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: x, pointerId: 2, button: 0 }));
+    };
+    dragTo(rect.left + 2);
+    const collapsedLeft = panes.classList.contains('is-editor-collapsed') && panes.style.getPropertyValue('--study-split-ratio') === '0%';
+    dragTo(rect.right - 2);
+    const collapsedRight = panes.classList.contains('is-preview-collapsed') && panes.style.getPropertyValue('--study-split-ratio') === '100%';
+    divider.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    const resetMid = !panes.classList.contains('is-editor-collapsed') && !panes.classList.contains('is-preview-collapsed') && panes.style.getPropertyValue('--study-split-ratio') === '50%';
+    dragTo(rect.left + rect.width * 0.35);
+    const ratio = panes.style.getPropertyValue('--study-split-ratio');
+    return {
+      ok: Boolean(collapsedLeft && collapsedRight && resetMid && ratio && parseFloat(ratio) >= 30 && parseFloat(ratio) <= 40),
+      collapsedLeft, collapsedRight, resetMid, ratio,
+    };
+  })()`);
+  if (!splitPersistCheck.ok) fail(`Split divider resize failed: ${JSON.stringify(splitPersistCheck)}`);
+  await alice.click('#study-sheet-tabs [data-tab-id="highlights"]');
+  await alice.waitFor(`!document.getElementById('study-sheet-highlights').hidden && document.getElementById('study-sheet-split-resizer').hidden`, 3000, 'Highlights tab hid split divider');
+  await alice.click('#study-sheet-tabs [data-tab-id="cheatsheet"]');
+  await alice.waitFor(
+    `(() => {
+      const main = document.querySelector('#study-sheet-modal .study-sheet-main');
+      const panes = document.querySelector('#study-sheet-modal .study-sheet-panes');
+      const divider = document.getElementById('study-sheet-split-resizer');
+      const ratio = parseFloat(panes.style.getPropertyValue('--study-split-ratio') || '0');
+      return main.classList.contains('is-side-by-side') && !divider.hidden && ratio >= 30 && ratio <= 40;
+    })()`,
+    3000,
+    'Switching tabs remembered side-by-side Preview mode and custom split ratio'
   );
   // Ensure redundant minimize button & pill were removed
   const noMinimizeCheck = await alice.evalJs(`!document.getElementById('study-sheet-minimize-btn') && !document.getElementById('study-sheet-minimized-pill')`);
@@ -2471,7 +2536,7 @@ try {
         ct && ct.ok && ut && ut.ok && ut.thread.title === 'Agent Edited' && ut.thread.avatar && ut.thread.avatar.value === '🤖' && ut.thread.pinned === true &&
         added && added.ok && edited && edited.ok && edited.revisionId &&
         snap && snap.messages.length === 2 && snap.messages[1].text.includes('Revised') &&
-        nbTab && nbTab.ok && nbLabels && nbLabels.ok && nb && nb.tabs.length === 1 && nb.colorLabels.yellow === 'Theorem' && nb.colorLabels.pink === 'Midterm' &&
+        nbTab && nbTab.ok && nbLabels && nbLabels.ok && nb && nb.tabs.some((t) => t.title === 'Formulas') && nb.colorLabels.yellow === 'Theorem' && nb.colorLabels.pink === 'Midterm' &&
         wsRes && wsRes.ok && wsRes.stats.threadCount === 4 &&
         wsExp && wsExp.format === 'threads-workspace-v1' && wsExp.threads.length === 4 &&
         undoRes && undoRes.ok && undoRes.removedCount === 4 && countAfterUndo === countBeforeUndo - 4
@@ -2497,13 +2562,15 @@ try {
   await alice.click('#ai-course-close-btn');
   await alice.waitFor(`document.getElementById('ai-course-modal').hidden`, 3000, 'AI Prompts modal closed');
 
-  await alice.click('#data-menu-btn');
-  await alice.waitFor(`!document.getElementById('data-menu').hidden`, 3000, 'More menu opened for Manage Workspace');
-  await alice.click('#manage-workspace-btn');
+  const hasManageWsInMore = await alice.evalJs(`Boolean(document.getElementById('manage-workspace-btn'))`);
+  if (hasManageWsInMore) fail('Expected Manage Workspace button to be removed from More menu');
+  await alice.click('#workspace-switcher-btn');
+  await alice.waitFor(`!document.getElementById('workspace-switcher-menu').hidden`, 3000, 'Workspace menu opened for Manage Workspace');
+  await alice.click('#ws-menu-manage-btn');
   await alice.waitFor(
-    `!document.getElementById('manage-workspace-modal').hidden && !document.getElementById('manage-ws-panel-import').hidden`,
+    `!document.getElementById('manage-workspace-modal').hidden && !document.getElementById('manage-ws-panel-import').hidden && document.getElementById('manage-ws-modal-title')?.textContent?.includes('AI ML 101')`,
     3000,
-    'Manage Workspace modal opened on Import tab'
+    'Manage Workspace modal opened directly on Import tab for auto-created AI ML 101 workspace'
   );
   await alice.fill('#ai-course-json-input', JSON.stringify({ title: 'Physics 101', lectures: [{ title: 'L1', markdown: 'F=ma', lab: { title: 'Lab 1', markdown: 'Measure g' } }] }));
   await alice.waitFor(`document.getElementById('ai-course-status').textContent.includes('1 lectures') && document.getElementById('ai-course-status').textContent.includes('1 labs')`, 3000, 'Import modal live JSON validator showed legacy course counts');
@@ -2549,9 +2616,9 @@ try {
   if (!shareWsPrep || !shareWsPrep.ok || shareWsPrep.threadIds.length !== 3) {
     fail(`Failed to prepare workspace for Share Link / QR test: ${JSON.stringify(shareWsPrep)}`);
   }
-  await alice.click('#data-menu-btn');
-  await alice.waitFor(`!document.getElementById('data-menu').hidden`, 3000, 'More menu opened for Manage Workspace Share tab');
-  await alice.click('#manage-workspace-btn');
+  await alice.click('#workspace-switcher-btn');
+  await alice.waitFor(`!document.getElementById('workspace-switcher-menu').hidden`, 3000, 'Workspace menu opened for Manage Workspace Share tab');
+  await alice.click('#ws-menu-manage-btn');
   await alice.waitFor(`!document.getElementById('manage-workspace-modal').hidden`, 3000, 'Manage Workspace modal opened');
   await alice.click('[data-ws-tab="share"]');
   await alice.waitFor(
@@ -2573,6 +2640,92 @@ try {
   );
   await alice.evalJs(`window.ThreadsQrCard.close();`);
 
+  // Multi-Workspace Switcher (Personal default only -> auto-created ML 101 Live -> create DTU School -> switch back to Personal)
+  const wsAutoLabel = await alice.evalJs(`document.getElementById('workspace-switcher-label')?.textContent?.trim()`);
+  if (wsAutoLabel !== 'ML 101 Live') fail(`Expected importWorkspace to auto-create & switch to "ML 101 Live", got "${wsAutoLabel}"`);
+  await alice.click('#workspace-switcher-btn');
+  await alice.waitFor(`!document.getElementById('workspace-switcher-menu').hidden`, 3000, 'workspace switcher menu open');
+  const wsMenuCheck = await alice.evalJs(`(() => {
+    const txt = document.getElementById('workspace-switcher-menu')?.textContent || '';
+    return { hasPersonal: txt.includes('Personal'), hasAuto: txt.includes('ML 101 Live'), hasLegacyWorkSchool: txt.includes('Work / School') };
+  })()`);
+  if (!wsMenuCheck.hasPersonal || !wsMenuCheck.hasAuto || wsMenuCheck.hasLegacyWorkSchool) {
+    fail(`Unexpected default workspaces in menu: ${JSON.stringify(wsMenuCheck)}`);
+  }
+  await alice.evalJs(`(() => {
+    const btn = Array.from(document.querySelectorAll('#workspace-switcher-menu button')).find((b) => b.textContent.includes('Personal'));
+    if (btn) btn.click();
+  })()`);
+  await alice.waitFor(`document.getElementById('workspace-switcher-label')?.textContent?.trim() === 'Personal'`, 4000, 'Switched to Personal');
+  const personalCountBefore = await alice.evalJs(`document.querySelectorAll('#thread-list .thread-item').length`);
+  await alice.click('#workspace-switcher-btn');
+  await alice.waitFor(`!document.getElementById('workspace-switcher-menu').hidden`, 3000, 'workspace switcher menu open for +');
+  await alice.click('#ws-menu-add-btn');
+  await alice.waitFor(
+    `Boolean(document.getElementById('create-workspace-dialog')?.open)`,
+    3000,
+    'Compact New Workspace dialog opened from + icon'
+  );
+  await alice.click('[data-ws-preset="school"]');
+  await alice.fill('#ws-create-name', 'DTU School');
+  await alice.click('#ws-create-btn');
+  await alice.waitFor(
+    `!document.getElementById('create-workspace-dialog')?.open && document.getElementById('workspace-switcher-label')?.textContent?.trim() === 'DTU School' && document.querySelectorAll('#thread-list .thread-item').length === 0`,
+    4000,
+    'Created and switched to isolated DTU School workspace'
+  );
+  await alice.click('#new-thread-btn');
+  await alice.waitFor(`document.querySelectorAll('#thread-list .thread-item').length === 1`, 4000, 'Created Thread 1 inside DTU School');
+  await alice.click('#study-notebook-btn');
+  await alice.waitFor(
+    `!document.getElementById('study-sheet-modal').hidden && document.getElementById('study-sheet-title')?.textContent?.includes('DTU School')`,
+    4000,
+    'My Notebook opened for DTU School workspace'
+  );
+  await alice.click('#study-sheet-tabs [data-tab-id="cheatsheet"]');
+  await alice.fill('#study-sheet-editor', 'DTU Formula: F = ma');
+  await alice.click('#study-sheet-close-btn');
+  await alice.waitFor(`document.getElementById('study-sheet-modal').hidden`, 3000, 'Closed DTU School notebook');
+
+  // Create Thread 2 in DTU School and verify it SHARES the same workspace notebook
+  await alice.click('#new-thread-btn');
+  await alice.waitFor(`document.querySelectorAll('#thread-list .thread-item').length === 2`, 4000, 'Created Thread 2 inside DTU School');
+  await alice.click('#study-notebook-btn');
+  await alice.waitFor(
+    `!document.getElementById('study-sheet-modal').hidden && document.getElementById('study-sheet-editor').value.includes('DTU Formula: F = ma')`,
+    4000,
+    'Thread 2 inside DTU School shares the exact same workspace Study Notebook'
+  );
+  await alice.click('#study-sheet-close-btn');
+  await alice.waitFor(`document.getElementById('study-sheet-modal').hidden`, 3000, 'Closed shared notebook');
+
+  await alice.click('#workspace-switcher-btn');
+  await alice.waitFor(`!document.getElementById('workspace-switcher-menu').hidden`, 3000, 'workspace switcher menu reopened');
+  await alice.evalJs(`(() => {
+    const btn = Array.from(document.querySelectorAll('#workspace-switcher-menu button')).find((b) => b.textContent.includes('Personal'));
+    if (btn) btn.click();
+  })()`);
+  await alice.waitFor(
+    `document.getElementById('workspace-switcher-label')?.textContent?.trim() === 'Personal' && document.querySelectorAll('#thread-list .thread-item').length === ${personalCountBefore}`,
+    4000,
+    'Switched back to Personal with threads intact and DTU School isolated'
+  );
+  const personalNbIsolated = await alice.evalJs(`(() => {
+    const list = window.ThreadsAgent.listThreads();
+    const t = list.find((x) => x.title === 'ML101 Week 1') || list[list.length - 1];
+    const nb = t ? window.ThreadsAgent.getNotebook(t.id) : null;
+    return !nb || !String(nb.cheatsheet || '').includes('DTU Formula: F = ma');
+  })()`);
+  if (!personalNbIsolated) fail('Personal workspace notebook leaked DTU School content!');
+  await alice.click('#study-notebook-btn');
+  await alice.waitFor(
+    `!document.getElementById('study-sheet-modal').hidden && document.getElementById('study-sheet-title')?.textContent?.includes('Personal') && !document.getElementById('study-sheet-editor').value.includes('DTU Formula: F = ma')`,
+    4000,
+    'Personal UI My Notebook is completely isolated from DTU School'
+  );
+  await alice.click('#study-sheet-close-btn');
+  await alice.waitFor(`document.getElementById('study-sheet-modal').hidden`, 3000, 'Closed Personal notebook');
+
   const wsHash = `#workspace=${shareRes.url.split('#workspace=')[1]}`;
   await bob.evalJs(`window.location.hash = ${JSON.stringify(wsHash)}`);
   await bob.waitFor(
@@ -2589,15 +2742,17 @@ try {
     const wk1 = list.find((t) => t.title === 'ML101 Week 1');
     const qa = list.find((t) => t.title === 'ML101 Q&A');
     const nb = wk1 ? window.ThreadsAgent.getNotebook(wk1.id) : null;
+    const wsLabel = document.getElementById('workspace-switcher-label')?.textContent?.trim() || '';
     return {
       ok: Boolean(
+        wsLabel === 'ML 101 Live' &&
         ann && ann.readOnly === true && ann.isBroadcast === true &&
         wk1 && wk1.readOnly === true && wk1.isBroadcast === true &&
         qa && qa.readOnly === false && qa.collabMode === 'append' &&
-        nb && nb.cheatsheet.includes('MSE') && nb.tabs.length === 1 && nb.tabs[0].title === 'Recap' &&
+        nb && nb.cheatsheet.includes('MSE') && nb.tabs.some((t) => t.title === 'Recap') &&
         nb.colorLabels.yellow === 'Theorem' && nb.colorLabels.pink === 'Final Exam'
       ),
-      ann, wk1, qa, nb,
+      wsLabel, ann, wk1, qa, nb,
     };
   })()`);
   if (!bobWsVerify.ok) fail(`Bob #workspace= join verification failed: ${JSON.stringify(bobWsVerify)}`);
@@ -2637,6 +2792,435 @@ try {
   if (!agentMediaCheck.ok) fail(`AI /insert media parity check failed: ${JSON.stringify(agentMediaCheck)}`);
 
   ok('18. Course Pack, Study Sidebar, Outline Rail, Dual-Native Agent API & Share Workspace Link/QR OK');
+
+  // 19. Option C Normalized IndexedDB v2 + Multi-Tab BroadcastChannel Sync
+  const idbCheck = await alice.evalJs(`(async () => {
+    const stats = await window.ThreadsStorage.getStorageStats();
+    const db = await new Promise((resolve, reject) => {
+      const req = indexedDB.open('threads_local_db');
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    const stores = Array.from(db.objectStoreNames).sort();
+    const tx = db.transaction(['threads', 'meta'], 'readonly');
+    const threadIndexes = Array.from(tx.objectStore('threads').indexNames).sort();
+    const legacyState = await new Promise((resolve) => {
+      const r = tx.objectStore('meta').get('state');
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => resolve('err');
+    });
+    const cfg = await new Promise((resolve) => {
+      const r = tx.objectStore('meta').get('config');
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => resolve(null);
+    });
+    db.close();
+    return { stats, stores, threadIndexes, legacyState, cfgSchema: cfg && cfg.schemaVersion };
+  })()`);
+  const expectedStores = ['drafts', 'media', 'meta', 'notebooks', 'threads', 'workspaces'];
+  if (
+    !idbCheck ||
+    idbCheck.stats.dbVersion !== 2 ||
+    idbCheck.stats.schemaVersion !== 3 ||
+    JSON.stringify(idbCheck.stores) !== JSON.stringify(expectedStores) ||
+    JSON.stringify(idbCheck.threadIndexes) !== JSON.stringify(['by_updated', 'by_workspace']) ||
+    idbCheck.legacyState !== undefined ||
+    idbCheck.cfgSchema !== 3 ||
+    idbCheck.stats.workspaces < 2 ||
+    idbCheck.stats.threads < 1
+  ) {
+    fail(`Option C IndexedDB schema check failed: ${JSON.stringify(idbCheck)}`);
+  }
+
+  // Open a second tab in Alice's context, create a thread in DTU School, verify Tab 1 receives it via BroadcastChannel
+  const aliceTab2 = await alice.openTab(appUrl);
+  try {
+    await aliceTab2.waitFor(`Boolean(window.ThreadsAgent && document.getElementById('workspace-switcher-btn'))`, 8000, 'Alice Tab 2 booted');
+    await aliceTab2.click('#workspace-switcher-btn');
+    await aliceTab2.waitFor(`!document.getElementById('workspace-switcher-menu').hidden`, 3000, 'Tab 2 switcher menu');
+    await aliceTab2.evalJs(`(() => {
+      const btn = Array.from(document.querySelectorAll('#workspace-switcher-menu button')).find((b) => b.textContent.includes('DTU School'));
+      if (btn) btn.click();
+    })()`);
+    await aliceTab2.waitFor(`document.getElementById('workspace-switcher-label')?.textContent?.trim() === 'DTU School'`, 4000, 'Tab 2 switched to DTU School');
+    const createdInTab2 = await aliceTab2.evalJs(`window.ThreadsAgent.createThread({ title: 'Cross-Tab Work Note', type: 'local', messages: ['# Synced across tabs'] })`);
+    if (!createdInTab2 || !createdInTab2.ok) fail(`Tab 2 createThread failed: ${JSON.stringify(createdInTab2)}`);
+    await alice.waitFor(
+      `window.ThreadsAgent.listThreads().some((t) => t.title === 'Cross-Tab Work Note')`,
+      5000,
+      'Tab 1 received Tab 2 thread via BroadcastChannel'
+    );
+    const tab1StillPersonal = await alice.evalJs(`document.getElementById('workspace-switcher-label')?.textContent?.trim()`);
+    if (tab1StillPersonal !== 'Personal') {
+      fail(`Tab 1 active workspace changed unexpectedly to "${tab1StillPersonal}"`);
+    }
+    if (aliceTab2.errors.length > 0) {
+      fail(`Alice Tab 2 uncaught errors: ${aliceTab2.errors.join(' | ')}`);
+    }
+  } finally {
+    await aliceTab2.closeTab();
+  }
+  ok('19. Option C Normalized IndexedDB v2 + Multi-Tab BroadcastChannel Sync OK');
+
+  // 20. Strict CSP + Sandboxed Code Cell & Mini-App + Orphaned Media GC & Storage Quota
+  const cspCheck = await alice.evalJs(`(() => {
+    const meta = document.querySelector('meta[http-equiv="Content-Security-Policy"]');
+    const content = meta ? meta.getAttribute('content') || '' : '';
+    const scriptDir = (content.match(/script-src[^;]+/i) || [''])[0];
+    return {
+      hasCsp: Boolean(content),
+      scriptDir,
+      noUnsafeInline: Boolean(scriptDir) && !scriptDir.includes("'unsafe-inline'"),
+      noUnsafeEval: Boolean(scriptDir) && !scriptDir.includes("'unsafe-eval'"),
+    };
+  })()`);
+  if (!cspCheck || !cspCheck.hasCsp || !cspCheck.noUnsafeInline || !cspCheck.noUnsafeEval) {
+    fail(`Strict CSP meta check failed: ${JSON.stringify(cspCheck)}`);
+  }
+
+  // Create a node containing both a runnable JS code cell and an /app mini-app, then run both
+  const sandboxCreate = await alice.evalJs(`window.ThreadsAgent.createThread({
+    title: 'CSP Sandbox Test',
+    type: 'local',
+    messages: [
+      '# Sandbox Check\\n\\n\`\`\`js\\nconsole.log(6 * 7);\\n\`\`\`\\n\\n\`\`\`app\\n<!-- title: Tiny Counter -->\\n<!-- height: 200 -->\\n<div id="mini">ok</div><script>document.getElementById("mini").textContent = "ran";<\\/script>\\n\`\`\`',
+    ],
+  })`);
+  if (!sandboxCreate || !sandboxCreate.ok) fail(`Failed creating CSP sandbox thread: ${JSON.stringify(sandboxCreate)}`);
+  await alice.evalJs(`(() => {
+    const items = Array.from(document.querySelectorAll('#thread-list .thread-item'));
+    const target = items.find((el) => el.textContent.includes('CSP Sandbox Test'));
+    if (target) target.click();
+  })()`);
+  await alice.waitFor(
+    `Boolean(document.querySelector('#doc-preview-body .md-code-run-btn')) || Boolean(document.querySelector('#messages-list .md-code-run-btn'))`,
+    5000,
+    'Sandbox code cell rendered'
+  );
+  await alice.evalJs(`(() => {
+    const btn = document.querySelector('#doc-preview-body .md-code-run-btn') || document.querySelector('#messages-list .md-code-run-btn');
+    if (btn) btn.click();
+  })()`);
+  await alice.waitFor(
+    `(() => {
+      const outs = Array.from(document.querySelectorAll('.md-code-out-line'));
+      return outs.some((el) => el.textContent.trim() === '42');
+    })()`,
+    6000,
+    'Sandboxed JS code cell executed via sandbox-frame.html and printed 42'
+  );
+  await alice.evalJs(`(() => {
+    const btn = document.querySelector('#doc-preview-body .md-embed-run-btn') || document.querySelector('#messages-list .md-embed-run-btn');
+    if (btn) btn.click();
+  })()`);
+  await alice.waitFor(
+    `(() => {
+      const f = document.querySelector('#doc-preview-body iframe.md-embed-frame') || document.querySelector('#messages-list iframe.md-embed-frame');
+      return Boolean(f && f.getAttribute('sandbox') === 'allow-scripts' && (f.getAttribute('src') || '').includes('sandbox-frame.html'));
+    })()`,
+    5000,
+    'Sandboxed /app mini-app mounted in isolated sandbox-frame.html iframe'
+  );
+
+  // Orphaned media GC via real Data & Backup UI button (#storage-gc-btn)
+  await alice.evalJs(`(async () => {
+    const refBlob = new Blob(['ref-data'], { type: 'text/plain' });
+    const orphBlob = new Blob(['orphan-garbage-data'], { type: 'text/plain' });
+    await window.ThreadsStorage.saveMedia({ id: 'e2e_ref_media', name: 'ref.txt', mime: 'text/plain', size: 8, kind: 'file' }, refBlob);
+    await window.ThreadsStorage.saveMedia({ id: 'e2e_orphan_media', name: 'orphan.txt', mime: 'text/plain', size: 19, kind: 'file' }, orphBlob);
+    await window.ThreadsAgent.createThread({
+      title: 'Ref Media Holder',
+      type: 'local',
+      messages: ['[ref.txt](media:e2e_ref_media)'],
+    });
+  })()`);
+  await alice.click('#data-menu-btn');
+  await alice.waitFor(`!document.getElementById('data-menu').hidden`, 3000, 'More menu opened for GC test');
+  await alice.click('#manage-data-btn');
+  await alice.waitFor(`document.getElementById('manage-data-dialog').open && Boolean(document.getElementById('storage-gc-btn'))`, 4000, 'Data & Backup dialog opened with storage health box');
+  await alice.click('#storage-gc-btn');
+  await alice.waitFor(
+    `(async () => {
+      const orph = await window.ThreadsStorage.getMediaBlob('e2e_orphan_media');
+      const ref = await window.ThreadsStorage.getMediaBlob('e2e_ref_media');
+      return !orph && Boolean(ref);
+    })()`,
+    5000,
+    'Orphaned media deleted while referenced media remained intact'
+  );
+  await alice.click('#manage-data-close-btn');
+  ok('20. Strict CSP + Sandboxed Code Cell & Mini-App + Orphaned Media GC OK');
+
+  // 21. Legacy v1 meta['state'] -> Option C v2 IndexedDB Migration
+  const migCtx = await browser.createContext(new URL('/icon.svg', appUrl).href);
+  try {
+    await migCtx.evalJs(`(async () => {
+      await new Promise((resolve) => {
+        const del = indexedDB.deleteDatabase('threads_local_db');
+        del.onsuccess = () => resolve();
+        del.onerror = () => resolve();
+        del.onblocked = () => resolve();
+      });
+      await new Promise((resolve, reject) => {
+        const req = indexedDB.open('threads_local_db', 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          db.createObjectStore('meta');
+          db.createObjectStore('media', { keyPath: 'id' });
+        };
+        req.onsuccess = () => {
+          const db = req.result;
+          const tx = db.transaction('meta', 'readwrite');
+          tx.objectStore('meta').put({
+            version: 1,
+            activeThreadId: 'legacy-th-1',
+            threads: [{
+              id: 'legacy-th-1',
+              title: 'Legacy V1 Note',
+              color: '#10b981',
+              createdAt: 1700000000000,
+              updatedAt: 1700000000000,
+              messages: [{ id: 'legacy-m1', text: 'Survived v1 to v2 upgrade', createdAt: 1700000000000, attachments: [] }],
+            }],
+            studyAnnotations: {
+              'legacy-th-1': {
+                __sheet__: { sheet: '# Legacy Cheatsheet\\nE = mc^2', tabs: [], updatedAt: 1700000000000 },
+              },
+            },
+            drafts: {},
+            draftMedia: {},
+            blockedContacts: [],
+          }, 'state');
+          tx.oncomplete = () => { db.close(); resolve(); };
+          tx.onerror = () => reject(tx.error);
+        };
+        req.onerror = () => reject(req.error);
+      });
+    })()`);
+    await migCtx.evalJs(`location.href = ${JSON.stringify(appUrl)}`);
+    await migCtx.waitFor(`Boolean(window.ThreadsAgent && window.ThreadsStorage)`, 8000, 'Migrated app booted');
+    const migResult = await migCtx.evalJs(`(async () => {
+      const stats = await window.ThreadsStorage.getStorageStats();
+      const threads = window.ThreadsAgent.listThreads();
+      const legacyTh = threads.find((t) => t.title === 'Legacy V1 Note');
+      const nb = legacyTh ? window.ThreadsAgent.getNotebook(legacyTh.id) : null;
+      const legacyKey = await new Promise((resolve) => {
+        const req = indexedDB.open('threads_local_db');
+        req.onsuccess = () => {
+          const db = req.result;
+          const tx = db.transaction('meta', 'readonly');
+          const g = tx.objectStore('meta').get('state');
+          g.onsuccess = () => { db.close(); resolve(g.result); };
+          g.onerror = () => { db.close(); resolve('err'); };
+        };
+      });
+      return {
+        ok: Boolean(
+          stats.dbVersion === 2 &&
+          stats.schemaVersion === 3 &&
+          legacyKey === undefined &&
+          legacyTh &&
+          nb &&
+          String(nb.cheatsheet || '').includes('Legacy Cheatsheet')
+        ),
+        stats, legacyKey, hasLegacyTh: Boolean(legacyTh), nb,
+      };
+    })()`);
+    if (!migResult || !migResult.ok) {
+      fail(`Legacy v1 -> v2 migration failed: ${JSON.stringify(migResult)}`);
+    }
+    if (migCtx.errors.length > 0) {
+      fail(`Migration context uncaught errors: ${migCtx.errors.join(' | ')}`);
+    }
+  } finally {
+    await migCtx.close().catch(() => {});
+  }
+  ok('21. Legacy v1 meta[state] -> Option C v2 IndexedDB Migration OK');
+
+  // 22. Password Lock / Per-Record AES-GCM Vault Round-Trip
+  const vaultCtx = await browser.createContext(appUrl);
+  try {
+    await vaultCtx.waitFor(`Boolean(window.ThreadsAgent && window.ThreadsStorage)`, 8000, 'Vault context booted');
+    await vaultCtx.evalJs(`(async () => {
+      await window.ThreadsAgent.createThread({
+        title: 'Secret Vault Note',
+        type: 'local',
+        messages: ['Top secret encrypted message'],
+      });
+      await window.ThreadsStorage.saveMedia(
+        { id: 'vault_media_1', name: 'secret.txt', mime: 'text/plain', size: 11, kind: 'file' },
+        new Blob(['secret-blob'], { type: 'text/plain' })
+      );
+    })()`);
+    await vaultCtx.click('#data-menu-btn');
+    await vaultCtx.waitFor(`!document.getElementById('data-menu').hidden`, 3000, 'More menu opened in vault context');
+    await vaultCtx.click('[data-action="security-settings"]');
+    await vaultCtx.waitFor(`!document.getElementById('security-modal').hidden`, 3000, 'Security modal opened');
+    await vaultCtx.evalJs(`(() => {
+      document.getElementById('passphrase-input').value = 'Passphrase123';
+      document.getElementById('passphrase-confirm-input').value = 'Passphrase123';
+      document.getElementById('security-enable-btn').click();
+    })()`);
+    await vaultCtx.waitFor(`document.getElementById('security-modal').hidden && window.ThreadsStorage.isEncryptionEnabled()`, 8000, 'AES-256 vault enabled');
+
+    const rawCheck = await vaultCtx.evalJs(`(async () => {
+      const db = await new Promise((resolve, reject) => {
+        const req = indexedDB.open('threads_local_db');
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      const records = await new Promise((resolve) => {
+        const tx = db.transaction('threads', 'readonly');
+        const r = tx.objectStore('threads').getAll();
+        r.onsuccess = () => { db.close(); resolve(r.result || []); };
+      });
+      const serialized = JSON.stringify(records);
+      return {
+        count: records.length,
+        allEncrypted: records.length > 0 && records.every((rec) => Boolean(rec && rec.encryptedPayload)),
+        plaintextAbsent: !serialized.includes('Secret Vault Note') && !serialized.includes('Top secret encrypted message'),
+      };
+    })()`);
+    if (!rawCheck || !rawCheck.allEncrypted || !rawCheck.plaintextAbsent) {
+      fail(`Vault raw IndexedDB encryption check failed: ${JSON.stringify(rawCheck)}`);
+    }
+
+    await vaultCtx.evalJs(`location.reload()`);
+    await vaultCtx.waitFor(`!document.getElementById('lock-screen').hidden`, 8000, 'Lock screen displayed after reload');
+    await vaultCtx.evalJs(`(() => {
+      document.getElementById('unlock-input').value = 'wrongpass';
+      document.getElementById('unlock-submit-btn').click();
+    })()`);
+    await vaultCtx.waitFor(`!document.getElementById('unlock-error').hidden`, 5000, 'Wrong passphrase rejected with error');
+    await vaultCtx.evalJs(`(() => {
+      document.getElementById('unlock-input').value = 'Passphrase123';
+      document.getElementById('unlock-submit-btn').click();
+    })()`);
+    await vaultCtx.waitFor(`document.getElementById('lock-screen').hidden && window.ThreadsAgent.listThreads().some((t) => t.title === 'Secret Vault Note')`, 8000, 'Vault unlocked and restored thread');
+    const restoredMedia = await vaultCtx.evalJs(`(async () => {
+      const b = await window.ThreadsStorage.getMediaBlob('vault_media_1');
+      return b ? await b.text() : '';
+    })()`);
+    if (restoredMedia !== 'secret-blob') {
+      fail(`Vault media restore mismatch: got "${restoredMedia}"`);
+    }
+    if (vaultCtx.errors.length > 0) {
+      fail(`Vault context uncaught errors: ${vaultCtx.errors.join(' | ')}`);
+    }
+  } finally {
+    await vaultCtx.close().catch(() => {});
+  }
+  ok('22. Password Lock / Per-Record AES-GCM Vault Round-Trip OK');
+
+  // 23. Self-Paced & University Course Schedule Onboarding, Banner Progression, .ics & Local Push Cache
+  const spSharePrep = await alice.evalJs(`(async () => {
+    const imp = await window.ThreadsAgent.importWorkspace({
+      format: 'threads-workspace-v1',
+      title: 'Self-Paced Python',
+      threads: [
+        { title: 'Python Lessons', isBroadcast: true, messages: ['# Lecture 1 — Variables', '# Lecture 2 — Loops'] },
+      ],
+    });
+    if (!imp || !imp.ok) return imp;
+    return window.ThreadsAgent.shareWorkspace(imp.threadIds, {
+      title: 'Self-Paced Python',
+      openQr: false,
+      schedule: { mode: 'self_paced', suggestedDays: [1, 5], defaultTime: '18:00' },
+    });
+  })()`);
+  if (!spSharePrep || !spSharePrep.ok || !spSharePrep.url || !spSharePrep.url.includes('#workspace=')) {
+    fail(`Self-paced shareWorkspace failed: ${JSON.stringify(spSharePrep)}`);
+  }
+  const spHash = `#workspace=${spSharePrep.url.split('#workspace=')[1]}`;
+  await bob.evalJs(`window.location.hash = ${JSON.stringify(spHash)}`);
+  await bob.waitFor(
+    `document.getElementById('course-schedule-dialog')?.open && document.getElementById('course-schedule-title')?.textContent?.includes('Self-Paced Python')`,
+    8000,
+    'Bob saw automatic Self-Paced study days onboarding modal on join'
+  );
+  await bob.click('#course-sched-save-btn');
+  await bob.waitFor(
+    `!document.getElementById('course-schedule-dialog').open && !document.getElementById('study-plan-banner').hidden && document.getElementById('study-plan-banner').textContent.includes('Lecture 1')`,
+    5000,
+    'Bob study plan banner showed Lecture 1 after saving study days'
+  );
+  await bob.click('#study-plan-done-btn');
+  await bob.waitFor(
+    `document.getElementById('study-plan-banner').textContent.includes('Lecture 2')`,
+    5000,
+    'Marking Lecture 1 Done immediately advanced banner to Lecture 2'
+  );
+  const bobCacheCheck = await bob.evalJs(`(async () => {
+    const cache = await caches.open('threads-push-meta');
+    const res = await cache.match('/__study_schedule_local__');
+    const snap = res ? await res.json() : null;
+    const entry = snap && snap.workspaces ? Object.values(snap.workspaces).find((w) => w.wsName === 'Self-Paced Python') : null;
+    return { ok: Boolean(entry && entry.nextNode && String(entry.nextNode.title || '').includes('Lecture 2')), entry };
+  })()`);
+  if (!bobCacheCheck || !bobCacheCheck.ok) {
+    fail(`Local push cache snapshot did not advance to Lecture 2: ${JSON.stringify(bobCacheCheck)}`);
+  }
+
+  // University / Scheduled course import -> onboarding shows weekly sessions & exam deadline -> save -> banner shows upcoming
+  const uniImport = await alice.evalJs(`window.ThreadsAgent.importWorkspace({
+    format: 'threads-workspace-v1',
+    title: 'DTU Algorithms',
+    schedule: {
+      mode: 'scheduled',
+      sessions: [{ id: 'lab1', kind: 'lab', title: 'TA Lab Help', days: [4], time: '13:00', durationMin: 120, location: 'Lab 210' }],
+      deadlines: [{ id: 'exam1', kind: 'exam', title: 'Final Exam', dueAt: Date.now() + 14 * 86400000, location: 'Hall A' }],
+    },
+    threads: [{ title: 'Lectures', isBroadcast: true, messages: ['# Lecture 1 — Big-O'] }],
+  })`);
+  if (!uniImport || !uniImport.ok) fail(`University course import failed: ${JSON.stringify(uniImport)}`);
+  await alice.waitFor(
+    `document.getElementById('course-schedule-dialog')?.open && document.getElementById('course-schedule-body')?.textContent?.includes('TA Lab Help') && document.getElementById('course-schedule-body')?.textContent?.includes('Final Exam')`,
+    5000,
+    'University course onboarding modal displayed weekly TA Lab & Final Exam'
+  );
+  await alice.click('#course-sched-save-btn');
+  await alice.waitFor(
+    `!document.getElementById('course-schedule-dialog').open && !document.getElementById('study-plan-banner').hidden && document.getElementById('study-plan-banner').textContent.includes('TA Lab Help')`,
+    5000,
+    'University course banner showed upcoming TA Lab Help session'
+  );
+  ok('23. Self-Paced & University Course Schedule Onboarding, Banner Progression & Local Push Cache OK');
+
+  // 24. Desktop OS/Browser Install & Shortcut Tip stacked cleanly without overlap
+  await alice.setViewport(1280, 800);
+  const desktopTipCheck = await alice.evalJs(`(() => {
+    const tip = document.getElementById('home-shortcut-tip');
+    const aiTip = document.getElementById('ai-contact-tip');
+    if (!tip) return { ok: false, reason: 'missing home-shortcut-tip' };
+    const tipStyle = getComputedStyle(tip);
+    const tipRect = tip.getBoundingClientRect();
+    const pills = Array.from(tip.querySelectorAll('a.quick-link-pill')).map((a) => a.textContent.trim());
+    const tipText = (tip.textContent || '').trim();
+    let overlap = false;
+    if (aiTip && !aiTip.hidden && getComputedStyle(aiTip).display !== 'none') {
+      const aiRect = aiTip.getBoundingClientRect();
+      overlap = !(tipRect.bottom <= aiRect.top || aiRect.bottom <= tipRect.top || tipRect.right <= aiRect.left || aiRect.right <= tipRect.left);
+    }
+    return {
+      ok: !tip.hidden && tipStyle.display !== 'none' && tipRect.width > 0 && tipRect.height > 0 && pills.includes('Quick Write') && /Install|Add to Dock|Bookmarks Bar/i.test(tipText) && !overlap,
+      hidden: tip.hidden,
+      display: tipStyle.display,
+      pills,
+      tipText,
+      overlap,
+      tipRect: { left: tipRect.left, top: tipRect.top, right: tipRect.right, bottom: tipRect.bottom },
+    };
+  })()`);
+  if (!desktopTipCheck || !desktopTipCheck.ok) {
+    fail(`Desktop install/shortcut tip check failed: ${JSON.stringify(desktopTipCheck)}`);
+  }
+  await alice.click('#home-shortcut-tip-close');
+  await alice.waitFor(
+    `document.getElementById('home-shortcut-tip').hidden && localStorage.getItem('threads_shortcut_tip_dismissed_v1') === '1'`,
+    5000,
+    'Dismissing desktop install/shortcut tip persisted in localStorage'
+  );
+  ok('24. Desktop OS/Browser Install & Shortcut Tip Visible, Non-Overlapping & Dismissible OK');
 
   // Verify zero uncaught page exceptions across all 4 browser contexts
   const allErrors = [

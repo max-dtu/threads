@@ -1005,24 +1005,138 @@
     }
 
     const relayNotFoundBackoff = new Map();
+    let pendingOutbox = [];
+    let outboxLoaded = false;
 
-    async function syncPushThread(thread) {
-      if (!thread || !thread.verifiable || !thread.sync || !window.ThreadsSync) return;
+    async function ensureOutboxLoaded() {
+      if (outboxLoaded) return pendingOutbox;
+      outboxLoaded = true;
+      if (storage && typeof storage.getSyncOutbox === 'function') {
+        try {
+          const saved = await storage.getSyncOutbox();
+          if (Array.isArray(saved)) {
+            pendingOutbox = saved.filter((e) => e && typeof e.threadId === 'string' && e.threadId);
+          }
+        } catch {
+          pendingOutbox = [];
+        }
+      }
+      return pendingOutbox;
+    }
+
+    async function saveOutbox() {
+      if (storage && typeof storage.saveSyncOutbox === 'function') {
+        try {
+          await storage.saveSyncOutbox(pendingOutbox);
+        } catch {
+          // non-fatal
+        }
+      }
+      emit('outboxChanged', { count: pendingOutbox.length });
+    }
+
+    async function enqueueOutbox(threadId) {
+      if (!threadId) return;
+      await ensureOutboxLoaded();
+      const existing = pendingOutbox.find((e) => e.threadId === threadId);
+      if (existing) {
+        existing.attempts = (Number(existing.attempts) || 0) + 1;
+        existing.queuedAt = Date.now();
+      } else {
+        pendingOutbox.push({ threadId, queuedAt: Date.now(), attempts: 1 });
+      }
+      await saveOutbox();
+    }
+
+    async function dequeueOutbox(threadId) {
+      if (!threadId) return;
+      await ensureOutboxLoaded();
+      const next = pendingOutbox.filter((e) => e.threadId !== threadId);
+      if (next.length !== pendingOutbox.length) {
+        pendingOutbox = next;
+        await saveOutbox();
+      }
+    }
+
+    function getSyncOutboxCount() {
+      return pendingOutbox.length;
+    }
+
+    async function flushSyncOutbox() {
+      await ensureOutboxLoaded();
+      if (pendingOutbox.length === 0) return { flushed: 0, remaining: 0 };
+      const snapshot = pendingOutbox.map((e) => e.threadId);
+      let flushed = 0;
+      for (const tid of snapshot) {
+        const th = getThread(tid);
+        if (!th || !th.sync || th.sync.readOnly) {
+          await dequeueOutbox(tid);
+          continue;
+        }
+        const ok = await syncPushThread(th);
+        if (ok) flushed += 1;
+      }
+      return { flushed, remaining: pendingOutbox.length };
+    }
+
+    async function syncPushThread(thread, { retryDepth = 0 } = {}) {
+      if (!thread || !thread.verifiable || !thread.sync || !window.ThreadsSync) return false;
       try {
         const res = await window.ThreadsSync.pushThread(thread);
         if (res && res.conflict) {
+          const pulled = await window.ThreadsSync.pullThread({
+            ...thread,
+            sync: { ...thread.sync, lastVersion: 0 },
+          });
+          if (pulled && pulled.changed && pulled.bundle && pulled.bundle.thread && window.ThreadsChain.reconcileDivergedThread) {
+            const ident = getIdentity() || (await ensureIdentity().catch(() => null));
+            const reconciled = await window.ThreadsChain.reconcileDivergedThread(
+              thread,
+              pulled.bundle.thread,
+              ident
+            );
+            await saveIncomingBundleMedia(pulled.bundle.media || []);
+            reconciled.thread.sync = {
+              ...(reconciled.thread.sync || thread.sync),
+              lastVersion: pulled.version || (thread.sync && thread.sync.lastVersion) || 0,
+            };
+            const st = getState();
+            st.threads = (st.threads || []).map((t) => (t && t.id === thread.id ? reconciled.thread : t));
+            await persistState();
+            emit('syncUpdated', {
+              anyChanged: true,
+              activeUpdated: st.activeThreadId === thread.id,
+              reconciled: true,
+              replayedCount: reconciled.replayedCount,
+            });
+            if (reconciled.replayedCount > 0 && retryDepth < 1) {
+              return syncPushThread(reconciled.thread, { retryDepth: retryDepth + 1 });
+            }
+            await dequeueOutbox(thread.id);
+            return true;
+          }
           await syncPullAll({ silent: false });
+          return false;
         } else if (res && res.ok) {
           if (thread.sync.channelId) relayNotFoundBackoff.delete(thread.sync.channelId);
+          await dequeueOutbox(thread.id);
           await persistState();
+          return true;
         }
-      } catch {
-        // Non-fatal if offline; local copy is safely persisted
+        return false;
+      } catch (err) {
+        const status = err && Number(err.status);
+        const isTransient = !status || status >= 500 || status === 429;
+        if (isTransient) {
+          await enqueueOutbox(thread.id);
+        }
+        return false;
       }
     }
 
     async function syncPullAll({ silent = true, force = false } = {}) {
       if (syncInFlight || !window.ThreadsSync) return;
+      await flushSyncOutbox().catch(() => {});
       const st = getState();
       const syncedThreads = (st.threads || [])
         .filter((th) => th.verifiable && th.sync && !isThreadBlocked(th))
@@ -1446,6 +1560,8 @@
       pollIncomingDms,
       syncPushThread,
       syncPullAll,
+      flushSyncOutbox,
+      getSyncOutboxCount,
     };
   }
 

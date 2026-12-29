@@ -94,6 +94,8 @@
       threads: state.threads,
       blockedContacts: hooks.getBlockedContacts(),
       studyAnnotations: (state && state.studyAnnotations) || {},
+      workspaces: (state && Array.isArray(state.workspaces)) ? state.workspaces : [],
+      activeWorkspaceId: (state && state.activeWorkspaceId) || 'personal',
       media,
     };
   }
@@ -192,7 +194,21 @@
       window.ThreadsDomain && window.ThreadsDomain.sanitizeStudyAnnotations
         ? window.ThreadsDomain.sanitizeStudyAnnotations(parsed.studyAnnotations)
         : {};
-    state.activeThreadId = sanitized[0] ? sanitized[0].id : null;
+    state.workspaces = Array.isArray(parsed.workspaces) ? parsed.workspaces : [];
+    state.activeWorkspaceId = typeof parsed.activeWorkspaceId === 'string' && parsed.activeWorkspaceId
+      ? parsed.activeWorkspaceId
+      : 'personal';
+    if (window.ThreadsDomain && window.ThreadsDomain.ensureWorkspacesState) {
+      window.ThreadsDomain.ensureWorkspacesState(state);
+    }
+    if (window.ThreadsDomain && window.ThreadsDomain.migrateLegacyNotebooksToWorkspaces) {
+      window.ThreadsDomain.migrateLegacyNotebooksToWorkspaces(state);
+    }
+    const wsThreads =
+      window.ThreadsDomain && window.ThreadsDomain.filterThreadsByWorkspace
+        ? window.ThreadsDomain.filterThreadsByWorkspace(sanitized, state.activeWorkspaceId, state.workspaces)
+        : sanitized;
+    state.activeThreadId = (wsThreads[0] && wsThreads[0].id) || (sanitized[0] ? sanitized[0].id : null);
     hooks.cancelEdit();
     hooks.clearPendingAttachments();
     await hooks.persistState();
@@ -209,6 +225,27 @@
     }
   }
 
+  async function refreshStorageHealth() {
+    if (!window.ThreadsStorage || !els.storageUsageLabel) return;
+    try {
+      const q = window.ThreadsStorage.getStorageQuota
+        ? await window.ThreadsStorage.getStorageQuota()
+        : { supported: false, usage: 0, quota: 0, percent: 0, persisted: false };
+      if (q.supported && q.quota > 0) {
+        const fmt = (b) => (window.ThreadsDomain && window.ThreadsDomain.formatBytes ? window.ThreadsDomain.formatBytes(b) : `${Math.round(b / 1024)} KB`);
+        els.storageUsageLabel.textContent = `${fmt(q.usage)} / ${fmt(q.quota)} (${q.percent}%)`;
+      } else {
+        els.storageUsageLabel.textContent = 'Local storage ready';
+      }
+      if (els.storagePersistBadge) {
+        els.storagePersistBadge.textContent = q.persisted ? 'Persistent' : 'Best-effort';
+        els.storagePersistBadge.classList.toggle('is-warn', !q.persisted && q.supported);
+      }
+    } catch {
+      els.storageUsageLabel.textContent = 'Local storage ready';
+    }
+  }
+
   function resetBackupTab() {
     if (els.exportPass) els.exportPass.value = '';
     if (els.exportConfirm) els.exportConfirm.value = '';
@@ -216,6 +253,7 @@
       els.exportError.hidden = true;
       els.exportError.textContent = '';
     }
+    refreshStorageHealth();
   }
 
   function resetTransferTab(subTab = 'send', prefillCode = '') {
@@ -762,6 +800,9 @@
       eraseBackupStatus: document.getElementById('erase-backup-status'),
       eraseCancelBtn: document.getElementById('erase-cancel-btn'),
       eraseConfirmBtn: document.getElementById('erase-confirm-btn'),
+      storageUsageLabel: document.getElementById('storage-usage-label'),
+      storagePersistBadge: document.getElementById('storage-persist-badge'),
+      storageGcBtn: document.getElementById('storage-gc-btn'),
     };
 
     if (Array.isArray(els.manageDataTabs)) {
@@ -796,6 +837,28 @@
       els.exportCardBtn.addEventListener('click', () => {
         closeManageDataDialog();
         openEmergencyKeyCard();
+      });
+    }
+    if (els.storageGcBtn) {
+      els.storageGcBtn.addEventListener('click', async () => {
+        if (!window.ThreadsStorage || !window.ThreadsStorage.collectOrphanedMedia || !hooks) return;
+        els.storageGcBtn.disabled = true;
+        try {
+          const res = await window.ThreadsStorage.collectOrphanedMedia(hooks.getState());
+          if (!res || !res.ok) {
+            hooks.showToast('Could not clean media right now.');
+            return;
+          }
+          const fmt = (b) => (window.ThreadsDomain && window.ThreadsDomain.formatBytes ? window.ThreadsDomain.formatBytes(b) : `${Math.round(b / 1024)} KB`);
+          hooks.showToast(
+            res.removed > 0
+              ? `✓ Cleaned ${res.removed} unused file${res.removed === 1 ? '' : 's'} (${fmt(res.freedBytes)} freed)`
+              : '✓ No unused media files found'
+          );
+          await refreshStorageHealth();
+        } finally {
+          els.storageGcBtn.disabled = false;
+        }
       });
     }
     if (els.unlockForm) {

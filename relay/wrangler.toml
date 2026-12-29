@@ -9,3 +9,6 @@ compatibility_date = "2026-01-01"
 [[kv_namespaces]]
 binding = "THREADS_RELAY"
 id = "bb2b1732b4244d2db13c3dbcc255a45c"
+
+[triggers]
+crons = ["*/15 * * * *"]

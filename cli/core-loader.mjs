@@ -45,7 +45,10 @@ export async function createHeadlessApp({
   loadCoreScript(win, 'crypto.js');
   loadCoreScript(win, 'chain.js');
   loadCoreScript(win, 'sync.js', effectiveFetch || undefined);
+  loadCoreScript(win, 'node-schema.js');
   loadCoreScript(win, 'domain.js');
+  loadCoreScript(win, 'workspace-domain.js');
+  loadCoreScript(win, 'course-schedule.js');
   loadCoreScript(win, 'engine.js', effectiveFetch || undefined);
 
   const effectiveRelayUrl = offline

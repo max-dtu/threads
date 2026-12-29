@@ -183,7 +183,6 @@
   let signingIdentity = null;
   let publishConfig = null;
   let syncConfig = null;
-  let syncPollTimer = null;
   let composerKind = 'message'; // 'message' | 'ledger' | 'decision'
   let ledgerDirection = 'in'; // 'in' | 'out'
   let searchQuery = '';
@@ -227,6 +226,20 @@
     quickDonationBtn: document.getElementById('quick-donation-btn'),
     dataMenuBtn: document.getElementById('data-menu-btn'),
     dataMenu: document.getElementById('data-menu'),
+    workspaceSwitcherBtn: document.getElementById('workspace-switcher-btn'),
+    workspaceSwitcherIcon: document.getElementById('workspace-switcher-icon'),
+    workspaceSwitcherLabel: document.getElementById('workspace-switcher-label'),
+    workspaceSwitcherDot: document.getElementById('workspace-switcher-dot'),
+    workspaceSwitcherMenu: document.getElementById('workspace-switcher-menu'),
+    moveThreadWsBtn: document.getElementById('move-thread-ws-btn'),
+    moveWorkspaceDialog: document.getElementById('move-workspace-dialog'),
+    moveWorkspaceDesc: document.getElementById('move-workspace-desc'),
+    moveWorkspaceList: document.getElementById('move-workspace-list'),
+    moveWorkspaceCancelBtn: document.getElementById('move-workspace-cancel-btn'),
+    createWorkspaceDialog: document.getElementById('create-workspace-dialog'),
+    wsCreateName: document.getElementById('ws-create-name'),
+    wsCreateBtn: document.getElementById('ws-create-btn'),
+    wsCreateCancelBtn: document.getElementById('ws-create-cancel-btn'),
     newThreadBtn: document.getElementById('new-thread-btn'),
     announceBtn: document.getElementById('announce-btn'),
     announceMenu: document.getElementById('announce-menu'),
@@ -772,8 +785,29 @@
     showToast('✓ Context copied for AI');
   }
 
+  // ---------- Workspaces (extracted to web/workspace-controller.js) ----------
+  const wsCtrl = () => window.ThreadsWorkspaceController;
+  function getWorkspaces() { return wsCtrl().getWorkspaces(); }
+  function getActiveWorkspace() { return wsCtrl().getActiveWorkspace(); }
+  function tagActiveWorkspace(thread) { return wsCtrl().tagActiveWorkspace(thread); }
+  function countThreadsInWorkspace(wsId) { return wsCtrl().countThreadsInWorkspace(wsId); }
+  function renderWorkspaceSwitcher() { return wsCtrl().renderWorkspaceSwitcher(); }
+  function renderWorkspaceSwitcherMenu() { return wsCtrl().renderWorkspaceSwitcherMenu(); }
+  function openCreateWorkspaceDialog() { return wsCtrl().openCreateWorkspaceDialog(); }
+  function switchWorkspace(wsId) { return wsCtrl().switchWorkspace(wsId); }
+  function createWorkspace(opts) { return wsCtrl().createWorkspace(opts); }
+  function ensureWorkspaceForImport(opts) { return wsCtrl().ensureWorkspaceForImport(opts); }
+  function renameWorkspace(wsId, nextName) { return wsCtrl().renameWorkspace(wsId, nextName); }
+  function getNotebookStorageKeyForThread(threadId) { return wsCtrl().getNotebookStorageKeyForThread(threadId); }
+  function deleteWorkspace(wsId) { return wsCtrl().deleteWorkspace(wsId); }
+  function moveThreadToWorkspace(threadId, targetWsId) { return wsCtrl().moveThreadToWorkspace(threadId, targetWsId); }
+  function openMoveWorkspaceDialog(thread) { return wsCtrl().openMoveWorkspaceDialog(thread); }
+
   function getSortedFilteredThreads() {
-    const base = window.ThreadsDomain.getSortedFilteredThreads(state.threads, searchQuery);
+    const wsScoped = window.ThreadsDomain && window.ThreadsDomain.filterThreadsByWorkspace
+      ? window.ThreadsDomain.filterThreadsByWorkspace(state.threads, state.activeWorkspaceId, getWorkspaces())
+      : state.threads;
+    const base = window.ThreadsDomain.getSortedFilteredThreads(wsScoped, searchQuery);
     if (!activeSidebarFolder || activeSidebarFolder === 'all' || !window.ThreadsDomain.matchesSidebarFolder) {
       return base;
     }
@@ -782,121 +816,25 @@
     );
   }
 
-  // ---------- Blocked Contacts ----------
-  function getBlockedContacts() {
-    if (!Array.isArray(state.blockedContacts)) state.blockedContacts = [];
-    return state.blockedContacts;
-  }
-
-  function isContactBlocked(fp) {
-    return window.ThreadsDomain.isContactBlocked(getBlockedContacts(), fp);
-  }
-
-  function isThreadBlocked(thread) {
-    return window.ThreadsDomain.isThreadBlocked(getBlockedContacts(), thread);
-  }
-
-  function updateBlockedContactsMenu() {
-    const list = getBlockedContacts();
-    if (el.blockedCountBadge) el.blockedCountBadge.textContent = String(list.length);
-    if (el.blockedContactsBtn) el.blockedContactsBtn.hidden = list.length === 0;
-  }
-
-  function renderBlockedContactsDialog() {
-    if (!el.blockedContactsList) return;
-    const list = getBlockedContacts();
-    el.blockedContactsList.innerHTML = '';
-    if (list.length === 0) {
-      const empty = document.createElement('p');
-      empty.className = 'modal-desc';
-      empty.style.margin = '4px 0';
-      empty.textContent = 'No blocked contacts.';
-      el.blockedContactsList.appendChild(empty);
-      return;
-    }
-    for (const entry of list) {
-      const card = document.createElement('div');
-      card.className = 'voucher-picker-card';
-
-      const info = document.createElement('div');
-      info.className = 'voucher-picker-info';
-
-      const nameEl = document.createElement('div');
-      nameEl.className = 'voucher-picker-name';
-      nameEl.textContent = entry.name || entry.fp;
-
-      const metaEl = document.createElement('div');
-      metaEl.className = 'voucher-picker-meta';
-      metaEl.setAttribute('translate', 'no');
-      metaEl.style.fontFamily = 'ui-monospace,SFMono-Regular,Menlo,monospace';
-      metaEl.textContent = entry.fp;
-
-      info.append(nameEl, metaEl);
-
-      const unblockBtn = document.createElement('button');
-      unblockBtn.type = 'button';
-      unblockBtn.className = 'btn btn-ghost small-btn';
-      unblockBtn.textContent = 'Unblock';
-      unblockBtn.addEventListener('click', async () => {
-        await unblockContact(entry.fp);
-        renderBlockedContactsDialog();
-      });
-
-      card.append(info, unblockBtn);
-      el.blockedContactsList.appendChild(card);
-    }
-  }
-
-  function openBlockedContactsDialog() {
-    if (!el.blockedContactsDialog) return;
-    renderBlockedContactsDialog();
-    el.blockedContactsDialog.showModal();
-  }
-
-  async function blockContact(fp, name) {
-    const res = await engine.blockContact(fp, name);
-    if (!res) return;
-    updateBlockedContactsMenu();
-    renderThreadList();
-    const active = getActiveThread();
-    if (active && getThreadContactFp(active) === res.fp) {
-      renderActiveThread();
-    }
-    showToast(`🚫 Blocked ${res.name}`);
-  }
-
-  async function unblockContact(fp) {
-    const res = await engine.unblockContact(fp);
-    if (!res) return;
-    updateBlockedContactsMenu();
-    renderThreadList();
-    const active = getActiveThread();
-    if (active && getThreadContactFp(active) === res.fp) {
-      renderActiveThread();
-    }
-    showToast(`✓ Unblocked ${res.name}`);
-  }
-
-  async function toggleBlockActiveContact() {
-    const thread = getActiveThread();
-    const fp = getThreadContactFp(thread);
-    if (!fp) return;
-    if (isContactBlocked(fp)) {
-      await unblockContact(fp);
-      return;
-    }
-    const displayName = getThreadDisplayTitle(thread) || fp;
-    const ok = window.confirm(
-      `Block ${displayName}?\n\nYou will no longer receive messages, inquiries, or calls from this contact on this device. You can unblock them anytime in More → Blocked Contacts.`
-    );
-    if (!ok) return;
-    await blockContact(fp, displayName);
-  }
+  // ---------- Blocked Contacts (extracted to web/security-controller.js) ----------
+  const secCtrl = () => window.ThreadsSecurityController;
+  function getBlockedContacts() { return secCtrl().getBlockedContacts(); }
+  function isContactBlocked(fp) { return secCtrl().isContactBlocked(fp); }
+  function isThreadBlocked(thread) { return secCtrl().isThreadBlocked(thread); }
+  function updateBlockedContactsMenu() { return secCtrl().updateBlockedContactsMenu(); }
+  function renderBlockedContactsDialog() { return secCtrl().renderBlockedContactsDialog(); }
+  function openBlockedContactsDialog() { return secCtrl().openBlockedContactsDialog(); }
+  function blockContact(fp, name) { return secCtrl().blockContact(fp, name); }
+  function unblockContact(fp) { return secCtrl().unblockContact(fp); }
+  function toggleBlockActiveContact() { return secCtrl().toggleBlockActiveContact(); }
 
   // ---------- Rendering ----------
   function render() {
     updatePrivacyIndicators();
     updateBlockedContactsMenu();
+    if (window.ThreadsScheduleController && window.ThreadsScheduleController.renderBanner) {
+      window.ThreadsScheduleController.renderBanner();
+    }
     renderThreadList();
     renderActiveThread();
   }
@@ -1108,6 +1046,7 @@
   }
 
   function renderThreadList() {
+    renderWorkspaceSwitcher();
     if (window.ThreadsBackup) window.ThreadsBackup.updateBackupReminder();
     const threads = getSortedFilteredThreads();
     if (el.railSearchBtn) {
@@ -1120,6 +1059,20 @@
         const empty = document.createElement('div');
         empty.className = 'thread-list-empty is-no-matches';
         empty.textContent = t('noMatches');
+        el.threadList.appendChild(empty);
+        return;
+      }
+
+      if (state.activeWorkspaceId && state.activeWorkspaceId !== 'personal') {
+        const activeWs = getActiveWorkspace();
+        const empty = document.createElement('div');
+        empty.className = 'thread-list-empty';
+        const heading = document.createElement('strong');
+        heading.style.cssText = 'display:block;font-size:1.02rem;color:var(--text-primary);margin-bottom:6px';
+        heading.textContent = `${activeWs.icon || '📁'} ${activeWs.name}`;
+        const desc = document.createElement('span');
+        desc.textContent = 'No threads in this workspace yet. Click + to start one, move a thread here via ⋮, or switch workspaces above.';
+        empty.append(heading, desc);
         el.threadList.appendChild(empty);
         return;
       }
@@ -1386,6 +1339,9 @@
       if (el.channelDiscoverLabel) {
         el.channelDiscoverLabel.textContent = thread.listedInDiscover ? 'Unlist from Discover' : 'Publish to Discover';
       }
+    }
+    if (el.moveThreadWsBtn) {
+      el.moveThreadWsBtn.hidden = getWorkspaces().length <= 1;
     }
     if (el.disappearTimerLabel && window.ThreadsDomain && window.ThreadsDomain.formatDisappearLabel) {
       el.disappearTimerLabel.textContent = `Disappearing: ${window.ThreadsDomain.formatDisappearLabel(thread.disappearAfterMs)}`;
@@ -1982,7 +1938,8 @@
     activeTagFilter = '';
     studyFilter = 'all';
     if (window.ThreadsStudyLayer && window.ThreadsStudyLayer.resetForThreadSwitch) {
-      window.ThreadsStudyLayer.resetForThreadSwitch();
+      const nextThread = threadId ? (state.threads || []).find((t) => t && t.id === threadId) || null : null;
+      window.ThreadsStudyLayer.resetForThreadSwitch(nextThread);
     }
     closeSplitEditorPane();
     setComposerExpanded(false);
@@ -2118,6 +2075,7 @@
       });
       thread.updatedAt = now + template.seedMessages.length - 1;
     }
+    tagActiveWorkspace(thread);
     state.threads.unshift(thread);
     state.activeThreadId = thread.id;
     activeThreadTab = 'messages';
@@ -2170,6 +2128,7 @@
       updatedAt: now,
       messages: [],
     };
+    tagActiveWorkspace(thread);
     state.threads.unshift(thread);
     state.activeThreadId = thread.id;
     closeSplitEditorPane();
@@ -4165,6 +4124,7 @@
               : 'Verified thread is already up to date'
           );
         } else {
+          tagActiveWorkspace(res.thread);
           state.threads.unshift(res.thread);
           showToast(`Imported verified thread (${res.addedCount} signed nodes)`);
         }
@@ -4191,601 +4151,38 @@
   function openPublishModal(opts) { return window.ThreadsPublishController.openPublishModal(opts); }
   function closePublishModal() { return window.ThreadsPublishController.closePublishModal(); }
 
-  // ---------- Zero-Knowledge Live Sync & Notifications ----------
-  function syncMutedChannelsToPushCache() {
-    if (typeof caches === 'undefined') return;
-    const mutedIds = (state.threads || [])
-      .filter((th) => th && th.muted && th.sync && th.sync.channelId)
-      .map((th) => String(th.sync.channelId).toLowerCase());
-    caches
-      .open('threads-push-meta')
-      .then((cache) =>
-        cache.put(
-          '/__muted_channels__',
-          new Response(JSON.stringify(mutedIds), {
-            headers: { 'Content-Type': 'application/json' },
-          })
-        )
-      )
-      .catch(() => {});
-  }
-
-  async function toggleMuteActiveThread() {
-    const thread = getActiveThread();
-    if (!thread) return;
-    const res = await engine.toggleMuteThread(thread.id);
-    if (!res) return;
-    syncMutedChannelsToPushCache();
-    updateDocumentTitleUnread();
-    renderThreadList();
-    renderActiveThread();
-    showToast(
-      res.muted
-        ? '🔕 Notifications muted for this thread'
-        : '🔔 Notifications unmuted for this thread'
-    );
-  }
-
-  function updateDocumentTitleUnread() {
-    const totalUnread = (state.threads || []).reduce(
-      (sum, th) => sum + (th && !th.muted ? Number(th.unreadCount) || 0 : 0),
-      0
-    );
-    const baseTitle = `${t('appTitle')} — Local Private Notes`;
-    document.title = totalUnread > 0 ? `(${totalUnread}) ${baseTitle}` : baseTitle;
-  }
-
-  function requestNotificationPermissionIfNeeded() {
-    if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
-      Notification.requestPermission().catch(() => { });
-    }
-  }
-
-  function notifyIncomingReply(thread, addedMessages) {
-    if (!thread || thread.muted) return;
-    const last = addedMessages[addedMessages.length - 1];
-    const sender = last && last.author ? last.author.name : thread.title;
-    const body = last ? getMessagePreviewText(last) : 'New verified message';
-
-    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-      try {
-        const n = new Notification(thread.title, {
-          body: `${sender}: ${body}`,
-          icon: './icon.svg',
-          tag: `threads-${thread.id}`,
-        });
-        n.onclick = () => {
-          window.focus();
-          selectThread(thread.id);
-          n.close();
-        };
-      } catch {
-        // ignore if OS blocks notification
-      }
-    }
-  }
-
-  function stopSyncPolling() {
-    if (syncPollTimer) {
-      clearInterval(syncPollTimer);
-      syncPollTimer = null;
-    }
-  }
-
-  function deliverContactInvite(thread) {
-    return engine.deliverContactInvite(thread);
-  }
-
-  function pollIncomingDms() {
-    return engine.pollIncomingDms();
-  }
-
-  function restartSyncPolling() {
-    stopSyncPolling();
-    if (!window.ThreadsSync) return;
-    syncPullAllSyncedThreads({ silent: true });
-    syncPollTimer = setInterval(() => {
-      syncPullAllSyncedThreads({ silent: true });
-    }, 3500);
-  }
-
-  function saveIncomingBundleMedia(mediaList) {
-    return engine.saveIncomingBundleMedia(mediaList);
-  }
-
-  function syncPushThread(thread) {
-    return engine.syncPushThread(thread);
-  }
-
-  function syncPullAllSyncedThreads(opts = { silent: true }) {
-    return engine.syncPullAll(opts);
-  }
-
-  function getEffectiveRelayUrl() {
-    if (syncConfig && syncConfig.disabled) return '';
-    if (syncConfig && syncConfig.relayUrl) return syncConfig.relayUrl;
-    return DEFAULT_RELAY_URL;
-  }
-
-  function openSyncModal() {
-    closeDropdowns();
-    el.syncRelayUrl.value = getEffectiveRelayUrl() || DEFAULT_RELAY_URL;
-    el.syncStatusMsg.textContent = syncConfig && syncConfig.disabled
-      ? 'Live Sync is currently disabled (local-only mode).'
-      : 'Connected to zero-knowledge E2EE relay. Only encrypted ciphertext ever leaves your device.';
-    el.syncModal.hidden = false;
-    requestAnimationFrame(() => el.syncRelayUrl.focus());
-  }
-
-  function closeSyncModal() {
-    el.syncModal.hidden = true;
-  }
-
-  async function handleSyncSave(e) {
-    e.preventDefault();
-    const url = window.ThreadsSync.cleanRelayUrl(el.syncRelayUrl.value);
-    if (!url) return;
-    el.syncSaveBtn.disabled = true;
-    el.syncSaveBtn.textContent = 'Testing…';
-    try {
-      const ok = await window.ThreadsSync.checkRelayHealth(url);
-      if (!ok) {
-        el.syncStatusMsg.textContent =
-          'Could not reach relay /health endpoint. Make sure the relay server is running.';
-        return;
-      }
-      syncConfig = { relayUrl: url };
-      await window.ThreadsStorage.saveSyncConfig(syncConfig);
-      requestNotificationPermissionIfNeeded();
-      closeSyncModal();
-      showToast('Zero-knowledge Live Sync connected!');
-    } finally {
-      el.syncSaveBtn.disabled = false;
-      el.syncSaveBtn.textContent = 'Test & Save';
-    }
-  }
-
-  async function handleSyncClear() {
-    syncConfig = { disabled: true, relayUrl: '' };
-    await window.ThreadsStorage.saveSyncConfig(syncConfig);
-    closeSyncModal();
-    showToast('Live Sync disabled (local-only mode)');
-  }
-
-  async function handleRecordHashParam() {
-    const hash = window.location.hash || '';
-    if (hash.startsWith('#transfer=')) {
-      const code = hash.slice('#transfer='.length).split('&')[0].trim();
-      if (window.history && window.history.replaceState) {
-        window.history.replaceState({}, '', window.location.pathname + window.location.search);
-      }
-      if (code && window.ThreadsBackup) {
-        window.ThreadsBackup.openDeviceTransferDialog('receive', decodeURIComponent(code));
-      }
-      return;
-    }
-    if (hash.startsWith('#contact=') || hash.startsWith('#dm=')) {
-      const dm = window.ThreadsDomain.parseDmDeepLinkHash
-        ? window.ThreadsDomain.parseDmDeepLinkHash(hash)
-        : null;
-      if (window.history && window.history.replaceState) {
-        window.history.replaceState({}, '', window.location.pathname + window.location.search);
-      }
-      if (dm && dm.fp) {
-        await openOrCreateContactThread(dm.fp, dm.name || dm.fp);
-        if (dm.start && el.messageInput) {
-          el.messageInput.value = dm.start;
-          resizeComposer();
-          updateSendButton();
-          el.messageInput.focus();
-          showToast('✓ Connected — press Send to start');
-        }
-      }
-      return;
-    }
-    if (hash.startsWith('#workspace=')) {
-      const encoded = hash.slice('#workspace='.length).split('&')[0].trim();
-      if (window.history && window.history.replaceState) {
-        window.history.replaceState({}, '', window.location.pathname + window.location.search);
-      }
-      if (!encoded) return;
-      try {
-        showToast('Joining shared workspace…', 4000);
-        const ws = await window.ThreadsSync.joinWorkspaceLink(encoded);
-        const seedNotebookIfEmpty = (threadId, notebook) => {
-          if (!threadId || !notebook) return;
-          if (!state.studyAnnotations || typeof state.studyAnnotations !== 'object') {
-            state.studyAnnotations = {};
-          }
-          const existingMap = state.studyAnnotations[threadId] && typeof state.studyAnnotations[threadId] === 'object'
-            ? state.studyAnnotations[threadId]
-            : {};
-          const existingSheet = existingMap.__sheet__ && typeof existingMap.__sheet__ === 'object' ? existingMap.__sheet__ : null;
-          const hasUserContent = Boolean(
-            existingSheet && ((existingSheet.sheet && existingSheet.sheet.trim()) || (Array.isArray(existingSheet.tabs) && existingSheet.tabs.length > 0))
-          );
-          if (hasUserContent) return;
-          const now = Date.now();
-          const tabs = (Array.isArray(notebook.tabs) ? notebook.tabs : []).map((t, idx) => ({
-            id: `tab-${createId().slice(0, 12)}`,
-            title: String(t.title || `Note ${idx + 1}`).slice(0, 40),
-            content: String(t.content || '').slice(0, 60000),
-            updatedAt: now,
-          }));
-          const colorLabels = window.ThreadsDomain && window.ThreadsDomain.sanitizeStudyHighlightLabels
-            ? window.ThreadsDomain.sanitizeStudyHighlightLabels(notebook.colorLabels)
-            : {};
-          state.studyAnnotations[threadId] = {
-            ...existingMap,
-            __sheet__: {
-              ...(existingSheet || {}),
-              sheet: String(notebook.cheatsheet || '').slice(0, 60000),
-              ...(tabs.length > 0 ? { tabs } : {}),
-              ...(Object.keys(colorLabels).length > 0 ? { colorLabels } : {}),
-              updatedAt: now,
-            },
-          };
-        };
-
-        const joinedIds = [];
-        for (const item of ws.items.slice().reverse()) {
-          if (item.kind === 'live' && item.bundle) {
-            const res = await window.ThreadsChain.validateIncomingSignedThread(item.bundle, state.threads);
-            await saveIncomingBundleMedia(item.bundle.media || []);
-            if (item.bundle.thread && item.bundle.thread.sync) {
-              res.thread.sync = item.bundle.thread.sync;
-            }
-            if (item.bundle.thread && item.bundle.thread.isBroadcast) {
-              res.thread.isBroadcast = true;
-            }
-            if (item.bundle.thread && item.bundle.thread.ownerFp) {
-              res.thread.ownerFp = item.bundle.thread.ownerFp;
-            }
-            if (item.bundle.thread && (item.bundle.thread.collabMode === 'append' || item.bundle.thread.collabMode === 'edit')) {
-              res.thread.collabMode = item.bundle.thread.collabMode;
-            }
-            if (res.action === 'merge') {
-              const prev = state.threads.find((t) => t.id === res.thread.id);
-              if (prev) {
-                res.thread.joinedAsViewer = prev.joinedAsViewer;
-                res.thread.participated = prev.participated;
-              }
-              state.threads = state.threads.map((t) => (t.id === res.thread.id ? res.thread : t));
-            } else {
-              res.thread.joinedAsViewer = true;
-              res.thread.participated = false;
-              state.threads.unshift(res.thread);
-            }
-            if (item.notebook) seedNotebookIfEmpty(res.thread.id, item.notebook);
-            joinedIds.unshift(res.thread.id);
-          } else if (item.kind === 'static' && item.thread) {
-            const now = Date.now();
-            const avatar = window.ThreadsDomain && window.ThreadsDomain.sanitizeThreadAvatar
-              ? window.ThreadsDomain.sanitizeThreadAvatar(
-                  typeof item.thread.avatar === 'string' ? { kind: 'emoji', value: item.thread.avatar } : item.thread.avatar
-                )
-              : null;
-            const th = {
-              id: createId(),
-              title: String(item.thread.title || 'Shared Thread').slice(0, 80),
-              color: item.thread.color || '#2563eb',
-              ...(avatar ? { avatar } : {}),
-              pinned: Boolean(item.thread.pinned),
-              verifiable: false,
-              createdAt: now,
-              updatedAt: now,
-              messages: (Array.isArray(item.thread.messages) ? item.thread.messages : []).map((m, idx) => ({
-                id: createId(),
-                text: String((m && m.text) || ''),
-                createdAt: Number(m && m.createdAt) || (now + idx),
-                attachments: [],
-              })),
-            };
-            state.threads.unshift(th);
-            if (item.notebook) seedNotebookIfEmpty(th.id, item.notebook);
-            joinedIds.unshift(th.id);
-          }
-        }
-        if (joinedIds.length > 0) {
-          state.activeThreadId = joinedIds[0];
-          activeThreadTab = 'messages';
-        }
-        await persistState();
-        el.app.setAttribute('data-view', 'chat');
-        render();
-        renderActiveThread({ scrollToBottom: false });
-        showToast(`✓ Joined "${ws.title}" (${joinedIds.length} ${joinedIds.length === 1 ? 'thread' : 'threads'} synced!)`, 4000);
-      } catch (err) {
-        console.error('Failed to join workspace link:', err);
-        showToast(err && err.message ? err.message : 'Could not join shared workspace.', 5000);
-      }
-      return;
-    }
-    const isLive = hash.startsWith('#live=');
-    const isRecord = hash.startsWith('#record=');
-    if (!isLive && !isRecord) return;
-
-    const rawAfter = hash.slice(isLive ? '#live='.length : '#record='.length).trim();
-    const isVouchInvite = /(?:^|&)vouch=1(?:&|$)/.test(rawAfter);
-    const isSignInvite = /(?:^|&)sign=1(?:&|$)/.test(rawAfter);
-    const isWaliInvite = /(?:^|&)wali=1(?:&|$)/.test(rawAfter);
-    const actionMatch = rawAfter.match(/(?:^|&)action=([a-z_]+)(?:&|$)/);
-    const quickAction = actionMatch ? actionMatch[1] : '';
-    const encoded = rawAfter.split('&')[0].trim();
-    if (!encoded) return;
-
-    if (window.history && window.history.replaceState) {
-      window.history.replaceState({}, '', window.location.pathname + window.location.search);
-    }
-
-    try {
-      const bundle = isLive
-        ? await window.ThreadsSync.joinFromLiveLink(encoded, (isRetry) =>
-            window.prompt(
-              isRetry
-                ? 'Incorrect password. Enter the group password to unlock this thread:'
-                : 'This invite-only thread is password-protected. Enter the group password:'
-            )
-          )
-        : await window.ThreadsChain.decodeThreadFromLink(encoded);
-      const res = await window.ThreadsChain.validateIncomingSignedThread(bundle, state.threads);
-      await saveIncomingBundleMedia(bundle.media || []);
-
-      if (isLive && bundle.thread && bundle.thread.sync) {
-        res.thread.sync = bundle.thread.sync;
-      }
-      if (bundle.thread && bundle.thread.listingId) {
-        res.thread.listingId = bundle.thread.listingId;
-      }
-      if (bundle.thread && bundle.thread.listingCategory) {
-        res.thread.listingCategory = bundle.thread.listingCategory;
-      }
-      if (bundle.thread && bundle.thread.introMeta) {
-        res.thread.introMeta = bundle.thread.introMeta;
-      }
-      if (bundle.thread && bundle.thread.pendingIntroItem) {
-        res.thread.pendingIntroItem = bundle.thread.pendingIntroItem;
-      }
-      if (bundle.thread && bundle.thread.listedOnBoard !== undefined) {
-        res.thread.listedOnBoard = bundle.thread.listedOnBoard;
-      }
-      if (bundle.thread && bundle.thread.coordinatorSnapshotOnly) {
-        res.thread.coordinatorSnapshotOnly = true;
-      }
-      if (bundle.thread && bundle.thread.isBroadcast) {
-        res.thread.isBroadcast = true;
-      }
-      if (bundle.thread && bundle.thread.ownerFp) {
-        res.thread.ownerFp = bundle.thread.ownerFp;
-      }
-      if (res.thread.listingCategory === 'intro') {
-        document.documentElement.setAttribute('data-app-mode', 'intros');
-        document.title = 'Family Introductions — Verify';
-      }
-      if (isVouchInvite) {
-        res.thread.vouchInvited = true;
-      }
-      if (isSignInvite) {
-        res.thread.signInvited = true;
-      }
-      if (isWaliInvite) {
-        res.thread.waliInvited = true;
-      }
-
-      if (res.action === 'merge') {
-        const prev = state.threads.find((t) => t.id === res.thread.id);
-        if (prev) {
-          res.thread.joinedAsViewer = prev.joinedAsViewer;
-          res.thread.participated = prev.participated;
-        }
-        state.threads = state.threads.map((t) => (t.id === res.thread.id ? res.thread : t));
-      } else {
-        res.thread.joinedAsViewer = true;
-        res.thread.participated = false;
-        state.threads.unshift(res.thread);
-      }
-      state.activeThreadId = res.thread.id;
-      activeThreadTab = 'messages';
-      await persistState();
-      el.app.setAttribute('data-view', 'chat');
-      render();
-      renderActiveThread({ scrollToBottom: true });
-      showToast(
-        isLive
-          ? '✓ Live encrypted thread joined — your replies will sync automatically!'
-          : '✓ Verified record opened — ready to review or Sign Off!'
-      );
-      if (quickAction === 'proof' || quickAction === 'ask_social') {
-        const code = window.ThreadsChain.generateChallengeCode();
-        el.messageInput.value = `Hi! To verify the school before donating, could you please share:\n1. A fresh photo or short video holding today's code (${code}) by the school sign or classroom.\n2. A link to a short video from inside the school posted on the school's Facebook or Instagram.\n3. A link to your village or town's active Facebook group.\nThank you!`;
-        resizeComposer();
-        updateSendButton();
-        el.messageInput.focus();
-      } else if (quickAction === 'ask_voucher') {
-        el.messageInput.value =
-          'Hi! Before we proceed, could you please tap "Invite Voucher" above and ask a trusted local reference (e.g. village mosque/church, school principal, or regional coordinator) to vouch & sign off? If they have a public Facebook page, posting their 12-char ID publicly once makes verification instant. Thank you!';
-        resizeComposer();
-        updateSendButton();
-        el.messageInput.focus();
-      } else if (quickAction === 'send_sample') {
-        el.messageInput.value =
-          'Hi! We would like to start by sending a small first sample batch (e.g., 3–5 items). Once you receive it and post a signed delivery photo here, we will ship the rest. Does that work for you?';
-        resizeComposer();
-        updateSendButton();
-        el.messageInput.focus();
-      } else if (quickAction === 'third_party') {
-        el.messageInput.value =
-          'Hi! We prefer to send the donation or payment through a trusted third party (a verified local shop, NGO, or partner) who can hand it over and co-sign the receipt here. Could you share a trusted third party we can coordinate with?';
-        resizeComposer();
-        updateSendButton();
-        el.messageInput.focus();
-      } else if (quickAction === 'verify_voucher') {
-        el.messageInput.value =
-          'Hi! I completely respect the family\'s privacy (no real names or face photos needed). As the trusted voucher, could you please confirm how essentials are delivered and co-signed in this thread? Thank you!';
-        resizeComposer();
-        updateSendButton();
-        el.messageInput.focus();
-      } else if (quickAction === 'monthly_circle') {
-        el.messageInput.value =
-          'Hi! I would like to join a monthly sponsorship circle for this family (e.g. $25/month via the local vendor or trusted voucher), tracked transparently in this thread\'s ledger.';
-        resizeComposer();
-        updateSendButton();
-        el.messageInput.focus();
-      } else if (quickAction === 'send_direct') {
-        el.messageInput.value =
-          'Hi! We would like to fulfill this request and send it to you directly. Please share the delivery details, and we can confirm receipt together right here in this thread.';
-        resizeComposer();
-        updateSendButton();
-        el.messageInput.focus();
-      }
-    } catch (err) {
-      showToast(err.message || 'Could not verify shared link');
-    }
-  }
+  // ---------- Zero-Knowledge Live Sync & Notifications (extracted to web/sync-controller.js) ----------
+  const syncCtrl = () => window.ThreadsSyncController;
+  function syncMutedChannelsToPushCache() { return syncCtrl().syncMutedChannelsToPushCache(); }
+  function toggleMuteActiveThread() { return syncCtrl().toggleMuteActiveThread(); }
+  function updateDocumentTitleUnread() { return syncCtrl().updateDocumentTitleUnread(); }
+  function requestNotificationPermissionIfNeeded() { return syncCtrl().requestNotificationPermissionIfNeeded(); }
+  function notifyIncomingReply(thread, addedMessages) { return syncCtrl().notifyIncomingReply(thread, addedMessages); }
+  function stopSyncPolling() { return syncCtrl().stopSyncPolling(); }
+  function deliverContactInvite(thread) { return engine.deliverContactInvite(thread); }
+  function pollIncomingDms() { return engine.pollIncomingDms(); }
+  function restartSyncPolling() { return syncCtrl().restartSyncPolling(); }
+  function saveIncomingBundleMedia(mediaList) { return engine.saveIncomingBundleMedia(mediaList); }
+  function syncPushThread(thread) { return engine.syncPushThread(thread); }
+  function syncPullAllSyncedThreads(opts = { silent: true }) { return engine.syncPullAll(opts); }
+  function getEffectiveRelayUrl() { return syncCtrl().getEffectiveRelayUrl(); }
+  function openSyncModal() { return syncCtrl().openSyncModal(); }
+  function closeSyncModal() { return syncCtrl().closeSyncModal(); }
+  function handleSyncSave(e) { return syncCtrl().handleSyncSave(e); }
+  function handleSyncClear() { return syncCtrl().handleSyncClear(); }
+  function handleRecordHashParam() { return syncCtrl().handleRecordHashParam(); }
 
   // ---------- Lightbox (extracted to web/media-controller.js) ----------
   function openLightbox(url, caption, opts) { return window.ThreadsMediaController.openLightbox(url, caption, opts); }
   function closeLightbox() { return window.ThreadsMediaController.closeLightbox(); }
 
-  // ---------- Security / Encryption & Lock Screen ----------
-  function openSecurityModal() {
-    closeDropdowns();
-    el.securityError.hidden = true;
-    el.passphraseInput.value = '';
-    el.passphraseConfirmInput.value = '';
-
-    const enabled = window.ThreadsStorage.isEncryptionEnabled();
-    el.securityEnableForm.hidden = enabled;
-    el.securityActivePanel.hidden = !enabled;
-    el.securityModal.hidden = false;
-
-    if (!enabled) {
-      requestAnimationFrame(() => el.passphraseInput.focus());
-    }
-  }
-
-  function closeSecurityModal() {
-    el.securityModal.hidden = true;
-  }
-
-  async function handleEnableEncryption(e) {
-    e.preventDefault();
-    el.securityError.hidden = true;
-
-    const pass = el.passphraseInput.value;
-    const confirm = el.passphraseConfirmInput.value;
-    if (pass.length < 4) {
-      el.securityError.textContent = 'Passphrase must be at least 4 characters.';
-      el.securityError.hidden = false;
-      return;
-    }
-    if (pass !== confirm) {
-      el.securityError.textContent = 'Passphrases do not match.';
-      el.securityError.hidden = false;
-      return;
-    }
-
-    el.securityEnableBtn.disabled = true;
-    el.securityEnableBtn.textContent = 'Encrypting…';
-    try {
-      await window.ThreadsStorage.enableEncryption(pass, state);
-      closeSecurityModal();
-      updatePrivacyIndicators();
-      showToast('Local AES-256 encryption enabled');
-    } catch (err) {
-      el.securityError.textContent = err.message || 'Could not enable encryption.';
-      el.securityError.hidden = false;
-    } finally {
-      el.securityEnableBtn.disabled = false;
-      el.securityEnableBtn.textContent = 'Enable Encryption';
-    }
-  }
-
-  async function handleDisableEncryption() {
-    const confirmed = window.confirm(
-      'Decrypt all threads and disable the local passphrase lock?'
-    );
-    if (!confirmed) return;
-
-    el.securityDisableBtn.disabled = true;
-    try {
-      await window.ThreadsStorage.disableEncryption(state);
-      closeSecurityModal();
-      updatePrivacyIndicators();
-      showToast('Local encryption disabled');
-    } catch {
-      showToast('Could not disable encryption');
-    } finally {
-      el.securityDisableBtn.disabled = false;
-    }
-  }
-
-  function lockAppNow() {
-    if (!window.ThreadsStorage.isEncryptionEnabled()) return;
-    closeSecurityModal();
-    closeLightbox();
-    cancelEdit();
-    clearPendingAttachments();
-    if (window.ThreadsMediaController.isRecordingAudio()) stopRecording(false);
-
-    stopSyncPolling();
-    clearTimeout(draftSaveTimer);
-    draftThreadId = null;
-    revokeRenderedUrls();
-    state = window.ThreadsStorage.defaultState();
-    signingIdentity = null;
-    publishConfig = null;
-    syncConfig = null;
-    window.ThreadsStorage.lock();
-
-    el.threadList.innerHTML = '';
-    el.messagesList.innerHTML = '';
-    el.unlockInput.value = '';
-    el.unlockError.hidden = true;
-    el.lockScreen.hidden = false;
-    requestAnimationFrame(() => el.unlockInput.focus());
-  }
-
-  async function handleUnlockSubmit(e) {
-    e.preventDefault();
-    el.unlockError.hidden = true;
-    const pass = el.unlockInput.value;
-    if (!pass) return;
-
-    el.unlockSubmitBtn.disabled = true;
-    el.unlockSubmitBtn.textContent = 'Decrypting…';
-    try {
-      const res = await window.ThreadsStorage.unlock(pass);
-      if (!res.ok) {
-        el.unlockError.textContent = 'Incorrect passphrase. Please try again.';
-        el.unlockError.hidden = false;
-        el.unlockInput.select();
-        return;
-      }
-      state = res.state;
-      state.customTemplates = window.ThreadsDomain.sanitizeCustomTemplates(state.customTemplates);
-      initStudyLayer();
-      const ident = await ensureIdentity().catch(() => null);
-      if (el.menuPublicIdLabel && ident && ident.fingerprint) {
-        el.menuPublicIdLabel.textContent = ident.fingerprint;
-      }
-      publishConfig = await window.ThreadsStorage.getPublishConfig();
-      syncConfig = await window.ThreadsStorage.getSyncConfig();
-      el.lockScreen.hidden = true;
-      el.unlockInput.value = '';
-      render();
-      updateDocumentTitleUnread();
-      syncMutedChannelsToPushCache();
-      restartSyncPolling();
-      if (state.activeThreadId && getActiveThread()) {
-        el.app.setAttribute('data-view', 'chat');
-        renderActiveThread({ scrollToBottom: true });
-      }
-    } finally {
-      el.unlockSubmitBtn.disabled = false;
-      el.unlockSubmitBtn.textContent = 'Unlock';
-    }
-  }
+  // ---------- Security / Encryption & Lock Screen (extracted to web/security-controller.js) ----------
+  function openSecurityModal() { return secCtrl().openSecurityModal(); }
+  function closeSecurityModal() { return secCtrl().closeSecurityModal(); }
+  function handleEnableEncryption(e) { return secCtrl().handleEnableEncryption(e); }
+  function handleDisableEncryption() { return secCtrl().handleDisableEncryption(); }
+  function lockAppNow() { return secCtrl().lockAppNow(); }
+  function handleUnlockSubmit(e) { return secCtrl().handleUnlockSubmit(e); }
 
   // ---------- Backup / Privacy Data Controls ----------
   function downloadFile(filename, content, mimeType) {
@@ -5318,6 +4715,8 @@
     el.dataMenuBtn.setAttribute('aria-expanded', 'false');
     el.threadMenu.hidden = true;
     el.threadMenuBtn.setAttribute('aria-expanded', 'false');
+    if (el.workspaceSwitcherMenu) el.workspaceSwitcherMenu.hidden = true;
+    if (el.workspaceSwitcherBtn) el.workspaceSwitcherBtn.setAttribute('aria-expanded', 'false');
   }
 
   function toggleDropdown(menu, btn) {
@@ -5509,6 +4908,7 @@
           anchors: [],
         };
         thread.genesisHash = await window.ThreadsChain.computeGenesisHash(thread);
+        tagActiveWorkspace(thread);
         state.threads.unshift(thread);
         if (el.addContactDialog) el.addContactDialog.close();
         await persistState();
@@ -5895,6 +5295,7 @@
     }
 
     // Dropdown toggles
+    if (window.ThreadsWorkspaceController) window.ThreadsWorkspaceController.bindEvents();
     el.dataMenuBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       toggleDropdown(el.dataMenu, el.dataMenuBtn);
@@ -5998,6 +5399,7 @@
       if (action === 'share-broadcast-link') shareBroadcastLink(getActiveThread());
       if (action === 'open-broadcast-qr') openBroadcastQrCard(getActiveThread());
       if (action === 'toggle-discover-channel') toggleDiscoverChannel(getActiveThread());
+      if (action === 'move-thread-workspace') openMoveWorkspaceDialog(getActiveThread());
       if (action === 'save-template') openSaveTemplateModal();
       if (action === 'export-thread') exportActiveThreadMarkdown();
       if (action === 'export-html') handleEasyShareHtml();
@@ -6553,22 +5955,12 @@
     hideIfOff('#new-broadcast-btn', 'broadcast');
     hideIfOff('#new-classroom-btn', 'classroom');
     hideIfOff('#ai-course-btn', 'classroom');
-    hideIfOff('#manage-workspace-btn', 'classroom');
     const aiCourseBtn = document.getElementById('ai-course-btn');
     if (aiCourseBtn) {
       aiCourseBtn.addEventListener('click', () => {
         closeDropdowns();
         if (window.ThreadsClassroom && window.ThreadsClassroom.openAiCourseModal) {
           window.ThreadsClassroom.openAiCourseModal();
-        }
-      });
-    }
-    const manageWorkspaceBtn = document.getElementById('manage-workspace-btn');
-    if (manageWorkspaceBtn) {
-      manageWorkspaceBtn.addEventListener('click', () => {
-        closeDropdowns();
-        if (window.ThreadsClassroom && window.ThreadsClassroom.openManageWorkspaceModal) {
-          window.ThreadsClassroom.openManageWorkspaceModal('import');
         }
       });
     }
@@ -6763,15 +6155,17 @@
           });
         });
       }
+      tagActiveWorkspace(thread);
       state.threads.unshift(thread);
       return thread;
     };
 
     const seedCourseNotebook = (threadId, notebook) => {
-      if (!threadId || !notebook) return;
+      if (!notebook) return;
       if (!state.studyAnnotations || typeof state.studyAnnotations !== 'object') {
         state.studyAnnotations = {};
       }
+      const nbKey = getNotebookStorageKeyForThread(threadId);
       const now = Date.now();
       const tabs = (Array.isArray(notebook.tabs) ? notebook.tabs : []).map((t, i) => ({
         id: `tab-${createId().slice(0, 12)}`,
@@ -6782,19 +6176,25 @@
       const colorLabels = window.ThreadsDomain && window.ThreadsDomain.sanitizeStudyHighlightLabels
         ? window.ThreadsDomain.sanitizeStudyHighlightLabels(notebook.colorLabels)
         : {};
-      if (!state.studyAnnotations[threadId] || typeof state.studyAnnotations[threadId] !== 'object') {
-        state.studyAnnotations[threadId] = {};
+      if (!state.studyAnnotations[nbKey] || typeof state.studyAnnotations[nbKey] !== 'object') {
+        state.studyAnnotations[nbKey] = {};
       }
-      const prevSheet = state.studyAnnotations[threadId].__sheet__ && typeof state.studyAnnotations[threadId].__sheet__ === 'object'
-        ? state.studyAnnotations[threadId].__sheet__
+      const prevSheet = state.studyAnnotations[nbKey].__sheet__ && typeof state.studyAnnotations[nbKey].__sheet__ === 'object'
+        ? state.studyAnnotations[nbKey].__sheet__
         : {};
-      state.studyAnnotations[threadId].__sheet__ = {
-        ...prevSheet,
-        sheet: String(notebook.cheatsheet || '').slice(0, 60000),
-        ...(tabs.length > 0 ? { tabs } : {}),
-        ...(Object.keys(colorLabels).length > 0 ? { colorLabels } : {}),
-        updatedAt: now,
-      };
+      state.studyAnnotations[nbKey].__sheet__ = window.ThreadsDomain && window.ThreadsDomain.mergeNotebookPatch
+        ? window.ThreadsDomain.mergeNotebookPatch(prevSheet, {
+            cheatsheet: String(notebook.cheatsheet || '').slice(0, 60000),
+            tabs,
+            colorLabels,
+          }, now)
+        : {
+            ...prevSheet,
+            sheet: String(notebook.cheatsheet || '').slice(0, 60000),
+            ...(tabs.length > 0 ? { tabs } : {}),
+            ...(Object.keys(colorLabels).length > 0 ? { colorLabels } : {}),
+            updatedAt: now,
+          };
     };
 
     const resolveThreadNodes = (th) =>
@@ -6820,15 +6220,16 @@
     };
 
     const mergeCourseNotebook = (threadId, notebook) => {
-      if (!threadId || !notebook || typeof notebook !== 'object' || !window.ThreadsDomain || !window.ThreadsDomain.mergeNotebookPatch) return;
+      if (!notebook || typeof notebook !== 'object' || !window.ThreadsDomain || !window.ThreadsDomain.mergeNotebookPatch) return;
       if (!state.studyAnnotations || typeof state.studyAnnotations !== 'object') {
         state.studyAnnotations = {};
       }
-      if (!state.studyAnnotations[threadId] || typeof state.studyAnnotations[threadId] !== 'object') {
-        state.studyAnnotations[threadId] = {};
+      const nbKey = getNotebookStorageKeyForThread(threadId);
+      if (!state.studyAnnotations[nbKey] || typeof state.studyAnnotations[nbKey] !== 'object') {
+        state.studyAnnotations[nbKey] = {};
       }
-      state.studyAnnotations[threadId].__sheet__ = window.ThreadsDomain.mergeNotebookPatch(
-        state.studyAnnotations[threadId].__sheet__,
+      state.studyAnnotations[nbKey].__sheet__ = window.ThreadsDomain.mergeNotebookPatch(
+        state.studyAnnotations[nbKey].__sheet__,
         notebook
       );
     };
@@ -6914,7 +6315,7 @@
       return { ok: true, threadId: target.id, messageId: nodeId, ...(revisionId ? { revisionId } : {}) };
     };
 
-    const removeImportedThreads = async (threadIds, prevActiveThreadId, mediaIds = []) => {
+    const removeImportedThreads = async (threadIds, prevActiveThreadId, mediaIds = [], opts = {}) => {
       const idSet = new Set(Array.isArray(threadIds) ? threadIds : []);
       state.threads = (state.threads || []).filter((th) => th && !idSet.has(th.id));
       if (state.studyAnnotations && typeof state.studyAnnotations === 'object') {
@@ -6924,6 +6325,22 @@
         for (const mid of mediaIds) agentMediaMeta.delete(mid);
         await window.ThreadsStorage.deleteMediaBatch(mediaIds).catch(() => {});
       }
+      if (opts && opts.createdWorkspaceId && opts.createdWorkspaceId !== 'personal') {
+        const wsKey = window.ThreadsDomain && window.ThreadsDomain.getWorkspaceNotebookKey
+          ? window.ThreadsDomain.getWorkspaceNotebookKey(opts.createdWorkspaceId)
+          : `ws_nb:${opts.createdWorkspaceId}`;
+        if (state.studyAnnotations && typeof state.studyAnnotations === 'object') {
+          delete state.studyAnnotations[wsKey];
+        }
+        state.workspaces = getWorkspaces().filter((w) => w && w.id !== opts.createdWorkspaceId);
+        const fallbackWsId = opts.prevActiveWorkspaceId && state.workspaces.some((w) => w.id === opts.prevActiveWorkspaceId)
+          ? opts.prevActiveWorkspaceId
+          : 'personal';
+        state.activeWorkspaceId = fallbackWsId;
+        if (window.ThreadsStudyLayer && window.ThreadsStudyLayer.resetForWorkspaceSwitch) {
+          window.ThreadsStudyLayer.resetForWorkspaceSwitch();
+        }
+      }
       let nextActive = null;
       if (prevActiveThreadId && state.threads.some((th) => th && th.id === prevActiveThreadId)) {
         nextActive = prevActiveThreadId;
@@ -6932,6 +6349,7 @@
       }
       state.activeThreadId = nextActive;
       await persistState();
+      renderWorkspaceSwitcher();
       renderThreadList();
       if (nextActive) {
         selectThread(nextActive);
@@ -6952,7 +6370,24 @@
             const idSet = new Set(threadIds);
             return all.filter((th) => idSet.has(th.id));
           }
+          if (window.ThreadsDomain && window.ThreadsDomain.filterThreadsByWorkspace) {
+            return window.ThreadsDomain.filterThreadsByWorkspace(all, state.activeWorkspaceId, getWorkspaces());
+          }
           return all;
+        },
+        getWorkspaces,
+        getActiveWorkspace,
+        switchWorkspace,
+        createWorkspace,
+        ensureWorkspaceForImport,
+        renameWorkspace,
+        deleteWorkspace,
+        countThreadsInWorkspace,
+        renderWorkspaceSwitcher,
+        onCourseScheduleImported: (wsId, schedule) => {
+          if (window.ThreadsScheduleController && window.ThreadsScheduleController.openScheduleModal) {
+            window.ThreadsScheduleController.openScheduleModal(wsId, { isOnboarding: true, schedule });
+          }
         },
         getStudyAnnotations: () => state.studyAnnotations || {},
         getOwnerFp: () => (signingIdentity && signingIdentity.fingerprint) || '',
@@ -6982,11 +6417,12 @@
             ? (state.threads || []).find((x) => x && x.id === threadId)
             : getActiveThread();
           if (!th) return null;
+          const nbKey = getNotebookStorageKeyForThread(th.id);
           return window.ThreadsDomain.exportCourseBundleFromThreads({
             title: th.title,
             color: th.color,
             lecturesThread: th,
-            studyMap: state.studyAnnotations ? state.studyAnnotations[th.id] : null,
+            studyMap: state.studyAnnotations ? (state.studyAnnotations[nbKey] || state.studyAnnotations[th.id]) : null,
           });
         },
         persistState,
@@ -7058,8 +6494,11 @@
         getNotebook: (threadId) => {
           const th = (state.threads || []).find((t) => t && t.id === threadId);
           if (!th) return null;
+          const nbKey = getNotebookStorageKeyForThread(threadId);
+          const wsMap = state.studyAnnotations && state.studyAnnotations[nbKey] ? state.studyAnnotations[nbKey] : {};
           const tMap = state.studyAnnotations && state.studyAnnotations[threadId] ? state.studyAnnotations[threadId] : {};
-          const sheetRec = tMap.__sheet__ && typeof tMap.__sheet__ === 'object' ? tMap.__sheet__ : {};
+          const sheetRec = (wsMap.__sheet__ && typeof wsMap.__sheet__ === 'object') ? wsMap.__sheet__
+            : ((tMap.__sheet__ && typeof tMap.__sheet__ === 'object') ? tMap.__sheet__ : {});
           const tabs = Array.isArray(sheetRec.tabs)
             ? sheetRec.tabs.map((t) => ({ id: t.id, title: t.title || 'Note', content: t.content || '', updatedAt: Number(t.updatedAt) || 0 }))
             : [];
@@ -7074,6 +6513,7 @@
           }
           return {
             threadId,
+            workspaceKey: nbKey,
             cheatsheet: typeof sheetRec.sheet === 'string' ? sheetRec.sheet : '',
             tabs,
             colorLabels,
@@ -7198,17 +6638,18 @@
           if (!state.studyAnnotations || typeof state.studyAnnotations !== 'object') {
             state.studyAnnotations = {};
           }
-          if (!state.studyAnnotations[targetThreadId] || typeof state.studyAnnotations[targetThreadId] !== 'object') {
-            state.studyAnnotations[targetThreadId] = {};
+          const nbKey = getNotebookStorageKeyForThread(targetThreadId);
+          if (!state.studyAnnotations[nbKey] || typeof state.studyAnnotations[nbKey] !== 'object') {
+            state.studyAnnotations[nbKey] = {};
           }
-          const prevSheet = state.studyAnnotations[targetThreadId].__sheet__ && typeof state.studyAnnotations[targetThreadId].__sheet__ === 'object'
-            ? state.studyAnnotations[targetThreadId].__sheet__
+          const prevSheet = state.studyAnnotations[nbKey].__sheet__ && typeof state.studyAnnotations[nbKey].__sheet__ === 'object'
+            ? state.studyAnnotations[nbKey].__sheet__
             : {};
           const now = Date.now();
           const content = String(spec.content ?? '').slice(0, 60000);
           const cleanTitle = String(spec.title || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 40);
           if (spec.id === 'cheatsheet' || cleanTitle.toLowerCase() === 'cheatsheet') {
-            state.studyAnnotations[targetThreadId].__sheet__ = {
+            state.studyAnnotations[nbKey].__sheet__ = {
               ...prevSheet,
               sheet: content,
               updatedAt: now,
@@ -7232,7 +6673,7 @@
             finalTitle = cleanTitle || `Note ${tabs.length + 1}`;
             tabs.push({ id: tabId, title: finalTitle, content, updatedAt: now });
           }
-          state.studyAnnotations[targetThreadId].__sheet__ = {
+          state.studyAnnotations[nbKey].__sheet__ = {
             ...prevSheet,
             tabs,
             updatedAt: now,
@@ -7247,15 +6688,16 @@
           if (!state.studyAnnotations || typeof state.studyAnnotations !== 'object') {
             state.studyAnnotations = {};
           }
-          if (!state.studyAnnotations[targetThreadId] || typeof state.studyAnnotations[targetThreadId] !== 'object') {
-            state.studyAnnotations[targetThreadId] = {};
+          const nbKey = getNotebookStorageKeyForThread(targetThreadId);
+          if (!state.studyAnnotations[nbKey] || typeof state.studyAnnotations[nbKey] !== 'object') {
+            state.studyAnnotations[nbKey] = {};
           }
-          const prevSheet = state.studyAnnotations[targetThreadId].__sheet__ && typeof state.studyAnnotations[targetThreadId].__sheet__ === 'object'
-            ? state.studyAnnotations[targetThreadId].__sheet__
+          const prevSheet = state.studyAnnotations[nbKey].__sheet__ && typeof state.studyAnnotations[nbKey].__sheet__ === 'object'
+            ? state.studyAnnotations[nbKey].__sheet__
             : {};
           const mergedRaw = { ...(prevSheet.colorLabels || {}), ...labels };
           const clean = window.ThreadsDomain.sanitizeStudyHighlightLabels(mergedRaw);
-          state.studyAnnotations[targetThreadId].__sheet__ = {
+          state.studyAnnotations[nbKey].__sheet__ = {
             ...prevSheet,
             colorLabels: clean,
             updatedAt: Date.now(),
@@ -7351,11 +6793,12 @@
             ? (state.threads || []).find((x) => x && x.id === threadId)
             : getActiveThread();
           if (!th) return null;
+          const nbKey = getNotebookStorageKeyForThread(th.id);
           return window.ThreadsDomain.exportCourseBundleFromThreads({
             title: th.title,
             color: th.color,
             lecturesThread: th,
-            studyMap: state.studyAnnotations ? state.studyAnnotations[th.id] : null,
+            studyMap: state.studyAnnotations ? (state.studyAnnotations[nbKey] || state.studyAnnotations[th.id]) : null,
           });
         },
       });
@@ -7724,6 +7167,21 @@
         getState: () => state,
         persistState,
         getActiveThread,
+        getActiveWorkspaceId: () => state.activeWorkspaceId || 'personal',
+        getActiveWorkspace,
+        getWorkspaceThreads: (wsId) =>
+          window.ThreadsDomain && window.ThreadsDomain.filterThreadsByWorkspace
+            ? window.ThreadsDomain.filterThreadsByWorkspace(state.threads, wsId || state.activeWorkspaceId, getWorkspaces())
+            : (state.threads || []).filter(Boolean),
+        onSelectThreadNode: (threadId, msgId) => {
+          if (!threadId) return;
+          selectThread(threadId);
+          const th = getActiveThread();
+          if (th && msgId && window.innerWidth >= 1025) {
+            window.ThreadsSplitEditor.setSplitNode(msgId, { isNewDraft: false, preview: true });
+            renderSplitEditorPane(th);
+          }
+        },
         getSplitNodeId: () => window.ThreadsSplitEditor.getSplitNodeId(),
         onSelectSplitNode: (msgId) => {
           const th = getActiveThread();
@@ -7775,8 +7233,223 @@
     }
   }
 
+  let multiTabSubscribed = false;
+
+  function subscribeMultiTabChanges() {
+    if (multiTabSubscribed || !window.ThreadsStorage || typeof window.ThreadsStorage.onExternalChange !== 'function') return;
+    multiTabSubscribed = true;
+    window.ThreadsStorage.onExternalChange((delta) => {
+      if (!delta) return;
+      if (delta.cleared) {
+        state = window.ThreadsStorage.defaultState();
+        if (window.ThreadsDomain && window.ThreadsDomain.ensureWorkspacesState) {
+          window.ThreadsDomain.ensureWorkspacesState(state);
+        }
+        el.app.setAttribute('data-view', 'list');
+        render();
+        return;
+      }
+      if (delta.config) {
+        if (Array.isArray(delta.config.blockedContacts)) state.blockedContacts = delta.config.blockedContacts;
+        if (Array.isArray(delta.config.customTemplates)) {
+          state.customTemplates = window.ThreadsDomain.sanitizeCustomTemplates(delta.config.customTemplates);
+        }
+      }
+      let wsChanged = false;
+      if (Array.isArray(delta.workspaces) && delta.workspaces.length > 0) {
+        const wsList = getWorkspaces();
+        for (const ws of delta.workspaces) {
+          const idx = wsList.findIndex((w) => w && w.id === ws.id);
+          if (idx >= 0) wsList[idx] = ws;
+          else wsList.push(ws);
+          wsChanged = true;
+        }
+        state.workspaces = wsList;
+      }
+      if (Array.isArray(delta.deletedWorkspaces) && delta.deletedWorkspaces.length > 0) {
+        const delSet = new Set(delta.deletedWorkspaces);
+        state.workspaces = getWorkspaces().filter((w) => !delSet.has(w.id));
+        if (delSet.has(state.activeWorkspaceId)) state.activeWorkspaceId = 'personal';
+        wsChanged = true;
+      }
+      if (wsChanged && window.ThreadsDomain && window.ThreadsDomain.ensureWorkspacesState) {
+        window.ThreadsDomain.ensureWorkspacesState(state);
+      }
+      let activeThreadUpdated = false;
+      if (Array.isArray(delta.deletedThreads) && delta.deletedThreads.length > 0) {
+        const delSet = new Set(delta.deletedThreads);
+        state.threads = (state.threads || []).filter((t) => t && !delSet.has(t.id));
+        if (delSet.has(state.activeThreadId)) {
+          state.activeThreadId = null;
+          el.app.setAttribute('data-view', 'list');
+        }
+      }
+      if (Array.isArray(delta.threads) && delta.threads.length > 0) {
+        const nextThreads = Array.isArray(state.threads) ? state.threads.slice() : [];
+        for (const th of delta.threads) {
+          const idx = nextThreads.findIndex((t) => t && t.id === th.id);
+          if (idx >= 0) nextThreads[idx] = th;
+          else nextThreads.unshift(th);
+          if (th.id === state.activeThreadId) activeThreadUpdated = true;
+        }
+        state.threads = nextThreads;
+      }
+      if (Array.isArray(delta.deletedNotebooks) && delta.deletedNotebooks.length > 0 && state.studyAnnotations) {
+        for (const tid of delta.deletedNotebooks) delete state.studyAnnotations[tid];
+      }
+      if (Array.isArray(delta.notebooks) && delta.notebooks.length > 0) {
+        if (!state.studyAnnotations || typeof state.studyAnnotations !== 'object') state.studyAnnotations = {};
+        for (const rec of delta.notebooks) {
+          if (rec && rec.threadId && rec.data) state.studyAnnotations[rec.threadId] = rec.data;
+        }
+      }
+      if (Array.isArray(delta.deletedDrafts) && delta.deletedDrafts.length > 0) {
+        for (const tid of delta.deletedDrafts) {
+          if (state.drafts) delete state.drafts[tid];
+          if (state.draftMedia) delete state.draftMedia[tid];
+        }
+      }
+      if (Array.isArray(delta.drafts) && delta.drafts.length > 0) {
+        if (!state.drafts) state.drafts = {};
+        if (!state.draftMedia) state.draftMedia = {};
+        for (const rec of delta.drafts) {
+          if (!rec || !rec.threadId) continue;
+          if (rec.text) state.drafts[rec.threadId] = rec.text;
+          else delete state.drafts[rec.threadId];
+          if (Array.isArray(rec.media) && rec.media.length > 0) state.draftMedia[rec.threadId] = rec.media;
+          else delete state.draftMedia[rec.threadId];
+        }
+      }
+      renderWorkspaceSwitcher();
+      renderThreadList();
+      if (activeThreadUpdated && state.activeThreadId) {
+        renderActiveThread({ scrollToBottom: false });
+      }
+    });
+  }
+
   // ---------- Init ----------
+  function initCoreControllers() {
+    if (window.ThreadsScheduleController) {
+      window.ThreadsScheduleController.init({
+        getState: () => state,
+        getWorkspaces,
+        persistState,
+        selectThread,
+        jumpToNode: (nodeId) => {
+          const row = document.querySelector(`#messages-list .message-row[data-message-id="${nodeId}"]`);
+          if (row && row.scrollIntoView) row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        },
+        showToast,
+      });
+    }
+    if (window.ThreadsWorkspaceController) {
+      window.ThreadsWorkspaceController.init({
+        el,
+        getState: () => state,
+        persistState,
+        renderThreadList,
+        renderActiveThread,
+        closeDropdowns,
+        toggleDropdown,
+        showToast,
+        createId,
+        getThreadDisplayTitle,
+      });
+    }
+    if (window.ThreadsSyncController) {
+      window.ThreadsSyncController.init({
+        el,
+        defaultRelayUrl: DEFAULT_RELAY_URL,
+        getState: () => state,
+        getSyncConfig: () => syncConfig,
+        setSyncConfig: (cfg) => { syncConfig = cfg; },
+        engine: () => engine,
+        getActiveThread,
+        getNotebookStorageKeyForThread,
+        tagActiveWorkspace,
+        ensureWorkspaceForImport,
+        renderWorkspaceSwitcher,
+        onCourseScheduleJoined: (wsId, schedule) => {
+          if (window.ThreadsScheduleController && window.ThreadsScheduleController.openScheduleModal) {
+            window.ThreadsScheduleController.openScheduleModal(wsId, { isOnboarding: true, schedule });
+          }
+        },
+        openOrCreateContactThread,
+        setActiveThreadTab: (tab) => { activeThreadTab = tab; },
+        resizeComposer,
+        updateSendButton,
+        persistState,
+        render,
+        renderThreadList,
+        renderActiveThread,
+        selectThread,
+        closeDropdowns,
+        getMessagePreviewText,
+        showToast,
+        createId,
+        t,
+      });
+    }
+    if (window.ThreadsSecurityController) {
+      window.ThreadsSecurityController.init({
+        el,
+        getState: () => state,
+        engine: () => engine,
+        getActiveThread,
+        getThreadContactFp,
+        getThreadDisplayTitle,
+        renderThreadList,
+        renderActiveThread,
+        closeDropdowns,
+        updatePrivacyIndicators,
+        showToast,
+        onBeforeLock: () => {
+          closeLightbox();
+          cancelEdit();
+          clearPendingAttachments();
+          if (window.ThreadsMediaController.isRecordingAudio()) stopRecording(false);
+          stopSyncPolling();
+          clearTimeout(draftSaveTimer);
+          draftThreadId = null;
+          revokeRenderedUrls();
+          state = window.ThreadsStorage.defaultState();
+          signingIdentity = null;
+          publishConfig = null;
+          syncConfig = null;
+        },
+        onUnlocked: async (unlockedState) => {
+          state = unlockedState;
+          if (window.ThreadsDomain && window.ThreadsDomain.ensureWorkspacesState) {
+            window.ThreadsDomain.ensureWorkspacesState(state);
+          }
+          if (window.ThreadsDomain && window.ThreadsDomain.migrateLegacyNotebooksToWorkspaces) {
+            window.ThreadsDomain.migrateLegacyNotebooksToWorkspaces(state);
+          }
+          subscribeMultiTabChanges();
+          state.customTemplates = window.ThreadsDomain.sanitizeCustomTemplates(state.customTemplates);
+          initStudyLayer();
+          const ident = await ensureIdentity().catch(() => null);
+          if (el.menuPublicIdLabel && ident && ident.fingerprint) {
+            el.menuPublicIdLabel.textContent = ident.fingerprint;
+          }
+          publishConfig = await window.ThreadsStorage.getPublishConfig();
+          syncConfig = await window.ThreadsStorage.getSyncConfig();
+          render();
+          updateDocumentTitleUnread();
+          syncMutedChannelsToPushCache();
+          restartSyncPolling();
+          if (state.activeThreadId && getActiveThread()) {
+            el.app.setAttribute('data-view', 'chat');
+            renderActiveThread({ scrollToBottom: true });
+          }
+        },
+      });
+    }
+  }
+
   async function init() {
+    initCoreControllers();
     initTheme();
     initPaneResizers();
     window.ThreadsPwaBanners.init({ el, showToast });
@@ -7794,6 +7467,18 @@
 
     try {
       const result = await window.ThreadsStorage.init();
+      if (window.ThreadsStorage.requestPersistentStorage) {
+        window.ThreadsStorage.requestPersistentStorage().catch(() => {});
+      }
+      if (window.ThreadsStorage.getStorageQuota) {
+        window.ThreadsStorage.getStorageQuota()
+          .then((q) => {
+            if (q && q.supported && q.percent >= 85) {
+              showToast(`⚠ Local storage is ${q.percent}% full — clean unused media or save a backup.`, 5500);
+            }
+          })
+          .catch(() => {});
+      }
       if (result.locked) {
         updatePrivacyIndicators();
         el.lockScreen.hidden = false;
@@ -7802,6 +7487,15 @@
       }
 
       state = result.state;
+      if (window.ThreadsDomain && window.ThreadsDomain.ensureWorkspacesState) {
+        window.ThreadsDomain.ensureWorkspacesState(state);
+      }
+      if (window.ThreadsDomain && window.ThreadsDomain.migrateLegacyNotebooksToWorkspaces) {
+        if (window.ThreadsDomain.migrateLegacyNotebooksToWorkspaces(state)) {
+          await persistState();
+        }
+      }
+      subscribeMultiTabChanges();
       state.customTemplates = window.ThreadsDomain.sanitizeCustomTemplates(state.customTemplates);
       initStudyLayer();
       // Seed a single private Sandbox playground on first visit
@@ -7827,7 +7521,11 @@
       const hashThreadMatch = (window.location.hash || '').match(/^#\/thread\/([^/?#]+)$/);
       if (hashThreadMatch) {
         const hashThreadId = decodeURIComponent(hashThreadMatch[1]);
-        state.activeThreadId = state.threads.some((t) => t.id === hashThreadId) ? hashThreadId : null;
+        const targetThread = state.threads.find((t) => t.id === hashThreadId) || null;
+        if (targetThread && window.ThreadsDomain && window.ThreadsDomain.getThreadWorkspaceId) {
+          state.activeWorkspaceId = window.ThreadsDomain.getThreadWorkspaceId(targetThread, getWorkspaces());
+        }
+        state.activeThreadId = targetThread ? targetThread.id : null;
       } else {
         // Stay on Home when refreshing "/" without a #/thread/<id> hash
         state.activeThreadId = null;

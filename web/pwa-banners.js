@@ -23,9 +23,23 @@
     const isStandalone =
       window.matchMedia('(display-mode: standalone)').matches ||
       Boolean(window.navigator.standalone);
-    const isIos = /iphone|ipad|ipod/i.test(window.navigator.userAgent || '');
-    const isAndroid = /android/i.test(window.navigator.userAgent || '');
+    const ua = window.navigator.userAgent || '';
+    const platform =
+      (window.navigator.userAgentData && window.navigator.userAgentData.platform) ||
+      window.navigator.platform ||
+      '';
+    const isIos =
+      /iphone|ipad|ipod/i.test(ua) ||
+      (/mac/i.test(platform) && window.navigator.maxTouchPoints > 1);
+    const isAndroid = /android/i.test(ua);
     const isMobile = isIos || isAndroid;
+    const isMac = !isIos && /mac/i.test(platform || ua);
+    const isFirefox = /firefox|fxios/i.test(ua);
+    const isSafari =
+      !isIos &&
+      /safari/i.test(ua) &&
+      !/chrome|chromium|crios|edg|opr|brave/i.test(ua);
+    const isChromiumDesktop = !isMobile && !isFirefox && !isSafari;
 
     const tipRow = document.getElementById('home-shortcut-tip');
     const tipText = document.getElementById('home-shortcut-tip-text');
@@ -33,36 +47,76 @@
     const TIP_DISMISS_KEY = 'threads_shortcut_tip_dismissed_v1';
     let tipDismissed = false;
     try { tipDismissed = localStorage.getItem(TIP_DISMISS_KEY) === '1'; } catch { }
-    if (tipRow && tipText && !tipDismissed) {
+    let deferredPrompt = null;
+
+    function renderHomeShortcutTip() {
+      if (!tipRow || !tipText || tipDismissed || isStandalone) {
+        if (tipRow) tipRow.hidden = true;
+        return;
+      }
       const { h } = window.ThreadsUI;
       tipText.replaceChildren();
+      const homePill = () => h('a', { className: 'quick-link-pill', href: './index.html?action=home' }, 'Home');
+      const writePill = () => h('a', { className: 'quick-link-pill', href: './index.html?action=write' }, 'Quick Write');
+
       if (isAndroid) {
         tipText.append('Install app → long-press its icon → drag Quick Write to Home Screen.');
       } else if (isIos) {
+        tipText.append('Tap ', homePill(), ' or ', writePill(), ' → Share → Add to Home Screen.');
+      } else if (deferredPrompt) {
+        const installInlineBtn = h(
+          'button',
+          { id: 'home-shortcut-install-btn', className: 'home-shortcut-install-btn', type: 'button' },
+          'Install App'
+        );
+        installInlineBtn.addEventListener('click', async () => {
+          if (!deferredPrompt) return;
+          deferredPrompt.prompt();
+          try {
+            const choice = await deferredPrompt.userChoice;
+            if (choice && choice.outcome === 'accepted') {
+              tipRow.hidden = true;
+              banner.hidden = true;
+              if (el && el.homeWidgetRow) el.homeWidgetRow.hidden = true;
+              showToast('✓ Threads installed!');
+            }
+          } catch {
+            // ignore
+          }
+          deferredPrompt = null;
+          renderHomeShortcutTip();
+        });
+        tipText.append(installInlineBtn, ' or drag ', writePill(), ' to Bookmarks Bar.');
+      } else if (isChromiumDesktop) {
         tipText.append(
-          'Tap ',
-          h('a', { className: 'quick-link-pill', href: './index.html?action=home' }, 'Home'),
-          ' or ',
-          h('a', { className: 'quick-link-pill', href: './index.html?action=write' }, 'Quick Write'),
-          ' → Share → Add to Home Screen.'
+          'Install via address-bar icon (⊕), or drag ',
+          homePill(),
+          ' / ',
+          writePill(),
+          ' to Bookmarks Bar.'
+        );
+      } else if (isMac && isSafari) {
+        tipText.append(
+          'File → Add to Dock, or drag ',
+          homePill(),
+          ' / ',
+          writePill(),
+          ' to Bookmarks Bar.'
         );
       } else {
-        tipText.append(
-          'Drag ',
-          h('a', { className: 'quick-link-pill', href: './index.html?action=home' }, 'Home'),
-          ' or ',
-          h('a', { className: 'quick-link-pill', href: './index.html?action=write' }, 'Quick Write'),
-          ' to your Bookmarks Bar.'
-        );
+        tipText.append('Drag ', homePill(), ' or ', writePill(), ' to your Bookmarks Bar.');
       }
       tipRow.hidden = false;
-      if (tipClose) {
-        tipClose.addEventListener('click', () => {
-          tipRow.hidden = true;
-          try { localStorage.setItem(TIP_DISMISS_KEY, '1'); } catch { }
-        });
-      }
     }
+
+    if (tipClose) {
+      tipClose.addEventListener('click', () => {
+        tipDismissed = true;
+        if (tipRow) tipRow.hidden = true;
+        try { localStorage.setItem(TIP_DISMISS_KEY, '1'); } catch { }
+      });
+    }
+    renderHomeShortcutTip();
 
     const aiTipRow = document.getElementById('ai-contact-tip');
     const aiTipClose = document.getElementById('ai-contact-tip-close');
@@ -78,7 +132,6 @@
         });
       }
     }
-    let deferredPrompt = null;
 
     function updateHomeWidgetRow() {
       if (el && el.homeWidgetRow) {
@@ -98,6 +151,7 @@
           const choice = await deferredPrompt.userChoice;
           if (choice && choice.outcome === 'accepted') {
             if (el && el.homeWidgetRow) el.homeWidgetRow.hidden = true;
+            if (tipRow) tipRow.hidden = true;
             banner.hidden = true;
             showToast('✓ Added to Home Screen! Long-press icon for quick shortcuts.');
           }
@@ -105,10 +159,15 @@
           // ignore
         }
         deferredPrompt = null;
+        renderHomeShortcutTip();
         return;
       }
       if (isIos) {
         showToast('Tap Share (⎋) → "Add to Home Screen", then long-press the icon for shortcuts', 5000);
+      } else if (isMac && isSafari) {
+        showToast('In Safari, choose File → "Add to Dock"', 5000);
+      } else if (!isMobile) {
+        showToast('Click the install icon in the address bar or browser menu → "Install Threads"', 5000);
       } else {
         showToast('Open browser menu (⋮) → "Add to Home screen" / "Install app"', 5000);
       }
@@ -149,11 +208,13 @@
       e.preventDefault();
       deferredPrompt = e;
       maybeShowBanner();
+      renderHomeShortcutTip();
     });
 
     window.addEventListener('appinstalled', () => {
       deferredPrompt = null;
       banner.hidden = true;
+      if (tipRow) tipRow.hidden = true;
       if (el && el.homeWidgetRow) el.homeWidgetRow.hidden = true;
     });
 

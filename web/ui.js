@@ -902,9 +902,17 @@
           // STRICT sandbox: allow-scripts ONLY (never combine with allow-same-origin!)
           iframe.setAttribute('sandbox', 'allow-scripts');
           iframe.setAttribute('referrerpolicy', 'no-referrer');
-          iframe.setAttribute('srcdoc', parsed.srcdoc);
-          iframe.srcdoc = parsed.srcdoc;
+          iframe.src = './web/sandbox-frame.html';
           iframe.style.height = `${parsed.height}px`;
+          iframe.addEventListener('load', () => {
+            try {
+              if (iframe.contentWindow) {
+                iframe.contentWindow.postMessage({ __threadsSandbox: 'render-app', html: parsed.srcdoc }, '*');
+              }
+            } catch {
+              // ignore
+            }
+          });
           body.hidden = false;
           body.replaceChildren(iframe);
           toggleBtn.textContent = '■ Stop';
@@ -1182,20 +1190,22 @@
         }
         if (typeof window === 'undefined' || typeof document === 'undefined') return;
         const runId = `code-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-        const srcdoc =
-          window.ThreadsDomain && window.ThreadsDomain.buildCodeCellSrcdoc
-            ? window.ThreadsDomain.buildCodeCellSrcdoc(codeText, runId)
-            : '';
-        if (!srcdoc) return;
-
         const iframe = document.createElement('iframe');
         iframe.title = 'Code cell sandbox';
-        // STRICT sandbox: allow-scripts ONLY (no allow-same-origin, CSP blocks network!)
+        // STRICT sandbox: allow-scripts ONLY (no allow-same-origin, dedicated sandbox-frame CSP blocks network!)
         iframe.setAttribute('sandbox', 'allow-scripts');
         iframe.setAttribute('referrerpolicy', 'no-referrer');
-        iframe.setAttribute('srcdoc', srcdoc);
-        iframe.srcdoc = srcdoc;
+        iframe.src = './web/sandbox-frame.html';
         iframe.hidden = true;
+        iframe.addEventListener('load', () => {
+          try {
+            if (iframe.contentWindow) {
+              iframe.contentWindow.postMessage({ __threadsSandbox: 'run-code', runId, code: codeText }, '*');
+            }
+          } catch {
+            // ignore
+          }
+        });
 
         const onMsg = (ev) => {
           if (ev.source !== iframe.contentWindow) return;

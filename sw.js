@@ -1,4 +1,4 @@
-const CACHE_NAME = 'threads-pwa-v452';
+const CACHE_NAME = 'threads-pwa-v467';
 const PUSH_META_CACHE = 'threads-push-meta';
 const ASSETS = [
   './',
@@ -11,7 +11,10 @@ const ASSETS = [
   './web/ui.js',
   './core/locations.js',
   './web/i18n.js',
+  './core/node-schema.js',
   './core/domain.js',
+  './core/workspace-domain.js',
+  './core/course-schedule.js',
   './core/mini-apps.js',
   './core/crypto.js',
   './web/storage.js',
@@ -37,6 +40,10 @@ const ASSETS = [
   './core/board-logic.js',
   './core/intros-logic.js',
   './core/engine.js',
+  './web/workspace-controller.js',
+  './web/sync-controller.js',
+  './web/security-controller.js',
+  './web/sandbox-frame.html',
   './web/app.js',
   './web/slash-menu.js',
   './web/discover-modal.js',
@@ -45,6 +52,7 @@ const ASSETS = [
   './web/classroom-controller.js',
   './ai/agent-api.js',
   './web/study-layer.js',
+  './web/schedule-controller.js',
   './llms.txt',
   './workspace-schema.json',
   './course-schema.json',
@@ -105,11 +113,15 @@ self.addEventListener('fetch', (event) => {
   }
   if (url.origin !== self.location.origin) return;
 
-  // Network-first (revalidating HTML against HTTP max-age cache) so updates apply immediately
-  const fetchReq =
-    event.request.mode === 'navigate' || event.request.destination === 'document'
-      ? new Request(event.request, { cache: 'no-cache' })
-      : event.request;
+  // Network-first (revalidating HTML, JS, and CSS against HTTP max-age cache) so updates apply immediately
+  const shouldRevalidate =
+    event.request.mode === 'navigate' ||
+    event.request.destination === 'document' ||
+    event.request.destination === 'script' ||
+    event.request.destination === 'style';
+  const fetchReq = shouldRevalidate
+    ? new Request(event.request, { cache: 'no-cache' })
+    : event.request;
   event.respondWith(
     fetch(fetchReq)
       .then((response) => {
@@ -173,7 +185,46 @@ self.addEventListener('push', (event) => {
         hint && hint.channelId && mutedChannels.includes(String(hint.channelId).toLowerCase())
       );
 
-      if (hint && hint.kind === 'call') {
+      if (hint && hint.kind === 'study') {
+        let title = 'Threads Study Reminder';
+        let body = 'Time for your scheduled study session!';
+        let targetUrl = './index.html';
+        try {
+          const metaCache = await caches.open(PUSH_META_CACHE);
+          const schedRes = await metaCache.match('/__study_schedule_local__');
+          if (schedRes) {
+            const snap = await schedRes.json();
+            const map = (snap && snap.workspaces) || {};
+            const ws = (hint.wsId && map[hint.wsId]) || Object.values(map)[0] || null;
+            if (ws) {
+              if (ws.mode === 'self_paced' && ws.nextNode) {
+                title = `📚 ${ws.wsName || 'Course'}`;
+                body = `Your ${ws.nextNode.title || 'next lesson'} is waiting!`;
+                if (ws.nextNode.threadId) {
+                  targetUrl = `./index.html#/thread/${encodeURIComponent(ws.nextNode.threadId)}`;
+                }
+              } else if (ws.mode === 'scheduled' && Array.isArray(ws.upcoming) && ws.upcoming[0]) {
+                const ev = ws.upcoming[0];
+                title = ev.entryType === 'deadline' ? `⏰ ${ws.wsName || 'Course'}` : `📅 ${ws.wsName || 'Course'}`;
+                body = `${ev.title || 'Upcoming session'}${ev.location ? ` · ${ev.location}` : ''}`;
+                if (ev.threadId) {
+                  targetUrl = `./index.html#/thread/${encodeURIComponent(ev.threadId)}`;
+                }
+              }
+            }
+          }
+        } catch {
+          // fallback to generic study reminder
+        }
+        await self.registration.showNotification(title, {
+          body,
+          icon: './icon.svg',
+          badge: './icon.svg',
+          tag: `threads-study-${hint.wsId || 'default'}`,
+          renotify: true,
+          data: { url: targetUrl, kind: 'study', wsId: hint.wsId || '' },
+        });
+      } else if (hint && hint.kind === 'call') {
         const ch = encodeURIComponent(hint.channelId || '');
         await self.registration.showNotification('📞 Incoming audio call', {
           body: 'Tap to answer in Threads',

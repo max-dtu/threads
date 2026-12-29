@@ -54,7 +54,7 @@
     return window.ThreadsCrypto.sha256Hex(JSON.stringify(payload));
   }
 
-  async function createSignedNode({ thread, identity, text, attachments = [], kind = 'message', ledger = null, revises = null, id }) {
+  async function createSignedNode({ thread, identity, text, attachments = [], kind = 'message', ledger = null, revises = null, id, createdAt: explicitCreatedAt = null }) {
     if (!thread.verifiable || !thread.genesisHash) {
       throw new Error('Thread is not a verifiable chain.');
     }
@@ -77,7 +77,9 @@
         }
       : null;
 
-    const createdAt = Date.now();
+    const createdAt = Number.isFinite(Number(explicitCreatedAt)) && Number(explicitCreatedAt) > 0
+      ? Number(explicitCreatedAt)
+      : Date.now();
     const nodeHash = await computeNodeHash({
       index,
       prevHash,
@@ -704,6 +706,99 @@
     };
   }
 
+  async function reconcileDivergedThread(localThread, remoteThread, identity) {
+    if (!localThread || !remoteThread || !remoteThread.verifiable) {
+      throw new Error('Both local and remote threads must be verifiable.');
+    }
+    const ver = await verifyThreadChain(remoteThread);
+    if (!ver.valid) {
+      throw new Error(`Rejected tampered remote thread during reconcile: ${ver.reason}`);
+    }
+    if (localThread.genesisHash !== remoteThread.genesisHash) {
+      throw new Error('Cannot reconcile threads with different genesis hashes.');
+    }
+
+    const localMsgs = Array.isArray(localThread.messages) ? localThread.messages : [];
+    const remoteMsgs = Array.isArray(remoteThread.messages) ? remoteThread.messages : [];
+    let commonLen = 0;
+    const maxCommon = Math.min(localMsgs.length, remoteMsgs.length);
+    while (commonLen < maxCommon && localMsgs[commonLen].nodeHash === remoteMsgs[commonLen].nodeHash) {
+      commonLen += 1;
+    }
+
+    const anchorMap = new Map();
+    for (const a of localThread.anchors || []) if (a && a.id) anchorMap.set(a.id, a);
+    for (const a of remoteThread.anchors || []) if (a && a.id) anchorMap.set(a.id, a);
+
+    const merged = {
+      ...remoteThread,
+      // Preserve local-only state flags
+      ...(localThread.workspaceId ? { workspaceId: localThread.workspaceId } : {}),
+      ...(localThread.muted !== undefined ? { muted: localThread.muted } : {}),
+      ...(localThread.pinned !== undefined ? { pinned: localThread.pinned } : {}),
+      ...(localThread.sync ? { sync: { ...localThread.sync } } : {}),
+      ...(localThread.joinedAsViewer !== undefined ? { joinedAsViewer: localThread.joinedAsViewer } : {}),
+      ...(localThread.participated !== undefined ? { participated: localThread.participated } : {}),
+      ...(localThread.collabMode ? { collabMode: localThread.collabMode } : {}),
+      ...(localThread.ownerFp ? { ownerFp: localThread.ownerFp } : {}),
+      ...(localThread.isBroadcast !== undefined ? { isBroadcast: localThread.isBroadcast } : {}),
+      messages: [...remoteMsgs],
+      anchors: Array.from(anchorMap.values()),
+      updatedAt: Math.max(Number(localThread.updatedAt) || 0, Number(remoteThread.updatedAt) || 0),
+    };
+
+    const localAvatarTs = Number(localThread.avatarUpdatedAt) || 0;
+    const remoteAvatarTs = Number(remoteThread.avatarUpdatedAt) || 0;
+    if (localAvatarTs > remoteAvatarTs) {
+      merged.avatarUpdatedAt = localAvatarTs;
+      if (localThread.avatar) merged.avatar = localThread.avatar;
+      else delete merged.avatar;
+      if (localThread.avatarColor) merged.avatarColor = localThread.avatarColor;
+      else delete merged.avatarColor;
+    }
+
+    const remoteIds = new Set(remoteMsgs.map((m) => m && m.id).filter(Boolean));
+    const myFp = identity && identity.fingerprint ? String(identity.fingerprint).trim().toLowerCase() : '';
+    const canSign = Boolean(identity && identity.privateJwk && myFp);
+    let replayedCount = 0;
+    let unmergedForeignNodes = 0;
+
+    for (const m of localMsgs.slice(commonLen)) {
+      if (!m || (m.id && remoteIds.has(m.id))) continue;
+      const authorFp = m.author && m.author.fingerprint ? String(m.author.fingerprint).trim().toLowerCase() : '';
+      if (canSign && authorFp === myFp) {
+        const replayed = await createSignedNode({
+          thread: merged,
+          identity,
+          id: m.id,
+          kind: m.kind || 'message',
+          text: m.text || '',
+          attachments: Array.isArray(m.attachments) ? m.attachments : [],
+          ledger: m.ledger || null,
+          revises: m.revises || null,
+          createdAt: m.createdAt,
+        });
+        if (m.replyTo) replayed.replyTo = m.replyTo;
+        if (m.ephemeral) replayed.ephemeral = m.ephemeral;
+        if (m.aiGenerated) replayed.aiGenerated = m.aiGenerated;
+        merged.messages.push(replayed);
+        if (replayed.id) remoteIds.add(replayed.id);
+        merged.updatedAt = Math.max(merged.updatedAt || 0, Number(replayed.createdAt) || 0);
+        replayedCount += 1;
+      } else {
+        unmergedForeignNodes += 1;
+      }
+    }
+
+    return {
+      thread: merged,
+      commonPrefixLength: commonLen,
+      replayedCount,
+      unmergedForeignNodes,
+      verification: ver,
+    };
+  }
+
   window.ThreadsChain = {
     computeGenesisHash,
     computeNodeHash,
@@ -720,6 +815,7 @@
     anchorToBitcoin,
     exportSignedThreadBundle,
     validateIncomingSignedThread,
+    reconcileDivergedThread,
     encodeThreadForLink,
     decodeThreadFromLink,
   };

@@ -6,6 +6,8 @@
  *   node tests/smoke.mjs --live   (also checks live Cloudflare Worker gates)
  */
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 const JS_FILES = [
@@ -13,7 +15,10 @@ const JS_FILES = [
   'web/ui.js',
   'core/locations.js',
   'web/i18n.js',
+  'core/node-schema.js',
   'core/domain.js',
+  'core/workspace-domain.js',
+  'core/course-schedule.js',
   'core/mini-apps.js',
   'core/crypto.js',
   'web/storage.js',
@@ -47,6 +52,10 @@ const JS_FILES = [
   'ai/agent-api.js',
   'ai/mcp-server.mjs',
   'web/study-layer.js',
+  'web/schedule-controller.js',
+  'web/workspace-controller.js',
+  'web/sync-controller.js',
+  'web/security-controller.js',
   'web/app.js',
   'web/directory.js',
   'web/intros.js',
@@ -57,6 +66,7 @@ const JS_FILES = [
   'cli/fs-storage.mjs',
   'cli/core-loader.mjs',
   'cli/threads.mjs',
+  'scripts/bump-version.mjs',
 ];
 
 const JSON_FILES = [
@@ -549,7 +559,10 @@ try {
 // 5e. Pure headless ThreadsDomain checks (zero DOM / document required)
 try {
   const dWin = {};
+  new Function('window', fs.readFileSync('core/node-schema.js', 'utf8'))(dWin);
   new Function('window', fs.readFileSync('core/domain.js', 'utf8'))(dWin);
+  new Function('window', fs.readFileSync('core/workspace-domain.js', 'utf8'))(dWin);
+  new Function('window', fs.readFileSync('core/course-schedule.js', 'utf8'))(dWin);
   const D = dWin.ThreadsDomain;
   if (!D) throw new Error('window.ThreadsDomain missing');
 
@@ -1587,6 +1600,123 @@ try {
   fail(`Board/Intros logic check failed: ${err.message}`);
 }
 
+// 5f-bis. Multi-Workspace pure domain checks
+try {
+  const domWin = {};
+  new Function('window', fs.readFileSync('core/node-schema.js', 'utf8'))(domWin);
+  new Function('window', fs.readFileSync('core/domain.js', 'utf8'))(domWin);
+  new Function('window', fs.readFileSync('core/workspace-domain.js', 'utf8'))(domWin);
+  new Function('window', fs.readFileSync('core/course-schedule.js', 'utf8'))(domWin);
+  const D = domWin.ThreadsDomain;
+  const fresh = D.ensureWorkspacesState({});
+  if (fresh.workspaces.length !== 1 || fresh.workspaces[0].id !== 'personal') {
+    throw new Error(`Fresh state should only pre-create Personal: ${JSON.stringify(fresh.workspaces)}`);
+  }
+  const st = { workspaces: [{ id: 'ws_school', name: 'DTU School', kind: 'school' }, { id: 'personal', name: 'Dup' }], activeWorkspaceId: 'ws_missing' };
+  const ensured = D.ensureWorkspacesState(st);
+  if (ensured.workspaces.length !== 2 || ensured.workspaces[0].id !== 'personal' || ensured.workspaces[1].id !== 'ws_school' || ensured.workspaces[1].icon !== '🎓') {
+    throw new Error(`Unexpected sanitized workspaces: ${JSON.stringify(ensured.workspaces)}`);
+  }
+  const legacyWork = D.sanitizeWorkspaces([{ id: 'work_school', name: 'DTU CS', kind: 'school' }]);
+  if (legacyWork.length !== 2 || legacyWork[1].id !== 'work_school' || legacyWork[1].name !== 'DTU CS' || legacyWork[1].icon !== '🎓') {
+    throw new Error(`Expected existing work_school entry to be preserved: ${JSON.stringify(legacyWork)}`);
+  }
+  if (ensured.activeWorkspaceId !== 'personal') {
+    throw new Error('Missing activeWorkspaceId should fall back to personal');
+  }
+  const sampleThreads = [
+    { id: 't1', title: 'Home', messages: [] },
+    { id: 't2', title: 'ML', workspaceId: 'ws_school', messages: [] },
+    { id: 't3', title: 'Orphan', workspaceId: 'ws_deleted', messages: [] },
+  ];
+  if (D.getThreadWorkspaceId(sampleThreads[1], ensured.workspaces) !== 'ws_school') throw new Error('getThreadWorkspaceId school failed');
+  if (D.getThreadWorkspaceId(sampleThreads[2], ensured.workspaces) !== 'personal') throw new Error('Orphan workspace thread should map to personal');
+  const personalOnly = D.filterThreadsByWorkspace(sampleThreads, 'personal', ensured.workspaces);
+  const schoolOnly = D.filterThreadsByWorkspace(sampleThreads, 'ws_school', ensured.workspaces);
+  if (personalOnly.length !== 2 || schoolOnly.length !== 1 || schoolOnly[0].id !== 't2') {
+    throw new Error('filterThreadsByWorkspace failed');
+  }
+  const backed = D.sanitizeBackupThreads([
+    { id: 'b1', title: 'P', workspaceId: 'personal', messages: [] },
+    { id: 'b2', title: 'S', workspaceId: 'ws_school', messages: [] },
+  ]);
+  if ('workspaceId' in backed[0] || backed[1].workspaceId !== 'ws_school') {
+    throw new Error('sanitizeBackupThreads workspaceId preservation failed');
+  }
+  const migState = {
+    workspaces: [{ id: 'ws_school', name: 'ML 101', kind: 'school' }],
+    threads: [
+      { id: 'c1', title: 'Lectures', workspaceId: 'ws_school', messages: [] },
+      { id: 'c2', title: 'Labs', workspaceId: 'ws_school', messages: [] },
+    ],
+    studyAnnotations: {
+      c1: {
+        __sheet__: { sheet: '# Week 1 Formulas', tabs: [{ id: 't1', title: 'Recap', content: 'OLS', updatedAt: 1 }], colorLabels: { yellow: 'Theorem' } },
+        m1: { highlights: [{ id: 'h1', quote: 'MSE', color: 'yellow' }], note: '', status: '' },
+      },
+      c2: {
+        __sheet__: { sheet: '# Lab Notes', tabs: [{ id: 't2', title: 'Code', content: 'GD', updatedAt: 2 }], colorLabels: { pink: 'Midterm' } },
+      },
+    },
+  };
+  const didMigrate = D.migrateLegacyNotebooksToWorkspaces(migState);
+  const wsNbKey = D.getWorkspaceNotebookKey('ws_school');
+  const merged = migState.studyAnnotations[wsNbKey] && migState.studyAnnotations[wsNbKey].__sheet__;
+  if (!didMigrate || !merged || !merged.sheet.includes('Week 1 Formulas') || !merged.sheet.includes('Lab Notes') || merged.tabs.length !== 2 || merged.colorLabels.yellow !== 'Theorem' || merged.colorLabels.pink !== 'Midterm') {
+    throw new Error(`migrateLegacyNotebooksToWorkspaces failed: ${JSON.stringify(merged)}`);
+  }
+  if (migState.studyAnnotations.c1.__sheet__ || migState.studyAnnotations.c2 || !migState.studyAnnotations.c1.m1) {
+    throw new Error('migrateLegacyNotebooksToWorkspaces should remove legacy __sheet__ and keep per-slide highlights');
+  }
+  ok('ThreadsDomain multi-workspace helpers OK');
+} catch (err) {
+  fail(`Multi-workspace domain check failed: ${err.message}`);
+}
+
+// 5f-ter. Option C normalized CLI fs-storage migration & incremental write checks
+try {
+  const { createFsStorage } = await import('../cli/fs-storage.mjs');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'threads-fs-v3-'));
+  try {
+    // Seed legacy single-blob state.json
+    const legacy = {
+      threads: [
+        { id: 't_a', title: 'Alpha', messages: [{ id: 'm1', text: 'hi', createdAt: 1 }], updatedAt: 1 },
+        { id: 't_b', title: 'Beta', workspaceId: 'work_school', messages: [{ id: 'm2', text: 'yo', createdAt: 2 }], updatedAt: 2 },
+      ],
+      activeThreadId: 't_a',
+      workspaces: [{ id: 'work_school', name: 'Work / School', icon: '💼', kind: 'work', createdAt: 0 }],
+      activeWorkspaceId: 'personal',
+      studyAnnotations: { t_a: { __sheet__: { sheet: '# Notes' } } },
+      blockedContacts: [],
+    };
+    fs.writeFileSync(path.join(tmpDir, 'state.json'), JSON.stringify(legacy), 'utf8');
+    const store = createFsStorage(tmpDir);
+    const loaded = store.loadState();
+    if (loaded.version !== 3 || loaded.threads.length !== 2 || loaded.studyAnnotations.t_a.__sheet__.sheet !== '# Notes') {
+      throw new Error('Legacy state.json migration failed');
+    }
+    if (!fs.existsSync(path.join(tmpDir, 'config.json')) || !fs.existsSync(path.join(tmpDir, 'workspaces.json')) || !fs.existsSync(path.join(tmpDir, 'threads', 't_a.json')) || !fs.existsSync(path.join(tmpDir, 'notebooks', 't_a.json')) || !fs.existsSync(path.join(tmpDir, 'state.v2.bak.json'))) {
+      throw new Error('Normalized v3 files missing after migration');
+    }
+    // Incremental save: mutate only t_a, remove t_b
+    loaded.threads = [{ ...loaded.threads[0], title: 'Alpha 2', updatedAt: 3 }];
+    await store.saveState(loaded);
+    if (!fs.existsSync(path.join(tmpDir, 'threads', 't_a.json')) || fs.existsSync(path.join(tmpDir, 'threads', 't_b.json'))) {
+      throw new Error('Incremental delete of t_b failed');
+    }
+    const reloaded = createFsStorage(tmpDir).loadState();
+    if (reloaded.threads.length !== 1 || reloaded.threads[0].title !== 'Alpha 2') {
+      throw new Error('Reload from normalized v3 store failed');
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+  ok('Option C fs-storage v3 migration & incremental write OK');
+} catch (err) {
+  fail(`Option C fs-storage check failed: ${err.message}`);
+}
+
 // 5g. Codebase-Wide Logic-Purity Guardrail (0 DOM / UI calls in pure logic modules)
 {
   const PURE_LOGIC_FILES = [
@@ -1597,7 +1727,10 @@ try {
     'core/chain.js',
     'core/sync.js',
     'core/qr.js',
-    'core/domain.js',
+    'core/node-schema.js',
+  'core/domain.js',
+  'core/workspace-domain.js',
+  'core/course-schedule.js',
     'core/board-logic.js',
     'core/intros-logic.js',
     'core/engine.js',
@@ -1621,7 +1754,10 @@ try {
 // 5g-bis. Agent-Sync Guardrail (single THREADS_CAPABILITIES registry <-> slash menu <-> ThreadsAgent <-> generated docs)
 try {
   const domWin = {};
+  new Function('window', fs.readFileSync('core/node-schema.js', 'utf8'))(domWin);
   new Function('window', fs.readFileSync('core/domain.js', 'utf8'))(domWin);
+  new Function('window', fs.readFileSync('core/workspace-domain.js', 'utf8'))(domWin);
+  new Function('window', fs.readFileSync('core/course-schedule.js', 'utf8'))(domWin);
   const caps = domWin.ThreadsDomain && domWin.ThreadsDomain.THREADS_CAPABILITIES;
   if (!caps) throw new Error('THREADS_CAPABILITIES missing');
 
@@ -1742,7 +1878,10 @@ try {
     new Function('window', fs.readFileSync('core/crypto.js', 'utf8'))(win);
     new Function('window', fs.readFileSync('core/chain.js', 'utf8'))(win);
     new Function('window', 'fetch', fs.readFileSync('core/sync.js', 'utf8'))(win, mockFetch);
+    new Function('window', fs.readFileSync('core/node-schema.js', 'utf8'))(win);
     new Function('window', fs.readFileSync('core/domain.js', 'utf8'))(win);
+    new Function('window', fs.readFileSync('core/workspace-domain.js', 'utf8'))(win);
+    new Function('window', fs.readFileSync('core/course-schedule.js', 'utf8'))(win);
     new Function('window', 'fetch', fs.readFileSync('core/engine.js', 'utf8'))(win, mockFetch);
 
     const events = [];
@@ -1844,6 +1983,254 @@ try {
   ok('ThreadsEngine headless 2-party Node E2E OK (DM, block/unblock, group poll/vote, leave)');
 } catch (err) {
   fail(`ThreadsEngine headless E2E failed: ${err.message}`);
+}
+
+// 5h-bis. Cache-bust version guardrail, NodeSchema validation, Offline Outbox & 409 Conflict Reconcile
+try {
+  const { checkVersions } = await import('../scripts/bump-version.mjs');
+  const vCheck = checkVersions();
+  if (!vCheck.ok) {
+    throw new Error(`Cache-bust drift detected: ${vCheck.errors.join('; ')}`);
+  }
+  ok(`Cache-bust version & sw.js ASSETS guardrail OK (v${vCheck.version})`);
+} catch (err) {
+  fail(`Cache-bust guardrail failed: ${err.message}`);
+}
+
+try {
+  const nsWin = {};
+  new Function('window', fs.readFileSync('core/node-schema.js', 'utf8'))(nsWin);
+  const NS = nsWin.ThreadsNodeSchema;
+  if (!NS || NS.NODE_SCHEMA_VERSION !== 1 || !Array.isArray(NS.NODE_KINDS)) {
+    throw new Error('ThreadsNodeSchema missing version/kinds');
+  }
+  const normalized = NS.normalizeNode({ text: 'Hello', kind: 'bogus' }, { createId: () => 'n1', nowMs: 1234 });
+  if (normalized.id !== 'n1' || normalized.kind !== 'message' || normalized.createdAt !== 1234 || !Array.isArray(normalized.attachments)) {
+    throw new Error(`Unexpected normalizeNode result: ${JSON.stringify(normalized)}`);
+  }
+  if (!NS.validateNode(normalized).valid) {
+    throw new Error('Valid normalized node failed validateNode');
+  }
+  if (NS.validateNode({ id: '', kind: 'unknown', text: 42, createdAt: -1 }).valid) {
+    throw new Error('Invalid node unexpectedly passed validateNode');
+  }
+  // Signed node preserves fields verbatim and flags missing author/signature
+  const signedBroken = NS.normalizeNode({ id: 's1', nodeHash: 'abc', text: 'tampered', createdAt: 100 });
+  if (signedBroken.nodeHash !== 'abc' || NS.validateNode(signedBroken).valid) {
+    throw new Error('Signed node preservation/validation failed');
+  }
+  const tv = NS.validateThreadNodes({
+    id: 't1',
+    messages: [normalized, { ...normalized, id: 'n1' }],
+  });
+  if (tv.valid || !tv.errors.some((e) => e.includes('Duplicate node id'))) {
+    throw new Error(`Expected duplicate node id error, got: ${JSON.stringify(tv)}`);
+  }
+  ok('ThreadsNodeSchema validation & normalization checks OK');
+} catch (err) {
+  fail(`ThreadsNodeSchema check failed: ${err.message}`);
+}
+
+try {
+  const RELAY = 'https://mock-conflict.local';
+  const storeChannels = new Map();
+  let forceOffline = false;
+  const conflictFetch = async (urlStr, opts = {}) => {
+    if (forceOffline) throw new Error('Network offline');
+    const u = new URL(urlStr);
+    const method = (opts.method || 'GET').toUpperCase();
+    const body = opts.body ? JSON.parse(opts.body) : null;
+    if (u.pathname.startsWith('/pubkey/')) {
+      return { ok: true, status: 200, json: async () => ({ ok: true }) };
+    }
+    if (u.pathname.startsWith('/relay/')) {
+      const ch = decodeURIComponent(u.pathname.slice('/relay/'.length));
+      if (method === 'POST') {
+        const cur = storeChannels.get(ch);
+        const incomingCount = Number(body.nodeCount) || 0;
+        if (cur && incomingCount <= cur.nodeCount) {
+          return { ok: false, status: 409, json: async () => ({ conflict: true, existing: cur }) };
+        }
+        const rec = {
+          version: cur ? cur.version + 1 : 1,
+          nodeCount: incomingCount,
+          envelope: body.envelope,
+        };
+        storeChannels.set(ch, rec);
+        return { ok: true, status: 200, json: async () => ({ ok: true, version: rec.version, nodeCount: rec.nodeCount }) };
+      }
+      const cur = storeChannels.get(ch);
+      if (!cur) return { ok: false, status: 404, json: async () => ({ exists: false }) };
+      return { ok: true, status: 200, json: async () => ({ exists: true, ...cur }) };
+    }
+    return { ok: false, status: 404, json: async () => ({ error: 'Not found' }) };
+  };
+
+  function makeSyncClient(sharedIdentity) {
+    const win = {};
+    let savedOutbox = [];
+    let savedIdentity = sharedIdentity || null;
+    const storage = {
+      saveState: async () => {},
+      getIdentity: async () => savedIdentity,
+      saveIdentity: async (id) => { savedIdentity = id; },
+      saveMedia: async () => {},
+      getMediaBlob: async () => null,
+      deleteMediaBatch: async () => {},
+      getSyncOutbox: async () => JSON.parse(JSON.stringify(savedOutbox)),
+      saveSyncOutbox: async (list) => { savedOutbox = JSON.parse(JSON.stringify(list)); },
+    };
+    win.ThreadsStorage = storage;
+    new Function('window', fs.readFileSync('core/crypto.js', 'utf8'))(win);
+    new Function('window', fs.readFileSync('core/chain.js', 'utf8'))(win);
+    new Function('window', 'fetch', fs.readFileSync('core/sync.js', 'utf8'))(win, conflictFetch);
+    new Function('window', fs.readFileSync('core/node-schema.js', 'utf8'))(win);
+    new Function('window', fs.readFileSync('core/domain.js', 'utf8'))(win);
+    new Function('window', fs.readFileSync('core/workspace-domain.js', 'utf8'))(win);
+    new Function('window', fs.readFileSync('core/course-schedule.js', 'utf8'))(win);
+    new Function('window', 'fetch', fs.readFileSync('core/engine.js', 'utf8'))(win, conflictFetch);
+    const engine = win.ThreadsEngine.createEngine({
+      storage,
+      relayUrl: RELAY,
+      fetchFn: conflictFetch,
+    });
+    return { win, engine, getOutbox: () => savedOutbox };
+  }
+
+  const clientA = makeSyncClient();
+  const idA = await clientA.engine.ensureIdentity();
+  const clientB = makeSyncClient();
+  const idB = await clientB.engine.ensureIdentity();
+
+  const thA = await clientA.engine.createThread({ title: 'Shared Log', color: '#10b981', verifiable: true });
+  await clientA.win.ThreadsSync.ensureThreadSyncMeta(thA, RELAY);
+  const okInit = await clientA.engine.syncPushThread(thA);
+  if (!okInit) throw new Error('Initial push failed');
+
+  // Share initial state to B
+  const initBundle = await clientA.win.ThreadsChain.exportSignedThreadBundle(thA);
+  initBundle.thread.sync = { ...thA.sync };
+  clientB.engine.getState().threads = [JSON.parse(JSON.stringify(initBundle.thread))];
+
+  // Offline outbox test: B fails push while offline, flushes cleanly when back online
+  forceOffline = true;
+  await clientB.engine.sendMessage(thA.id, { text: 'B offline node' });
+  await new Promise((r) => setTimeout(r, 25));
+  if (clientB.engine.getSyncOutboxCount() !== 1 || clientB.getOutbox().length !== 1) {
+    throw new Error(`Expected outbox count 1 while offline, got ${clientB.engine.getSyncOutboxCount()} / persisted ${clientB.getOutbox().length}`);
+  }
+
+  // Meanwhile A comes online and appends its own node first (creates divergence!)
+  forceOffline = false;
+  await clientA.engine.sendMessage(thA.id, { text: 'A concurrent node' });
+  await new Promise((r) => setTimeout(r, 30));
+
+  // Now B flushes outbox -> hits 409 -> pulls A -> reconciles & re-signs B's node onto A's tip -> re-pushes
+  const flushRes = await clientB.engine.flushSyncOutbox();
+  if (flushRes.remaining !== 0 || clientB.engine.getSyncOutboxCount() !== 0) {
+    throw new Error(`Outbox did not flush cleanly: ${JSON.stringify(flushRes)}`);
+  }
+
+  const mergedB = clientB.engine.getThread(thA.id);
+  const verMerged = await clientB.win.ThreadsChain.verifyThreadChain(mergedB);
+  if (!verMerged.valid) {
+    throw new Error(`Reconciled chain failed verification: ${verMerged.reason}`);
+  }
+  const texts = mergedB.messages.map((m) => m.text);
+  if (!texts.includes('A concurrent node') || !texts.includes('B offline node')) {
+    throw new Error(`Reconciled thread missing concurrent nodes: ${JSON.stringify(texts)}`);
+  }
+  if (mergedB.messages[0].author.fingerprint !== idA.fingerprint || mergedB.messages[1].author.fingerprint !== idB.fingerprint) {
+    throw new Error('Unexpected authorship after 409 reconcile');
+  }
+  ok('Offline persistent outbox & automatic 409 conflict reconcile OK');
+} catch (err) {
+  fail(`Outbox / 409 conflict reconcile test failed: ${err.message}`);
+}
+
+// 5h-ter. Course Schedule pure domain checks (self-paced, scheduled, .ics, zero-knowledge push payload)
+try {
+  const csWin = {};
+  new Function('window', fs.readFileSync('core/node-schema.js', 'utf8'))(csWin);
+  new Function('window', fs.readFileSync('core/domain.js', 'utf8'))(csWin);
+  new Function('window', fs.readFileSync('core/workspace-domain.js', 'utf8'))(csWin);
+  new Function('window', fs.readFileSync('core/course-schedule.js', 'utf8'))(csWin);
+  const CS = csWin.ThreadsCourseSchedule;
+  if (!CS) throw new Error('ThreadsCourseSchedule missing');
+
+  // Self-paced progression: Lecture 1 -> mark mastered -> Lecture 2 -> all mastered
+  const spThreads = [
+    { id: 't_ann', title: 'Announcements', isBroadcast: true, messages: [{ id: 'a1', text: '# Welcome' }] },
+    { id: 't_lec', title: 'Lectures', isBroadcast: true, messages: [{ id: 'l1', text: '# Lecture 1 — Intro' }, { id: 'l2', text: '# Lecture 2 — OLS' }] },
+  ];
+  const p0 = CS.computeNextSelfPacedNode(spThreads, {});
+  if (p0.total !== 2 || p0.done !== 0 || !p0.next || p0.next.nodeId !== 'l1' || p0.completed) {
+    throw new Error(`Unexpected initial self-paced progress: ${JSON.stringify(p0)}`);
+  }
+  const p1 = CS.computeNextSelfPacedNode(spThreads, { t_lec: { l1: { status: 'mastered' } } });
+  if (p1.done !== 1 || !p1.next || p1.next.nodeId !== 'l2' || p1.completed) {
+    throw new Error(`Expected Lecture 2 next after mastering Lecture 1: ${JSON.stringify(p1)}`);
+  }
+  const p2 = CS.computeNextSelfPacedNode(spThreads, { t_lec: { l1: { status: 'mastered' }, l2: { status: 'mastered' } } });
+  if (!p2.completed || p2.percent !== 100 || p2.next !== null) {
+    throw new Error(`Expected course completed: ${JSON.stringify(p2)}`);
+  }
+
+  // Scheduled university timetable + deadlines
+  const futureDue = Date.now() + 3 * 86400000;
+  const uniSched = CS.sanitizeCourseSchedule({
+    mode: 'scheduled',
+    sessions: [{ id: 's1', kind: 'lab', title: 'TA Lab', days: [4], time: '13:00', durationMin: 120, location: 'Room 210' }],
+    deadlines: [{ id: 'd1', kind: 'assignment', title: 'Lab 1 Due', dueAt: futureDue, location: 'Portal' }],
+  });
+  const uniPlan = CS.sanitizeStudentStudyPlan({
+    enabled: true,
+    mode: 'scheduled',
+    sessionLeadMin: 30,
+    deadlineLeadHours: [24, 2],
+    completedDeadlineIds: [],
+    schedule: uniSched,
+  });
+  const upcoming = CS.computeUpcomingScheduledEvents(uniPlan, [], {});
+  if (upcoming.length !== 2 || !upcoming.some((e) => e.entryType === 'session' && e.location === 'Room 210')) {
+    throw new Error(`Unexpected upcoming scheduled events: ${JSON.stringify(upcoming)}`);
+  }
+
+  // Completed deadline excluded from zero-knowledge push oneShotUtcMs
+  const zkCompleted = CS.buildZeroKnowledgePushSchedulePayload([
+    { id: 'ws_uni', name: 'SECRET UNI COURSE', studyPlan: { ...uniPlan, completedDeadlineIds: ['d1'] } },
+  ]);
+  if (zkCompleted.oneShotUtcMs.length !== 0) {
+    throw new Error('Completed deadline should not emit oneShotUtcMs push trigger');
+  }
+
+  // Zero-knowledge push payload MUST contain zero titles, rooms, or workspace names
+  const spPlan = CS.sanitizeStudentStudyPlan({ enabled: true, mode: 'self_paced', days: [1, 5], time: '18:00' });
+  const zkPayload = CS.buildZeroKnowledgePushSchedulePayload([
+    { id: 'ws_ml', name: 'Machine Learning Secret', studyPlan: spPlan },
+    { id: 'ws_uni', name: 'DTU Secret Course', studyPlan: uniPlan },
+  ]);
+  const zkJson = JSON.stringify(zkPayload);
+  if (/Machine|Learning|Secret|DTU|Room|210|TA Lab|Lab 1/i.test(zkJson)) {
+    throw new Error(`Zero-knowledge leak detected in push payload: ${zkJson}`);
+  }
+  if (zkPayload.weeklySlots.length !== 3 || zkPayload.oneShotUtcMs.length !== 2) {
+    throw new Error(`Unexpected ZK slot counts: ${zkJson}`);
+  }
+
+  // RFC 5545 .ics export
+  const icsSp = CS.buildCourseScheduleIcs({ workspaceName: 'Self-Paced ML', plan: spPlan });
+  const icsUni = CS.buildCourseScheduleIcs({ workspaceName: 'DTU Algorithms', plan: uniPlan });
+  if (!icsSp.includes('BEGIN:VCALENDAR') || !icsSp.includes('RRULE:FREQ=WEEKLY;BYDAY=MO,FR') || !icsSp.includes('BEGIN:VALARM')) {
+    throw new Error(`Invalid self-paced .ics output: ${icsSp}`);
+  }
+  if (!icsUni.includes('LOCATION:Room 210') || !icsUni.includes('Lab 1 Due') || !icsUni.includes('BEGIN:VALARM')) {
+    throw new Error(`Invalid scheduled .ics output: ${icsUni}`);
+  }
+
+  ok('Course schedule domain checks OK (self-paced, scheduled, .ics, zero-knowledge push payload)');
+} catch (err) {
+  fail(`Course schedule domain check failed: ${err.message}`);
 }
 
 // 5i. Terminal CLI subprocess E2E + editMessage / joinLiveLink checks

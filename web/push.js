@@ -187,6 +187,46 @@
     }).catch(() => {});
   }
 
+  async function saveLocalStudyPushCache(snapshot) {
+    if (typeof caches === 'undefined') return false;
+    try {
+      const cache = await caches.open(PUSH_META_CACHE);
+      await cache.put(
+        '/__study_schedule_local__',
+        new Response(JSON.stringify(snapshot || { updatedAt: Date.now(), workspaces: {} }), {
+          headers: { 'Content-Type': 'application/json' },
+        })
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function syncStudyPushSchedule(zkPayload) {
+    if (!hooks) return { ok: false, skipped: true };
+    const relayUrl = cleanUrl(hooks.getRelayUrl());
+    if (!relayUrl) return { ok: false, skipped: true };
+    const status = await getPushStatus();
+    if (!status.enabled) return { ok: false, skipped: 'push_disabled' };
+    try {
+      const ident = await hooks.getIdentity();
+      if (!ident || !ident.fingerprint || !ident.privateJwk) return { ok: false, skipped: 'no_identity' };
+      const auth = await signOwnerAction(ident, 'threads-push-sched-v1');
+      const res = await fetch(`${relayUrl}/push/schedule`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...auth,
+          schedule: zkPayload || { tzOffsetMin: 0, weeklySlots: [], oneShotUtcMs: [] },
+        }),
+      });
+      return { ok: res.ok, status: res.status };
+    } catch {
+      return { ok: false, offline: true };
+    }
+  }
+
   function init(configHooks) {
     hooks = configHooks || null;
   }
@@ -198,5 +238,7 @@
     enablePushNotifications,
     disablePushNotifications,
     notifyPeerMessage,
+    saveLocalStudyPushCache,
+    syncStudyPushSchedule,
   };
 })();

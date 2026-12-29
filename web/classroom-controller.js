@@ -185,6 +185,14 @@
   async function createClassroomPack(courseName, color) {
     if (!hooks || !window.ThreadsDomain.buildClassroomPackSpec) return null;
     const ident = await hooks.ensureIdentity();
+    if (typeof hooks.ensureWorkspaceForImport === 'function') {
+      hooks.ensureWorkspaceForImport({
+        title: String(courseName || 'Course 101').trim(),
+        kind: 'school',
+        icon: '🎓',
+        reuseByName: false,
+      });
+    }
     const specs = window.ThreadsDomain.buildClassroomPackSpec(
       courseName,
       (ident && ident.name) || '',
@@ -196,6 +204,7 @@
       created[spec.role] = th;
     }
     await hooks.persistState();
+    if (typeof hooks.renderWorkspaceSwitcher === 'function') hooks.renderWorkspaceSwitcher();
     hooks.renderThreadList();
     const qaThread = created.qa;
     if (qaThread) {
@@ -223,9 +232,11 @@
   let lastImportBatch = null; // { threadIds: [], prevActiveThreadId, title }
   let aiModal = null;
   let manageWsModal = null;
+  let manageWsTitleEl = null;
   let manageWsActiveTab = 'import';
   let manageWsTabs = [];
   let manageWsPanels = {};
+  let importWsTargetHintEl = null;
   let aiTopicInp = null;
   let aiJsonInp = null;
   let aiStatusEl = null;
@@ -263,7 +274,10 @@
     const batch = lastImportBatch;
     lastImportBatch = null;
     syncUndoBtn();
-    await hooks.removeImportedThreads(batch.threadIds, batch.prevActiveThreadId, batch.mediaIds || []);
+    await hooks.removeImportedThreads(batch.threadIds, batch.prevActiveThreadId, batch.mediaIds || [], {
+      createdWorkspaceId: batch.createdWorkspaceId || null,
+      prevActiveWorkspaceId: batch.prevActiveWorkspaceId || 'personal',
+    });
     const n = batch.threadIds.length;
     if (hooks.showToast) {
       hooks.showToast(`↩ Undid import "${batch.title}" (${n} ${n === 1 ? 'thread' : 'threads'} removed)`);
@@ -271,7 +285,7 @@
     return { ok: true, removedCount: n, removedThreadIds: batch.threadIds.slice() };
   }
 
-  async function importWorkspaceBundle(bundleOrJson, { openQr = false, mode = 'create' } = {}) {
+  async function importWorkspaceBundle(bundleOrJson, { openQr = false, mode = 'create', targetWorkspace = 'auto' } = {}) {
     if (!hooks || !window.ThreadsDomain || !window.ThreadsDomain.parseWorkspaceBundleJson) {
       return { ok: false, error: 'Workspace importer not initialized' };
     }
@@ -302,6 +316,9 @@
     const summary = validation ? validation.summary : null;
     const warnings = validation ? validation.warnings : [];
     const prevActiveThreadId = hooks.getActiveThreadId ? hooks.getActiveThreadId() : null;
+    const prevActiveWorkspaceId = hooks.getActiveWorkspace ? hooks.getActiveWorkspace().id : 'personal';
+    const isCourseBundle = sourceFormat === window.ThreadsDomain.COURSE_BUNDLE_FORMAT;
+    let wsRes = null;
     let idMap = null;
     let mediaMetaById = null;
     let savedMediaIds = [];
@@ -339,6 +356,18 @@
       const plan = window.ThreadsDomain.planWorkspaceMerge(hooks.getThreads(), bundle, {
         resolveMessages: hooks.resolveThreadNodes,
       });
+      const existingMatchIds = plan.actions
+        .filter((a) => a.action === 'update' && a.thread && a.thread.id)
+        .map((a) => a.thread.id);
+      if (targetWorkspace !== 'current' && typeof hooks.ensureWorkspaceForImport === 'function') {
+        wsRes = hooks.ensureWorkspaceForImport({
+          title: bundle.title || 'Imported Workspace',
+          kind: isCourseBundle ? 'school' : 'custom',
+          icon: isCourseBundle ? '🎓' : '📁',
+          existingThreadIds: existingMatchIds,
+          reuseByName: true,
+        });
+      }
       const createdThreadIds = [];
       const touched = [];
       for (const act of plan.actions) {
@@ -385,11 +414,22 @@
           touched.push({ id: th.id, title: th.title, action: 'updated' });
         }
       }
-      if (createdThreadIds.length > 0) {
-        lastImportBatch = { threadIds: createdThreadIds, prevActiveThreadId, title: bundle.title, mediaIds: savedMediaIds };
+      if (bundle.notebook && typeof hooks.mergeCourseNotebook === 'function') {
+        hooks.mergeCourseNotebook(touched[0] ? touched[0].id : null, rewriteNotebook(bundle.notebook));
+      }
+      if (createdThreadIds.length > 0 || (wsRes && wsRes.created)) {
+        lastImportBatch = {
+          threadIds: createdThreadIds,
+          prevActiveThreadId,
+          prevActiveWorkspaceId,
+          createdWorkspaceId: wsRes && wsRes.created ? wsRes.workspace.id : null,
+          title: bundle.title,
+          mediaIds: savedMediaIds,
+        };
         syncUndoBtn();
       }
       await hooks.persistState();
+      if (typeof hooks.renderWorkspaceSwitcher === 'function') hooks.renderWorkspaceSwitcher();
       hooks.renderThreadList();
       if (touched[0]) hooks.selectThread(touched[0].id);
       if (hooks.showToast) {
@@ -406,6 +446,8 @@
         format: window.ThreadsDomain.WORKSPACE_BUNDLE_FORMAT,
         sourceFormat,
         title: bundle.title,
+        workspaceId: wsRes && wsRes.workspace ? wsRes.workspace.id : prevActiveWorkspaceId,
+        workspaceName: wsRes && wsRes.workspace ? wsRes.workspace.name : undefined,
         stats,
         summary,
         warnings,
@@ -415,6 +457,14 @@
       };
     }
 
+    if (targetWorkspace !== 'current' && typeof hooks.ensureWorkspaceForImport === 'function') {
+      wsRes = hooks.ensureWorkspaceForImport({
+        title: bundle.title || 'Imported Workspace',
+        kind: isCourseBundle ? 'school' : 'custom',
+        icon: isCourseBundle ? '🎓' : '📁',
+        reuseByName: false,
+      });
+    }
     const created = [];
     const roleMap = {};
     for (const spec of bundle.threads) {
@@ -435,11 +485,37 @@
       if (spec.role) roleMap[spec.role] = th.id;
       created.push({ thread: th, role: spec.role || '' });
     }
+    if (bundle.notebook && typeof hooks.seedCourseNotebook === 'function') {
+      hooks.seedCourseNotebook(created[0] ? created[0].thread.id : null, rewriteNotebook(bundle.notebook));
+    }
     const threadIds = created.map((c) => c.thread.id);
-    lastImportBatch = { threadIds, prevActiveThreadId, title: bundle.title, mediaIds: savedMediaIds };
+    if (bundle.schedule && wsRes && wsRes.workspace) {
+      const schedApi = window.ThreadsCourseSchedule || window.ThreadsDomain;
+      if (schedApi && schedApi.sanitizeStudentStudyPlan) {
+        wsRes.workspace.studyPlan = schedApi.sanitizeStudentStudyPlan({
+          enabled: false,
+          mode: bundle.schedule.mode,
+          days: bundle.schedule.suggestedDays || [1, 5],
+          time: bundle.schedule.defaultTime || '18:00',
+          schedule: bundle.schedule,
+        });
+      }
+    }
+    lastImportBatch = {
+      threadIds,
+      prevActiveThreadId,
+      prevActiveWorkspaceId,
+      createdWorkspaceId: wsRes && wsRes.created ? wsRes.workspace.id : null,
+      title: bundle.title,
+      mediaIds: savedMediaIds,
+    };
     syncUndoBtn();
     await hooks.persistState();
+    if (typeof hooks.renderWorkspaceSwitcher === 'function') hooks.renderWorkspaceSwitcher();
     hooks.renderThreadList();
+    if (bundle.schedule && wsRes && wsRes.workspace && typeof hooks.onCourseScheduleImported === 'function') {
+      hooks.onCourseScheduleImported(wsRes.workspace.id, bundle.schedule);
+    }
     const lecturesEntry = created.find((c) => c.role === 'lectures');
     const qaEntry = created.find((c) => c.role === 'qa');
     const focusEntry = lecturesEntry || created[0];
@@ -474,6 +550,8 @@
       format: window.ThreadsDomain.WORKSPACE_BUNDLE_FORMAT,
       sourceFormat,
       title: bundle.title,
+      workspaceId: wsRes && wsRes.workspace ? wsRes.workspace.id : prevActiveWorkspaceId,
+      workspaceName: wsRes && wsRes.workspace ? wsRes.workspace.name : undefined,
       stats,
       summary,
       warnings,
@@ -689,7 +767,9 @@
         : (batchIds.length > 0 ? batchIds : all.map((t) => t.id))
     );
     if (titleInp) {
-      const defaultTitle = (lastImportBatch && lastImportBatch.title)
+      const activeWs = hooks && hooks.getActiveWorkspace ? hooks.getActiveWorkspace() : null;
+      const defaultTitle = (activeWs && activeWs.id !== 'personal' ? activeWs.name : '')
+        || (lastImportBatch && lastImportBatch.title)
         || (all.length === 1 ? all[0].title : '')
         || 'My Course Workspace';
       titleInp.value = String(defaultTitle).slice(0, 80);
@@ -747,6 +827,12 @@
       const relayUrl = hooks && hooks.getEffectiveRelayUrl ? hooks.getEffectiveRelayUrl() : '';
       shareWsRelayLabelEl.textContent = relayUrl ? `Relay: ${relayUrl}` : 'Relay: Disabled (local-only)';
     }
+    const schedWrap = document.getElementById('share-ws-schedule-wrap');
+    if (schedWrap && window.ThreadsScheduleController && window.ThreadsScheduleController.renderTeacherScheduleEditor) {
+      const activeWs = hooks && hooks.getActiveWorkspace ? hooks.getActiveWorkspace() : null;
+      const initSched = activeWs && activeWs.studyPlan ? activeWs.studyPlan.schedule : null;
+      window.ThreadsScheduleController.renderTeacherScheduleEditor(schedWrap, initSched);
+    }
     if (shareWsStatusEl) {
       shareWsStatusEl.textContent = '';
       shareWsStatusEl.className = 'ai-course-status';
@@ -759,6 +845,10 @@
   function setManageWorkspaceTab(tab, { focus = false, presetThreadIds = null } = {}) {
     const next = (tab === 'export' || tab === 'share') ? tab : 'import';
     manageWsActiveTab = next;
+    if (manageWsTitleEl) {
+      const ws = hooks && hooks.getActiveWorkspace ? hooks.getActiveWorkspace() : null;
+      manageWsTitleEl.textContent = ws && ws.name ? `Manage "${ws.name}"` : 'Manage Workspace';
+    }
     for (const btn of manageWsTabs) {
       const isActive = btn.dataset.wsTab === next;
       btn.classList.toggle('is-active', isActive);
@@ -772,6 +862,9 @@
     if (shareWsSubmitBtn) shareWsSubmitBtn.hidden = next !== 'share';
     syncUndoBtn();
     if (next === 'import') {
+      if (importWsTargetHintEl) {
+        importWsTargetHintEl.textContent = 'Imports create a new workspace automatically (or update the matching workspace when merging).';
+      }
       updateAiCourseStatus();
     } else if (next === 'export') {
       populateExportTab(presetThreadIds);
@@ -826,7 +919,7 @@
     return isManageWorkspaceModalOpen();
   }
 
-  async function shareWorkspace(threadIds, { title = '', openQr = true, onProgress = null } = {}) {
+  async function shareWorkspace(threadIds, { title = '', openQr = true, schedule = null, onProgress = null } = {}) {
     if (!hooks || !window.ThreadsSync || typeof window.ThreadsSync.publishWorkspaceShareLink !== 'function') {
       return { ok: false, error: 'Workspace sharing is not initialized' };
     }
@@ -855,6 +948,7 @@
       threads,
       studyAnnotationsMap,
       ownerFp,
+      schedule,
       onProgress,
     });
     if (hooks.persistState) await hooks.persistState();
@@ -915,12 +1009,14 @@
 
     aiModal = document.getElementById('ai-course-modal');
     manageWsModal = document.getElementById('manage-workspace-modal');
+    manageWsTitleEl = document.getElementById('manage-ws-modal-title');
     manageWsTabs = manageWsModal ? Array.from(manageWsModal.querySelectorAll('[data-ws-tab]')) : [];
     manageWsPanels = {
       import: document.getElementById('manage-ws-panel-import'),
       export: document.getElementById('manage-ws-panel-export'),
       share: document.getElementById('manage-ws-panel-share'),
     };
+    importWsTargetHintEl = document.getElementById('import-ws-target-hint');
     aiTopicInp = document.getElementById('ai-course-topic');
     aiJsonInp = document.getElementById('ai-course-json-input');
     aiStatusEl = document.getElementById('ai-course-status');
@@ -1069,9 +1165,14 @@
           shareWsStatusEl.className = 'ai-course-status';
         }
         try {
+          const schedWrap = document.getElementById('share-ws-schedule-wrap');
+          const pickedSchedule = schedWrap && window.ThreadsScheduleController && window.ThreadsScheduleController.readTeacherScheduleEditor
+            ? window.ThreadsScheduleController.readTeacherScheduleEditor(schedWrap)
+            : null;
           const res = await shareWorkspace(ids, {
             title,
             openQr: true,
+            schedule: pickedSchedule,
             onProgress: (cur, total, tTitle) => {
               shareWsSubmitBtn.textContent = `Syncing ${cur} / ${total}…`;
               if (shareWsStatusEl) {

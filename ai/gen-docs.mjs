@@ -16,9 +16,11 @@ const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = path.resolve(SCRIPT_DIR, '..');
 
 function loadCapabilities(rootDir = DEFAULT_ROOT) {
-  const domainSrc = fs.readFileSync(path.join(rootDir, 'core', 'domain.js'), 'utf8');
   const win = {};
-  new Function('window', domainSrc)(win);
+  for (const rel of ['node-schema.js', 'domain.js', 'workspace-domain.js', 'course-schedule.js']) {
+    const src = fs.readFileSync(path.join(rootDir, 'core', rel), 'utf8');
+    new Function('window', src)(win);
+  }
   const caps = win.ThreadsDomain && win.ThreadsDomain.THREADS_CAPABILITIES;
   if (!caps) {
     throw new Error('THREADS_CAPABILITIES missing from core/domain.js');
