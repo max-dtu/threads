@@ -331,6 +331,7 @@
     pinThreadBtn: document.getElementById('pin-thread-btn'),
     threadMenuBtn: document.getElementById('thread-menu-btn'),
     threadMenu: document.getElementById('thread-menu'),
+    threadItemMenu: document.getElementById('thread-item-menu'),
 
     messagesContainer: document.getElementById('messages-container'),
     messagesList: document.getElementById('messages-list'),
@@ -805,8 +806,10 @@
   function createWorkspace(opts) { return wsCtrl().createWorkspace(opts); }
   function ensureWorkspaceForImport(opts) { return wsCtrl().ensureWorkspaceForImport(opts); }
   function renameWorkspace(wsId, nextName) { return wsCtrl().renameWorkspace(wsId, nextName); }
+  function openEditClusterDialog(wsId) { return wsCtrl().openEditClusterDialog(wsId); }
   function getNotebookStorageKeyForThread(threadId) { return wsCtrl().getNotebookStorageKeyForThread(threadId); }
   function deleteWorkspace(wsId) { return wsCtrl().deleteWorkspace(wsId); }
+  function pruneEmptyClusterIfUnused(wsId, opts) { return wsCtrl().pruneEmptyClusterIfUnused(wsId, opts); }
   function createClusterFromThread(threadId) { return wsCtrl().createClusterFromThread(threadId); }
   function moveThreadToWorkspace(threadId, targetWsId) { return wsCtrl().moveThreadToWorkspace(threadId, targetWsId); }
   function openMoveWorkspaceDialog(thread) { return wsCtrl().openMoveWorkspaceDialog(thread); }
@@ -1044,8 +1047,12 @@
     if (el.collabDialog && el.collabDialog.open) {
       el.collabDialog.close();
     }
+    const prevWsId = window.ThreadsDomain && window.ThreadsDomain.getThreadWorkspaceId
+      ? window.ThreadsDomain.getThreadWorkspaceId(thread, getWorkspaces())
+      : (thread.workspaceId || 'personal');
     const res = await engine.leaveGroup(thread.id);
     if (!res) return;
+    await pruneEmptyClusterIfUnused(prevWsId);
     cancelEdit();
     clearPendingAttachments();
     render();
@@ -1167,6 +1174,53 @@
       parent.appendChild(hdr);
     };
 
+    const attachContextGesture = (targetEl, onTrigger) => {
+      if (!targetEl || typeof onTrigger !== 'function') return;
+      let lpTimer = null;
+      let lpFired = false;
+      let lpX = 0;
+      let lpY = 0;
+      const clearLp = () => {
+        if (lpTimer) {
+          clearTimeout(lpTimer);
+          lpTimer = null;
+        }
+      };
+      targetEl.addEventListener('contextmenu', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        clearLp();
+        onTrigger({ clientX: ev.clientX, clientY: ev.clientY });
+      });
+      targetEl.addEventListener('pointerdown', (ev) => {
+        if (ev.pointerType !== 'touch' && ev.pointerType !== 'pen') return;
+        clearLp();
+        lpFired = false;
+        lpX = ev.clientX;
+        lpY = ev.clientY;
+        lpTimer = setTimeout(() => {
+          lpTimer = null;
+          lpFired = true;
+          onTrigger({ clientX: lpX, clientY: lpY });
+        }, 450);
+      });
+      targetEl.addEventListener('pointermove', (ev) => {
+        if (!lpTimer) return;
+        if (Math.hypot(ev.clientX - lpX, ev.clientY - lpY) > 10) clearLp();
+      });
+      targetEl.addEventListener('pointerup', clearLp);
+      targetEl.addEventListener('pointercancel', clearLp);
+      targetEl.addEventListener('pointerleave', clearLp);
+      targetEl.addEventListener('click', (ev) => {
+        if (lpFired) {
+          lpFired = false;
+          ev.preventDefault();
+          ev.stopPropagation();
+          ev.stopImmediatePropagation();
+        }
+      }, true);
+    };
+
     const appendThreadItem = (thread, parent = fragment) => {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -1274,6 +1328,7 @@
       rsb.title = blocked ? 'Blocked contact' : scope.title;
       btn.appendChild(rsb);
 
+      attachContextGesture(btn, (pos) => openThreadItemContextMenu(thread, pos, btn));
       btn.addEventListener('click', () => selectThread(thread.id));
       btn.draggable = true;
       btn.dataset.threadId = thread.id;
@@ -1334,7 +1389,11 @@
 
       const summary = document.createElement('summary');
       summary.className = 'thread-cluster-summary';
-      summary.title = `${cluster.name} (${list.length} ${list.length === 1 ? 'thread' : 'threads'})`;
+      summary.title = `${cluster.name} (${list.length} ${list.length === 1 ? 'thread' : 'threads'}) — Right-click to edit`;
+      attachContextGesture(summary, () => {
+        const dlg = document.getElementById('edit-cluster-dialog');
+        if (!dlg || !dlg.open) openEditClusterDialog(cluster.id);
+      });
 
       const chev = document.createElement('span');
       chev.className = 'cluster-chevron';
@@ -1363,39 +1422,6 @@
         summary.appendChild(dot);
       }
 
-      const actions = document.createElement('span');
-      actions.className = 'cluster-actions';
-      const renBtn = document.createElement('button');
-      renBtn.type = 'button';
-      renBtn.className = 'icon-btn small cluster-action-btn';
-      renBtn.title = `Rename ${cluster.name}`;
-      renBtn.setAttribute('aria-label', `Rename ${cluster.name}`);
-      renBtn.textContent = '✎';
-      renBtn.addEventListener('click', (ev) => {
-        ev.preventDefault();
-        ev.stopPropagation();
-        const nextName = window.prompt('Rename cluster:', cluster.name);
-        if (nextName && nextName.trim()) renameWorkspace(cluster.id, nextName.trim());
-      });
-      actions.appendChild(renBtn);
-      if (cluster.id !== 'personal') {
-        const delBtn = document.createElement('button');
-        delBtn.type = 'button';
-        delBtn.className = 'icon-btn small cluster-action-btn';
-        delBtn.title = `Delete ${cluster.name}`;
-        delBtn.setAttribute('aria-label', `Delete ${cluster.name}`);
-        delBtn.textContent = '×';
-        delBtn.addEventListener('click', (ev) => {
-          ev.preventDefault();
-          ev.stopPropagation();
-          if (window.confirm(`Delete cluster "${cluster.name}"? Threads stay safe in Personal.`)) {
-            deleteWorkspace(cluster.id);
-          }
-        });
-        actions.appendChild(delBtn);
-      }
-      summary.appendChild(actions);
-
       const body = document.createElement('div');
       body.className = 'thread-cluster-body';
 
@@ -1414,10 +1440,41 @@
       stBtn.setAttribute('aria-label', `${label} — Study Thread`);
       stBtn.setAttribute('aria-pressed', 'false');
       stBtn.title = `${cluster.icon || '🏠'} ${label} — Floating Study Thread`;
-      const stLabel = document.createElement('span');
-      stLabel.className = 'cluster-study-label';
-      stLabel.textContent = label;
-      stBtn.appendChild(stLabel);
+      const stAvatar = document.createElement('div');
+      stAvatar.className = 'avatar cluster-study-avatar';
+      applyThreadAvatar(stAvatar, { title: label, scopeColor: '#525a66' });
+      const stBody = document.createElement('div');
+      stBody.className = 'thread-item-body';
+      const stTop = document.createElement('div');
+      stTop.className = 'thread-item-top';
+      const stTitle = document.createElement('span');
+      stTitle.className = 'thread-item-title';
+      stTitle.textContent = label;
+      const stMsgs = st && Array.isArray(st.messages) ? st.messages : [];
+      const lastStudyMsg = stMsgs.length > 0 ? stMsgs[stMsgs.length - 1] : null;
+      const stTime = document.createElement('span');
+      stTime.className = 'thread-item-time';
+      stTime.textContent = st && (lastStudyMsg || st.updatedAt)
+        ? formatListTime(lastStudyMsg ? lastStudyMsg.createdAt : st.updatedAt)
+        : '';
+      stTop.append(stTitle, stTime);
+      const stBottom = document.createElement('div');
+      stBottom.className = 'thread-item-bottom';
+      const stPreview = document.createElement('span');
+      stPreview.className = 'thread-item-preview';
+      stPreview.textContent = lastStudyMsg
+        ? getMessagePreviewText(lastStudyMsg)
+        : 'Cheatsheet, Highlights & Notes';
+      const stBadges = document.createElement('span');
+      stBadges.className = 'thread-item-badges';
+      const stPill = document.createElement('span');
+      stPill.className = 'scope-badge is-compact scope-study-mono';
+      stPill.textContent = 'Study Thread';
+      stPill.title = 'Private floating Study Thread';
+      stBadges.appendChild(stPill);
+      stBottom.append(stPreview, stBadges);
+      stBody.append(stTop, stBottom);
+      stBtn.append(stAvatar, stBody);
       stBtn.addEventListener('click', () => {
         let targetId = st && st.id ? st.id : '';
         if (!targetId) {
@@ -2861,7 +2918,11 @@
       await unlistBrowseListing(thread, { skipConfirm: true });
     }
 
+    const prevWsId = window.ThreadsDomain && window.ThreadsDomain.getThreadWorkspaceId
+      ? window.ThreadsDomain.getThreadWorkspaceId(thread, getWorkspaces())
+      : (thread.workspaceId || 'personal');
     await engine.deleteThread(thread.id);
+    await pruneEmptyClusterIfUnused(prevWsId);
     cancelEdit();
     clearPendingAttachments();
     render();
@@ -5343,9 +5404,38 @@
     closeModal();
   }
 
+  let activeContextThreadId = null;
+
+  function openThreadItemContextMenu(thread, pos = {}, anchorEl = null) {
+    const menu = el.threadItemMenu || document.getElementById('thread-item-menu');
+    if (!thread || !menu) return;
+    closeDropdowns();
+    activeContextThreadId = thread.id;
+    const titleEl = document.getElementById('thread-item-menu-title');
+    if (titleEl) titleEl.textContent = getThreadDisplayTitle(thread);
+    const pinBtn = document.getElementById('thread-ctx-pin-btn');
+    if (pinBtn) pinBtn.textContent = thread.pinned ? '📌 Unpin thread' : '📌 Pin thread';
+    const muteBtn = document.getElementById('thread-ctx-mute-btn');
+    if (muteBtn) muteBtn.textContent = thread.muted ? '🔔 Unmute notifications' : '🔕 Mute notifications';
+    const renBtn = document.getElementById('thread-ctx-rename-btn');
+    if (renBtn) renBtn.hidden = Boolean(thread.verifiable && !thread.isContact);
+    if (menu.showPopover && (!menu.matches || !menu.matches(':popover-open'))) {
+      menu.showPopover();
+    }
+    const rect = anchorEl && anchorEl.getBoundingClientRect ? anchorEl.getBoundingClientRect() : null;
+    const rawX = Number.isFinite(pos.clientX) && pos.clientX > 0 ? pos.clientX : (rect ? rect.right + 6 : 80);
+    const rawY = Number.isFinite(pos.clientY) && pos.clientY > 0 ? pos.clientY : (rect ? rect.top : 80);
+    const menuW = menu.offsetWidth || 210;
+    const menuH = menu.offsetHeight || 220;
+    const clampedX = Math.max(8, Math.min(rawX, window.innerWidth - menuW - 8));
+    const clampedY = Math.max(8, Math.min(rawY, window.innerHeight - menuH - 8));
+    menu.style.left = `${clampedX}px`;
+    menu.style.top = `${clampedY}px`;
+  }
+
   // ---------- Dropdowns (native Popover API) ----------
   function closeDropdowns() {
-    for (const m of [el.dataMenu, el.threadMenu, el.workspaceSwitcherMenu]) {
+    for (const m of [el.dataMenu, el.threadMenu, el.threadItemMenu, el.workspaceSwitcherMenu]) {
       if (m && m.matches && m.matches(':popover-open') && m.hidePopover) {
         m.hidePopover();
       }
@@ -6045,6 +6135,49 @@
       if (action === 'leave-thread') leaveGroupThread(getActiveThread());
       if (action === 'delete-thread') deleteActiveThread();
     });
+
+    if (el.threadItemMenu) {
+      el.threadItemMenu.addEventListener('click', async (e) => {
+        const item = e.target.closest('[data-ctx-action]');
+        if (!item) return;
+        const action = item.dataset.ctxAction;
+        const tid = activeContextThreadId;
+        closeDropdowns();
+        if (!tid) return;
+        const target = (state.threads || []).find((t) => t && t.id === tid);
+        if (!target) return;
+        if (action === 'move-cluster') {
+          openMoveWorkspaceDialog(target);
+        } else if (action === 'toggle-pin') {
+          const res = await engine.togglePinThread(target.id);
+          if (res) {
+            render();
+            showToast(res.pinned ? 'Thread pinned' : 'Thread unpinned');
+          }
+        } else if (action === 'toggle-mute') {
+          const res = await engine.toggleMuteThread(target.id);
+          if (res) {
+            syncMutedChannelsToPushCache();
+            updateDocumentTitleUnread();
+            renderThreadList();
+            if (state.activeThreadId === target.id) renderActiveThread();
+            showToast(res.muted ? '🔕 Notifications muted for this thread' : '🔔 Notifications unmuted for this thread');
+          }
+        } else if (action === 'rename') {
+          const next = window.prompt('Rename thread:', getThreadDisplayTitle(target));
+          if (next && next.trim() && next.trim() !== target.title) {
+            await engine.renameThread(target.id, { title: next.trim() });
+            render();
+            showToast('✓ Thread renamed');
+          }
+        } else if (action === 'all-options') {
+          selectThread(target.id);
+          requestAnimationFrame(() => {
+            if (el.threadMenu && el.threadMenu.showPopover) el.threadMenu.showPopover();
+          });
+        }
+      });
+    }
 
     el.importFileInput.addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
@@ -8032,6 +8165,12 @@
             renderThreadList();
           } else {
             syncClusterStudyActiveState(getActiveThread());
+          }
+        },
+        onStudyModalClosed: async (wsId) => {
+          if (wsId && wsId !== 'personal') {
+            const pruned = await pruneEmptyClusterIfUnused(wsId);
+            if (pruned) renderThreadList();
           }
         },
         onSelectThreadNode: (threadId, msgId) => {

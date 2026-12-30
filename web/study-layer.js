@@ -456,7 +456,9 @@
     const labels = getColorLabels(contextThread);
     const md = D.buildClusterHighlightsMarkdown(wsThreads, annMap, labels, getDisplayMessages);
     const studyThread = targetStudyThread
-      || (activeSheetCtx && activeSheetCtx.studyThread)
+      || (activeSheetCtx && activeSheetCtx.studyThread && getWorkspaceIdFor(activeSheetCtx.studyThread) === wsId
+        ? activeSheetCtx.studyThread
+        : null)
       || (hooks.ensureStudyThreadForWorkspace ? hooks.ensureStudyThreadForWorkspace(wsId, wsLabel) : null);
     if (!studyThread) return md;
     if (!Array.isArray(studyThread.messages)) studyThread.messages = [];
@@ -3004,12 +3006,14 @@
     if (sheetModal && !sheetModal.hidden) saveModalGeometry(dialog);
     closeFlashcardsModal();
     if (sheetModal) sheetModal.hidden = true;
+    const closedWsId = activeSheetCtx && activeSheetCtx.thread ? getWorkspaceIdFor(activeSheetCtx.thread) : null;
     editingHlId = null;
     editingColorLabels = false;
     sheetSearchOpen = false;
     sheetSearchQuery = '';
     activeSheetCtx = null;
     if (hooks && hooks.onStudyBarChanged) hooks.onStudyBarChanged();
+    if (closedWsId && hooks && hooks.onStudyModalClosed) hooks.onStudyModalClosed(closedWsId);
   }
 
   function getOpenStudyThreadId() {

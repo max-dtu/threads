@@ -508,7 +508,7 @@ try {
     const noTopBar = !document.getElementById('header-study-bar');
     const btn = document.getElementById('study-notebook-btn');
     const inPersonalCluster = Boolean(btn && btn.classList.contains('cluster-study-item') && btn.closest('.thread-cluster[data-cluster-id="personal"]'));
-    const namedPersonal = Boolean(btn && btn.textContent.trim() === 'Personal');
+    const namedPersonal = Boolean(btn && btn.querySelector('.thread-item-title')?.textContent?.trim() === 'Personal' && btn.querySelector('.cluster-study-avatar'));
     const tv = document.getElementById('thread-view');
     return Boolean(noTopBar && inPersonalCluster && namedPersonal && tv && tv.hidden && btn.getBoundingClientRect().height > 0 && btn.getBoundingClientRect().width > 0);
   })()`);
@@ -2639,8 +2639,9 @@ try {
       && !document.getElementById('study-thread-new-btn')
       && !document.querySelector('#thread-list .cluster-study-new-btn');
     const isMono = (() => {
-      if (!primaryBtn) return false;
-      const m = getComputedStyle(primaryBtn).backgroundColor.match(/\\d+/g);
+      const av = primaryBtn ? primaryBtn.querySelector('.cluster-study-avatar') : null;
+      if (!av) return false;
+      const m = getComputedStyle(av).backgroundColor.match(/\\d+/g);
       if (!m || m.length < 3) return false;
       const [r, g, b] = m.slice(0, 3).map(Number);
       return Math.max(r, g, b) - Math.min(r, g, b) <= 24;
@@ -2649,7 +2650,7 @@ try {
       noMultiUi,
       singlePerCluster: cItems.length === 1 && primaryBtn?.classList.contains('is-active'),
       isMono,
-      namedAfterCluster: Boolean(primaryBtn && th && primaryBtn.textContent.trim() === th.title && badge && badge.textContent.includes(th.title)),
+      namedAfterCluster: Boolean(primaryBtn && th && primaryBtn.querySelector('.thread-item-title')?.textContent?.trim() === th.title && badge && badge.textContent.includes(th.title)),
       hasVisibleTitle: Boolean(titleEl && titleEl.textContent.trim() === 'Study Thread' && !titleEl.classList.contains('sr-only') && titleEl.getBoundingClientRect().width > 0),
       hasClusterBadge: Boolean(badge && badge.textContent.trim().length > 0 && badge.getBoundingClientRect().width > 0),
       clusterText: badge ? badge.textContent.trim() : '',
@@ -2665,7 +2666,8 @@ try {
   await alice.evalJs(`(() => {
     const personalBtn = document.querySelector('#thread-list .thread-cluster[data-cluster-id="personal"] .cluster-study-item');
     if (!personalBtn) throw new Error('Personal cluster mono Study Thread missing from vertical sidebar');
-    if (personalBtn.textContent.trim() !== 'Personal') throw new Error('Expected Personal Study Thread to be named "Personal", got "' + personalBtn.textContent.trim() + '"');
+    const pTitle = personalBtn.querySelector('.thread-item-title')?.textContent?.trim() || '';
+    if (pTitle !== 'Personal') throw new Error('Expected Personal Study Thread to be named "Personal", got "' + pTitle + '"');
     personalBtn.click();
   })()`);
   await alice.waitFor(
@@ -2682,6 +2684,135 @@ try {
   );
   await alice.click('#study-notebook-btn');
   await alice.waitFor(`document.getElementById('study-sheet-modal').hidden && !document.getElementById('study-notebook-btn')?.classList.contains('is-active')`, 3000, 'Clicking active mono Study Thread button a second time closes floating modal');
+
+  // Direct Edit Cluster dialog via desktop right-click & touch long-press (no ⋯ button)
+  const noClusterEditBtn = await alice.evalJs(`!document.querySelector('#thread-list .cluster-edit-btn')`);
+  if (!noClusterEditBtn) fail('Expected no ⋯ .cluster-edit-btn on cluster headers');
+  await alice.evalJs(`(() => {
+    const s = document.querySelector('#thread-list .thread-cluster[data-cluster-id="personal"] .thread-cluster-summary');
+    if (!s) throw new Error('Personal cluster summary missing');
+    s.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+  })()`);
+  await alice.waitFor(
+    `document.getElementById('edit-cluster-dialog').open && document.getElementById('edit-cluster-name').value === 'Personal' && !document.getElementById('edit-cluster-delete-btn')`,
+    4000,
+    'Edit Cluster dialog opened via right-click for Personal with no Delete Cluster button'
+  );
+  await alice.click('#edit-cluster-cancel-btn');
+  await alice.waitFor(`!document.getElementById('edit-cluster-dialog').open`, 3000, 'Closed Personal Edit Cluster dialog');
+  // Touch long-press (450ms) opens Edit Cluster without toggling <details>
+  await alice.evalJs(`(() => {
+    const cl = document.getElementById('study-notebook-btn')?.closest('.thread-cluster');
+    const s = cl?.querySelector('.thread-cluster-summary');
+    if (!cl || !s) throw new Error('Course cluster summary missing');
+    cl.open = true;
+    window.__lpWasOpen = cl.open;
+    s.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', pointerId: 33, clientX: 20, clientY: 20, bubbles: true, cancelable: true }));
+  })()`);
+  await alice.sleep(520);
+  await alice.evalJs(`(() => {
+    const s = document.getElementById('study-notebook-btn')?.closest('.thread-cluster')?.querySelector('.thread-cluster-summary');
+    if (!s) return;
+    s.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'touch', pointerId: 33, clientX: 20, clientY: 20, bubbles: true, cancelable: true }));
+    s.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+  })()`);
+  await alice.waitFor(
+    `document.getElementById('edit-cluster-dialog').open && !document.getElementById('edit-cluster-delete-btn') && Boolean(document.getElementById('study-notebook-btn')?.closest('.thread-cluster')?.open) === window.__lpWasOpen`,
+    4000,
+    'Edit Cluster dialog opened via touch long-press without toggling cluster collapse or showing Delete Cluster'
+  );
+  await alice.click('#edit-cluster-icons .cluster-icon-opt[data-cluster-icon="🧪"]');
+  await alice.fill('#edit-cluster-name', 'Algorithms Lab');
+  await alice.click('#edit-cluster-save-btn');
+  await alice.waitFor(
+    `(() => {
+      const btn = document.getElementById('study-notebook-btn');
+      const cl = btn ? btn.closest('.thread-cluster') : null;
+      return !document.getElementById('edit-cluster-dialog').open
+        && cl?.querySelector('.cluster-icon')?.textContent?.trim() === '🧪'
+        && btn?.querySelector('.thread-item-title')?.textContent?.trim() === 'Algorithms Lab';
+    })()`,
+    5000,
+    'Updated cluster icon and name synced to cluster header and Study Thread tile'
+  );
+  await alice.click('#study-notebook-btn');
+  await alice.waitFor(
+    `!document.getElementById('study-sheet-modal').hidden && (document.getElementById('study-cluster-badge')?.textContent || '').includes('🧪 Algorithms Lab')`,
+    4000,
+    'Study Thread cluster badge shows updated icon and name'
+  );
+  await alice.click('#study-sheet-close-btn');
+  await alice.waitFor(`document.getElementById('study-sheet-modal').hidden`, 3000, 'Closed Study Thread modal');
+  // Restore course cluster icon/name via right-click for downstream assertions
+  await alice.evalJs(`(() => {
+    const s = document.getElementById('study-notebook-btn')?.closest('.thread-cluster')?.querySelector('.thread-cluster-summary');
+    if (s) s.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+  })()`);
+  await alice.waitFor(`document.getElementById('edit-cluster-dialog').open`, 3000, 'Reopened Edit Cluster dialog via right-click');
+  await alice.click('#edit-cluster-icons .cluster-icon-opt[data-cluster-icon="🎓"]');
+  await alice.fill('#edit-cluster-name', 'Algorithms 101');
+  await alice.click('#edit-cluster-save-btn');
+  await alice.waitFor(
+    `!document.getElementById('edit-cluster-dialog').open && document.getElementById('study-notebook-btn')?.querySelector('.thread-item-title')?.textContent?.trim() === 'Algorithms 101'`,
+    4000,
+    'Restored Algorithms 101 cluster icon and name'
+  );
+
+  // Thread sidebar context menu via desktop right-click & touch long-press (no thread switch)
+  await alice.evalJs(`(() => {
+    const item = document.querySelector('#thread-list .thread-item');
+    if (!item) throw new Error('Sidebar thread item missing');
+    item.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 160 }));
+  })()`);
+  await alice.waitFor(
+    `document.getElementById('thread-item-menu')?.matches(':popover-open') && Boolean(document.querySelector('#thread-item-menu [data-ctx-action="move-cluster"]')) && !document.querySelector('#thread-item-menu [data-ctx-action="delete"]')`,
+    4000,
+    'Thread context menu opened via right-click with Move to Cluster'
+  );
+  await alice.click('#thread-item-menu [data-ctx-action="move-cluster"]');
+  await alice.waitFor(`document.getElementById('move-workspace-dialog').open`, 4000, 'Move to Cluster dialog opened from thread context menu');
+  await alice.click('#move-workspace-cancel-btn');
+  await alice.waitFor(`!document.getElementById('move-workspace-dialog').open`, 3000, 'Closed Move to Cluster dialog');
+  // Touch long-press (450ms) on a non-active thread opens context menu without switching active thread
+  const lpThreadCheck = await alice.evalJs(`(() => {
+    const activeBefore = document.querySelector('#thread-list .thread-item.is-selected')?.dataset.threadId || '';
+    const other = Array.from(document.querySelectorAll('#thread-list .thread-item')).find((el) => el.dataset.threadId && el.dataset.threadId !== activeBefore);
+    if (!other) return { ok: false, reason: 'no non-active thread item' };
+    window.__lpActiveBefore = activeBefore;
+    window.__lpOtherId = other.dataset.threadId;
+    other.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', pointerId: 44, clientX: 30, clientY: 200, bubbles: true, cancelable: true }));
+    return { ok: true };
+  })()`);
+  if (!lpThreadCheck.ok) fail(`Thread touch long-press setup failed: ${JSON.stringify(lpThreadCheck)}`);
+  await alice.sleep(520);
+  await alice.evalJs(`(() => {
+    const other = document.querySelector('#thread-list .thread-item[data-thread-id="' + window.__lpOtherId + '"]');
+    if (!other) return;
+    other.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'touch', pointerId: 44, clientX: 30, clientY: 200, bubbles: true, cancelable: true }));
+    other.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+  })()`);
+  await alice.waitFor(
+    `document.getElementById('thread-item-menu')?.matches(':popover-open') && (document.querySelector('#thread-list .thread-item.is-selected')?.dataset.threadId || '') === window.__lpActiveBefore`,
+    4000,
+    'Thread touch long-press opened context menu without switching active thread'
+  );
+  await alice.evalJs(`const tm = document.getElementById('thread-item-menu'); if (tm && tm.matches(':popover-open')) tm.hidePopover();`);
+
+  // Moving the sole thread out of a custom cluster with an empty Study Thread auto-deletes that cluster
+  const autoPruneCheck = await alice.evalJs(`(async () => {
+    const ctrl = window.ThreadsWorkspaceController;
+    const tempWs = await ctrl.createWorkspace({ name: 'Temp Empty', kind: 'custom', icon: '📦' });
+    const anyThread = document.querySelector('#thread-list .thread-item');
+    const tid = anyThread ? anyThread.dataset.threadId : '';
+    if (!tempWs || !tid) return { ok: false, reason: 'missing temp cluster or thread' };
+    const origWsId = anyThread.closest('.thread-cluster')?.dataset.clusterId || 'personal';
+    await ctrl.moveThreadToWorkspace(tid, tempWs.id);
+    const existed = Boolean(document.querySelector('#thread-list .thread-cluster[data-cluster-id="' + tempWs.id + '"]'));
+    await ctrl.moveThreadToWorkspace(tid, origWsId);
+    const gone = !document.querySelector('#thread-list .thread-cluster[data-cluster-id="' + tempWs.id + '"]');
+    return { ok: existed && gone, existed, gone };
+  })()`);
+  if (!autoPruneCheck.ok) fail(`Empty custom cluster auto-delete check failed: ${JSON.stringify(autoPruneCheck)}`);
 
   // Switch to Lab 1 (has # Lab 1 and ## Tasks) and verify Preview default + nested - ticks & popover reveal
   await alice.evalJs(`(() => {
@@ -2975,9 +3106,9 @@ try {
     personal.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
   })()`);
   await alice.waitFor(
-    `Boolean(document.querySelector('#thread-list details.thread-cluster[data-cluster-id="personal"] .thread-item[data-thread-id="${dndCheck.tid}"]'))`,
+    `Boolean(document.querySelector('#thread-list details.thread-cluster[data-cluster-id="personal"] .thread-item[data-thread-id="${dndCheck.tid}"]')) && !Array.from(document.querySelectorAll('#thread-list details.thread-cluster summary')).some((s) => s.textContent.includes('Spun Off') || s.textContent.includes('DTU School'))`,
     4000,
-    'Thread dragged back into Personal cluster'
+    'Thread dragged back into Personal cluster & emptied custom clusters auto-deleted'
   );
 
   // Verify 4 access filter pills exist (All, Private, Contacts, Groups, Public)
@@ -3092,7 +3223,7 @@ try {
     fail(`Option C IndexedDB schema check failed: ${JSON.stringify(idbCheck)}`);
   }
 
-  // Open a second tab in Alice's context, verify DTU School cluster hydrated & BroadcastChannel syncs new thread
+  // Open a second tab in Alice's context, verify ML 101 Live cluster hydrated & BroadcastChannel syncs new thread
   const aliceTab2 = await alice.openTab(appUrl);
   try {
     await aliceTab2.waitFor(`Boolean(window.ThreadsAgent && document.getElementById('sidebar-folder-tabs'))`, 8000, 'Alice Tab 2 booted');
@@ -3102,9 +3233,9 @@ try {
       'Alice Tab 2 hydrated from IndexedDB'
     );
     await aliceTab2.waitFor(
-      `Array.from(document.querySelectorAll('#thread-list details.thread-cluster summary')).some((s) => s.textContent.includes('DTU School'))`,
+      `Array.from(document.querySelectorAll('#thread-list details.thread-cluster summary')).some((s) => s.textContent.includes('ML 101 Live'))`,
       5000,
-      'Tab 2 hydrated private DTU School cluster from IndexedDB'
+      'Tab 2 hydrated private ML 101 Live cluster from IndexedDB'
     );
     const createdInTab2 = await aliceTab2.evalJs(`window.ThreadsAgent.createThread({ title: 'Cross-Tab Work Note', type: 'local', messages: ['# Synced across tabs'] })`);
     if (!createdInTab2 || !createdInTab2.ok) fail(`Tab 2 createThread failed: ${JSON.stringify(createdInTab2)}`);

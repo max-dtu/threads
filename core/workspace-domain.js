@@ -2091,6 +2091,7 @@
     getWorkspaceNotebookKey,
     migrateLegacyNotebooksToWorkspaces,
     filterThreadsByWorkspace,
+    isClusterUnused,
     STUDY_HIGHLIGHT_COLORS,
     STUDY_SRS_INTERVAL_DAYS,
     DEFAULT_STUDY_HIGHLIGHT_LABELS,
@@ -2142,6 +2143,34 @@
     buildThreadSummary,
     buildWorkspaceFromMarkdown,
   };
+
+  function isClusterUnused(state, wsId) {
+    if (!state || !wsId || wsId === 'personal') return false;
+    const list = ensureWorkspacesState(state).workspaces;
+    if (!list.some((w) => w && w.id === wsId)) return false;
+    const threads = Array.isArray(state.threads) ? state.threads : [];
+    for (const t of threads) {
+      if (!t) continue;
+      if (getThreadWorkspaceId(t, list) !== wsId) continue;
+      if (!t.isStudyThread) return false;
+      const msgs = Array.isArray(t.messages) ? t.messages : [];
+      if (msgs.some((m) => m && (
+        String(m.text || '').trim().length > 0 ||
+        (Array.isArray(m.attachments) && m.attachments.length > 0)
+      ))) {
+        return false;
+      }
+    }
+    const nbKey = getWorkspaceNotebookKey(wsId);
+    const sheetRec = state.studyAnnotations && state.studyAnnotations[nbKey] && state.studyAnnotations[nbKey].__sheet__;
+    if (sheetRec && typeof sheetRec === 'object') {
+      if (typeof sheetRec.sheet === 'string' && sheetRec.sheet.trim().length > 0) return false;
+      if (Array.isArray(sheetRec.tabs) && sheetRec.tabs.some((tab) => tab && String(tab.content || '').trim().length > 0)) {
+        return false;
+      }
+    }
+    return true;
+  }
 
   window.ThreadsWorkspaceDomain = api;
   if (window.ThreadsDomain) {

@@ -4,6 +4,7 @@
   // Workspace Switcher, CRUD, Notebook Key Scoping & Move-to-Workspace Dialog Controller.
   let deps = null;
   let createWsSelectedPreset = { kind: 'school', icon: '🎓' };
+  let editingClusterId = null;
 
   function D() {
     return window.ThreadsDomain || {};
@@ -306,20 +307,26 @@
     return ws;
   }
 
-  async function renameWorkspace(wsId, nextName) {
-    const clean = String(nextName || '').trim().slice(0, 32);
-    if (!clean) return false;
+  async function updateWorkspace(wsId, { name, icon } = {}) {
     const list = getWorkspaces();
     const ws = list.find((w) => w.id === wsId);
     if (!ws) return false;
-    ws.name = clean;
+    if (name !== undefined) {
+      const cleanName = String(name || '').trim().slice(0, 32);
+      if (!cleanName) return false;
+      ws.name = cleanName;
+    }
+    if (icon !== undefined) {
+      const cleanIcon = String(icon || '').trim().slice(0, 8);
+      if (cleanIcon) ws.icon = cleanIcon;
+    }
     const threads = (getState() && getState().threads) || [];
     for (const t of threads) {
       if (!t || !t.isStudyThread) continue;
       const tid = D().getThreadWorkspaceId
         ? D().getThreadWorkspaceId(t, list)
         : (t.workspaceId || 'personal');
-      if (tid === wsId) t.title = clean;
+      if (tid === wsId) t.title = ws.name;
     }
     await deps.persistState();
     renderWorkspaceSwitcher();
@@ -327,8 +334,39 @@
     if (window.ThreadsStudyLayer && window.ThreadsStudyLayer.refreshClusterBadge) {
       window.ThreadsStudyLayer.refreshClusterBadge();
     }
-    deps.showToast(`✓ Renamed to "${clean}"`);
+    deps.showToast(`✓ Updated cluster "${ws.name}"`);
     return true;
+  }
+
+  async function renameWorkspace(wsId, nextName) {
+    return updateWorkspace(wsId, { name: nextName });
+  }
+
+  function openEditClusterDialog(wsId) {
+    const list = getWorkspaces();
+    const ws = list.find((w) => w && w.id === wsId);
+    const dialog = document.getElementById('edit-cluster-dialog');
+    if (!ws || !dialog) return;
+    editingClusterId = ws.id;
+    const nameInput = document.getElementById('edit-cluster-name');
+    const iconInput = document.getElementById('edit-cluster-icon-input');
+    const currentIcon = ws.icon || '📁';
+    if (nameInput) nameInput.value = ws.name || '';
+    if (iconInput) iconInput.value = currentIcon;
+    dialog.querySelectorAll('[data-cluster-icon]').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.clusterIcon === currentIcon);
+    });
+    if (window.ThreadsUI && window.ThreadsUI.openDialog) {
+      window.ThreadsUI.openDialog(dialog);
+    } else if (typeof dialog.showModal === 'function') {
+      dialog.showModal();
+    }
+    if (nameInput) {
+      requestAnimationFrame(() => {
+        nameInput.focus();
+        nameInput.select();
+      });
+    }
   }
 
   function getNotebookStorageKeyForThread(threadId) {
@@ -444,16 +482,52 @@
     return true;
   }
 
+  async function pruneEmptyClusterIfUnused(wsId, { persist = true } = {}) {
+    const state = getState();
+    if (!wsId || wsId === 'personal') return false;
+    if (!D().isClusterUnused || !D().isClusterUnused(state, wsId)) return false;
+    const list = getWorkspaces();
+    const removedStudyIds = new Set();
+    const keptThreads = [];
+    for (const t of state.threads || []) {
+      if (t && t.isStudyThread && (D().getThreadWorkspaceId ? D().getThreadWorkspaceId(t, list) : (t.workspaceId || 'personal')) === wsId) {
+        removedStudyIds.add(t.id);
+      } else {
+        keptThreads.push(t);
+      }
+    }
+    state.threads = keptThreads;
+    if (removedStudyIds.size > 0 && window.ThreadsStudyLayer && window.ThreadsStudyLayer.getOpenStudyThreadId && window.ThreadsStudyLayer.closeModals) {
+      const openId = window.ThreadsStudyLayer.getOpenStudyThreadId();
+      if (openId && removedStudyIds.has(openId)) window.ThreadsStudyLayer.closeModals();
+    }
+    if (D().getWorkspaceNotebookKey && state.studyAnnotations) {
+      delete state.studyAnnotations[D().getWorkspaceNotebookKey(wsId)];
+    }
+    state.workspaces = list.filter((w) => w && w.id !== wsId);
+    if (state.activeWorkspaceId === wsId) {
+      state.activeWorkspaceId = 'personal';
+    }
+    if (persist) {
+      await deps.persistState();
+    }
+    return true;
+  }
+
   async function moveThreadToWorkspace(threadId, targetWsId) {
     const state = getState();
     const th = (state.threads || []).find((t) => t && t.id === threadId);
     if (!th) return false;
     const list = getWorkspaces();
+    const prevWsId = D().getThreadWorkspaceId ? D().getThreadWorkspaceId(th, list) : (th.workspaceId || 'personal');
     const target = list.find((w) => w.id === targetWsId) || list[0];
     delete th.unclustered;
     if (target.id === 'personal') delete th.workspaceId;
     else th.workspaceId = target.id;
     target.collapsed = false;
+    if (prevWsId && prevWsId !== target.id) {
+      await pruneEmptyClusterIfUnused(prevWsId, { persist: false });
+    }
     await deps.persistState();
     if (window.ThreadsScheduleController && window.ThreadsScheduleController.renderBanner) {
       window.ThreadsScheduleController.renderBanner();
@@ -475,6 +549,7 @@
     const cleanName = typeof raw === 'string' ? raw.trim().slice(0, 32) : '';
     if (!cleanName) return null;
     const list = getWorkspaces();
+    const prevWsId = D().getThreadWorkspaceId ? D().getThreadWorkspaceId(th, list) : (th.workspaceId || 'personal');
     const ws = {
       id: `ws_${deps.createId().slice(0, 8)}`,
       name: cleanName,
@@ -489,6 +564,9 @@
     }
     th.workspaceId = ws.id;
     delete th.unclustered;
+    if (prevWsId && prevWsId !== ws.id) {
+      await pruneEmptyClusterIfUnused(prevWsId, { persist: false });
+    }
     await deps.persistState();
     if (window.ThreadsScheduleController && window.ThreadsScheduleController.renderBanner) {
       window.ThreadsScheduleController.renderBanner();
@@ -608,6 +686,70 @@
         });
       }
     }
+    const editDialog = document.getElementById('edit-cluster-dialog');
+    if (editDialog && !editDialog.dataset.boundEditCluster) {
+      editDialog.dataset.boundEditCluster = '1';
+      const nameInput = document.getElementById('edit-cluster-name');
+      const iconInput = document.getElementById('edit-cluster-icon-input');
+      const saveBtn = document.getElementById('edit-cluster-save-btn');
+      const cancelBtn = document.getElementById('edit-cluster-cancel-btn');
+      const syncIconBtns = (val) => {
+        const clean = String(val || '').trim();
+        editDialog.querySelectorAll('[data-cluster-icon]').forEach((btn) => {
+          btn.classList.toggle('is-active', btn.dataset.clusterIcon === clean);
+        });
+      };
+      editDialog.querySelectorAll('[data-cluster-icon]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const ic = btn.dataset.clusterIcon || '📁';
+          if (iconInput) iconInput.value = ic;
+          syncIconBtns(ic);
+        });
+      });
+      if (iconInput) {
+        iconInput.addEventListener('input', () => syncIconBtns(iconInput.value));
+      }
+      const handleSaveCluster = async () => {
+        if (!editingClusterId) return;
+        const nextName = nameInput ? nameInput.value.trim() : '';
+        if (!nextName) {
+          if (nameInput) nameInput.focus();
+          return;
+        }
+        const nextIcon = iconInput ? iconInput.value.trim() : '';
+        const ok = await updateWorkspace(editingClusterId, {
+          name: nextName,
+          ...(nextIcon ? { icon: nextIcon } : {}),
+        });
+        if (ok) {
+          editingClusterId = null;
+          editDialog.close();
+        }
+      };
+      if (saveBtn) saveBtn.addEventListener('click', handleSaveCluster);
+      if (cancelBtn) {
+        cancelBtn.addEventListener('click', () => {
+          editingClusterId = null;
+          editDialog.close();
+        });
+      }
+      if (nameInput) {
+        nameInput.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter') {
+            ev.preventDefault();
+            handleSaveCluster();
+          }
+        });
+      }
+      if (iconInput) {
+        iconInput.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter') {
+            ev.preventDefault();
+            handleSaveCluster();
+          }
+        });
+      }
+    }
   }
 
   function init(config) {
@@ -629,9 +771,12 @@
     switchWorkspace,
     createWorkspace,
     ensureWorkspaceForImport,
+    updateWorkspace,
     renameWorkspace,
+    openEditClusterDialog,
     getNotebookStorageKeyForThread,
     deleteWorkspace,
+    pruneEmptyClusterIfUnused,
     toggleClusterCollapsed,
     createClusterFromThread,
     moveThreadToWorkspace,

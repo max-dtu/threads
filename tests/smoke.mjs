@@ -2020,6 +2020,22 @@ try {
   if (!sanClusters.some((c) => c.id === 'ws_c1' && c.collapsed === true)) {
     throw new Error(`sanitizeWorkspaces dropped collapsed flag: ${JSON.stringify(sanClusters)}`);
   }
+  const baseWsState = {
+    workspaces: [{ id: 'personal', name: 'Personal', icon: '🏠', kind: 'personal' }, { id: 'ws_tmp', name: 'Temp', icon: '📁', kind: 'custom' }],
+    threads: [{ id: 'st_tmp', isStudyThread: true, workspaceId: 'ws_tmp', messages: [] }],
+    studyAnnotations: {},
+  };
+  if (D.isClusterUnused(baseWsState, 'personal')) throw new Error('personal cluster must never be considered unused');
+  if (!D.isClusterUnused(baseWsState, 'ws_tmp')) throw new Error('empty custom cluster with empty study thread should be unused');
+  if (D.isClusterUnused({ ...baseWsState, threads: [...baseWsState.threads, { id: 't1', workspaceId: 'ws_tmp', messages: [] }] }, 'ws_tmp')) {
+    throw new Error('cluster with regular thread must not be unused');
+  }
+  if (D.isClusterUnused({ ...baseWsState, threads: [{ id: 'st_tmp', isStudyThread: true, workspaceId: 'ws_tmp', messages: [{ id: 'm1', text: 'notes' }] }] }, 'ws_tmp')) {
+    throw new Error('cluster with non-empty study thread message must not be unused');
+  }
+  if (D.isClusterUnused({ ...baseWsState, studyAnnotations: { 'ws_nb:ws_tmp': { __sheet__: { sheet: '# Cheat', tabs: [] } } } }, 'ws_tmp')) {
+    throw new Error('cluster with non-empty study sheet must not be unused');
+  }
   ok('ThreadsDomain multi-workspace helpers OK');
 } catch (err) {
   fail(`Multi-workspace domain check failed: ${err.message}`);

@@ -269,67 +269,75 @@ body:has(> #app) > .app {
   flex-shrink: 0;
 }
 
-/* Monochrome Study Threads inside each Cluster */
+/* Monochrome Study Thread styled like regular threads inside each Cluster */
 .cluster-study-group {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 2px 4px 6px;
+  padding: 0;
   margin-bottom: 4px;
   border-bottom: 1px dashed var(--border);
 }
 
 .cluster-study-item {
+  width: 100%;
   display: flex;
   align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 7px 10px;
-  border-radius: var(--radius-sm);
-  border: 1.5px solid #9ca3af;
-  background: #e5e7eb;
-  color: #1f2937;
-  font-size: 0.8rem;
-  font-weight: 600;
+  gap: 12px;
+  padding: 10px 10px;
+  border-radius: var(--radius-md);
+  border: none;
+  background: transparent;
   text-align: left;
   cursor: pointer;
-  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+  transition: background 0.14s ease;
+  margin-bottom: 2px;
 }
 
 .cluster-study-item:hover {
-  background: #d1d5db;
-  border-color: #4b5563;
-  color: #111827;
+  background: var(--bg-hover);
 }
 
 .cluster-study-item.is-active {
-  background: #1f2937;
-  color: #ffffff;
+  background: var(--bg-active);
+  border-inline-end: 4px solid var(--text-primary);
+}
+
+.cluster-study-avatar {
+  background: #d1d5db !important;
+  color: #1f2937 !important;
+  border: 1.5px solid #9ca3af;
+  transition: border-radius 0.14s ease, background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.cluster-study-item:hover .cluster-study-avatar {
+  border-color: #4b5563;
+}
+
+.cluster-study-item.is-active .cluster-study-avatar {
+  background: #1f2937 !important;
+  color: #ffffff !important;
   border-color: #111827;
 }
 
-.cluster-study-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.scope-badge.scope-study-mono {
+  background: rgba(100, 116, 139, 0.14);
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
 }
 
-[data-theme="dark"] .cluster-study-item {
-  background: #232830;
-  color: #e5e7eb;
+[data-theme="dark"] .cluster-study-avatar {
+  background: #232830 !important;
+  color: #e5e7eb !important;
   border-color: #525a66;
 }
 
-[data-theme="dark"] .cluster-study-item:hover {
-  background: #2d3440;
+[data-theme="dark"] .cluster-study-item:hover .cluster-study-avatar {
   border-color: #94a3b8;
-  color: #ffffff;
 }
 
-[data-theme="dark"] .cluster-study-item.is-active {
-  background: #f1f5f9;
-  color: #0f172a;
+[data-theme="dark"] .cluster-study-item.is-active .cluster-study-avatar {
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
   border-color: #ffffff;
 }
 
@@ -477,6 +485,8 @@ body:has(> #app) > .app {
   padding: 10px 10px;
   border-radius: var(--radius-md);
   text-align: left;
+  user-select: none;
+  -webkit-touch-callout: none;
   transition: background 0.14s ease;
   margin-bottom: 2px;
 }
@@ -11092,6 +11102,7 @@ mark.study-hl.is-pulse {
   cursor: pointer;
   list-style: none;
   user-select: none;
+  -webkit-touch-callout: none;
   font-size: 0.78rem;
   font-weight: 700;
   color: var(--text-secondary);
@@ -11143,21 +11154,55 @@ mark.study-hl.is-pulse {
   flex-shrink: 0;
 }
 
-.cluster-actions {
-  display: none;
-  align-items: center;
-  gap: 2px;
-  margin-inline-start: 2px;
+.cluster-icon-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 4px;
 }
 
-.thread-cluster-summary:hover .cluster-actions {
+.cluster-icon-opt {
+  height: 36px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
 }
 
-.cluster-action-btn {
-  width: 20px;
-  height: 20px;
-  font-size: 0.72rem;
+.cluster-icon-opt:hover {
+  background: var(--bg-hover);
+  border-color: var(--text-muted);
+}
+
+.cluster-icon-opt.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.cluster-icon-custom-input {
+  margin-top: 8px;
+}
+
+.thread-item-context-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  min-width: 210px;
+  z-index: 950;
+}
+
+.thread-item-menu-title {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .thread-cluster-body {
@@ -11220,8 +11265,7 @@ mark.study-hl.is-pulse {
   }
 
   .sidebar .cluster-chevron,
-  .sidebar .cluster-name,
-  .sidebar .cluster-actions {
+  .sidebar .cluster-name {
     display: none !important;
   }
 
@@ -11236,31 +11280,68 @@ mark.study-hl.is-pulse {
 
   .sidebar .cluster-study-group {
     align-items: center;
-    padding: 2px 0 6px;
+    padding: 0 0 6px;
     margin-bottom: 4px;
-    gap: 5px;
   }
 
   .sidebar .cluster-study-item {
-    width: 62px;
-    height: 62px;
-    flex-direction: column;
+    position: relative;
+    width: 68px;
+    height: 68px;
+    padding: 0;
+    margin: 0;
     justify-content: center;
-    padding: 4px;
-    border-radius: 14px;
-    text-align: center;
+    border-radius: var(--radius-md);
   }
 
-  .sidebar .cluster-study-label {
-    display: -webkit-box;
-    -webkit-line-clamp: 3;
-    -webkit-box-orient: vertical;
-    white-space: normal;
-    word-break: normal;
-    overflow-wrap: break-word;
+  .sidebar .cluster-study-item .thread-item-body {
+    display: none;
+  }
+
+  .sidebar .cluster-study-item .avatar {
+    width: 62px;
+    height: 62px;
+    font-size: 1rem;
+    transition: border-radius 0.14s ease, box-shadow 0.14s ease;
+  }
+
+  .sidebar .cluster-study-item .avatar.has-avatar-label {
+    padding: 4px 5px;
+    border-radius: 16px;
+  }
+
+  .sidebar .cluster-study-item .avatar.has-avatar-label.is-short {
+    font-size: 0.86rem;
+  }
+
+  .sidebar .cluster-study-item .avatar.has-avatar-label.is-medium {
     font-size: 0.78rem;
-    font-weight: 700;
-    line-height: 1.18;
+  }
+
+  .sidebar .cluster-study-item .avatar.has-avatar-label.is-long {
+    font-size: 0.72rem;
+  }
+
+  .sidebar .cluster-study-item:hover .avatar,
+  .sidebar .cluster-study-item.is-active .avatar {
+    border-radius: 14px;
+  }
+
+  .sidebar .cluster-study-item.is-active {
+    background: transparent;
+    border-inline-end: 0;
+  }
+
+  .sidebar .cluster-study-item.is-active::after {
+    content: '';
+    position: absolute;
+    inset-inline-end: -7px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 5px;
+    height: 34px;
+    border-radius: 4px 0 0 4px;
+    background: var(--text-primary);
   }
 }
 
