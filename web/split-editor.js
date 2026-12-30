@@ -380,7 +380,12 @@
     }
     const activeMsg = !splitNewDraft && splitNodeId ? displayMessages.find((m) => m.id === splitNodeId) : null;
     if (!activeMsg) {
-      const isReadOnlyThread = Boolean(thread.sync && thread.sync.readOnly);
+      const signingIdentityDraft = hooks.getSigningIdentity();
+      const myFpDraft = (signingIdentityDraft && signingIdentityDraft.fingerprint ? signingIdentityDraft.fingerprint : '').toLowerCase();
+      const canPostDraft = window.ThreadsDomain && window.ThreadsDomain.canMemberPost
+        ? (!thread.verifiable || window.ThreadsDomain.canMemberPost(thread, myFpDraft))
+        : !(thread.sync && thread.sync.readOnly);
+      const isReadOnlyThread = Boolean((thread.sync && thread.sync.readOnly) || !canPostDraft);
       el.chatWorkspace.classList.add('is-split');
       el.splitEditorPane.hidden = false;
       el.splitEditorPane.replaceChildren();
@@ -486,7 +491,9 @@
     const isReadOnlyThread = Boolean(thread.sync && thread.sync.readOnly);
     const canEdit =
       !thread.verifiable ||
-      (!isReadOnlyThread && (thread.collabMode === 'edit' || (myFpLower && ownerFpLower && myFpLower === ownerFpLower)));
+      (window.ThreadsDomain && window.ThreadsDomain.canMemberEditNode
+        ? window.ThreadsDomain.canMemberEditNode(thread, myFpLower, activeMsg)
+        : (!isReadOnlyThread && (thread.collabMode === 'edit' || (myFpLower && ownerFpLower && myFpLower === ownerFpLower))));
 
     el.chatWorkspace.classList.add('is-split');
     el.splitEditorPane.hidden = false;

@@ -134,7 +134,7 @@
     if (window.ThreadsStudyLayer && window.ThreadsStudyLayer.refresh) {
       window.ThreadsStudyLayer.refresh();
     }
-    renderBanner();
+    renderBanner(wsId);
     syncPushCaches();
     const prog = D().computeNextSelfPacedNode(getWorkspaceThreads(wsId), state.studyAnnotations);
     if (prog.completed) {
@@ -144,11 +144,25 @@
     }
   }
 
-  function renderBanner() {
+  function renderBanner(preferredWsId = null) {
     const banner = document.getElementById('study-plan-banner');
     if (!banner || !deps) return;
     const state = getState();
-    const activeWs = getWorkspaceById(state.activeWorkspaceId || 'personal');
+    const list = getWorkspaces();
+    const preferredWs = preferredWsId ? getWorkspaceById(preferredWsId) : null;
+    const activeTh = state.activeThreadId
+      ? (state.threads || []).find((t) => t && t.id === state.activeThreadId)
+      : null;
+    const thWs = activeTh && activeTh.workspaceId ? getWorkspaceById(activeTh.workspaceId) : null;
+    const activeWs =
+      (preferredWs && preferredWs.studyPlan && preferredWs.studyPlan.enabled ? preferredWs : null) ||
+      (thWs && thWs.studyPlan && thWs.studyPlan.enabled ? thWs : null) ||
+      (() => {
+        const w = getWorkspaceById(state.activeWorkspaceId || 'personal');
+        return w && w.studyPlan && w.studyPlan.enabled ? w : null;
+      })() ||
+      list.find((w) => w && w.studyPlan && w.studyPlan.enabled) ||
+      null;
     const plan = activeWs && activeWs.studyPlan;
     if (!activeWs || !plan || !plan.enabled) {
       banner.hidden = true;
@@ -481,7 +495,7 @@
       const nextPlan = buildDraftPlan(true);
       state.workspaces = getWorkspaces().map((w) => (w && w.id === ws.id ? { ...w, studyPlan: nextPlan } : w));
       await deps.persistState();
-      renderBanner();
+      renderBanner(ws.id);
       if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
         Notification.requestPermission().catch(() => {});
       }

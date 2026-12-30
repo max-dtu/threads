@@ -35,7 +35,7 @@
     title="Threads Workspace JSON Schema" />
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=threads" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="web/styles.css?v=489" />
+  <link rel="stylesheet" href="web/styles.css?v=506" />
 </head>
 
 <body>
@@ -48,17 +48,6 @@
     <!-- Sidebar: Thread List -->
     <aside class="sidebar" aria-label="Threads">
       <header class="sidebar-header icon-top-bar">
-        <div class="dropdown workspace-switcher-dropdown">
-          <button id="workspace-switcher-btn" class="icon-btn workspace-switcher-btn" type="button"
-            popovertarget="workspace-switcher-menu" aria-label="Switch workspace" aria-haspopup="true"
-            title="Workspace: Personal">
-            <span id="workspace-switcher-icon" class="ws-switcher-icon" aria-hidden="true">🏠</span>
-            <span id="workspace-switcher-label" class="ws-switcher-label">Personal</span>
-            <span id="workspace-switcher-dot" class="ws-switcher-unread-dot" hidden></span>
-          </button>
-          <div id="workspace-switcher-menu" class="dropdown-menu workspace-switcher-menu" popover role="menu"></div>
-        </div>
-
         <a class="icon-btn" href="./directory.html" aria-label="Browse Marketplace" title="Browse Marketplace">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -138,6 +127,24 @@
                 <path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8 5.8 21.3l2.4-7.4L2 9.4h7.6z"></path>
               </svg>
               <span>AI Prompts</span>
+            </button>
+            <button id="new-cluster-btn" type="button" class="dropdown-item" data-action="new-cluster" role="menuitem">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+                <line x1="12" y1="11" x2="12" y2="17"></line>
+                <line x1="9" y1="14" x2="15" y2="14"></line>
+              </svg>
+              <span>New Cluster</span>
+            </button>
+            <button id="manage-packs-btn" type="button" class="dropdown-item" data-action="manage-packs" role="menuitem">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+                <polyline points="2 17 12 22 22 17"></polyline>
+                <polyline points="2 12 12 17 22 12"></polyline>
+              </svg>
+              <span>Import / Export Pack</span>
             </button>
             <button id="new-fund-btn" type="button" class="dropdown-item" data-action="new-donation-fund"
               role="menuitem">
@@ -342,26 +349,28 @@
           </svg>
         </button>
         <div class="search-input-box">
-          <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="8"></circle>
-            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-          </svg>
-          <input id="thread-search" class="search-input" type="search" data-i18n-placeholder="searchPlaceholder"
-            placeholder="Search threads or messages..." autocomplete="off" aria-label="Search threads or messages" />
+          <div class="search-field-row">
+            <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input id="thread-search" class="search-input" type="search" data-i18n-placeholder="searchPlaceholder"
+              placeholder="Search threads or messages..." autocomplete="off" aria-label="Search threads or messages" />
+          </div>
+          <div id="sidebar-folder-tabs" class="sidebar-folder-tabs" role="tablist" aria-label="Filter threads by access">
+            <button type="button" class="sidebar-folder-pill is-active" data-folder="all" role="tab"
+              aria-selected="true">All</button>
+            <button type="button" class="sidebar-folder-pill" data-folder="private" role="tab"
+              aria-selected="false">Private</button>
+            <button type="button" class="sidebar-folder-pill" data-folder="contacts" role="tab"
+              aria-selected="false">Contacts</button>
+            <button type="button" class="sidebar-folder-pill" data-folder="groups" role="tab"
+              aria-selected="false">Groups</button>
+            <button type="button" class="sidebar-folder-pill" data-folder="public" role="tab"
+              aria-selected="false">Public</button>
+          </div>
         </div>
-      </div>
-
-      <div id="sidebar-folder-tabs" class="sidebar-folder-tabs" role="tablist" aria-label="Thread folders">
-        <button type="button" class="sidebar-folder-pill is-active" data-folder="all" role="tab"
-          aria-selected="true">All</button>
-        <button type="button" class="sidebar-folder-pill" data-folder="courses" role="tab"
-          aria-selected="false">Courses</button>
-        <button type="button" class="sidebar-folder-pill" data-folder="dms" role="tab"
-          aria-selected="false">DMs</button>
-        <button type="button" class="sidebar-folder-pill" data-folder="ai" role="tab" aria-selected="false">AI</button>
-        <button type="button" class="sidebar-folder-pill" data-folder="channels" role="tab"
-          aria-selected="false">Channels</button>
       </div>
 
       <div id="thread-list" class="thread-list" role="listbox" aria-label="Thread list"></div>
@@ -470,16 +479,6 @@
                 <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
               </svg>
               <span id="thread-members-count" class="thread-members-count">0</span>
-            </button>
-
-            <button id="study-notebook-btn" class="icon-btn study-notebook-btn" type="button" aria-label="My Notebook"
-              title="My Notebook (Cheatsheet, Notes &amp; Highlights)">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
-                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
-              </svg>
-              <span class="study-notebook-btn-label">My notebook</span>
             </button>
 
             <button id="pin-thread-btn" class="icon-btn" type="button" aria-label="Pin thread" title="Pin thread">
@@ -606,14 +605,12 @@
                   <span id="channel-discover-label">Publish to Discover</span>
                 </button>
                 <button id="move-thread-ws-btn" type="button" class="dropdown-item" data-action="move-thread-workspace"
-                  role="menuitem" hidden>
+                  role="menuitem">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
-                    <polyline points="2 17 12 22 22 17"></polyline>
-                    <polyline points="2 12 12 17 22 12"></polyline>
+                    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
                   </svg>
-                  <span>Move to Workspace</span>
+                  <span>Add to Cluster</span>
                 </button>
                 <button id="save-template-btn" type="button" class="dropdown-item" data-action="save-template"
                   role="menuitem">
@@ -814,6 +811,10 @@
 
             <div id="media-tab-panel" class="media-tab-panel" role="tabpanel" hidden>
               <div id="media-tab-content" class="media-tab-content"></div>
+            </div>
+
+            <div id="viewer-readonly-banner" class="viewer-readonly-banner" hidden>
+              👁️ <strong>Viewer (read-only)</strong> — you can read, export <code>.md</code>, and take private notes in your Study Thread.
             </div>
 
             <footer id="composer-wrap" class="composer-wrap">
@@ -1385,15 +1386,16 @@
     <form id="collab-form" class="modal-body">
       <div id="collab-members-wrap" class="collab-members-wrap" hidden>
         <div class="field-label" style="margin-bottom:6px">Current Members</div>
+        <div id="collab-role-legend" class="collab-role-legend" title="Permission hierarchy">Owner &gt; Editor &gt; Member (Appender) &gt; Viewer</div>
         <div id="collab-members-list" class="voucher-picker-list"></div>
         <p id="collab-members-hint" class="modal-desc" style="margin:6px 0 0;font-size:0.76rem" hidden></p>
         <div class="dropdown-divider" style="margin:12px 0"></div>
       </div>
 
-      <label class="field-label" for="collab-mode-select">Permission Mode</label>
+      <label class="field-label" for="collab-mode-select">Default Join Power</label>
       <select id="collab-mode-select" class="text-input">
-        <option value="edit">Append &amp; Edit nodes (signed revisions)</option>
-        <option value="append">Append nodes only</option>
+        <option value="edit">Editor — append &amp; edit any node</option>
+        <option value="append">Member (Appender) — add nodes &amp; edit own</option>
       </select>
 
       <label class="field-label field-gap" for="collab-ids-input">Collaborator Public IDs (optional,
@@ -1713,15 +1715,16 @@
     </div>
   </dialog>
 
-  <!-- Create New Workspace Dialog -->
+  <!-- Create New Private Cluster Dialog -->
   <dialog id="create-workspace-dialog" class="modal native-dialog">
     <div class="modal-header">
-      <h3>New Workspace</h3>
+      <h3>New Cluster</h3>
       <form method="dialog">
         <button class="icon-btn small" type="submit" aria-label="Close">✕</button>
       </form>
     </div>
     <div class="modal-body">
+      <p class="modal-desc" style="margin:0 0 10px">Private local group stored encrypted on your device — never shared.</p>
       <div class="ws-create-box">
         <div class="ws-preset-row">
           <button type="button" class="ws-preset-btn is-active" data-ws-preset="school">🎓 School</button>
@@ -1730,7 +1733,7 @@
         </div>
         <div class="ws-create-row">
           <input id="ws-create-name" class="text-input" type="text" maxlength="32"
-            placeholder="e.g. School, DTU, Work..." autocomplete="off" />
+            placeholder="e.g. ML 101, Work, Family..." autocomplete="off" />
           <button id="ws-create-btn" class="btn btn-primary small-btn" type="button">Create</button>
         </div>
       </div>
@@ -1740,18 +1743,19 @@
     </div>
   </dialog>
 
-  <!-- Move Thread to Workspace Dialog -->
+  <!-- Move Thread to Private Cluster Dialog -->
   <dialog id="move-workspace-dialog" class="modal native-dialog">
     <div class="modal-header">
-      <h3>Move Thread to Workspace</h3>
+      <h3>Move to Cluster</h3>
       <form method="dialog">
         <button class="icon-btn small" type="submit" aria-label="Close">✕</button>
       </form>
     </div>
     <div class="modal-body">
-      <p id="move-workspace-desc" class="modal-desc">Choose a workspace for this thread:</p>
+      <p id="move-workspace-desc" class="modal-desc">Choose a private local cluster for this thread:</p>
       <div id="move-workspace-list" class="ws-manager-list"></div>
       <div class="modal-actions">
+        <button id="move-ws-new-cluster-btn" class="btn btn-ghost small-btn" type="button">+ New Cluster</button>
         <button id="move-workspace-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
       </div>
     </div>
@@ -2197,7 +2201,8 @@
       aria-labelledby="study-sheet-title">
       <div id="study-sheet-drag-bar" class="modal-header study-sheet-header">
         <div class="study-sheet-title-group">
-          <h3 id="study-sheet-title" class="study-sheet-title">My Notebook</h3>
+          <h3 id="study-sheet-title" class="study-sheet-title">Study Thread</h3>
+          <span id="study-cluster-badge" class="study-cluster-badge" title="Belongs to cluster">🏠 Personal</span>
           <span id="study-sheet-stats" class="docs-stats-pill">0 words</span>
         </div>
         <div class="study-sheet-head-actions">
@@ -2298,7 +2303,7 @@
   <!-- Manage Workspace Modal (Import / Export / Share Link & QR) -->
   <dialog id="manage-workspace-modal" class="modal native-dialog modal-wide" aria-labelledby="manage-ws-modal-title">
       <div class="modal-header">
-        <h3 id="manage-ws-modal-title">Manage Workspace</h3>
+        <h3 id="manage-ws-modal-title">Import / Export Pack</h3>
         <button id="manage-ws-close-btn" class="icon-btn small" type="button" aria-label="Close">✕</button>
       </div>
       <div class="modal-body share-ws-body">
@@ -2432,51 +2437,51 @@
   <!-- Subtle toast notification -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="core/config.js?v=489"></script>
-  <script src="node-lang/renderer.js?v=489"></script>
-  <script src="web/ui.js?v=489"></script>
-  <script src="web/i18n.js?v=489"></script>
-  <script src="core/node-schema.js?v=489"></script>
-  <script src="node-lang/index.js?v=489"></script>
-  <script src="core/zip.js?v=489"></script>
-  <script src="core/domain.js?v=489"></script>
-  <script src="core/workspace-domain.js?v=489"></script>
-  <script src="core/course-schedule.js?v=489"></script>
-  <script src="core/mini-apps.js?v=489"></script>
-  <script src="core/crypto.js?v=489"></script>
-  <script src="web/storage.js?v=489"></script>
-  <script src="core/chain.js?v=489"></script>
-  <script src="core/sync.js?v=489"></script>
-  <script src="core/publish.js?v=489"></script>
-  <script src="web/call.js?v=489"></script>
-  <script src="web/push.js?v=489"></script>
-  <script src="core/qr.js?v=489"></script>
-  <script src="web/qr-card.js?v=489"></script>
-  <script src="web/redact.js?v=489"></script>
-  <script src="web/drawing-modal.js?v=489"></script>
-  <script src="web/backup.js?v=489"></script>
-  <script src="web/fund.js?v=489"></script>
-  <script src="web/message-view.js?v=489"></script>
-  <script src="web/chain-view.js?v=489"></script>
-  <script src="web/pwa-banners.js?v=489"></script>
-  <script src="web/support-controller.js?v=489"></script>
-  <script src="web/media-controller.js?v=489"></script>
-  <script src="web/md-editor.js?v=489"></script>
-  <script src="web/split-editor.js?v=489"></script>
-  <script src="web/publish-controller.js?v=489"></script>
-  <script src="core/engine.js?v=489"></script>
-  <script src="web/slash-menu.js?v=489"></script>
-  <script src="web/discover-modal.js?v=489"></script>
-  <script src="web/ephemeral-controller.js?v=489"></script>
-  <script src="web/broadcast-controller.js?v=489"></script>
-  <script src="web/classroom-controller.js?v=489"></script>
-  <script src="ai/agent-api.js?v=489"></script>
-  <script src="web/study-layer.js?v=489"></script>
-  <script src="web/schedule-controller.js?v=489"></script>
-  <script src="web/workspace-controller.js?v=489"></script>
-  <script src="web/sync-controller.js?v=489"></script>
-  <script src="web/security-controller.js?v=489"></script>
-  <script src="web/app.js?v=489"></script>
+  <script src="core/config.js?v=506"></script>
+  <script src="node-lang/renderer.js?v=506"></script>
+  <script src="web/ui.js?v=506"></script>
+  <script src="web/i18n.js?v=506"></script>
+  <script src="core/node-schema.js?v=506"></script>
+  <script src="node-lang/index.js?v=506"></script>
+  <script src="core/zip.js?v=506"></script>
+  <script src="core/domain.js?v=506"></script>
+  <script src="core/workspace-domain.js?v=506"></script>
+  <script src="core/course-schedule.js?v=506"></script>
+  <script src="core/mini-apps.js?v=506"></script>
+  <script src="core/crypto.js?v=506"></script>
+  <script src="web/storage.js?v=506"></script>
+  <script src="core/chain.js?v=506"></script>
+  <script src="core/sync.js?v=506"></script>
+  <script src="core/publish.js?v=506"></script>
+  <script src="web/call.js?v=506"></script>
+  <script src="web/push.js?v=506"></script>
+  <script src="core/qr.js?v=506"></script>
+  <script src="web/qr-card.js?v=506"></script>
+  <script src="web/redact.js?v=506"></script>
+  <script src="web/drawing-modal.js?v=506"></script>
+  <script src="web/backup.js?v=506"></script>
+  <script src="web/fund.js?v=506"></script>
+  <script src="web/message-view.js?v=506"></script>
+  <script src="web/chain-view.js?v=506"></script>
+  <script src="web/pwa-banners.js?v=506"></script>
+  <script src="web/support-controller.js?v=506"></script>
+  <script src="web/media-controller.js?v=506"></script>
+  <script src="web/md-editor.js?v=506"></script>
+  <script src="web/split-editor.js?v=506"></script>
+  <script src="web/publish-controller.js?v=506"></script>
+  <script src="core/engine.js?v=506"></script>
+  <script src="web/slash-menu.js?v=506"></script>
+  <script src="web/discover-modal.js?v=506"></script>
+  <script src="web/ephemeral-controller.js?v=506"></script>
+  <script src="web/broadcast-controller.js?v=506"></script>
+  <script src="web/classroom-controller.js?v=506"></script>
+  <script src="ai/agent-api.js?v=506"></script>
+  <script src="web/study-layer.js?v=506"></script>
+  <script src="web/schedule-controller.js?v=506"></script>
+  <script src="web/workspace-controller.js?v=506"></script>
+  <script src="web/sync-controller.js?v=506"></script>
+  <script src="web/security-controller.js?v=506"></script>
+  <script src="web/app.js?v=506"></script>
 </body>
 
 </html>

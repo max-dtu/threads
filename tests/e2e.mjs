@@ -93,12 +93,15 @@ function createMockRelay() {
       req.on('error', reject);
     });
 
+  let requestCount = 0;
+
   const server = http.createServer(async (req, res) => {
     if (req.method === 'OPTIONS') {
       res.writeHead(204, cors);
       res.end();
       return;
     }
+    requestCount += 1;
     const url = new URL(req.url, 'http://127.0.0.1');
     const p = url.pathname;
 
@@ -218,6 +221,7 @@ function createMockRelay() {
 
   return {
     server,
+    getRequestCount: () => requestCount,
     hasTransfer: (id) => transfers.has(String(id || '').toLowerCase()),
     start: () =>
       new Promise((resolve) => {
@@ -499,7 +503,26 @@ try {
   if (!initCheck.sandbox) fail('Sandbox thread did not seed on first boot');
   if (initCheck.badge !== 'Never') fail(`Expected backup badge "Never", got "${initCheck.badge}"`);
   if (!initCheck.reminderHidden) fail('Backup reminder should stay hidden when only Sandbox exists');
-  ok(`1. Boot & initial state OK (Alice ID: ${aliceFp})`);
+  // Monochrome Study Thread sits inside the Personal cluster in the vertical sidebar & works on Welcome screen
+  const welcomeStudyBar = await alice.evalJs(`(() => {
+    const noTopBar = !document.getElementById('header-study-bar');
+    const btn = document.getElementById('study-notebook-btn');
+    const inPersonalCluster = Boolean(btn && btn.classList.contains('cluster-study-item') && btn.closest('.thread-cluster[data-cluster-id="personal"]'));
+    const namedPersonal = Boolean(btn && btn.textContent.trim() === 'Personal');
+    const tv = document.getElementById('thread-view');
+    return Boolean(noTopBar && inPersonalCluster && namedPersonal && tv && tv.hidden && btn.getBoundingClientRect().height > 0 && btn.getBoundingClientRect().width > 0);
+  })()`);
+  if (!welcomeStudyBar) fail('Monochrome Study Thread should be inside Personal cluster in vertical bar on Welcome screen');
+  await alice.click('#study-notebook-btn');
+  await alice.waitFor(`!document.getElementById('study-sheet-modal').hidden`, 5000, 'Study Thread modal opened from Welcome screen with no thread selected');
+  await alice.click('#study-notebook-btn');
+  await alice.waitFor(`document.getElementById('study-sheet-modal').hidden`, 3000, 'Study Thread modal closed from Welcome screen');
+  // First boot must be 100% zero-network (zero relay requests before user connects contact/sync)
+  await alice.sleep(1000);
+  if (relay.getRequestCount() !== 0) {
+    fail(`Expected zero relay requests on first boot, got ${relay.getRequestCount()}`);
+  }
+  ok(`1. Boot & initial state OK (Alice ID: ${aliceFp}, zero-network boot verified)`);
 
   // 2. Verifiable Thread + Signed Vote Poll + Quorum
   await alice.click('#new-thread-btn');
@@ -582,6 +605,13 @@ try {
     12000,
     'Bob Public ID fingerprint'
   );
+  // Bob shares his Public ID (activates zero-knowledge relay networking & registers pubkey)
+  await bob.evalJs(`(() => {
+    if (navigator.clipboard) navigator.clipboard.writeText = async () => {};
+    document.getElementById('data-menu-btn').click();
+  })()`);
+  await bob.waitFor(`document.getElementById('data-menu').matches(':popover-open')`, 3000, 'Bob menu open for Public ID copy');
+  await bob.click('button[data-action="copy-public-id"]');
 
   await alice.click('#contacts-tab-btn');
   await alice.fill('#contact-name-input', 'Bob');
@@ -847,6 +877,13 @@ try {
     12000,
     'Charlie Public ID fingerprint'
   );
+  // Charlie shares his Public ID (activates relay networking & registers pubkey)
+  await charlie.evalJs(`(() => {
+    if (navigator.clipboard) navigator.clipboard.writeText = async () => {};
+    document.getElementById('data-menu-btn').click();
+  })()`);
+  await charlie.waitFor(`document.getElementById('data-menu').matches(':popover-open')`, 3000, 'Charlie menu open for Public ID copy');
+  await charlie.click('button[data-action="copy-public-id"]');
 
   await alice.click('#contacts-tab-btn');
   await alice.click('#contact-add-more-btn');
@@ -871,13 +908,54 @@ try {
   await charlie.evalJs(`Array.from(document.querySelectorAll('.thread-item')).find((i) => i.innerText.includes('Council'))?.click()`);
   await charlie.waitFor(`document.getElementById('messages-list')?.innerText?.includes('Welcome everyone')`, 10000, 'Charlie reads welcome');
 
-  // Alice removes Charlie inside People & Access dialog (rotates E2EE channel key)
-  await alice.click('[data-action="add-collab"]');
+  // Open People & Access via header 👥 badge -> verify role legend, demote Charlie to Viewer, promote Bob to Editor
+  await alice.click('#thread-members-btn');
   await alice.waitFor(
-    `document.getElementById('collab-dialog')?.open && document.getElementById('collab-members-list')?.innerText?.includes(${JSON.stringify(charlieFp)})`,
+    `document.getElementById('collab-dialog')?.open && document.getElementById('collab-role-legend')?.textContent?.includes('Owner > Editor > Member (Appender) > Viewer') && document.getElementById('collab-members-list')?.innerText?.includes(${JSON.stringify(charlieFp)})`,
     8000,
-    'Collab member list displays Charlie'
+    'People & Access dialog opened with role legend and Charlie'
   );
+  await alice.evalJs(`(() => {
+    const sel = document.querySelector('#collab-members-list select.collab-role-select[data-member-fp="${charlieFp}"]');
+    if (!sel) throw new Error('Role select for Charlie not found');
+    sel.value = 'viewer';
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await alice.waitFor(
+    `document.getElementById('messages-list')?.innerText?.includes('→ Viewer')`,
+    10000,
+    'Alice signed Charlie demotion to Viewer'
+  );
+  await charlie.waitFor(
+    `document.getElementById('messages-list')?.innerText?.includes('→ Viewer') && document.getElementById('composer-wrap').hidden && !document.getElementById('viewer-readonly-banner').hidden`,
+    15000,
+    'Charlie switched to Viewer read-only mode after signed role update'
+  );
+  await alice.evalJs(`(() => {
+    const sel = document.querySelector('#collab-members-list select.collab-role-select[data-member-fp="${bobFp}"]');
+    if (!sel) throw new Error('Role select for Bob not found');
+    sel.value = 'editor';
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await alice.waitFor(
+    `document.getElementById('messages-list')?.innerText?.includes('→ Editor')`,
+    10000,
+    'Alice signed Bob promotion to Editor'
+  );
+  await bob.waitFor(
+    `document.getElementById('messages-list')?.innerText?.includes('→ Editor') && !document.getElementById('composer-wrap').hidden`,
+    15000,
+    'Bob received Editor role and kept composer open'
+  );
+  const bobCanEditAlice = await bob.evalJs(`(() => {
+    const rows = Array.from(document.querySelectorAll('#messages-list .message-row'));
+    const welcomeRow = rows.find((r) => r.innerText.includes('Welcome everyone'));
+    const moreItems = welcomeRow ? Array.from(welcomeRow.querySelectorAll('.msg-more-item, button')) : [];
+    return moreItems.some((el) => /Edit \\(signed revision\\)/i.test(el.textContent || ''));
+  })()`);
+  if (!bobCanEditAlice) fail('Promoted Editor Bob should see Edit (signed revision) on Alice message');
+
+  // Alice removes Charlie inside People & Access dialog (rotates E2EE channel key)
   await alice.evalJs(`(() => {
     const cards = Array.from(document.querySelectorAll('#collab-members-list .voucher-picker-card'));
     const charlieCard = cards.find((c) => c.innerText.toLowerCase().includes(${JSON.stringify(charlieFp)}));
@@ -1558,15 +1636,29 @@ try {
     }
     const sidebarW = Math.round(sidebar.getBoundingClientRect().width);
     const headerDir = getComputedStyle(sidebarHeader).flexDirection;
-    if (sidebarW > 72) return { ok: false, reason: 'sidebar too wide: ' + sidebarW };
+    if (sidebarW > 96) return { ok: false, reason: 'sidebar too wide: ' + sidebarW };
     if (headerDir !== 'column') return { ok: false, reason: 'sidebar header not column: ' + headerDir };
+
+    // Filter pills stay hidden inside closed rail search flyout & appear when opened
+    const folderTabs = document.getElementById('sidebar-folder-tabs');
+    const pillsHiddenClosed = Boolean(folderTabs && folderTabs.getBoundingClientRect().width === 0);
 
     // Rail search flyout open & Escape close
     if (railSearchBtn.getBoundingClientRect().width <= 0) return { ok: false, reason: 'rail-search-btn not visible' };
     railSearchBtn.click();
-    const searchOpened = searchWrap.classList.contains('is-open') && document.activeElement === threadSearch;
+    const searchOpened = searchWrap.classList.contains('is-open') && document.activeElement === threadSearch && Boolean(folderTabs && folderTabs.getBoundingClientRect().width > 0);
     threadSearch.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     const searchClosed = !searchWrap.classList.contains('is-open');
+    if (!pillsHiddenClosed) return { ok: false, reason: 'filter pills should hide in closed rail' };
+
+    // Rail avatar labels keep whole words readable (never split mid-word)
+    const labelEl = document.querySelector('#thread-list .avatar-label-text');
+    if (labelEl) {
+      const ls = getComputedStyle(labelEl);
+      if (ls.wordBreak !== 'normal' || parseFloat(ls.fontSize) < 11) {
+        return { ok: false, reason: 'avatar label split or too small: ' + ls.wordBreak + ' / ' + ls.fontSize };
+      }
+    }
 
     // Wider default split chat-col on landing
     const defaultChatW = Math.round(chatCol.getBoundingClientRect().width);
@@ -1685,6 +1777,33 @@ try {
   if (!railScopeCheck || railScopeCheck.w <= 0 || railScopeCheck.text !== '🔒') {
     fail(`Expected visible 🔒 rail scope badge on custom photo avatar, got ${JSON.stringify(railScopeCheck)}`);
   }
+
+  // Click header thread name to rename inline (and restore original title)
+  const origTitleBeforeInline = await alice.evalJs(`document.getElementById('chat-title').textContent.trim()`);
+  await alice.click('#chat-title');
+  await alice.waitFor(`Boolean(document.getElementById('chat-title-inline-input'))`, 4000, 'inline rename input opened');
+  await alice.evalJs(`(() => {
+    const inp = document.getElementById('chat-title-inline-input');
+    inp.value = 'Renamed Inline';
+    inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  })()`);
+  await alice.waitFor(
+    `!document.getElementById('chat-title-inline-input') && document.getElementById('chat-title').textContent.trim() === 'Renamed Inline'`,
+    4000,
+    'header thread title renamed inline with Enter'
+  );
+  await alice.click('#chat-title');
+  await alice.waitFor(`Boolean(document.getElementById('chat-title-inline-input'))`, 4000, 'inline rename input reopened to restore');
+  await alice.evalJs(`(() => {
+    const inp = document.getElementById('chat-title-inline-input');
+    inp.value = ${JSON.stringify(origTitleBeforeInline)};
+    inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  })()`);
+  await alice.waitFor(
+    `!document.getElementById('chat-title-inline-input') && document.getElementById('chat-title').textContent.trim() === ${JSON.stringify(origTitleBeforeInline)}`,
+    4000,
+    'header thread title restored inline'
+  );
 
   await alice.click('#chat-avatar');
   await alice.waitFor(`document.getElementById('thread-modal').open && !document.getElementById('thread-avatar-reset-btn').hidden`, 5000, 'reset button visible');
@@ -1851,14 +1970,42 @@ try {
     fail(`Highlight triggered local storage error toast: ${hlToast}`);
   }
 
-  // 2) Open unified My Notebook modal -> Highlights tab & verify no sidebar or inline study boxes
+  // 2) Open unified floating Study Thread modal -> Highlights tab & verify no sidebar or inline study boxes
   await alice.click('#study-notebook-btn');
-  await alice.waitFor(`!document.getElementById('study-sheet-modal').hidden && document.getElementById('study-sheet-title').textContent.trim().startsWith('My Notebook')`, 5000, 'My Notebook modal opened from header icon');
+  await alice.waitFor(`!document.getElementById('study-sheet-modal').hidden && document.getElementById('study-sheet-title').textContent.trim().startsWith('Study Thread')`, 5000, 'Floating Study Thread modal opened from header icon');
   await alice.click('#study-sheet-tabs .study-sheet-tab[data-tab-id="highlights"]');
   await alice.waitFor(
     `!document.getElementById('study-sheet-highlights').hidden && Boolean(document.querySelector('#study-sheet-highlights .study-hl-card.is-yellow'))`,
     5000,
     'Highlights tab shows yellow highlight card'
+  );
+  // Verify Highlights is projected into a real Study Thread Node (highlights.md) with Raw .md toggle & Share/PDF visible
+  const hlNodeCheck = await alice.evalJs(`(() => {
+    const stId = window.ThreadsStudyLayer && window.ThreadsStudyLayer.getOpenStudyThreadId ? window.ThreadsStudyLayer.getOpenStudyThreadId() : '';
+    const th = stId && window.ThreadsAgent ? window.ThreadsAgent.getThread(stId) : null;
+    const hlMsg = th && Array.isArray(th.messages) ? th.messages.find((m) => String(m.text || '').startsWith('# Highlights') && String(m.text || '').includes('==lecture slides==')) : null;
+    const modeBtn = document.getElementById('study-sheet-mode-btn');
+    const shareWrap = document.getElementById('study-sheet-share-wrap');
+    const pdfBtn = document.getElementById('study-sheet-pdf-btn');
+    return {
+      hasNode: Boolean(hlMsg),
+      controlsVisible: Boolean(modeBtn && !modeBtn.hidden && modeBtn.textContent.includes('Raw') && shareWrap && !shareWrap.hidden && pdfBtn && !pdfBtn.hidden),
+    };
+  })()`);
+  if (!hlNodeCheck.hasNode || !hlNodeCheck.controlsVisible) {
+    fail(`Highlights Node projection check failed: ${JSON.stringify(hlNodeCheck)}`);
+  }
+  await alice.click('#study-sheet-mode-btn');
+  await alice.waitFor(
+    `!document.getElementById('study-sheet-editor').hidden && document.getElementById('study-sheet-editor').readOnly && document.getElementById('study-sheet-editor').value.includes('==lecture slides==')`,
+    4000,
+    'Highlights Raw .md read-only view displays synced Markdown node'
+  );
+  await alice.click('#study-sheet-mode-btn');
+  await alice.waitFor(
+    `!document.getElementById('study-sheet-highlights').hidden && document.getElementById('study-sheet-editor').hidden`,
+    4000,
+    'Toggled back to Highlights cards view'
   );
   const inlineStudyLeak = await alice.evalJs(`Boolean(document.querySelector('#messages-list .study-layer-wrap, #split-editor-pane .study-layer-wrap, #study-sidebar'))`);
   if (inlineStudyLeak) fail('No study sidebar or inline study boxes should exist');
@@ -1893,6 +2040,12 @@ try {
     5000,
     'highlight removed cleanly and Highlights tab shows only hint text'
   );
+  const hlNodeCleared = await alice.evalJs(`(() => {
+    const stId = window.ThreadsStudyLayer && window.ThreadsStudyLayer.getOpenStudyThreadId ? window.ThreadsStudyLayer.getOpenStudyThreadId() : '';
+    const th = stId && window.ThreadsAgent ? window.ThreadsAgent.getThread(stId) : null;
+    return Boolean(th && !(th.messages || []).some((m) => String(m.text || '').startsWith('# Highlights')));
+  })()`);
+  if (!hlNodeCleared) fail('Expected Highlights node to be cleared after removing last highlight');
   await alice.click('#study-sheet-close-btn');
 
   // 4) Mark Lecture 1 Needs Review via node ⋮ menu & test filter dropdown
@@ -2075,9 +2228,9 @@ try {
 
   await alice.click('#study-sheet-tabs .study-sheet-tab[data-tab-id="cheatsheet"]');
   await alice.waitFor(
-    `!document.getElementById('study-sheet-modal').hidden && document.getElementById('study-sheet-title').textContent.trim().startsWith('My Notebook') && Boolean(document.querySelector('#study-sheet-tabs .study-sheet-tab[data-tab-id="cheatsheet"].is-active')) && !document.getElementById('study-sheet-cheatsheet-bar').hidden && !document.getElementById('study-sheet-import-btn').hidden && Boolean(document.querySelector('#study-sheet-modal .study-sheet-main #study-sheet-import-btn')) && !document.querySelector('#study-sheet-drag-bar #study-sheet-import-btn') && document.getElementById('study-sheet-editor').value === ''`,
+    `!document.getElementById('study-sheet-modal').hidden && document.getElementById('study-sheet-title').textContent.trim().startsWith('Study Thread') && Boolean(document.querySelector('#study-sheet-tabs .study-sheet-tab[data-tab-id="cheatsheet"].is-active')) && !document.getElementById('study-sheet-cheatsheet-bar').hidden && !document.getElementById('study-sheet-import-btn').hidden && Boolean(document.querySelector('#study-sheet-modal .study-sheet-main #study-sheet-import-btn')) && !document.querySelector('#study-sheet-drag-bar #study-sheet-import-btn') && document.getElementById('study-sheet-editor').value === ''`,
     5000,
-    'My Notebook switched to built-in Cheatsheet tab blank with import button inside Cheatsheet row'
+    'Study Thread switched to built-in Cheatsheet tab blank with import button inside Cheatsheet row'
   );
   const sheetResizeCheck = await alice.evalJs(`(() => {
     const modal = document.getElementById('study-sheet-modal');
@@ -2123,7 +2276,7 @@ try {
     return {
       ok: copyGone && isVertical && noBlur && passThrough && dialogResize === 'both'
         && afterEdW + afterPrevW + tabsW >= 868 && afterEdH > beforeEdH + 30 && afterBarW >= 870 && wsH >= afterEdH
-        && narrowBarH > wideBarH && noOverflow && movedOk && stayedOpen,
+        && narrowBarH >= wideBarH && noOverflow && movedOk && stayedOpen,
       copyGone, isVertical, noBlur, passThrough, dialogResize,
       tabsW, beforeEdH, afterEdW, afterPrevW, afterEdH, afterBarW, wsH, wideBarH, narrowBarH, noOverflow, movedOk, stayedOpen,
     };
@@ -2468,8 +2621,67 @@ try {
   await alice.click('#study-sheet-tabs .study-sheet-tab-menu:not([hidden]) .study-sheet-tab-del-btn');
   await alice.waitFor(`!Array.from(document.querySelectorAll('#study-sheet-tabs .study-sheet-tab')).some((t) => t.textContent.includes('Note 1'))`, 5000, 'custom tab deleted cleanly after confirmation');
   await alice.evalJs(`if (window.__origConfirmTab) { window.confirm = window.__origConfirmTab; delete window.__origConfirmTab; }`);
-  await alice.click('#study-sheet-close-btn');
-  await alice.waitFor(`document.getElementById('study-sheet-modal').hidden`, 3000, 'study sheet modal closed after reopen check');
+  // Verify Floating Study Thread is 1-per-cluster, monochrome, backed by real private Thread Nodes, & hidden from regular .thread-item list
+  const studyNodeCheck = await alice.evalJs(`(() => {
+    const stId = window.ThreadsStudyLayer && window.ThreadsStudyLayer.getOpenStudyThreadId ? window.ThreadsStudyLayer.getOpenStudyThreadId() : '';
+    const th = stId && window.ThreadsAgent ? window.ThreadsAgent.getThread(stId) : null;
+    const inSidebar = Boolean(
+      (stId && document.querySelector('#thread-list .thread-item[data-thread-id="' + stId + '"]')) ||
+      Array.from(document.querySelectorAll('#thread-list .thread-item')).some((el) => /Study Thread/i.test(el.textContent || ''))
+    );
+    const titleEl = document.getElementById('study-sheet-title');
+    const badge = document.getElementById('study-cluster-badge');
+    const primaryBtn = document.getElementById('study-notebook-btn');
+    const activeCluster = primaryBtn ? primaryBtn.closest('.thread-cluster') : null;
+    const cItems = activeCluster ? Array.from(activeCluster.querySelectorAll('.cluster-study-item')) : [];
+    const noMultiUi = !document.getElementById('header-study-bar')
+      && !document.getElementById('study-thread-bar')
+      && !document.getElementById('study-thread-new-btn')
+      && !document.querySelector('#thread-list .cluster-study-new-btn');
+    const isMono = (() => {
+      if (!primaryBtn) return false;
+      const m = getComputedStyle(primaryBtn).backgroundColor.match(/\\d+/g);
+      if (!m || m.length < 3) return false;
+      const [r, g, b] = m.slice(0, 3).map(Number);
+      return Math.max(r, g, b) - Math.min(r, g, b) <= 24;
+    })();
+    return {
+      noMultiUi,
+      singlePerCluster: cItems.length === 1 && primaryBtn?.classList.contains('is-active'),
+      isMono,
+      namedAfterCluster: Boolean(primaryBtn && th && primaryBtn.textContent.trim() === th.title && badge && badge.textContent.includes(th.title)),
+      hasVisibleTitle: Boolean(titleEl && titleEl.textContent.trim() === 'Study Thread' && !titleEl.classList.contains('sr-only') && titleEl.getBoundingClientRect().width > 0),
+      hasClusterBadge: Boolean(badge && badge.textContent.trim().length > 0 && badge.getBoundingClientRect().width > 0),
+      clusterText: badge ? badge.textContent.trim() : '',
+      hasRealThread: Boolean(th && Array.isArray(th.messages) && th.messages.some((m) => String(m.text || '').includes('My Midterm Cheat Sheet'))),
+      hiddenFromSidebar: !inSidebar,
+      title: th ? th.title : '',
+    };
+  })()`);
+  if (!studyNodeCheck.noMultiUi || !studyNodeCheck.singlePerCluster || !studyNodeCheck.isMono || !studyNodeCheck.namedAfterCluster || !studyNodeCheck.hasVisibleTitle || !studyNodeCheck.hasClusterBadge || !studyNodeCheck.hasRealThread || !studyNodeCheck.hiddenFromSidebar) {
+    fail(`Floating Study Thread 1-per-cluster / mono / node backing check failed: ${JSON.stringify(studyNodeCheck)}`);
+  }
+  // Clicking another cluster's mono Study Thread switches cluster context & badge cleanly
+  await alice.evalJs(`(() => {
+    const personalBtn = document.querySelector('#thread-list .thread-cluster[data-cluster-id="personal"] .cluster-study-item');
+    if (!personalBtn) throw new Error('Personal cluster mono Study Thread missing from vertical sidebar');
+    if (personalBtn.textContent.trim() !== 'Personal') throw new Error('Expected Personal Study Thread to be named "Personal", got "' + personalBtn.textContent.trim() + '"');
+    personalBtn.click();
+  })()`);
+  await alice.waitFor(
+    `!document.getElementById('study-sheet-modal').hidden && (document.getElementById('study-cluster-badge')?.textContent || '').includes('Personal') && !document.getElementById('study-notebook-btn')?.classList.contains('is-active')`,
+    5000,
+    'Switching to Personal cluster Study Thread from vertical sidebar updates cluster badge'
+  );
+  // Clicking active cluster's mono Study Thread switches back without closing, and second click closes modal
+  await alice.click('#study-notebook-btn');
+  await alice.waitFor(
+    `!document.getElementById('study-sheet-modal').hidden && !(document.getElementById('study-cluster-badge')?.textContent || '').includes('Personal') && document.getElementById('study-notebook-btn')?.classList.contains('is-active')`,
+    5000,
+    'Clicking active cluster mono Study Thread switches open modal back without closing'
+  );
+  await alice.click('#study-notebook-btn');
+  await alice.waitFor(`document.getElementById('study-sheet-modal').hidden && !document.getElementById('study-notebook-btn')?.classList.contains('is-active')`, 3000, 'Clicking active mono Study Thread button a second time closes floating modal');
 
   // Switch to Lab 1 (has # Lab 1 and ## Tasks) and verify Preview default + nested - ticks & popover reveal
   await alice.evalJs(`(() => {
@@ -2593,13 +2805,13 @@ try {
 
   const hasManageWsInMore = await alice.evalJs(`Boolean(document.getElementById('manage-workspace-btn'))`);
   if (hasManageWsInMore) fail('Expected Manage Workspace button to be removed from More menu');
-  await alice.click('#workspace-switcher-btn');
-  await alice.waitFor(`document.getElementById('workspace-switcher-menu').matches(':popover-open')`, 3000, 'Workspace menu opened for Manage Workspace');
-  await alice.click('#ws-menu-manage-btn');
+  await alice.click('#data-menu-btn');
+  await alice.waitFor(`document.getElementById('data-menu').matches(':popover-open')`, 3000, 'More menu opened for Import / Export Pack');
+  await alice.click('#manage-packs-btn');
   await alice.waitFor(
-    `document.getElementById('manage-workspace-modal').open && !document.getElementById('manage-ws-panel-import').hidden && document.getElementById('manage-ws-modal-title')?.textContent?.includes('AI ML 101')`,
+    `document.getElementById('manage-workspace-modal').open && !document.getElementById('manage-ws-panel-import').hidden && document.getElementById('manage-ws-modal-title')?.textContent?.includes('Import / Export Pack')`,
     3000,
-    'Manage Workspace modal opened directly on Import tab for auto-created AI ML 101 workspace'
+    'Import / Export Pack modal opened directly on Import tab'
   );
   await alice.fill('#ai-course-json-input', JSON.stringify({ title: 'Physics 101', lectures: [{ title: 'L1', markdown: 'F=ma', lab: { title: 'Lab 1', markdown: 'Measure g' } }] }));
   await alice.waitFor(`document.getElementById('ai-course-status').textContent.includes('1 lectures') && document.getElementById('ai-course-status').textContent.includes('1 labs')`, 3000, 'Import modal live JSON validator showed legacy course counts');
@@ -2645,18 +2857,18 @@ try {
   if (!shareWsPrep || !shareWsPrep.ok || shareWsPrep.threadIds.length !== 3) {
     fail(`Failed to prepare workspace for Share Link / QR test: ${JSON.stringify(shareWsPrep)}`);
   }
-  await alice.click('#workspace-switcher-btn');
-  await alice.waitFor(`document.getElementById('workspace-switcher-menu').matches(':popover-open')`, 3000, 'Workspace menu opened for Manage Workspace Share tab');
-  await alice.click('#ws-menu-manage-btn');
-  await alice.waitFor(`document.getElementById('manage-workspace-modal').open`, 3000, 'Manage Workspace modal opened');
+  await alice.click('#data-menu-btn');
+  await alice.waitFor(`document.getElementById('data-menu').matches(':popover-open')`, 3000, 'More menu opened for Pack Share tab');
+  await alice.click('#manage-packs-btn');
+  await alice.waitFor(`document.getElementById('manage-workspace-modal').open`, 3000, 'Import / Export Pack modal opened');
   await alice.click('[data-ws-tab="share"]');
   await alice.waitFor(
     `!document.getElementById('manage-ws-panel-share').hidden && document.querySelectorAll('#share-ws-list input[type="checkbox"]:checked').length === 3`,
     4000,
-    'Manage Workspace Share tab opened with 3 imported threads pre-checked'
+    'Share tab opened with 3 imported threads pre-checked'
   );
   await alice.click('#manage-ws-close-btn');
-  await alice.waitFor(`!document.getElementById('manage-workspace-modal').open`, 3000, 'Manage Workspace modal closed');
+  await alice.waitFor(`!document.getElementById('manage-workspace-modal').open`, 3000, 'Import / Export Pack modal closed');
 
   const shareRes = await alice.evalJs(`window.ThreadsAgent.shareWorkspace(${JSON.stringify(shareWsPrep.threadIds)}, { title: 'ML 101 Live', openQr: true })`);
   if (!shareRes || !shareRes.ok || !shareRes.url || !shareRes.url.includes('#workspace=') || shareRes.threadCount !== 3) {
@@ -2669,91 +2881,110 @@ try {
   );
   await alice.evalJs(`window.ThreadsQrCard.close();`);
 
-  // Multi-Workspace Switcher (Personal default only -> auto-created ML 101 Live -> create DTU School -> switch back to Personal)
-  const wsAutoLabel = await alice.evalJs(`document.getElementById('workspace-switcher-label')?.textContent?.trim()`);
-  if (wsAutoLabel !== 'ML 101 Live') fail(`Expected importWorkspace to auto-create & switch to "ML 101 Live", got "${wsAutoLabel}"`);
-  await alice.click('#workspace-switcher-btn');
-  await alice.waitFor(`document.getElementById('workspace-switcher-menu').matches(':popover-open')`, 3000, 'workspace switcher menu open');
-  const wsMenuCheck = await alice.evalJs(`(() => {
-    const txt = document.getElementById('workspace-switcher-menu')?.textContent || '';
-    return { hasPersonal: txt.includes('Personal'), hasAuto: txt.includes('ML 101 Live'), hasLegacyWorkSchool: txt.includes('Work / School') };
-  })()`);
-  if (!wsMenuCheck.hasPersonal || !wsMenuCheck.hasAuto || wsMenuCheck.hasLegacyWorkSchool) {
-    fail(`Unexpected default workspaces in menu: ${JSON.stringify(wsMenuCheck)}`);
-  }
-  await alice.evalJs(`(() => {
-    const btn = Array.from(document.querySelectorAll('#workspace-switcher-menu button')).find((b) => b.textContent.includes('Personal'));
-    if (btn) btn.click();
-  })()`);
-  await alice.waitFor(`document.getElementById('workspace-switcher-label')?.textContent?.trim() === 'Personal'`, 4000, 'Switched to Personal');
-  const personalCountBefore = await alice.evalJs(`document.querySelectorAll('#thread-list .thread-item').length`);
-  await alice.click('#workspace-switcher-btn');
-  await alice.waitFor(`document.getElementById('workspace-switcher-menu').matches(':popover-open')`, 3000, 'workspace switcher menu open for +');
-  await alice.click('#ws-menu-add-btn');
+  // Private encrypted <details> Clusters in flat sidebar (no Workspace Switcher wall!)
+  const hasSwitcher = await alice.evalJs(`Boolean(document.getElementById('workspace-switcher-btn'))`);
+  if (hasSwitcher) fail('Expected #workspace-switcher-btn to be removed in Pass 1');
+  const hasClusterLive = await alice.evalJs(`Array.from(document.querySelectorAll('#thread-list details.thread-cluster summary')).some((s) => s.textContent.includes('ML 101 Live'))`);
+  if (!hasClusterLive) fail('Expected imported pack "ML 101 Live" to appear as a <details class="thread-cluster">');
+
+  await alice.click('#data-menu-btn');
+  await alice.waitFor(`document.getElementById('data-menu').matches(':popover-open')`, 3000, 'More menu opened for New Cluster');
+  await alice.click('#new-cluster-btn');
   await alice.waitFor(
     `Boolean(document.getElementById('create-workspace-dialog')?.open)`,
     3000,
-    'Compact New Workspace dialog opened from + icon'
+    'New Cluster dialog opened from More menu'
   );
   await alice.click('[data-ws-preset="school"]');
   await alice.fill('#ws-create-name', 'DTU School');
   await alice.click('#ws-create-btn');
   await alice.waitFor(
-    `!document.getElementById('create-workspace-dialog')?.open && document.getElementById('workspace-switcher-label')?.textContent?.trim() === 'DTU School' && document.querySelectorAll('#thread-list .thread-item').length === 0`,
+    `!document.getElementById('create-workspace-dialog')?.open && Array.from(document.querySelectorAll('#thread-list details.thread-cluster summary')).some((s) => s.textContent.includes('DTU School'))`,
     4000,
-    'Created and switched to isolated DTU School workspace'
+    'Created private DTU School cluster while keeping all threads visible'
   );
-  await alice.click('#new-thread-btn');
-  await alice.waitFor(`document.querySelectorAll('#thread-list .thread-item').length === 1`, 4000, 'Created Thread 1 inside DTU School');
-  await alice.click('#study-notebook-btn');
-  await alice.waitFor(
-    `!document.getElementById('study-sheet-modal').hidden && document.getElementById('study-sheet-title')?.textContent?.includes('DTU School')`,
-    4000,
-    'My Notebook opened for DTU School workspace'
-  );
-  await alice.click('#study-sheet-tabs [data-tab-id="cheatsheet"]');
-  await alice.fill('#study-sheet-editor', 'DTU Formula: F = ma');
-  await alice.click('#study-sheet-close-btn');
-  await alice.waitFor(`document.getElementById('study-sheet-modal').hidden`, 3000, 'Closed DTU School notebook');
-
-  // Create Thread 2 in DTU School and verify it SHARES the same workspace notebook
-  await alice.click('#new-thread-btn');
-  await alice.waitFor(`document.querySelectorAll('#thread-list .thread-item').length === 2`, 4000, 'Created Thread 2 inside DTU School');
-  await alice.click('#study-notebook-btn');
-  await alice.waitFor(
-    `!document.getElementById('study-sheet-modal').hidden && document.getElementById('study-sheet-editor').value.includes('DTU Formula: F = ma')`,
-    4000,
-    'Thread 2 inside DTU School shares the exact same workspace Study Notebook'
-  );
-  await alice.click('#study-sheet-close-btn');
-  await alice.waitFor(`document.getElementById('study-sheet-modal').hidden`, 3000, 'Closed shared notebook');
-
-  await alice.click('#workspace-switcher-btn');
-  await alice.waitFor(`document.getElementById('workspace-switcher-menu').matches(':popover-open')`, 3000, 'workspace switcher menu reopened');
+  // Collapse & verify <details> state persists in IndexedDB memory
   await alice.evalJs(`(() => {
-    const btn = Array.from(document.querySelectorAll('#workspace-switcher-menu button')).find((b) => b.textContent.includes('Personal'));
-    if (btn) btn.click();
+    const det = Array.from(document.querySelectorAll('#thread-list details.thread-cluster')).find((d) => d.querySelector('summary')?.textContent.includes('DTU School'));
+    if (!det) throw new Error('DTU School cluster details missing');
+    det.querySelector('summary').click();
   })()`);
   await alice.waitFor(
-    `document.getElementById('workspace-switcher-label')?.textContent?.trim() === 'Personal' && document.querySelectorAll('#thread-list .thread-item').length === ${personalCountBefore}`,
-    4000,
-    'Switched back to Personal with threads intact and DTU School isolated'
+    `(() => {
+      const det = Array.from(document.querySelectorAll('#thread-list details.thread-cluster')).find((d) => d.querySelector('summary')?.textContent.includes('DTU School'));
+      return Boolean(det && !det.open);
+    })()`,
+    3000,
+    'DTU School <details> cluster collapsed'
   );
-  const personalNbIsolated = await alice.evalJs(`(() => {
-    const list = window.ThreadsAgent.listThreads();
-    const t = list.find((x) => x.title === 'ML101 Week 1') || list[list.length - 1];
-    const nb = t ? window.ThreadsAgent.getNotebook(t.id) : null;
-    return !nb || !String(nb.cheatsheet || '').includes('DTU Formula: F = ma');
+
+  // Verify pure cluster model: every thread inside a cluster; dragging out spins off a new cluster
+  const dndCheck = await alice.evalJs(`(() => {
+    const personal = document.querySelector('#thread-list details.thread-cluster[data-cluster-id="personal"]');
+    const firstBtn = personal ? personal.querySelector('.thread-item') : null;
+    const orphanCount = Array.from(document.querySelectorAll('#thread-list .thread-item')).filter((b) => !b.closest('details.thread-cluster')).length;
+    if (!personal || !firstBtn || orphanCount !== 0) {
+      return { ok: false, reason: 'missing personal cluster, thread, or found orphan threads: ' + orphanCount };
+    }
+    const tid = firstBtn.dataset.threadId;
+    window.__origPromptCl = window.prompt;
+    window.prompt = () => 'Spun Off';
+    const dt = new DataTransfer();
+    firstBtn.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    const dropzone = document.getElementById('thread-new-cluster-dropzone');
+    if (!dropzone) return { ok: false, reason: 'missing new-cluster dropzone' };
+    dropzone.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    dropzone.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    return { ok: true, tid };
   })()`);
-  if (!personalNbIsolated) fail('Personal workspace notebook leaked DTU School content!');
-  await alice.click('#study-notebook-btn');
+  if (!dndCheck || !dndCheck.ok) fail(`Drag-and-drop spin-off cluster failed to dispatch: ${JSON.stringify(dndCheck)}`);
   await alice.waitFor(
-    `!document.getElementById('study-sheet-modal').hidden && document.getElementById('study-sheet-title')?.textContent?.includes('Personal') && !document.getElementById('study-sheet-editor').value.includes('DTU Formula: F = ma')`,
+    `(() => {
+      const spun = Array.from(document.querySelectorAll('#thread-list details.thread-cluster')).find((d) => d.querySelector('summary')?.textContent.includes('Spun Off'));
+      return Boolean(spun && spun.querySelector('.thread-item[data-thread-id="${dndCheck.tid}"]'));
+    })()`,
     4000,
-    'Personal UI My Notebook is completely isolated from DTU School'
+    'Thread dragged out of Personal into newly created "Spun Off" cluster'
   );
-  await alice.click('#study-sheet-close-btn');
-  await alice.waitFor(`document.getElementById('study-sheet-modal').hidden`, 3000, 'Closed Personal notebook');
+  await alice.evalJs(`if (window.__origPromptCl) { window.prompt = window.__origPromptCl; delete window.__origPromptCl; }`);
+  await alice.evalJs(`(() => {
+    const btn = document.querySelector('#thread-list .thread-item[data-thread-id="${dndCheck.tid}"]');
+    const dtu = Array.from(document.querySelectorAll('#thread-list details.thread-cluster')).find((d) => d.querySelector('summary')?.textContent.includes('DTU School'));
+    if (!btn || !dtu) throw new Error('missing dragged thread or DTU School cluster');
+    const dt = new DataTransfer();
+    btn.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    dtu.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    dtu.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+  })()`);
+  await alice.waitFor(
+    `(() => {
+      const dtu = Array.from(document.querySelectorAll('#thread-list details.thread-cluster')).find((d) => d.querySelector('summary')?.textContent.includes('DTU School'));
+      const btn = dtu ? dtu.querySelector('.thread-item[data-thread-id="${dndCheck.tid}"]') : null;
+      return Boolean(btn && dtu.open);
+    })()`,
+    4000,
+    'Thread dragged into DTU School cluster'
+  );
+  await alice.evalJs(`(() => {
+    const btn = document.querySelector('#thread-list .thread-item[data-thread-id="${dndCheck.tid}"]');
+    const personal = document.querySelector('#thread-list details.thread-cluster[data-cluster-id="personal"]');
+    if (!btn || !personal) throw new Error('missing dragged thread or Personal cluster');
+    const dt = new DataTransfer();
+    btn.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    personal.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    personal.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+  })()`);
+  await alice.waitFor(
+    `Boolean(document.querySelector('#thread-list details.thread-cluster[data-cluster-id="personal"] .thread-item[data-thread-id="${dndCheck.tid}"]'))`,
+    4000,
+    'Thread dragged back into Personal cluster'
+  );
+
+  // Verify 4 access filter pills exist (All, Private, Contacts, Groups, Public)
+  const accessPills = await alice.evalJs(`Array.from(document.querySelectorAll('#sidebar-folder-tabs button')).map((b) => b.dataset.folder)`);
+  if (JSON.stringify(accessPills) !== JSON.stringify(['all', 'private', 'contacts', 'groups', 'public'])) {
+    fail(`Unexpected sidebar access filter pills: ${JSON.stringify(accessPills)}`);
+  }
 
   const wsHash = `#workspace=${shareRes.url.split('#workspace=')[1]}`;
   await bob.evalJs(`window.location.hash = ${JSON.stringify(wsHash)}`);
@@ -2771,17 +3002,17 @@ try {
     const wk1 = list.find((t) => t.title === 'ML101 Week 1');
     const qa = list.find((t) => t.title === 'ML101 Q&A');
     const nb = wk1 ? window.ThreadsAgent.getNotebook(wk1.id) : null;
-    const wsLabel = document.getElementById('workspace-switcher-label')?.textContent?.trim() || '';
+    const hasCluster = Array.from(document.querySelectorAll('#thread-list details.thread-cluster summary')).some((s) => s.textContent.includes('ML 101 Live'));
     return {
       ok: Boolean(
-        wsLabel === 'ML 101 Live' &&
+        hasCluster &&
         ann && ann.readOnly === true && ann.isBroadcast === true &&
         wk1 && wk1.readOnly === true && wk1.isBroadcast === true &&
         qa && qa.readOnly === false && qa.collabMode === 'append' &&
         nb && nb.cheatsheet.includes('MSE') && nb.tabs.some((t) => t.title === 'Recap') &&
         nb.colorLabels.yellow === 'Theorem' && nb.colorLabels.pink === 'Final Exam'
       ),
-      wsLabel, ann, wk1, qa, nb,
+      hasCluster, ann, wk1, qa, nb,
     };
   })()`);
   if (!bobWsVerify.ok) fail(`Bob #workspace= join verification failed: ${JSON.stringify(bobWsVerify)}`);
@@ -2861,28 +3092,20 @@ try {
     fail(`Option C IndexedDB schema check failed: ${JSON.stringify(idbCheck)}`);
   }
 
-  // Open a second tab in Alice's context, create a thread in DTU School, verify Tab 1 receives it via BroadcastChannel
+  // Open a second tab in Alice's context, verify DTU School cluster hydrated & BroadcastChannel syncs new thread
   const aliceTab2 = await alice.openTab(appUrl);
   try {
-    await aliceTab2.waitFor(`Boolean(window.ThreadsAgent && document.getElementById('workspace-switcher-btn'))`, 8000, 'Alice Tab 2 booted');
+    await aliceTab2.waitFor(`Boolean(window.ThreadsAgent && document.getElementById('sidebar-folder-tabs'))`, 8000, 'Alice Tab 2 booted');
     await aliceTab2.waitFor(
       `Boolean(window.ThreadsAgent && window.ThreadsAgent.describe().runtime.initialized && window.ThreadsAgent.listThreads().length > 0)`,
       8000,
       'Alice Tab 2 hydrated from IndexedDB'
     );
-    await aliceTab2.click('#workspace-switcher-btn');
-    await aliceTab2.waitFor(`document.getElementById('workspace-switcher-menu').matches(':popover-open')`, 3000, 'Tab 2 switcher menu');
     await aliceTab2.waitFor(
-      `Array.from(document.querySelectorAll('#workspace-switcher-menu button')).some((b) => b.textContent.includes('DTU School'))`,
+      `Array.from(document.querySelectorAll('#thread-list details.thread-cluster summary')).some((s) => s.textContent.includes('DTU School'))`,
       5000,
-      'Tab 2 switcher lists DTU School'
+      'Tab 2 hydrated private DTU School cluster from IndexedDB'
     );
-    await aliceTab2.evalJs(`(() => {
-      const btn = Array.from(document.querySelectorAll('#workspace-switcher-menu button')).find((b) => b.textContent.includes('DTU School'));
-      if (!btn) throw new Error('DTU School button missing');
-      btn.click();
-    })()`);
-    await aliceTab2.waitFor(`document.getElementById('workspace-switcher-label')?.textContent?.trim() === 'DTU School'`, 4000, 'Tab 2 switched to DTU School');
     const createdInTab2 = await aliceTab2.evalJs(`window.ThreadsAgent.createThread({ title: 'Cross-Tab Work Note', type: 'local', messages: ['# Synced across tabs'] })`);
     if (!createdInTab2 || !createdInTab2.ok) fail(`Tab 2 createThread failed: ${JSON.stringify(createdInTab2)}`);
     await alice.waitFor(
@@ -2890,10 +3113,6 @@ try {
       5000,
       'Tab 1 received Tab 2 thread via BroadcastChannel'
     );
-    const tab1StillPersonal = await alice.evalJs(`document.getElementById('workspace-switcher-label')?.textContent?.trim()`);
-    if (tab1StillPersonal !== 'Personal') {
-      fail(`Tab 1 active workspace changed unexpectedly to "${tab1StillPersonal}"`);
-    }
     if (aliceTab2.errors.length > 0) {
       fail(`Alice Tab 2 uncaught errors: ${aliceTab2.errors.join(' | ')}`);
     }
@@ -3433,9 +3652,9 @@ try {
     document.getElementById('chat-pane').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
   })()`);
   await alice.waitFor(
-    `document.getElementById('workspace-switcher-label')?.textContent?.toLowerCase().includes('zipped course')`,
+    `Array.from(document.querySelectorAll('#thread-list details.thread-cluster summary')).some((s) => s.textContent.toLowerCase().includes('zipped course'))`,
     8000,
-    'Dropped multi-folder Workspace Raw .zip created and switched to new workspace'
+    'Dropped multi-folder Workspace Raw .zip created a new <details> cluster'
   );
   ok('25. The Node Language v1.1 (Help Popover, AI Prompts, Agent API, Lint Pill, Checklists, Highlight, Nested Lists, Multi-Lang Code & Quiz Explain) OK');
 

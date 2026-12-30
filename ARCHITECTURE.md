@@ -7,10 +7,19 @@ Threads is a **zero-framework, zero-build, offline-first** PWA + Terminal CLI + 
 ## 1. Core Data Primitives
 
 ```text
-Workspace (e.g. "Personal", "ML 101")
- ├── 1 shared Notebook (cheatsheet + study tabs + highlights)
- └── Threads (local, verifiable, broadcast, DM, group, fund)
-       └── Nodes (each node is a .md document, poll, ledger entry, or signed revision)
+One core primitive:  Thread  →  Node  (every Node is a .md file)
+
+Access states (by audience size):
+  Private (1)  ·  Contact (2)  ·  Group (>2)  ·  Public (Everyone)
+
+Local organization:
+  Clusters (private <details> groups stored in encrypted local memory; every thread starts in the default Personal cluster, dragging out creates a new cluster, never sent to relay)
+
+Group member power (verifiable threads, Owner-signed system nodes):
+  Owner > Editor > Member (Appender) > Viewer
+
+Study Threads:
+  Floating window backed by real private Thread Nodes (isStudyThread: true); 1 pre-created + create more anytime
 ```
 
 ---

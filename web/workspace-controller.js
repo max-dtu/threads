@@ -28,24 +28,33 @@
   }
 
   function tagActiveWorkspace(thread) {
+    // Every new thread starts inside the default Personal cluster.
     if (!thread) return thread;
-    const state = getState();
-    const activeId = state && state.activeWorkspaceId;
-    if (activeId && activeId !== 'personal') {
-      thread.workspaceId = activeId;
-    } else {
-      delete thread.workspaceId;
-    }
+    delete thread.workspaceId;
+    delete thread.unclustered;
     return thread;
+  }
+
+  async function toggleClusterCollapsed(clusterId, collapsed) {
+    if (!clusterId) return false;
+    const list = getWorkspaces();
+    const ws = list.find((w) => w && w.id === clusterId);
+    if (!ws) return false;
+    const next = Boolean(collapsed);
+    if (Boolean(ws.collapsed) === next) return true;
+    ws.collapsed = next;
+    await deps.persistState();
+    return true;
   }
 
   function countThreadsInWorkspace(wsId) {
     const state = getState();
     const list = getWorkspaces();
+    const regular = (state.threads || []).filter((th) => th && !th.isStudyThread);
     if (!D().filterThreadsByWorkspace) {
-      return (state.threads || []).filter(Boolean).length;
+      return regular.length;
     }
-    return D().filterThreadsByWorkspace(state.threads, wsId, list).length;
+    return D().filterThreadsByWorkspace(regular, wsId, list).length;
   }
 
   function hasUnreadInOtherWorkspace() {
@@ -285,13 +294,15 @@
       icon: resolvedIcon,
       kind: resolvedKind,
       createdAt: Date.now(),
+      collapsed: false,
     };
     list.push(ws);
     if (D().ensureWorkspacesState) {
       D().ensureWorkspacesState(state);
     }
-    await switchWorkspace(ws.id);
-    deps.showToast(`✓ Created workspace "${ws.name}"`);
+    await deps.persistState();
+    deps.renderThreadList();
+    deps.showToast(`✓ Created private cluster "${ws.name}"`);
     return ws;
   }
 
@@ -302,9 +313,20 @@
     const ws = list.find((w) => w.id === wsId);
     if (!ws) return false;
     ws.name = clean;
+    const threads = (getState() && getState().threads) || [];
+    for (const t of threads) {
+      if (!t || !t.isStudyThread) continue;
+      const tid = D().getThreadWorkspaceId
+        ? D().getThreadWorkspaceId(t, list)
+        : (t.workspaceId || 'personal');
+      if (tid === wsId) t.title = clean;
+    }
     await deps.persistState();
     renderWorkspaceSwitcher();
     deps.renderThreadList();
+    if (window.ThreadsStudyLayer && window.ThreadsStudyLayer.refreshClusterBadge) {
+      window.ThreadsStudyLayer.refreshClusterBadge();
+    }
     deps.showToast(`✓ Renamed to "${clean}"`);
     return true;
   }
@@ -329,7 +351,7 @@
     const cleanName = String(title || '').trim().slice(0, 32) || 'Imported Workspace';
     const nameLower = cleanName.toLowerCase();
 
-    // 1. If updating existing threads that live in a non-personal workspace, reuse that workspace.
+    // 1. If updating existing threads that live in a cluster, reuse that cluster.
     if (Array.isArray(existingThreadIds) && existingThreadIds.length > 0 && D().getThreadWorkspaceId) {
       const idSet = new Set(existingThreadIds.filter(Boolean));
       for (const th of state.threads || []) {
@@ -338,32 +360,23 @@
         if (wsId && wsId !== 'personal') {
           const match = list.find((w) => w.id === wsId);
           if (match) {
-            if (window.ThreadsStudyLayer && window.ThreadsStudyLayer.resetForWorkspaceSwitch && state.activeWorkspaceId !== match.id) {
-              window.ThreadsStudyLayer.resetForWorkspaceSwitch();
-            }
-            state.activeWorkspaceId = match.id;
+            match.collapsed = false;
             return { workspace: match, created: false };
           }
         }
       }
     }
 
-    // 2. When re-joining/merging, reuse an existing non-personal workspace with the same title.
+    // 2. When re-joining/merging, reuse an existing cluster with the same title.
     if (reuseByName) {
       const byName = list.find((w) => w && w.id !== 'personal' && String(w.name || '').trim().toLowerCase() === nameLower);
       if (byName) {
-        if (window.ThreadsStudyLayer && window.ThreadsStudyLayer.resetForWorkspaceSwitch && state.activeWorkspaceId !== byName.id) {
-          window.ThreadsStudyLayer.resetForWorkspaceSwitch();
-        }
-        state.activeWorkspaceId = byName.id;
+        byName.collapsed = false;
         return { workspace: byName, created: false };
       }
     }
 
-    // 3. Otherwise create a fresh dedicated workspace and switch into it.
-    if (window.ThreadsStudyLayer && window.ThreadsStudyLayer.resetForWorkspaceSwitch) {
-      window.ThreadsStudyLayer.resetForWorkspaceSwitch();
-    }
+    // 3. Otherwise create a fresh private cluster (flat list remains visible).
     const resolvedKind = kind === 'school' || kind === 'work' ? kind : 'custom';
     const resolvedIcon = icon || (resolvedKind === 'school' ? '🎓' : resolvedKind === 'work' ? '💼' : '📁');
     const ws = {
@@ -372,12 +385,12 @@
       icon: resolvedIcon,
       kind: resolvedKind,
       createdAt: Date.now(),
+      collapsed: false,
     };
     list.push(ws);
     if (D().ensureWorkspacesState) {
       D().ensureWorkspacesState(state);
     }
-    state.activeWorkspaceId = ws.id;
     return { workspace: ws, created: true };
   }
 
@@ -413,6 +426,7 @@
     for (const th of state.threads || []) {
       if (th && th.workspaceId === wsId) {
         delete th.workspaceId;
+        delete th.unclustered;
       }
     }
     state.workspaces = list.filter((w) => w.id !== wsId);
@@ -426,7 +440,7 @@
     }
     deps.renderThreadList();
     deps.renderActiveThread({ scrollToBottom: false });
-    deps.showToast('Deleted workspace (threads moved to Personal)');
+    deps.showToast('Deleted cluster (threads moved to Personal)');
     return true;
   }
 
@@ -436,35 +450,62 @@
     if (!th) return false;
     const list = getWorkspaces();
     const target = list.find((w) => w.id === targetWsId) || list[0];
+    delete th.unclustered;
     if (target.id === 'personal') delete th.workspaceId;
     else th.workspaceId = target.id;
-    const activeId = state.activeWorkspaceId || 'personal';
-    if (state.activeThreadId === threadId && target.id !== activeId) {
-      const remaining = D().filterThreadsByWorkspace
-        ? D().filterThreadsByWorkspace(state.threads, activeId, list)
-        : [];
-      state.activeThreadId = remaining[0] ? remaining[0].id : null;
-    }
+    target.collapsed = false;
     await deps.persistState();
-    renderWorkspaceSwitcher();
     if (window.ThreadsScheduleController && window.ThreadsScheduleController.renderBanner) {
       window.ThreadsScheduleController.renderBanner();
     }
     deps.renderThreadList();
     deps.renderActiveThread({ scrollToBottom: false });
-    deps.showToast(`✓ Moved to ${target.icon} ${target.name}`);
+    deps.showToast(`✓ Moved to ${target.icon || '📁'} ${target.name}`);
     return true;
+  }
+
+  async function createClusterFromThread(threadId) {
+    const state = getState();
+    const th = (state.threads || []).find((t) => t && t.id === threadId);
+    if (!th) return null;
+    const defaultName = (
+      (deps.getThreadDisplayTitle ? deps.getThreadDisplayTitle(th) : th.title) || 'New Cluster'
+    ).trim().slice(0, 32);
+    const raw = window.prompt('New cluster name:', defaultName);
+    const cleanName = typeof raw === 'string' ? raw.trim().slice(0, 32) : '';
+    if (!cleanName) return null;
+    const list = getWorkspaces();
+    const ws = {
+      id: `ws_${deps.createId().slice(0, 8)}`,
+      name: cleanName,
+      icon: '📁',
+      kind: 'custom',
+      createdAt: Date.now(),
+      collapsed: false,
+    };
+    list.push(ws);
+    if (D().ensureWorkspacesState) {
+      D().ensureWorkspacesState(state);
+    }
+    th.workspaceId = ws.id;
+    delete th.unclustered;
+    await deps.persistState();
+    if (window.ThreadsScheduleController && window.ThreadsScheduleController.renderBanner) {
+      window.ThreadsScheduleController.renderBanner();
+    }
+    deps.renderThreadList();
+    deps.renderActiveThread({ scrollToBottom: false });
+    deps.showToast(`✓ Created ${ws.icon} ${ws.name}`);
+    return ws;
   }
 
   function openMoveWorkspaceDialog(thread) {
     const el = deps.el;
     if (!thread || !el.moveWorkspaceDialog || !el.moveWorkspaceList) return;
     const list = getWorkspaces();
-    const currentWsId = D().getThreadWorkspaceId
-      ? D().getThreadWorkspaceId(thread, list)
-      : 'personal';
+    const currentWsId = D().getThreadWorkspaceId ? D().getThreadWorkspaceId(thread, list) : 'personal';
     if (el.moveWorkspaceDesc) {
-      el.moveWorkspaceDesc.textContent = `Move "${deps.getThreadDisplayTitle(thread) || 'Thread'}" to:`;
+      el.moveWorkspaceDesc.textContent = `Cluster for "${deps.getThreadDisplayTitle(thread) || 'Thread'}":`;
     }
     el.moveWorkspaceList.replaceChildren();
     for (const ws of list) {
@@ -510,6 +551,13 @@
     }
     if (el.moveWorkspaceCancelBtn && el.moveWorkspaceDialog) {
       el.moveWorkspaceCancelBtn.addEventListener('click', () => el.moveWorkspaceDialog.close());
+    }
+    const moveNewClusterBtn = document.getElementById('move-ws-new-cluster-btn');
+    if (moveNewClusterBtn && el.moveWorkspaceDialog) {
+      moveNewClusterBtn.addEventListener('click', () => {
+        el.moveWorkspaceDialog.close();
+        openCreateWorkspaceDialog();
+      });
     }
     if (el.createWorkspaceDialog) {
       const presetBtns = Array.from(el.createWorkspaceDialog.querySelectorAll('[data-ws-preset]'));
@@ -584,6 +632,8 @@
     renameWorkspace,
     getNotebookStorageKeyForThread,
     deleteWorkspace,
+    toggleClusterCollapsed,
+    createClusterFromThread,
     moveThreadToWorkspace,
     openMoveWorkspaceDialog,
   };

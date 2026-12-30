@@ -32,8 +32,21 @@
 
   function sanitizeWorkspaces(rawList) {
     const list = Array.isArray(rawList) ? rawList : [];
+    const rawPersonal = list.find((w) => w && w.id === DEFAULT_WORKSPACE_ID);
+    const personalName = (rawPersonal && typeof rawPersonal.name === 'string' && rawPersonal.name.trim().slice(0, 32)) || 'Personal';
+    const personalStudyPlan = window.ThreadsCourseSchedule && window.ThreadsCourseSchedule.sanitizeStudentStudyPlan
+      ? window.ThreadsCourseSchedule.sanitizeStudentStudyPlan(rawPersonal && rawPersonal.studyPlan)
+      : null;
     const out = [
-      { id: DEFAULT_WORKSPACE_ID, name: 'Personal', icon: '🏠', kind: 'personal', createdAt: 0 },
+      {
+        id: DEFAULT_WORKSPACE_ID,
+        name: personalName,
+        icon: sanitizeWorkspaceIcon(rawPersonal && rawPersonal.icon, 'personal'),
+        kind: 'personal',
+        createdAt: 0,
+        ...(rawPersonal && rawPersonal.collapsed ? { collapsed: true } : {}),
+        ...(personalStudyPlan ? { studyPlan: personalStudyPlan } : {}),
+      },
     ];
     const seen = new Set([DEFAULT_WORKSPACE_ID]);
     for (const item of list) {
@@ -54,6 +67,7 @@
         icon: sanitizeWorkspaceIcon(item.icon, kind),
         kind,
         createdAt: Number(item.createdAt) > 0 ? Number(item.createdAt) : 0,
+        ...(item.collapsed ? { collapsed: true } : {}),
         ...(studyPlan ? { studyPlan } : {}),
       });
     }
@@ -522,6 +536,50 @@
       return `${header}\n\n${summary}\n\nNo highlights or private study notes yet. Select text on any slide to highlight it or open the Study Sidebar to add notes.`;
     }
     return `${header}\n\n${summary}\n\n---\n\n${sections.join('\n\n---\n\n')}`;
+  }
+
+  function buildClusterHighlightsMarkdown(threads, studyAnnotations, colorLabels = {}, resolveMessages = null) {
+    const list = (Array.isArray(threads) ? threads : []).filter((t) => t && !t.isStudyThread);
+    const annMap = studyAnnotations && typeof studyAnnotations === 'object' ? studyAnnotations : {};
+    const labels = resolveStudyHighlightLabels(colorLabels);
+    const sections = [];
+
+    for (const th of list) {
+      const tMap = th.id && annMap[th.id] && typeof annMap[th.id] === 'object' ? annMap[th.id] : null;
+      if (!tMap) continue;
+      const msgs = typeof resolveMessages === 'function'
+        ? resolveMessages(th)
+        : (Array.isArray(th.messages) ? th.messages : []);
+      const threadBlocks = [];
+      for (let idx = 0; idx < msgs.length; idx += 1) {
+        const msg = msgs[idx];
+        const entry = msg && msg.id ? tMap[msg.id] : null;
+        if (!entry || typeof entry !== 'object') continue;
+        const hls = Array.isArray(entry.highlights) ? entry.highlights.filter((h) => h && h.quote) : [];
+        const note = typeof entry.note === 'string' ? entry.note.trim() : '';
+        if (hls.length === 0 && !note) continue;
+        const lines = [`### ${slideHeadingForStudy(msg, idx)}`];
+        for (const h of hls) {
+          const cKey = h.color === 'note' ? 'note' : (STUDY_HIGHLIGHT_COLORS.includes(h.color) ? h.color : 'yellow');
+          const tag = cKey === 'note' ? 'Note' : (labels[cKey] || 'Highlight');
+          lines.push(`> ==${String(h.quote).trim()}== *(${tag})*`);
+          if (typeof h.note === 'string' && h.note.trim()) {
+            lines.push(`> Note: ${h.note.trim()}`);
+          }
+        }
+        if (note) {
+          lines.push(`> Note: ${note}`);
+        }
+        threadBlocks.push(lines.join('\n'));
+      }
+      if (threadBlocks.length > 0) {
+        const title = String(th.title || 'Untitled Thread').trim();
+        sections.push(`## ${title}\n\n${threadBlocks.join('\n\n')}`);
+      }
+    }
+
+    if (sections.length === 0) return '';
+    return `# Highlights\n\n${sections.join('\n\n---\n\n')}`;
   }
 
   function buildStudyFlashcards(messages, studyMap) {
@@ -2048,6 +2106,7 @@
     extractDocOutline,
     computeDocStats,
     buildStudySheetMarkdown,
+    buildClusterHighlightsMarkdown,
     buildStudyFlashcards,
     buildClassroomPackSpec,
     COURSE_BUNDLE_FORMAT,

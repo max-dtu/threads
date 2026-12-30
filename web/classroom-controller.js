@@ -185,14 +185,15 @@
   async function createClassroomPack(courseName, color) {
     if (!hooks || !window.ThreadsDomain.buildClassroomPackSpec) return null;
     const ident = await hooks.ensureIdentity();
-    if (typeof hooks.ensureWorkspaceForImport === 'function') {
-      hooks.ensureWorkspaceForImport({
-        title: String(courseName || 'Course 101').trim(),
-        kind: 'school',
-        icon: '🎓',
-        reuseByName: false,
-      });
-    }
+    const wsRes = typeof hooks.ensureWorkspaceForImport === 'function'
+      ? hooks.ensureWorkspaceForImport({
+          title: String(courseName || 'Course 101').trim(),
+          kind: 'school',
+          icon: '🎓',
+          reuseByName: false,
+        })
+      : null;
+    const clusterId = wsRes && wsRes.workspace ? wsRes.workspace.id : '';
     const specs = window.ThreadsDomain.buildClassroomPackSpec(
       courseName,
       (ident && ident.name) || '',
@@ -200,7 +201,7 @@
     );
     const created = {};
     for (const spec of specs) {
-      const th = await hooks.createClassroomThread(spec, color || spec.color);
+      const th = await hooks.createClassroomThread({ ...spec, workspaceId: clusterId }, color || spec.color);
       created[spec.role] = th;
     }
     await hooks.persistState();
@@ -370,6 +371,7 @@
           reuseByName: true,
         });
       }
+      const clusterId = wsRes && wsRes.workspace ? wsRes.workspace.id : '';
       const createdThreadIds = [];
       const touched = [];
       for (const act of plan.actions) {
@@ -379,7 +381,7 @@
             typeof m === 'string' ? rewriteRef(m) : { ...m, text: rewriteRef(m.text) }
           );
           const th = await hooks.createClassroomThread(
-            { ...spec, starterMessages },
+            { ...spec, starterMessages, workspaceId: clusterId },
             spec.color || bundle.color,
             mediaMetaById
           );
@@ -390,6 +392,9 @@
           touched.push({ id: th.id, title: th.title, action: 'created' });
         } else if (act.action === 'update') {
           const th = act.thread;
+          if (clusterId && clusterId !== 'personal' && !th.workspaceId) {
+            th.workspaceId = clusterId;
+          }
           for (const op of act.ops || []) {
             if (op.op === 'revise') {
               await hooks.editNodeInThread(th.id, op.nodeId, rewriteRef(op.text));
@@ -467,6 +472,7 @@
         reuseByName: false,
       });
     }
+    const clusterId = wsRes && wsRes.workspace ? wsRes.workspace.id : '';
     const created = [];
     const roleMap = {};
     for (const spec of bundle.threads) {
@@ -477,6 +483,7 @@
         {
           ...spec,
           starterMessages,
+          workspaceId: clusterId,
         },
         spec.color || bundle.color,
         mediaMetaById
@@ -852,8 +859,7 @@
     const next = (tab === 'export' || tab === 'share') ? tab : 'import';
     manageWsActiveTab = next;
     if (manageWsTitleEl) {
-      const ws = hooks && hooks.getActiveWorkspace ? hooks.getActiveWorkspace() : null;
-      manageWsTitleEl.textContent = ws && ws.name ? `Manage "${ws.name}"` : 'Manage Workspace';
+      manageWsTitleEl.textContent = 'Import / Export Pack';
     }
     for (const btn of manageWsTabs) {
       const isActive = btn.dataset.wsTab === next;
@@ -1176,7 +1182,7 @@
         if (ids.length === 0 || !window.ThreadsZip) return;
         const title = (exportWsTitleInp && exportWsTitleInp.value.trim()) || 'Workspace';
         const threads = hooks && hooks.getThreadObjects ? hooks.getThreadObjects(ids) : [];
-        const notebookTabs = hooks && hooks.getActiveWorkspaceNotebookTabs ? hooks.getActiveWorkspaceNotebookTabs() : [];
+        const notebookTabs = hooks && hooks.getActiveWorkspaceNotebookTabs ? hooks.getActiveWorkspaceNotebookTabs(ids) : [];
         const res = window.ThreadsZip.buildWorkspaceRawZip(
           { title, threads, notebookTabs },
           {
@@ -1212,7 +1218,7 @@
         if (ids.length === 0 || !window.ThreadsPublish || !window.ThreadsPublish.generateWorkspaceOfflineHtml) return;
         const title = (exportWsTitleInp && exportWsTitleInp.value.trim()) || 'Workspace';
         const threads = hooks && hooks.getThreadObjects ? hooks.getThreadObjects(ids) : [];
-        const notebookTabs = hooks && hooks.getActiveWorkspaceNotebookTabs ? hooks.getActiveWorkspaceNotebookTabs() : [];
+        const notebookTabs = hooks && hooks.getActiveWorkspaceNotebookTabs ? hooks.getActiveWorkspaceNotebookTabs(ids) : [];
         exportWsHtmlBtn.disabled = true;
         exportWsHtmlBtn.textContent = 'Building…';
         try {

@@ -385,6 +385,56 @@
       return thread;
     }
 
+    async function setGroupMemberRole(threadId, targetFp, role, displayName) {
+      const { createId, normalizeFp, getThreadOwnerFp, normalizeMemberRole, THREAD_ROLE_META } = D();
+      const normRole = normalizeMemberRole ? normalizeMemberRole(role) : '';
+      if (!normRole) return { error: 'Invalid role.' };
+      const thread = getThread(threadId);
+      const normTarget = normalizeFp(targetFp);
+      if (!thread || !normTarget) return { error: 'Member or thread not found.' };
+
+      const ident = await ensureIdentity();
+      const myFp = normalizeFp(ident && ident.fingerprint);
+      const ownerFp = getThreadOwnerFp(thread) || myFp;
+      if (ownerFp && myFp !== ownerFp) {
+        return { error: 'Only the thread owner can change roles.' };
+      }
+      if (ownerFp && normTarget === ownerFp) {
+        return { error: 'Cannot change the owner role.' };
+      }
+      if (!thread.ownerFp && ownerFp) thread.ownerFp = ownerFp;
+
+      const label = String(displayName || normTarget).trim() || normTarget;
+      const roleLabel = (THREAD_ROLE_META && THREAD_ROLE_META[normRole] && THREAD_ROLE_META[normRole].fullLabel) || normRole;
+      thread.memberRoles = { ...(thread.memberRoles || {}), [normTarget]: normRole };
+
+      if (thread.verifiable) {
+        const node = await window.ThreadsChain.createSignedNode({
+          thread,
+          identity: ident,
+          text: `🛡️ Role updated: ${label} (${normTarget}) → ${roleLabel}`,
+          attachments: [],
+          kind: 'system',
+          ledger: null,
+          id: createId(),
+        });
+        thread.messages.push(node);
+        thread.updatedAt = node.createdAt;
+      } else {
+        thread.updatedAt = Date.now();
+      }
+
+      await persistState();
+      if (thread.sync && window.ThreadsSync) {
+        try {
+          await window.ThreadsSync.pushThread(thread);
+        } catch {
+          // will retry on next sync
+        }
+      }
+      return { thread, fp: normTarget, role: normRole, roleLabel, label };
+    }
+
     async function removeGroupMember(threadId, targetFp, displayName) {
       const { createId, normalizeFp, getThreadOwnerFp, collectThreadMembers } = D();
       const thread = getThread(threadId);
@@ -535,6 +585,13 @@
         thread.joinedAsViewer = false;
         await persistState();
         return { thread, routedToInbox: true };
+      }
+
+      if (thread.verifiable && !thread.isContact && D().getMemberRole) {
+        const identity = await ensureIdentity();
+        if (D().getMemberRole(thread, identity && identity.fingerprint) === 'viewer') {
+          return { error: 'You have Viewer (read-only) access in this thread.' };
+        }
       }
 
       const savedMeta = [];
@@ -1419,6 +1476,9 @@
           return { error: 'Thread is read-only or sealed.' };
         }
         const ident = await ensureIdentity();
+        if (D().canMemberEditNode && !D().canMemberEditNode(thread, ident && ident.fingerprint, msg)) {
+          return { error: 'Only Owner, Editors, or the node author can edit this node.' };
+        }
         const revNode = await window.ThreadsChain.createSignedNode({
           thread,
           identity: ident,
@@ -1548,6 +1608,7 @@
       openOrCreateContact,
       createGroup,
       prepareThreadForCollab,
+      setGroupMemberRole,
       removeGroupMember,
       leaveGroup,
       sendMessage,

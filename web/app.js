@@ -326,7 +326,6 @@
     putOnChainLabel: document.getElementById('put-on-chain-label'),
     publishThreadBtn: document.getElementById('publish-thread-btn'),
     publishBtnLabel: document.getElementById('publish-btn-label'),
-    studyNotebookBtn: document.getElementById('study-notebook-btn'),
     threadMembersBtn: document.getElementById('thread-members-btn'),
     threadMembersCount: document.getElementById('thread-members-count'),
     pinThreadBtn: document.getElementById('pin-thread-btn'),
@@ -662,7 +661,12 @@
     setIdentity: (next) => {
       signingIdentity = next;
     },
-    getRelayUrl: () => getEffectiveRelayUrl(),
+    getRelayUrl: () =>
+      window.ThreadsSyncController &&
+      window.ThreadsSyncController.isRelayNetworkingActive &&
+      window.ThreadsSyncController.isRelayNetworkingActive()
+        ? getEffectiveRelayUrl()
+        : '',
     getColors: () => COLORS,
     seenDmStore: {
       get: () => {
@@ -803,14 +807,14 @@
   function renameWorkspace(wsId, nextName) { return wsCtrl().renameWorkspace(wsId, nextName); }
   function getNotebookStorageKeyForThread(threadId) { return wsCtrl().getNotebookStorageKeyForThread(threadId); }
   function deleteWorkspace(wsId) { return wsCtrl().deleteWorkspace(wsId); }
+  function createClusterFromThread(threadId) { return wsCtrl().createClusterFromThread(threadId); }
   function moveThreadToWorkspace(threadId, targetWsId) { return wsCtrl().moveThreadToWorkspace(threadId, targetWsId); }
   function openMoveWorkspaceDialog(thread) { return wsCtrl().openMoveWorkspaceDialog(thread); }
 
   function getSortedFilteredThreads() {
-    const wsScoped = window.ThreadsDomain && window.ThreadsDomain.filterThreadsByWorkspace
-      ? window.ThreadsDomain.filterThreadsByWorkspace(state.threads, state.activeWorkspaceId, getWorkspaces())
-      : state.threads;
-    const base = window.ThreadsDomain.getSortedFilteredThreads(wsScoped, searchQuery);
+    // Pure flat list: all threads live together, filtered only by search & audience access pill.
+    const base = window.ThreadsDomain.getSortedFilteredThreads(state.threads, searchQuery)
+      .filter((th) => th && !th.isStudyThread);
     if (!activeSidebarFolder || activeSidebarFolder === 'all' || !window.ThreadsDomain.matchesSidebarFolder) {
       return base;
     }
@@ -901,7 +905,7 @@
     }
     if (!showRoster) return;
 
-    const canRemove = Boolean(myFp && (!ownerFp || myFp === ownerFp));
+    const canManage = Boolean(myFp && (!ownerFp || myFp === ownerFp));
     el.collabMembersList.innerHTML = '';
     for (const member of members) {
       const card = document.createElement('div');
@@ -923,40 +927,92 @@
       info.append(nameEl, metaEl);
       card.appendChild(info);
 
+      const actions = document.createElement('div');
+      actions.className = 'collab-member-actions';
+      const roleMeta = member.roleMeta || { key: member.role || 'member', fullLabel: 'Member (Appender)', desc: '' };
+
       if (member.isOwner) {
         const pill = document.createElement('span');
         pill.className = 'collab-owner-pill';
+        pill.title = roleMeta.desc || 'Full control';
         pill.textContent = 'Owner';
-        card.appendChild(pill);
-      } else if (member.isMe) {
-        const lvBtn = document.createElement('button');
-        lvBtn.type = 'button';
-        lvBtn.className = 'btn btn-danger-outline small-btn';
-        lvBtn.textContent = 'Leave';
-        lvBtn.addEventListener('click', () => leaveGroupThread(thread));
-        card.appendChild(lvBtn);
-      } else if (canRemove && !member.isMe) {
+        actions.appendChild(pill);
+      } else if (canManage && !member.isMe) {
+        const sel = document.createElement('select');
+        sel.className = 'collab-role-select';
+        sel.dataset.memberFp = member.fp;
+        sel.setAttribute('aria-label', `Role for ${member.name}`);
+        sel.title = 'Change member power (signed into the thread)';
+        const roleOpts = [
+          { value: 'editor', text: 'Editor' },
+          { value: 'member', text: 'Member (Appender)' },
+          { value: 'viewer', text: 'Viewer' },
+        ];
+        for (const ro of roleOpts) {
+          const opt = document.createElement('option');
+          opt.value = ro.value;
+          opt.textContent = ro.text;
+          if (member.role === ro.value) opt.selected = true;
+          sel.appendChild(opt);
+        }
+        sel.addEventListener('change', () => {
+          setGroupMemberRole(thread, member.fp, sel.value, member.name);
+        });
+        actions.appendChild(sel);
+
         const rmBtn = document.createElement('button');
         rmBtn.type = 'button';
         rmBtn.className = 'btn btn-danger-outline small-btn';
         rmBtn.textContent = 'Remove';
         rmBtn.addEventListener('click', () => removeGroupMember(thread, member.fp, member.name));
-        card.appendChild(rmBtn);
+        actions.appendChild(rmBtn);
+      } else {
+        const rPill = document.createElement('span');
+        rPill.className = `collab-role-pill is-${member.role || 'member'}`;
+        rPill.title = roleMeta.desc || '';
+        rPill.textContent = roleMeta.fullLabel || 'Member (Appender)';
+        actions.appendChild(rPill);
+
+        if (member.isMe) {
+          const lvBtn = document.createElement('button');
+          lvBtn.type = 'button';
+          lvBtn.className = 'btn btn-danger-outline small-btn';
+          lvBtn.textContent = 'Leave';
+          lvBtn.addEventListener('click', () => leaveGroupThread(thread));
+          actions.appendChild(lvBtn);
+        }
       }
 
+      card.appendChild(actions);
       el.collabMembersList.appendChild(card);
     }
 
     if (el.collabMembersHint) {
-      if (canRemove) {
+      if (canManage) {
         el.collabMembersHint.textContent =
-          'Removing someone rotates the group encryption key so they can no longer read or send new messages.';
+          'Change any member’s power (signed into the thread) or remove them to rotate the group encryption key.';
         el.collabMembersHint.hidden = false;
       } else {
-        el.collabMembersHint.textContent = 'Only the thread owner can remove members.';
+        el.collabMembersHint.textContent = 'Only the thread owner can change roles or remove members.';
         el.collabMembersHint.hidden = false;
       }
     }
+  }
+
+  async function setGroupMemberRole(thread, targetFp, nextRole, displayName) {
+    if (!thread || !engine || !engine.setGroupMemberRole) return;
+    const res = await engine.setGroupMemberRole(thread.id, targetFp, nextRole, displayName);
+    if (!res || res.error) {
+      showToast((res && res.error) || 'Could not update role');
+      await renderCollabMembers(thread);
+      return;
+    }
+    await renderCollabMembers(res.thread);
+    renderThreadList();
+    if (state.activeThreadId === res.thread.id) {
+      renderActiveThread({ scrollToBottom: true });
+    }
+    showToast(`✓ ${res.label} is now ${res.roleLabel}`);
   }
 
   async function removeGroupMember(thread, targetFp, displayName) {
@@ -1007,6 +1063,7 @@
 
   async function prepareThreadForCollab(thread, mode) {
     if (!thread) return null;
+    activateRelayNetworking();
     const updated = await engine.prepareThreadForCollab(thread.id, mode);
     restartSyncPolling();
     render();
@@ -1048,16 +1105,22 @@
     return thread;
   }
 
+  let draggedThreadId = null;
+
   function renderThreadList() {
-    renderWorkspaceSwitcher();
     if (window.ThreadsBackup) window.ThreadsBackup.updateBackupReminder();
     const threads = getSortedFilteredThreads();
+    const allClusters = getWorkspaces();
+    const isFiltering = Boolean(searchQuery.trim()) || (activeSidebarFolder && activeSidebarFolder !== 'all');
     if (el.railSearchBtn) {
-      el.railSearchBtn.classList.toggle('is-active', Boolean(searchQuery.trim()));
+      el.railSearchBtn.classList.toggle(
+        'is-active',
+        Boolean(searchQuery.trim()) || Boolean(activeSidebarFolder && activeSidebarFolder !== 'all')
+      );
     }
     el.threadList.innerHTML = '';
 
-    if (threads.length === 0) {
+    if (threads.length === 0 && (isFiltering || allClusters.length <= 1)) {
       if (searchQuery.trim()) {
         const empty = document.createElement('div');
         empty.className = 'thread-list-empty is-no-matches';
@@ -1066,16 +1129,10 @@
         return;
       }
 
-      if (state.activeWorkspaceId && state.activeWorkspaceId !== 'personal') {
-        const activeWs = getActiveWorkspace();
+      if (activeSidebarFolder && activeSidebarFolder !== 'all') {
         const empty = document.createElement('div');
-        empty.className = 'thread-list-empty';
-        const heading = document.createElement('strong');
-        heading.style.cssText = 'display:block;font-size:1.02rem;color:var(--text-primary);margin-bottom:6px';
-        heading.textContent = `${activeWs.icon || '📁'} ${activeWs.name}`;
-        const desc = document.createElement('span');
-        desc.textContent = 'No threads in this workspace yet. Click + to start one, move a thread here via ⋮, or switch workspaces above.';
-        empty.append(heading, desc);
+        empty.className = 'thread-list-empty is-no-matches';
+        empty.textContent = `No ${activeSidebarFolder} threads yet.`;
         el.threadList.appendChild(empty);
         return;
       }
@@ -1103,14 +1160,14 @@
     const viewedThreads = threads.filter((th) => !hasParticipatedInThread(th));
     const isAr = window.ThreadsI18n && window.ThreadsI18n.getLang() === 'ar';
 
-    const appendSectionHeader = (label, count) => {
+    const appendSectionHeader = (label, count, parent = fragment) => {
       const hdr = document.createElement('div');
       hdr.className = 'thread-section-header';
       hdr.textContent = `${label} (${count})`;
-      fragment.appendChild(hdr);
+      parent.appendChild(hdr);
     };
 
-    const appendThreadItem = (thread) => {
+    const appendThreadItem = (thread, parent = fragment) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'thread-item';
@@ -1218,21 +1275,355 @@
       btn.appendChild(rsb);
 
       btn.addEventListener('click', () => selectThread(thread.id));
-      fragment.appendChild(btn);
+      btn.draggable = true;
+      btn.dataset.threadId = thread.id;
+      btn.addEventListener('dragstart', (ev) => {
+        draggedThreadId = thread.id;
+        if (ev.dataTransfer) {
+          ev.dataTransfer.effectAllowed = 'move';
+          try {
+            ev.dataTransfer.setData('application/x-threads-id', thread.id);
+            ev.dataTransfer.setData('text/plain', thread.id);
+          } catch {
+            // ignore restricted dataTransfer
+          }
+        }
+        btn.classList.add('is-dragging');
+        el.threadList.classList.add('is-dragging-thread');
+      });
+      btn.addEventListener('dragend', () => {
+        draggedThreadId = null;
+        btn.classList.remove('is-dragging');
+        el.threadList.classList.remove('is-dragging-thread');
+        el.threadList.querySelectorAll('.is-drop-target').forEach((node) => node.classList.remove('is-drop-target'));
+      });
+      parent.appendChild(btn);
     };
 
-    if (viewedThreads.length > 0) {
-      if (participatedThreads.length > 0) {
-        appendSectionHeader('Participated', participatedThreads.length);
-        for (const th of participatedThreads) appendThreadItem(th);
-      }
-      appendSectionHeader('Viewed Public Threads', viewedThreads.length);
-      for (const th of viewedThreads) appendThreadItem(th);
-    } else {
-      for (const th of participatedThreads) appendThreadItem(th);
+    const isInternalThreadDrag = (ev) => {
+      if (draggedThreadId) return true;
+      const types = ev && ev.dataTransfer && ev.dataTransfer.types ? Array.from(ev.dataTransfer.types) : [];
+      return types.includes('application/x-threads-id');
+    };
+    const clearThreadDragUi = () => {
+      draggedThreadId = null;
+      el.threadList.classList.remove('is-dragging-thread');
+      el.threadList.querySelectorAll('.is-dragging, .is-drop-target').forEach((node) => {
+        node.classList.remove('is-dragging', 'is-drop-target');
+      });
+    };
+
+    const clusterById = new Map(allClusters.map((c) => [c.id, c]));
+    const byCluster = new Map(allClusters.map((c) => [c.id, []]));
+    for (const th of threads) {
+      const cid = window.ThreadsDomain && window.ThreadsDomain.getThreadWorkspaceId
+        ? window.ThreadsDomain.getThreadWorkspaceId(th, allClusters)
+        : (th.workspaceId || 'personal');
+      const targetKey = cid && clusterById.has(cid) ? cid : 'personal';
+      byCluster.get(targetKey).push(th);
     }
 
+    // 1. Render all <details> Clusters (default Personal cluster + custom clusters)
+    for (const cluster of allClusters) {
+      const list = byCluster.get(cluster.id) || [];
+      if (isFiltering && list.length === 0) continue;
+      const details = document.createElement('details');
+      details.className = 'thread-cluster';
+      details.dataset.clusterId = cluster.id;
+      details.open = Boolean(searchQuery.trim()) || !cluster.collapsed;
+
+      const summary = document.createElement('summary');
+      summary.className = 'thread-cluster-summary';
+      summary.title = `${cluster.name} (${list.length} ${list.length === 1 ? 'thread' : 'threads'})`;
+
+      const chev = document.createElement('span');
+      chev.className = 'cluster-chevron';
+      chev.setAttribute('aria-hidden', 'true');
+      chev.textContent = '▸';
+
+      const icon = document.createElement('span');
+      icon.className = 'cluster-icon';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = cluster.icon || '📁';
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'cluster-name';
+      nameEl.textContent = cluster.name;
+
+      const countEl = document.createElement('span');
+      countEl.className = 'cluster-count';
+      countEl.textContent = String(list.length);
+
+      summary.append(chev, icon, nameEl, countEl);
+
+      if (list.some((t) => t && !t.muted && Number(t.unreadCount) > 0)) {
+        const dot = document.createElement('span');
+        dot.className = 'cluster-unread-dot';
+        dot.setAttribute('aria-label', 'Unread messages in cluster');
+        summary.appendChild(dot);
+      }
+
+      const actions = document.createElement('span');
+      actions.className = 'cluster-actions';
+      const renBtn = document.createElement('button');
+      renBtn.type = 'button';
+      renBtn.className = 'icon-btn small cluster-action-btn';
+      renBtn.title = `Rename ${cluster.name}`;
+      renBtn.setAttribute('aria-label', `Rename ${cluster.name}`);
+      renBtn.textContent = '✎';
+      renBtn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const nextName = window.prompt('Rename cluster:', cluster.name);
+        if (nextName && nextName.trim()) renameWorkspace(cluster.id, nextName.trim());
+      });
+      actions.appendChild(renBtn);
+      if (cluster.id !== 'personal') {
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'icon-btn small cluster-action-btn';
+        delBtn.title = `Delete ${cluster.name}`;
+        delBtn.setAttribute('aria-label', `Delete ${cluster.name}`);
+        delBtn.textContent = '×';
+        delBtn.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (window.confirm(`Delete cluster "${cluster.name}"? Threads stay safe in Personal.`)) {
+            deleteWorkspace(cluster.id);
+          }
+        });
+        actions.appendChild(delBtn);
+      }
+      summary.appendChild(actions);
+
+      const body = document.createElement('div');
+      body.className = 'thread-cluster-body';
+
+      // Single monochrome floating Study Thread per cluster
+      const studyGroup = document.createElement('div');
+      studyGroup.className = 'cluster-study-group';
+      studyGroup.setAttribute('role', 'group');
+      studyGroup.setAttribute('aria-label', `Study Thread in ${cluster.name}`);
+      const st = getClusterStudyThreads(cluster.id)[0] || { id: '', title: cluster.name || 'Personal', workspaceId: cluster.id };
+      const label = cluster.name || (st && st.title) || 'Personal';
+      const stBtn = document.createElement('button');
+      stBtn.type = 'button';
+      stBtn.className = 'cluster-study-item';
+      stBtn.dataset.workspaceId = cluster.id;
+      if (st && st.id) stBtn.dataset.studyThreadId = st.id;
+      stBtn.setAttribute('aria-label', `${label} — Study Thread`);
+      stBtn.setAttribute('aria-pressed', 'false');
+      stBtn.title = `${cluster.icon || '🏠'} ${label} — Floating Study Thread`;
+      const stLabel = document.createElement('span');
+      stLabel.className = 'cluster-study-label';
+      stLabel.textContent = label;
+      stBtn.appendChild(stLabel);
+      stBtn.addEventListener('click', () => {
+        let targetId = st && st.id ? st.id : '';
+        if (!targetId) {
+          const ensured = ensureClusterStudyThread(cluster.id, cluster.name);
+          targetId = ensured ? ensured.id : '';
+        }
+        if (window.ThreadsStudyLayer && window.ThreadsStudyLayer.toggleNotebook) {
+          window.ThreadsStudyLayer.toggleNotebook(
+            getActiveThread(),
+            targetId ? { studyThreadId: targetId } : {}
+          );
+        }
+      });
+      studyGroup.appendChild(stBtn);
+      body.appendChild(studyGroup);
+
+      if (list.length === 0) {
+        const hint = document.createElement('div');
+        hint.className = 'thread-cluster-empty';
+        hint.textContent = 'Drag a thread here or use ⋮ → Add to Cluster';
+        body.appendChild(hint);
+      } else {
+        for (const th of list) appendThreadItem(th, body);
+      }
+
+      details.append(summary, body);
+      details.addEventListener('toggle', () => {
+        if (!searchQuery.trim() && window.ThreadsWorkspaceController && window.ThreadsWorkspaceController.toggleClusterCollapsed) {
+          window.ThreadsWorkspaceController.toggleClusterCollapsed(cluster.id, !details.open);
+        }
+      });
+      details.addEventListener('dragover', (ev) => {
+        if (!isInternalThreadDrag(ev)) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
+        details.classList.add('is-drop-target');
+      });
+      details.addEventListener('dragleave', (ev) => {
+        if (!details.contains(ev.relatedTarget)) details.classList.remove('is-drop-target');
+      });
+      details.addEventListener('drop', (ev) => {
+        if (!isInternalThreadDrag(ev)) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        const tid = (ev.dataTransfer && ev.dataTransfer.getData('application/x-threads-id')) || draggedThreadId;
+        clearThreadDragUi();
+        if (tid) moveThreadToWorkspace(tid, cluster.id);
+      });
+      fragment.appendChild(details);
+    }
+
+    // 2. Drop zone to drag a thread out into a brand-new cluster
+    const newClusterZone = document.createElement('div');
+    newClusterZone.id = 'thread-new-cluster-dropzone';
+    newClusterZone.className = 'thread-new-cluster-dropzone';
+    newClusterZone.textContent = '+ Drop here for new cluster';
+    newClusterZone.addEventListener('dragover', (ev) => {
+      if (!isInternalThreadDrag(ev)) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
+      newClusterZone.classList.add('is-drop-target');
+    });
+    newClusterZone.addEventListener('dragleave', () => {
+      newClusterZone.classList.remove('is-drop-target');
+    });
+    newClusterZone.addEventListener('drop', (ev) => {
+      if (!isInternalThreadDrag(ev)) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const tid = (ev.dataTransfer && ev.dataTransfer.getData('application/x-threads-id')) || draggedThreadId;
+      clearThreadDragUi();
+      if (tid) createClusterFromThread(tid);
+    });
+    fragment.appendChild(newClusterZone);
+
     el.threadList.appendChild(fragment);
+    syncClusterStudyActiveState(getActiveThread());
+
+    if (!el.threadList.dataset.dragBound) {
+      el.threadList.dataset.dragBound = '1';
+      el.threadList.addEventListener('dragover', (ev) => {
+        if (!isInternalThreadDrag(ev)) return;
+        if (ev.target && ev.target.closest && ev.target.closest('details.thread-cluster')) return;
+        ev.preventDefault();
+        if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
+      });
+      el.threadList.addEventListener('drop', (ev) => {
+        if (!isInternalThreadDrag(ev)) return;
+        if (ev.target && ev.target.closest && ev.target.closest('details.thread-cluster')) return;
+        ev.preventDefault();
+        const tid = (ev.dataTransfer && ev.dataTransfer.getData('application/x-threads-id')) || draggedThreadId;
+        clearThreadDragUi();
+        if (tid) createClusterFromThread(tid);
+      });
+    }
+  }
+
+  function startInlineThreadRename() {
+    const thread = getActiveThread();
+    if (!thread || (thread.verifiable && !thread.isContact) || !el.chatTitle) return;
+    if (document.getElementById('chat-title-inline-input')) return;
+    const currentTitle = getThreadDisplayTitle(thread) || '';
+    const input = document.createElement('input');
+    input.id = 'chat-title-inline-input';
+    input.className = 'chat-title-input';
+    input.type = 'text';
+    input.maxLength = 60;
+    input.autocomplete = 'off';
+    input.value = currentTitle;
+    input.setAttribute('aria-label', 'Rename thread');
+    el.chatTitle.hidden = true;
+    el.chatTitle.parentNode.insertBefore(input, el.chatTitle);
+    input.focus();
+    input.select();
+
+    let done = false;
+    const finish = async (commit) => {
+      if (done) return;
+      done = true;
+      const next = input.value.trim().slice(0, 60);
+      input.remove();
+      el.chatTitle.hidden = false;
+      if (commit && next && next !== currentTitle) {
+        await engine.renameThread(thread.id, { title: next });
+        renderThreadList();
+        renderActiveThread({ scrollToBottom: false });
+        showToast('✓ Thread renamed');
+      }
+    };
+
+    input.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        finish(true);
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        finish(false);
+      }
+    });
+    input.addEventListener('blur', () => finish(true));
+  }
+
+  function getClusterStudyThreads(wsId = null) {
+    const all = (state.threads || []).filter((t) => t && t.isStudyThread);
+    if (!wsId) return all;
+    const list = getWorkspaces();
+    const target = list.some((w) => w && w.id === wsId) ? wsId : 'personal';
+    return all.filter((t) => {
+      const tid = window.ThreadsDomain && window.ThreadsDomain.getThreadWorkspaceId
+        ? window.ThreadsDomain.getThreadWorkspaceId(t, list)
+        : (t.workspaceId || 'personal');
+      return tid === target;
+    });
+  }
+
+  function ensureClusterStudyThread(wsId, wsName) {
+    const cleanWs = wsId && wsId !== 'personal' ? wsId : '';
+    const wsObj = getWorkspaces().find((w) => w && w.id === (cleanWs || 'personal')) || null;
+    const resolvedTitle = String(wsName || (wsObj && wsObj.name) || 'Personal').trim() || 'Personal';
+    let found = cleanWs
+      ? (state.threads || []).find((t) => t && t.isStudyThread && t.workspaceId === cleanWs)
+      : ((state.threads || []).find((t) => t && t.isStudyThread && (!t.workspaceId || t.workspaceId === 'personal') && t.isDefaultStudyThread)
+        || (state.threads || []).find((t) => t && t.isStudyThread && (!t.workspaceId || t.workspaceId === 'personal')));
+    if (!found) {
+      found = createStudyThreadRecord({
+        title: resolvedTitle,
+        workspaceId: cleanWs || 'personal',
+        isDefault: !cleanWs,
+      });
+      state.threads.push(found);
+      persistState();
+      renderThreadList();
+    } else if (found.title !== resolvedTitle) {
+      found.title = resolvedTitle;
+      persistState();
+    }
+    return found;
+  }
+
+  function syncClusterStudyActiveState(thread = getActiveThread()) {
+    if (!el.threadList) return;
+    const listWorkspaces = getWorkspaces();
+    const activeWsId = thread
+      ? (window.ThreadsDomain && window.ThreadsDomain.getThreadWorkspaceId
+        ? window.ThreadsDomain.getThreadWorkspaceId(thread, listWorkspaces)
+        : (thread.workspaceId || 'personal'))
+      : 'personal';
+    const openId = window.ThreadsStudyLayer && window.ThreadsStudyLayer.getOpenStudyThreadId
+      ? window.ThreadsStudyLayer.getOpenStudyThreadId()
+      : null;
+    const buttons = el.threadList.querySelectorAll('.cluster-study-item');
+    buttons.forEach((btn) => {
+      if (btn.id === 'study-notebook-btn') btn.removeAttribute('id');
+      const isActive = Boolean(openId && btn.dataset.studyThreadId && btn.dataset.studyThreadId === openId);
+      btn.classList.toggle('is-active', isActive);
+      btn.setAttribute('aria-pressed', String(isActive));
+    });
+    const activeClusterFirst = el.threadList.querySelector(
+      `.thread-cluster[data-cluster-id="${activeWsId}"] .cluster-study-item`
+    );
+    const primaryBtn = activeClusterFirst || buttons[0] || null;
+    if (primaryBtn) primaryBtn.id = 'study-notebook-btn';
   }
 
   function renderActiveThread({ scrollToBottom = false } = {}) {
@@ -1244,6 +1635,8 @@
       if (window.ThreadsStudyLayer && window.ThreadsStudyLayer.closeModals) {
         window.ThreadsStudyLayer.closeModals();
       }
+      renderThreadList();
+      syncClusterStudyActiveState(null);
       el.emptyState.hidden = false;
       el.threadView.hidden = true;
       el.app.setAttribute('data-view', 'list');
@@ -1252,6 +1645,7 @@
 
     el.emptyState.hidden = true;
     el.threadView.hidden = false;
+    syncClusterStudyActiveState(thread);
 
     const scope = getThreadScopeInfo(thread);
     const displayTitle = getThreadDisplayTitle(thread);
@@ -1263,7 +1657,23 @@
       scopeColor: scope.color,
       title: displayTitle,
     });
+    const prevInlineRename = document.getElementById('chat-title-inline-input');
+    if (prevInlineRename) prevInlineRename.remove();
+    el.chatTitle.hidden = false;
     el.chatTitle.textContent = displayTitle;
+    const canRenameHeader = !Boolean(thread.verifiable && !thread.isContact);
+    el.chatTitle.classList.toggle('is-renamable', canRenameHeader);
+    if (canRenameHeader) {
+      el.chatTitle.title = 'Click to rename thread';
+      el.chatTitle.tabIndex = 0;
+      el.chatTitle.setAttribute('role', 'button');
+      el.chatTitle.setAttribute('aria-label', `${displayTitle} — click to rename`);
+    } else {
+      el.chatTitle.title = 'Title is cryptographically locked in the verifiable genesis hash';
+      el.chatTitle.removeAttribute('tabindex');
+      el.chatTitle.removeAttribute('role');
+      el.chatTitle.removeAttribute('aria-label');
+    }
 
     if (el.chatScopeBadge) {
       el.chatScopeBadge.className = `scope-badge ${scope.cls} is-icon-only`;
@@ -1303,9 +1713,18 @@
       el.filterStarredBtn.hidden = starCount === 0;
       el.filterStarredBtn.setAttribute('aria-pressed', filterStarredOnly ? 'true' : 'false');
     }
+    const myFpRole = normalizeFp(signingIdentity && signingIdentity.fingerprint);
+    const isViewerLocked = Boolean(
+      thread.verifiable &&
+      !thread.isContact &&
+      !thread.isBroadcast &&
+      window.ThreadsDomain &&
+      window.ThreadsDomain.getMemberRole &&
+      window.ThreadsDomain.getMemberRole(thread, myFpRole) === 'viewer'
+    );
     if (el.newNodeBtn) {
       el.newNodeBtn.hidden = Boolean(
-        blocked || (thread.sync && thread.sync.readOnly) || (thread.verifiable && thread.sealed)
+        blocked || isViewerLocked || (thread.sync && thread.sync.readOnly) || (thread.verifiable && thread.sealed)
       );
     }
     if (el.blockContactBtn) {
@@ -1344,7 +1763,7 @@
       }
     }
     if (el.moveThreadWsBtn) {
-      el.moveThreadWsBtn.hidden = getWorkspaces().length <= 1;
+      el.moveThreadWsBtn.hidden = false;
     }
     if (el.disappearTimerLabel && window.ThreadsDomain && window.ThreadsDomain.formatDisappearLabel) {
       el.disappearTimerLabel.textContent = `Disappearing: ${window.ThreadsDomain.formatDisappearLabel(thread.disappearAfterMs)}`;
@@ -1379,6 +1798,9 @@
     updatePublishButton(thread);
     updateThreadTabUI(thread);
     updateChainBar(thread);
+    if (window.ThreadsScheduleController && window.ThreadsScheduleController.renderBanner) {
+      window.ThreadsScheduleController.renderBanner();
+    }
     restartSyncPolling();
     el.entryTypeBar.hidden = !thread.verifiable;
     if (!thread.verifiable) setComposerKind('message');
@@ -1389,15 +1811,18 @@
     if (activeThreadTab === 'ledger' && !shouldShowFundTab(thread, ledgerCount)) {
       activeThreadTab = 'messages';
     }
+    const viewerBanner = document.getElementById('viewer-readonly-banner');
     if (activeThreadTab === 'messages') {
       const isBroadcastSub = Boolean(thread.isBroadcast && thread.sync && thread.sync.readOnly);
       el.messagesContainer.hidden = false;
-      el.composerWrap.hidden = blocked || isBroadcastSub;
+      el.composerWrap.hidden = blocked || isBroadcastSub || isViewerLocked;
+      if (viewerBanner) viewerBanner.hidden = !isViewerLocked || isBroadcastSub || blocked;
       el.mediaTabPanel.hidden = true;
       renderMessages(thread, { scrollToBottom });
     } else {
       el.messagesContainer.hidden = true;
       el.composerWrap.hidden = true;
+      if (viewerBanner) viewerBanner.hidden = true;
       el.mediaTabPanel.hidden = false;
       renderMediaTab(thread, activeThreadTab);
     }
@@ -1623,7 +2048,7 @@
   function pruneEmptyDraftThreads(keepThreadId = null) {
     const before = state.threads.length;
     state.threads = state.threads.filter((t) => {
-      if (!t || t.id === keepThreadId || t.isContact || t.isGroup) return true;
+      if (!t || t.id === keepThreadId || t.isContact || t.isGroup || t.isStudyThread) return true;
       if (state.drafts && state.drafts[t.id]) return true;
       const isEmpty = !Array.isArray(t.messages) || t.messages.length === 0;
       const isDraft = !t.listedOnBoard && !t.published && !t.sync && !t.joinedAsViewer;
@@ -2099,6 +2524,7 @@
     activeThreadTab = 'messages';
     await persistState();
     if (isBroadcast && thread.sync) {
+      activateRelayNetworking();
       syncPushThread(thread);
     }
     el.app.setAttribute('data-view', 'chat');
@@ -2185,6 +2611,7 @@
   }
 
   async function openOrCreateContactThread(targetFp, targetName = 'Contact', { prefill = '' } = {}) {
+    activateRelayNetworking();
     const res = await engine.openOrCreateContact(targetFp, targetName);
     if (res.error || !res.thread) {
       if (res.error) showToast(res.error);
@@ -3421,6 +3848,25 @@
   function openFeedbackDialog() { return window.ThreadsSupport.openFeedbackDialog(); }
   function applyToBecomeVoucher() { return window.ThreadsSupport.applyToBecomeVoucher(); }
 
+  function createStudyThreadRecord({ title = 'Study Thread', workspaceId = 'personal', isDefault = false } = {}) {
+    const now = Date.now();
+    const cleanWs = workspaceId && workspaceId !== 'personal' ? String(workspaceId).trim().slice(0, 40) : '';
+    return {
+      id: createId(),
+      title: String(title || 'Study Thread').trim().slice(0, 60) || 'Study Thread',
+      color: '#2ea87e',
+      avatar: { kind: 'emoji', value: '📓' },
+      pinned: false,
+      verifiable: false,
+      isStudyThread: true,
+      ...(isDefault ? { isDefaultStudyThread: true } : {}),
+      ...(cleanWs ? { workspaceId: cleanWs } : {}),
+      createdAt: now,
+      updatedAt: now,
+      messages: [],
+    };
+  }
+
   function createSandboxThreadRecord() {
     const now = Date.now();
     const guideText = [
@@ -4344,6 +4790,8 @@
   function requestNotificationPermissionIfNeeded() { return syncCtrl().requestNotificationPermissionIfNeeded(); }
   function notifyIncomingReply(thread, addedMessages) { return syncCtrl().notifyIncomingReply(thread, addedMessages); }
   function stopSyncPolling() { return syncCtrl().stopSyncPolling(); }
+  function isRelayNetworkingActive() { return syncCtrl().isRelayNetworkingActive(); }
+  function activateRelayNetworking() { return syncCtrl().activateRelayNetworking(); }
   function deliverContactInvite(thread) { return engine.deliverContactInvite(thread); }
   function pollIncomingDms() { return engine.pollIncomingDms(); }
   function restartSyncPolling() { return syncCtrl().restartSyncPolling(); }
@@ -4648,9 +5096,10 @@
       span.className = 'avatar-label-text';
       span.textContent = label;
       targetEl.appendChild(span);
+      const maxWordLen = label.split(/\s+/).reduce((m, w) => Math.max(m, w.length), 0);
       targetEl.classList.add(
         'has-avatar-label',
-        label.length <= 4 ? 'is-short' : label.length <= 10 ? 'is-medium' : 'is-long'
+        maxWordLen <= 5 && label.length <= 8 ? 'is-short' : maxWordLen <= 8 && label.length <= 14 ? 'is-medium' : 'is-long'
       );
     }
   }
@@ -5037,6 +5486,7 @@
     if (el.addContactForm) {
       el.addContactForm.addEventListener('submit', async (e) => {
         e.preventDefault();
+        activateRelayNetworking();
         const name = (el.contactNameInput && el.contactNameInput.value.trim()) || '';
         if (!name) return;
         const groupMode = Boolean(el.contactMoreMembersBox && !el.contactMoreMembersBox.hidden);
@@ -5407,14 +5857,6 @@
       });
     }
 
-    if (el.studyNotebookBtn) {
-      el.studyNotebookBtn.addEventListener('click', () => {
-        if (window.ThreadsStudyLayer && window.ThreadsStudyLayer.toggleNotebook) {
-          window.ThreadsStudyLayer.toggleNotebook(getActiveThread());
-        }
-      });
-    }
-
     el.backBtn.addEventListener('click', () => {
       filterStarredOnly = false;
       activeTagFilter = '';
@@ -5499,16 +5941,26 @@
       }
       if (action === 'new-broadcast-channel') openModal('create', { broadcast: true });
       if (action === 'new-classroom-pack') openModal('create', { classroom: true });
+      if (action === 'new-cluster') openCreateWorkspaceDialog();
+      if (action === 'manage-packs' && window.ThreadsClassroom && window.ThreadsClassroom.openManageWorkspaceModal) {
+        window.ThreadsClassroom.openManageWorkspaceModal('import');
+      }
       if (action === 'new-donation-fund') openModal('create', { donation: true });
       if (action === 'open-discover-channels' && window.ThreadsDiscover) window.ThreadsDiscover.open();
       if (action === 'open-templates') openModal('create', { showTemplates: true });
-      if (action === 'open-my-qr-card') openMyQrCard();
+      if (action === 'open-my-qr-card') {
+        activateRelayNetworking();
+        openMyQrCard();
+      }
       if (action === 'lock-now') lockAppNow();
       if (action === 'security-settings') openSecurityModal();
       if (action === 'toggle-push' && isFeature('push') && window.ThreadsPush) {
         window.ThreadsPush.getPushStatus().then(async (st) => {
           if (st.enabled) await window.ThreadsPush.disablePushNotifications();
-          else await window.ThreadsPush.enablePushNotifications();
+          else {
+            activateRelayNetworking();
+            await window.ThreadsPush.enablePushNotifications();
+          }
           const next = await window.ThreadsPush.getPushStatus();
           if (el.pushStatusBadge) el.pushStatusBadge.textContent = next.enabled ? 'On' : 'Off';
         });
@@ -5520,6 +5972,7 @@
       if (action === 'send-feedback') openFeedbackDialog();
       if (action === 'add-home-widget') triggerAddToHomeScreen();
       if (action === 'copy-public-id') {
+        activateRelayNetworking();
         ensureIdentity()
           .then(async (ident) => {
             const fp = (ident && ident.fingerprint) || '';
@@ -5559,6 +6012,14 @@
       }
       if (action === 'toggle-theme') toggleTheme();
       if (action === 'manage-data' && window.ThreadsBackup) window.ThreadsBackup.openManageDataDialog('backup');
+    });
+
+    el.chatTitle.addEventListener('click', startInlineThreadRename);
+    el.chatTitle.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        startInlineThreadRename();
+      }
     });
 
     el.threadMenu.addEventListener('click', (e) => {
@@ -6472,7 +6933,11 @@
           });
         });
       }
-      tagActiveWorkspace(thread);
+      if (spec && spec.workspaceId && spec.workspaceId !== 'personal') {
+        thread.workspaceId = spec.workspaceId;
+      } else {
+        tagActiveWorkspace(thread);
+      }
       state.threads.unshift(thread);
       return thread;
     };
@@ -6682,13 +7147,10 @@
         resolveThreadNodes,
         getActiveThreadId: () => state.activeThreadId,
         getShareableThreads: (threadIds) => {
-          const all = (state.threads || []).filter((th) => th && !th.contactMeta);
+          const all = (state.threads || []).filter((th) => th && !th.contactMeta && !th.isStudyThread);
           if (Array.isArray(threadIds) && threadIds.length > 0) {
             const idSet = new Set(threadIds);
             return all.filter((th) => idSet.has(th.id));
-          }
-          if (window.ThreadsDomain && window.ThreadsDomain.filterThreadsByWorkspace) {
-            return window.ThreadsDomain.filterThreadsByWorkspace(all, state.activeWorkspaceId, getWorkspaces());
           }
           return all;
         },
@@ -6735,12 +7197,22 @@
             ? all.filter((th) => threadIds.includes(th.id))
             : all;
         },
-        getActiveWorkspaceNotebookTabs: () => {
-          const ws = getActiveWorkspace ? getActiveWorkspace() : null;
-          const wsId = ws && ws.id ? ws.id : 'personal';
-          const nbKey = window.ThreadsDomain && window.ThreadsDomain.getWorkspaceNotebookKey
-            ? window.ThreadsDomain.getWorkspaceNotebookKey(wsId)
-            : `ws_nb:${wsId}`;
+        getActiveWorkspaceNotebookTabs: (threadIds) => {
+          const all = (state.threads || []).filter(Boolean);
+          const picked = Array.isArray(threadIds) && threadIds.length > 0
+            ? all.filter((th) => threadIds.includes(th.id))
+            : [];
+          const firstTh = picked[0] || getActiveThread();
+          let nbKey = '';
+          if (firstTh && firstTh.id) {
+            nbKey = getNotebookStorageKeyForThread(firstTh.id);
+          } else {
+            const ws = getActiveWorkspace ? getActiveWorkspace() : null;
+            const wsId = ws && ws.id ? ws.id : 'personal';
+            nbKey = window.ThreadsDomain && window.ThreadsDomain.getWorkspaceNotebookKey
+              ? window.ThreadsDomain.getWorkspaceNotebookKey(wsId)
+              : `ws_nb:${wsId}`;
+          }
           const rec = state.studyAnnotations && state.studyAnnotations[nbKey] && state.studyAnnotations[nbKey].__sheet__;
           if (!rec || typeof rec !== 'object') return [];
           const out = [];
@@ -6753,6 +7225,29 @@
                 out.push({ title: tab.title || 'Note', content: tab.content });
               }
             }
+          }
+          const wsIdForHl = nbKey.startsWith('ws_nb:') ? nbKey.slice('ws_nb:'.length) : 'personal';
+          const studyForHl = (state.threads || []).find(
+            (t) => t && t.isStudyThread && (t.workspaceId || 'personal') === (wsIdForHl || 'personal')
+          );
+          let hlMd = '';
+          if (studyForHl && Array.isArray(studyForHl.messages)) {
+            const hlNode = studyForHl.messages.find((m) => m && m.studyRole === 'highlights');
+            if (hlNode && typeof hlNode.text === 'string') hlMd = hlNode.text;
+          }
+          if (!hlMd && window.ThreadsDomain && window.ThreadsDomain.buildClusterHighlightsMarkdown) {
+            const wsThreads = window.ThreadsDomain.filterThreadsByWorkspace
+              ? window.ThreadsDomain.filterThreadsByWorkspace(all, wsIdForHl, getWorkspaces())
+              : all;
+            hlMd = window.ThreadsDomain.buildClusterHighlightsMarkdown(
+              wsThreads,
+              state.studyAnnotations || {},
+              rec.colorLabels || {},
+              resolveThreadNodes
+            );
+          }
+          if (hlMd && hlMd.trim()) {
+            out.push({ title: 'Highlights', content: hlMd });
           }
           return out;
         },
@@ -7220,7 +7715,9 @@
           updateDocumentTitleUnread();
           renderThreadList();
         }
-        syncPullAllSyncedThreads({ silent: true });
+        if (isRelayNetworkingActive()) {
+          syncPullAllSyncedThreads({ silent: true });
+        }
       }
     });
 
@@ -7515,10 +8012,28 @@
         getActiveThread,
         getActiveWorkspaceId: () => state.activeWorkspaceId || 'personal',
         getActiveWorkspace,
+        getWorkspaceById: (id) => getWorkspaces().find((w) => w && w.id === id) || null,
         getWorkspaceThreads: (wsId) =>
           window.ThreadsDomain && window.ThreadsDomain.filterThreadsByWorkspace
             ? window.ThreadsDomain.filterThreadsByWorkspace(state.threads, wsId || state.activeWorkspaceId, getWorkspaces())
             : (state.threads || []).filter(Boolean),
+        getStudyThreads: (wsId = null) => getClusterStudyThreads(wsId),
+        ensureStudyThreadForWorkspace: (wsId, wsName) => ensureClusterStudyThread(wsId, wsName),
+        onStudyThreadMutated: () => {
+          renderThreadList();
+          const cur = getActiveThread();
+          if (cur && cur.isStudyThread) renderMessages(cur, { scrollToBottom: false });
+        },
+        onStudyBarChanged: () => {
+          const openId = window.ThreadsStudyLayer && window.ThreadsStudyLayer.getOpenStudyThreadId
+            ? window.ThreadsStudyLayer.getOpenStudyThreadId()
+            : null;
+          if (openId && el.threadList && !el.threadList.querySelector(`.cluster-study-item[data-study-thread-id="${openId}"]`)) {
+            renderThreadList();
+          } else {
+            syncClusterStudyActiveState(getActiveThread());
+          }
+        },
         onSelectThreadNode: (threadId, msgId) => {
           if (!threadId) return;
           selectThread(threadId);
@@ -7851,6 +8366,12 @@
           localStorage.setItem(SEEDED_KEY, '1');
           await persistState();
         }
+        const STUDY_SEEDED_KEY = 'threads_study_thread_seeded_v1';
+        if (!state.threads.some((t) => t && t.isStudyThread) && !localStorage.getItem(STUDY_SEEDED_KEY)) {
+          state.threads.push(createStudyThreadRecord({ title: 'Personal', workspaceId: 'personal', isDefault: true }));
+          localStorage.setItem(STUDY_SEEDED_KEY, '1');
+          await persistState();
+        }
       } catch {
         // ignore if localStorage is restricted
       }
@@ -7880,7 +8401,12 @@
       }
       if (isFeature('calls') && window.ThreadsCall) {
         window.ThreadsCall.init({
-          getRelayUrl: () => getEffectiveRelayUrl(),
+          getRelayUrl: () =>
+      window.ThreadsSyncController &&
+      window.ThreadsSyncController.isRelayNetworkingActive &&
+      window.ThreadsSyncController.isRelayNetworkingActive()
+        ? getEffectiveRelayUrl()
+        : '',
           getIdentity: () => ensureIdentity(),
           getThreads: () => state.threads || [],
           isBlocked: (fp) => isContactBlocked(fp),
@@ -7926,7 +8452,12 @@
       }
       if (isFeature('push') && window.ThreadsPush) {
         window.ThreadsPush.init({
-          getRelayUrl: () => getEffectiveRelayUrl(),
+          getRelayUrl: () =>
+      window.ThreadsSyncController &&
+      window.ThreadsSyncController.isRelayNetworkingActive &&
+      window.ThreadsSyncController.isRelayNetworkingActive()
+        ? getEffectiveRelayUrl()
+        : '',
           getIdentity: () => ensureIdentity(),
           showToast,
         });
@@ -7948,7 +8479,9 @@
             if (msg.kind === 'call' && msg.channelId && isFeature('calls') && window.ThreadsCall) {
               window.ThreadsCall.pollIncomingCalls({ channelId: msg.channelId });
             } else if (msg.kind === 'message') {
-              syncPullAllSyncedThreads({ silent: true });
+              if (isRelayNetworkingActive()) {
+          syncPullAllSyncedThreads({ silent: true });
+        }
             }
           });
         }

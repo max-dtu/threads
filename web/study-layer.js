@@ -125,11 +125,16 @@
   }
 
   function getActiveWorkspaceLabel(thread) {
-    if (hooks && hooks.getActiveWorkspace) {
-      const ws = hooks.getActiveWorkspace();
+    const wsId = getWorkspaceIdFor(thread);
+    if (hooks && hooks.getWorkspaceById) {
+      const ws = hooks.getWorkspaceById(wsId);
       if (ws && ws.name) return ws.name;
     }
-    return getWorkspaceIdFor(thread) === 'personal' ? 'Personal' : getWorkspaceIdFor(thread);
+    if (hooks && hooks.getActiveWorkspace) {
+      const ws = hooks.getActiveWorkspace();
+      if (ws && ws.name && (!wsId || ws.id === wsId)) return ws.name;
+    }
+    return wsId === 'personal' ? 'Personal' : wsId;
   }
 
   function getWorkspaceThreads(thread) {
@@ -161,6 +166,10 @@
       if (Object.keys(map[threadId]).length === 0) delete map[threadId];
     }
     if (hooks.persistState) hooks.persistState();
+    const mutatedThread = hooks.getState && hooks.getState().threads
+      ? hooks.getState().threads.find((t) => t && t.id === threadId)
+      : null;
+    if (mutatedThread) syncHighlightsNodeForWorkspace(mutatedThread);
     const thread = hooks.getActiveThread ? hooks.getActiveThread() : null;
     if (hooks.updateStudyFilterBar && thread && thread.id === threadId) {
       hooks.updateStudyFilterBar(thread);
@@ -201,6 +210,82 @@
     return { annotated, review, mastered, highlights };
   }
 
+  function deriveNodeTabTitle(msg, idx) {
+    if (msg && typeof msg.title === 'string' && msg.title.trim()) {
+      return msg.title.trim().slice(0, 40);
+    }
+    const text = msg && typeof msg.text === 'string' ? msg.text : '';
+    const firstLine = text.split(/\r?\n/).map((l) => l.replace(/^#+\s*/, '').trim()).find(Boolean) || '';
+    return (firstLine || `Note ${idx + 1}`).slice(0, 40);
+  }
+
+  function isPrimaryStudyThreadForKey(studyThread, wsId) {
+    if (!studyThread) return false;
+    const cleanWs = wsId && wsId !== 'personal' ? wsId : 'personal';
+    const thWs = studyThread.workspaceId && studyThread.workspaceId !== 'personal' ? studyThread.workspaceId : 'personal';
+    if (thWs !== cleanWs) return false;
+    if (cleanWs === 'personal') {
+      if (studyThread.isDefaultStudyThread) return true;
+      const list = hooks && hooks.getStudyThreads ? hooks.getStudyThreads() : [];
+      const hasDefault = list.some((t) => t && t.isDefaultStudyThread && (!t.workspaceId || t.workspaceId === 'personal'));
+      return !hasDefault;
+    }
+    return true;
+  }
+
+  function hydrateStudyThreadFromLegacyIfNeeded(studyThread, nbKey) {
+    if (!studyThread || !nbKey) return;
+    if (!Array.isArray(studyThread.messages)) studyThread.messages = [];
+    const map = getAnnotationsMap();
+    const legacy = map[nbKey] && map[nbKey].__sheet__;
+    if (!legacy || typeof legacy !== 'object') return;
+    const legacySheet = typeof legacy.sheet === 'string' ? legacy.sheet : '';
+    const legacyTabs = Array.isArray(legacy.tabs) ? legacy.tabs : [];
+    const hasLegacyContent = legacySheet.trim().length > 0 || legacyTabs.length > 0;
+    const legacyTs = Number(legacy.updatedAt) || 0;
+    const syncedTs = Number(studyThread.studySyncedAt) || 0;
+    if (!hasLegacyContent) return;
+    if (studyThread.messages.length > 0 && legacyTs <= syncedTs) return;
+
+    const now = legacyTs || Date.now();
+    const existingCs = studyThread.messages.find((m) => m && m.studyRole === 'cheatsheet');
+    const existingHl = studyThread.messages.find((m) => m && m.studyRole === 'highlights');
+    const existingById = new Map(studyThread.messages.filter(Boolean).map((m) => [m.id, m]));
+    const nextMessages = [];
+    if (legacySheet.trim().length > 0) {
+      nextMessages.push({
+        ...(existingCs || {}),
+        id: existingCs ? existingCs.id : `cs-${(window.ThreadsDomain && window.ThreadsDomain.createId ? window.ThreadsDomain.createId().slice(0, 12) : Date.now().toString(36))}`,
+        kind: 'message',
+        studyRole: 'cheatsheet',
+        title: 'Cheatsheet',
+        text: legacySheet.slice(0, 60000),
+        createdAt: existingCs ? existingCs.createdAt : now,
+        editedAt: now,
+        attachments: (existingCs && Array.isArray(existingCs.attachments)) ? existingCs.attachments : [],
+      });
+    }
+    if (existingHl) nextMessages.push(existingHl);
+    for (let i = 0; i < legacyTabs.length; i += 1) {
+      const tab = legacyTabs[i];
+      if (!tab || !tab.id) continue;
+      const prev = existingById.get(tab.id);
+      nextMessages.push({
+        ...(prev || {}),
+        id: tab.id,
+        kind: 'message',
+        title: String(tab.title || `Note ${i + 1}`).slice(0, 40),
+        text: String(tab.content || '').slice(0, 60000),
+        createdAt: prev ? prev.createdAt : (Number(tab.updatedAt) || now),
+        editedAt: Number(tab.updatedAt) || now,
+        attachments: (prev && Array.isArray(prev.attachments)) ? prev.attachments : [],
+      });
+    }
+    studyThread.messages = nextMessages;
+    studyThread.updatedAt = Math.max(Number(studyThread.updatedAt) || 0, now);
+    studyThread.studySyncedAt = now;
+  }
+
   function getNotebookData(threadOrKey) {
     if (!threadOrKey) return { sheet: '', tabs: [], colorLabels: {}, srs: {} };
     const key = typeof threadOrKey === 'string' && threadOrKey.startsWith('ws_nb:')
@@ -208,12 +293,39 @@
       : getNotebookKey(threadOrKey);
     const map = getAnnotationsMap();
     const rec = map[key] && map[key].__sheet__;
+    const colorLabels = rec && rec.colorLabels && typeof rec.colorLabels === 'object' ? rec.colorLabels : {};
+    const srs = rec && rec.srs && typeof rec.srs === 'object' ? rec.srs : {};
+
+    const activeStudy = activeSheetCtx && activeSheetCtx.studyThread ? activeSheetCtx.studyThread : null;
+    const targetStudy = (threadOrKey && typeof threadOrKey === 'object' && threadOrKey.isStudyThread)
+      ? threadOrKey
+      : (activeStudy && (threadOrKey === activeStudy || key === getNotebookKey(activeSheetCtx.thread)) ? activeStudy : null);
+    if (targetStudy) {
+      if (isPrimaryStudyThreadForKey(targetStudy, getWorkspaceIdFor(key))) {
+        hydrateStudyThreadFromLegacyIfNeeded(targetStudy, key);
+      }
+      const msgs = Array.isArray(targetStudy.messages) ? targetStudy.messages : [];
+      const csNode = msgs.find((m) => m && m.studyRole === 'cheatsheet');
+      const tabNodes = msgs.filter((m) => m && m.studyRole !== 'cheatsheet' && m.studyRole !== 'highlights');
+      return {
+        sheet: csNode ? String(csNode.text || '') : '',
+        tabs: tabNodes.map((m, i) => ({
+          id: m.id,
+          title: deriveNodeTabTitle(m, i),
+          content: String(m.text || ''),
+          updatedAt: Number(m.editedAt || m.createdAt) || 0,
+        })),
+        colorLabels,
+        srs,
+      };
+    }
+
     if (!rec || typeof rec !== 'object') return { sheet: '', tabs: [], colorLabels: {}, srs: {} };
     return {
       sheet: typeof rec.sheet === 'string' ? rec.sheet : '',
       tabs: Array.isArray(rec.tabs) ? rec.tabs : [],
-      colorLabels: rec.colorLabels && typeof rec.colorLabels === 'object' ? rec.colorLabels : {},
-      srs: rec.srs && typeof rec.srs === 'object' ? rec.srs : {},
+      colorLabels,
+      srs,
     };
   }
 
@@ -236,19 +348,80 @@
       ? window.ThreadsDomain.sanitizeStudySrs(rawSrs)
       : {};
     const hasSrs = Object.keys(cleanSrs).length > 0;
-    if (cleanSheet.trim().length > 0 || cleanTabs.length > 0 || hasLabels || hasSrs) {
+    const now = Date.now();
+
+    const activeStudy = activeSheetCtx && activeSheetCtx.studyThread ? activeSheetCtx.studyThread : null;
+    const targetStudy = (threadOrKey && typeof threadOrKey === 'object' && threadOrKey.isStudyThread)
+      ? threadOrKey
+      : (activeStudy && (threadOrKey === activeStudy || key === getNotebookKey(activeSheetCtx.thread)) ? activeStudy : null);
+    const mirrorLegacy = !targetStudy || isPrimaryStudyThreadForKey(targetStudy, getWorkspaceIdFor(key));
+
+    if (targetStudy) {
+      if (!Array.isArray(targetStudy.messages)) targetStudy.messages = [];
+      const existingCs = targetStudy.messages.find((m) => m && m.studyRole === 'cheatsheet');
+      const existingHl = targetStudy.messages.find((m) => m && m.studyRole === 'highlights');
+      const existingById = new Map(targetStudy.messages.filter(Boolean).map((m) => [m.id, m]));
+      const nextMessages = [];
+      if (cleanSheet.trim().length > 0) {
+        nextMessages.push({
+          ...(existingCs || {}),
+          id: existingCs ? existingCs.id : `cs-${(window.ThreadsDomain && window.ThreadsDomain.createId ? window.ThreadsDomain.createId().slice(0, 12) : now.toString(36))}`,
+          kind: 'message',
+          studyRole: 'cheatsheet',
+          title: 'Cheatsheet',
+          text: cleanSheet,
+          createdAt: existingCs ? existingCs.createdAt : now,
+          editedAt: now,
+          attachments: (existingCs && Array.isArray(existingCs.attachments)) ? existingCs.attachments : [],
+        });
+      }
+      if (existingHl) nextMessages.push(existingHl);
+      for (let i = 0; i < cleanTabs.length; i += 1) {
+        const tab = cleanTabs[i];
+        if (!tab || !tab.id) continue;
+        const prev = existingById.get(tab.id);
+        nextMessages.push({
+          ...(prev || {}),
+          id: tab.id,
+          kind: 'message',
+          title: String(tab.title || `Note ${i + 1}`).slice(0, 40),
+          text: typeof tab.content === 'string' ? tab.content.slice(0, 60000) : '',
+          createdAt: prev ? prev.createdAt : (Number(tab.updatedAt) || now),
+          editedAt: now,
+          attachments: (prev && Array.isArray(prev.attachments)) ? prev.attachments : [],
+        });
+      }
+      targetStudy.messages = nextMessages;
+      targetStudy.updatedAt = now;
+      targetStudy.studySyncedAt = now;
+      if (hooks.onStudyThreadMutated) hooks.onStudyThreadMutated();
+    }
+
+    if (mirrorLegacy) {
+      if (cleanSheet.trim().length > 0 || cleanTabs.length > 0 || hasLabels || hasSrs) {
+        if (!map[key] || typeof map[key] !== 'object') map[key] = {};
+        map[key].__sheet__ = {
+          sheet: cleanSheet,
+          ...(cleanTabs.length > 0 ? { tabs: cleanTabs } : {}),
+          ...(hasLabels ? { colorLabels: cleanLabels } : {}),
+          ...(hasSrs ? { srs: cleanSrs } : {}),
+          updatedAt: now,
+        };
+      } else if (map[key]) {
+        delete map[key].__sheet__;
+        if (Object.keys(map[key]).length === 0) delete map[key];
+      }
+    } else if (colorLabels !== undefined || srs !== undefined) {
+      const prevRec = (map[key] && map[key].__sheet__) || {};
       if (!map[key] || typeof map[key] !== 'object') map[key] = {};
       map[key].__sheet__ = {
-        sheet: cleanSheet,
-        ...(cleanTabs.length > 0 ? { tabs: cleanTabs } : {}),
+        ...prevRec,
         ...(hasLabels ? { colorLabels: cleanLabels } : {}),
         ...(hasSrs ? { srs: cleanSrs } : {}),
-        updatedAt: Date.now(),
+        updatedAt: now,
       };
-    } else if (map[key]) {
-      delete map[key].__sheet__;
-      if (Object.keys(map[key]).length === 0) delete map[key];
     }
+
     if (hooks.persistState) hooks.persistState();
   }
 
@@ -272,14 +445,73 @@
     }
   }
 
+  function syncHighlightsNodeForWorkspace(contextThread, targetStudyThread = null) {
+    if (!hooks || !contextThread) return '';
+    const D = window.ThreadsDomain || {};
+    if (typeof D.buildClusterHighlightsMarkdown !== 'function') return '';
+    const wsId = getWorkspaceIdFor(contextThread);
+    const wsLabel = getActiveWorkspaceLabel(contextThread);
+    const wsThreads = getWorkspaceThreads(contextThread);
+    const annMap = getAnnotationsMap();
+    const labels = getColorLabels(contextThread);
+    const md = D.buildClusterHighlightsMarkdown(wsThreads, annMap, labels, getDisplayMessages);
+    const studyThread = targetStudyThread
+      || (activeSheetCtx && activeSheetCtx.studyThread)
+      || (hooks.ensureStudyThreadForWorkspace ? hooks.ensureStudyThreadForWorkspace(wsId, wsLabel) : null);
+    if (!studyThread) return md;
+    if (!Array.isArray(studyThread.messages)) studyThread.messages = [];
+    const idx = studyThread.messages.findIndex((m) => m && m.studyRole === 'highlights');
+    const prev = idx >= 0 ? studyThread.messages[idx] : null;
+    if (!md.trim()) {
+      if (idx >= 0) {
+        studyThread.messages.splice(idx, 1);
+        studyThread.updatedAt = Date.now();
+        if (hooks.persistState) hooks.persistState();
+        if (hooks.onStudyThreadMutated) hooks.onStudyThreadMutated();
+      }
+      return '';
+    }
+    const prevText = prev && typeof prev.text === 'string' ? prev.text : '';
+    if (!prev || prevText !== md) {
+      const now = Date.now();
+      const nextNode = {
+        ...(prev || {}),
+        id: prev ? prev.id : `hl-${(D.createId ? D.createId().slice(0, 12) : now.toString(36))}`,
+        kind: 'message',
+        studyRole: 'highlights',
+        title: 'Highlights',
+        text: md,
+        createdAt: prev ? prev.createdAt : now,
+        editedAt: now,
+        attachments: (prev && Array.isArray(prev.attachments)) ? prev.attachments : [],
+      };
+      if (idx >= 0) studyThread.messages[idx] = nextNode;
+      else studyThread.messages.push(nextNode);
+      studyThread.updatedAt = now;
+      if (hooks.persistState) hooks.persistState();
+      if (hooks.onStudyThreadMutated) hooks.onStudyThreadMutated();
+    }
+    return md;
+  }
+
+  function getHighlightsNodeText(ctx) {
+    if (!ctx || !ctx.thread) return '';
+    if (ctx.studyThread && Array.isArray(ctx.studyThread.messages)) {
+      const node = ctx.studyThread.messages.find((m) => m && m.studyRole === 'highlights');
+      if (node && typeof node.text === 'string') return node.text;
+    }
+    return syncHighlightsNodeForWorkspace(ctx.thread, ctx.studyThread);
+  }
+
   function saveAllColorLabels(threadOrKey, nextMap) {
     if (!threadOrKey) return;
     const key = getNotebookKey(threadOrKey);
     const cur = getNotebookData(key);
     saveNotebookData(key, { sheet: cur.sheet, tabs: cur.tabs, colorLabels: nextMap });
     refreshToolbarLabels(key);
-    if (activeSheetCtx && activeSheetCtx.thread && activeSheetCtx.activeTabId === 'highlights') {
-      renderHighlightsTab();
+    if (activeSheetCtx && activeSheetCtx.thread) {
+      syncHighlightsNodeForWorkspace(activeSheetCtx.thread, activeSheetCtx.studyThread);
+      if (activeSheetCtx.activeTabId === 'highlights') renderHighlightsTab();
     }
   }
 
@@ -644,15 +876,19 @@
     openSidebarForMessage(threadId, messageId, { editNote: true });
   }
 
-  function toggleNotebook(thread) {
+  function toggleNotebook(thread, { studyThreadId = null } = {}) {
     const active = thread || (hooks && hooks.getActiveThread ? hooks.getActiveThread() : null);
-    if (!active) return;
     const sheetModal = document.getElementById('study-sheet-modal');
     if (sheetModal && !sheetModal.hidden) {
+      const openId = activeSheetCtx && activeSheetCtx.studyThread ? activeSheetCtx.studyThread.id : null;
+      if (studyThreadId && openId && studyThreadId !== openId) {
+        openStudySheetModal(active, { studyThreadId });
+        return;
+      }
       closeModals();
       return;
     }
-    openStudySheetModal(active);
+    openStudySheetModal(active, { studyThreadId });
   }
 
   function resetForWorkspaceSwitch() {
@@ -661,6 +897,7 @@
     editingHlId = null;
     activeHlColorFilter = 'all';
     editingColorLabels = false;
+    highlightsRawView = false;
     sheetSearchOpen = false;
     sheetSearchQuery = '';
     hideToolbar();
@@ -1204,6 +1441,7 @@
   let activeSheetMd = '';
   let activeSheetTitle = '';
   let activeSheetPreview = false;
+  let highlightsRawView = false;
   let sheetSaveTimer = null;
   let livePreviewTimer = null;
   let geometrySaveTimer = null;
@@ -1447,7 +1685,7 @@
   function getActiveTabMeta(ctx) {
     if (!ctx || !ctx.thread) return { id: 'cheatsheet', label: 'Cheatsheet', md: '', placeholder: 'Write your Cheatsheet (Markdown & $math$)...' };
     if (ctx.activeTabId === 'highlights') {
-      return { id: 'highlights', label: 'Highlights', md: '', placeholder: '' };
+      return { id: 'highlights', label: 'Highlights', md: getHighlightsNodeText(ctx), placeholder: '' };
     }
     if (ctx.activeTabId !== 'cheatsheet') {
       const data = getNotebookData(getNotebookKey(ctx.thread));
@@ -1519,6 +1757,7 @@
       if (sheetEditorCtrl.cancelAudioMemo) sheetEditorCtrl.cancelAudioMemo();
     }
     activeSheetCtx.activeTabId = tabId;
+    highlightsRawView = false;
     const meta = getActiveTabMeta(activeSheetCtx);
     activeSheetCtx.activeTabId = meta.id;
     saveLastTab(getNotebookKey(activeSheetCtx.thread), meta.id);
@@ -1977,31 +2216,50 @@
     const preview = document.getElementById('study-sheet-preview');
     const hlPanel = document.getElementById('study-sheet-highlights');
 
-    if (modeBtn) modeBtn.hidden = isHlTab;
-    if (statsEl) statsEl.hidden = isHlTab;
-    if (pdfBtn) pdfBtn.hidden = isHlTab;
-    if (shareWrap) shareWrap.hidden = isHlTab;
-    if (isHlTab) closeShareMenu();
+    if (modeBtn) modeBtn.hidden = false;
+    if (statsEl) statsEl.hidden = false;
+    if (pdfBtn) pdfBtn.hidden = false;
+    if (shareWrap) shareWrap.hidden = false;
     syncCheatsheetBar(!isHlTab && Boolean(activeSheetCtx && activeSheetCtx.activeTabId === 'cheatsheet'));
 
     const mainEl = document.querySelector('#study-sheet-modal .study-sheet-main');
     if (isHlTab) {
+      activeSheetMd = getHighlightsNodeText(activeSheetCtx);
+      updateSheetStats(activeSheetMd);
       if (mainEl) mainEl.classList.remove('is-side-by-side');
       if (sheetEditorCtrl) {
         sheetEditorCtrl.closeSlash();
         sheetEditorCtrl.refreshInlineBar();
       }
+      if (modeBtn) {
+        modeBtn.textContent = highlightsRawView ? 'Cards' : 'Raw .md';
+        modeBtn.setAttribute('aria-pressed', highlightsRawView ? 'true' : 'false');
+        modeBtn.title = 'Toggle Highlights Cards / Raw Markdown (.md)';
+      }
       const splitResizer = document.getElementById('study-sheet-split-resizer');
       if (splitResizer) splitResizer.hidden = true;
-      if (editor) editor.hidden = true;
       if (preview) preview.hidden = true;
-      if (hlPanel) {
-        hlPanel.hidden = false;
-        renderHighlightsTab();
+      if (highlightsRawView) {
+        if (hlPanel) hlPanel.hidden = true;
+        if (editor) {
+          editor.hidden = false;
+          editor.readOnly = true;
+          editor.value = activeSheetMd || '# Highlights\n\n_No highlights yet._';
+        }
+      } else {
+        if (editor) {
+          editor.readOnly = false;
+          editor.hidden = true;
+        }
+        if (hlPanel) {
+          hlPanel.hidden = false;
+          renderHighlightsTab();
+        }
       }
       return;
     }
 
+    if (editor) editor.readOnly = false;
     if (hlPanel) hlPanel.hidden = true;
     if (editor && editor.value !== activeSheetMd) {
       editor.value = activeSheetMd;
@@ -2032,7 +2290,7 @@
       sheetDragBar.addEventListener('pointerdown', (ev) => {
         if (isMobileViewport()) return;
         if (ev.button !== 0 && ev.pointerType === 'mouse') return;
-        if (ev.target && ev.target.closest && ev.target.closest('button')) return;
+        if (ev.target && ev.target.closest && ev.target.closest('button, select, input, a')) return;
         ev.preventDefault();
         const rect = sheetDialog.getBoundingClientRect();
         sheetDialog.style.position = 'fixed';
@@ -2228,13 +2486,17 @@
     if (shareBtn && shareMenu) {
       shareBtn.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        if (!activeSheetCtx || activeSheetCtx.activeTabId === 'highlights') return;
+        if (!activeSheetCtx) return;
         const willOpen = shareMenu.hidden;
         if (!willOpen) {
           closeShareMenu();
           return;
         }
-        flushSheetSave({ rerender: true });
+        if (activeSheetCtx.activeTabId === 'highlights') {
+          activeSheetMd = getHighlightsNodeText(activeSheetCtx);
+        } else {
+          flushSheetSave({ rerender: true });
+        }
         shareMenu.replaceChildren();
         const meta = getActiveTabMeta(activeSheetCtx);
         const courseTitle = activeSheetCtx.thread.title || 'course';
@@ -2381,6 +2643,11 @@
     }
     if (sheetMode) {
       sheetMode.addEventListener('click', () => {
+        if (activeSheetCtx && activeSheetCtx.activeTabId === 'highlights') {
+          highlightsRawView = !highlightsRawView;
+          renderSheetView();
+          return;
+        }
         flushSheetSave({ rerender: true });
         activeSheetPreview = !activeSheetPreview;
         saveModalPrefs({ previewOn: activeSheetPreview });
@@ -2424,7 +2691,11 @@
     }
     if (sheetPdf) {
       sheetPdf.addEventListener('click', () => {
-        flushSheetSave({ rerender: true });
+        if (activeSheetCtx && activeSheetCtx.activeTabId === 'highlights') {
+          activeSheetMd = getHighlightsNodeText(activeSheetCtx);
+        } else {
+          flushSheetSave({ rerender: true });
+        }
         if (!activeSheetMd.trim()) {
           if (hooks && hooks.showToast) hooks.showToast('Write or import content before exporting PDF');
           return;
@@ -2613,26 +2884,60 @@
     window.ThreadsUI.openDialog(modal);
   }
 
-  function showFloatingNotebook(thread, { slideMsgId = null, tabId = 'cheatsheet', focusEnd = false } = {}) {
+  function renderStudyClusterBadge(wsId) {
+    const badge = document.getElementById('study-cluster-badge');
+    if (!badge) return;
+    const cleanWs = wsId || 'personal';
+    const ws = hooks && hooks.getWorkspaceById ? hooks.getWorkspaceById(cleanWs) : null;
+    const icon = (ws && ws.icon) || '🏠';
+    const name = (ws && ws.name) || 'Personal';
+    badge.textContent = `${icon} ${name}`;
+    badge.title = `Cluster: ${name}`;
+    badge.setAttribute('aria-label', `Cluster: ${name}`);
+  }
+
+  function showFloatingNotebook(thread, { slideMsgId = null, tabId = 'cheatsheet', focusEnd = false, studyThreadId = null } = {}) {
     ensureModalsBound();
     flushSheetSave({ rerender: false });
     const modal = document.getElementById('study-sheet-modal');
     const titleEl = document.getElementById('study-sheet-title');
-    if (!modal || !thread) return;
-    const resolvedSlideId = slideMsgId || activeMessageId || (resolveActiveMessage(thread)?.id || null);
+    if (!modal) return;
+    let studyThread = null;
+    if (studyThreadId && hooks && hooks.getStudyThreads) {
+      studyThread = hooks.getStudyThreads().find((t) => t && t.id === studyThreadId) || null;
+    }
+    if (!studyThread) {
+      if (thread && thread.isStudyThread) {
+        studyThread = thread;
+      } else if (hooks && hooks.ensureStudyThreadForWorkspace) {
+        const fallbackWsId = thread ? getWorkspaceIdFor(thread) : 'personal';
+        studyThread = hooks.ensureStudyThreadForWorkspace(fallbackWsId, getActiveWorkspaceLabel(fallbackWsId));
+      }
+    }
+    const contextThread = (thread && (!studyThread || getWorkspaceIdFor(thread) === getWorkspaceIdFor(studyThread)))
+      ? thread
+      : (studyThread || thread);
+    if (!contextThread) return;
+    const resolvedSlideId = slideMsgId || (contextThread === thread ? (activeMessageId || (resolveActiveMessage(contextThread)?.id || null)) : null);
+    const wsId = getWorkspaceIdFor(contextThread);
+    const wsLabel = getActiveWorkspaceLabel(contextThread);
     activeSheetCtx = {
-      thread,
+      thread: contextThread,
+      studyThread,
       slideMsgId: resolvedSlideId,
       activeTabId: tabId,
     };
+    highlightsRawView = false;
+    syncHighlightsNodeForWorkspace(contextThread, studyThread);
     const meta = getActiveTabMeta(activeSheetCtx);
     activeSheetCtx.activeTabId = meta.id;
-    const wsLabel = getActiveWorkspaceLabel(thread);
-    saveLastTab(getNotebookKey(thread), meta.id);
-    activeSheetTitle = `${wsLabel} — ${meta.label}`;
+    const stLabel = (studyThread && studyThread.title) || wsLabel || 'Notes';
+    saveLastTab(getNotebookKey(contextThread), meta.id);
+    activeSheetTitle = `${wsLabel || stLabel} — Study Thread · ${meta.label}`;
     activeSheetMd = meta.md;
     activeSheetPreview = Boolean(loadModalPrefs().previewOn);
-    if (titleEl) titleEl.textContent = `My Notebook — ${wsLabel}`;
+    if (titleEl) titleEl.textContent = 'Study Thread';
+    renderStudyClusterBadge(wsId);
     syncCheatsheetBar(meta.id === 'cheatsheet');
     const editor = document.getElementById('study-sheet-editor');
     if (editor) editor.placeholder = meta.placeholder;
@@ -2643,6 +2948,7 @@
     applySavedTabsWidth(dialog ? dialog.querySelector('.study-sheet-workspace') : null);
     applySavedSplitRatio(dialog ? dialog.querySelector('.study-sheet-panes') : null);
     renderSheetView();
+    if (hooks && hooks.onStudyBarChanged) hooks.onStudyBarChanged();
     const panesEl = dialog ? dialog.querySelector('.study-sheet-panes') : null;
     if (editor && !editor.hidden && meta.id !== 'highlights' && !(panesEl && panesEl.classList.contains('is-editor-collapsed'))) {
       requestAnimationFrame(() => {
@@ -2654,11 +2960,23 @@
     }
   }
 
-  function openStudySheetModal(thread) {
-    if (!thread) return;
+  function openStudySheetModal(thread, { studyThreadId = null } = {}) {
+    let studyThread = null;
+    if (studyThreadId && hooks && hooks.getStudyThreads) {
+      studyThread = hooks.getStudyThreads().find((t) => t && t.id === studyThreadId) || null;
+    } else if (thread && thread.isStudyThread) {
+      studyThread = thread;
+    } else if (hooks && hooks.ensureStudyThreadForWorkspace) {
+      const wsId = thread ? getWorkspaceIdFor(thread) : 'personal';
+      studyThread = hooks.ensureStudyThreadForWorkspace(wsId, getActiveWorkspaceLabel(wsId));
+    }
+    const contextThread = (thread && (!studyThread || getWorkspaceIdFor(thread) === getWorkspaceIdFor(studyThread)))
+      ? thread
+      : (studyThread || thread);
+    if (!contextThread) return;
     const prefs = loadModalPrefs();
-    const remembered = prefs.lastTabs && prefs.lastTabs[getNotebookKey(thread)];
-    showFloatingNotebook(thread, { tabId: remembered || 'cheatsheet' });
+    const remembered = prefs.lastTabs && prefs.lastTabs[getNotebookKey(contextThread)];
+    showFloatingNotebook(contextThread, { tabId: remembered || 'cheatsheet', studyThreadId: studyThread ? studyThread.id : studyThreadId });
   }
 
   function openNotebookModal(thread, messageId, { focusEnd = false } = {}) {
@@ -2691,6 +3009,14 @@
     sheetSearchOpen = false;
     sheetSearchQuery = '';
     activeSheetCtx = null;
+    if (hooks && hooks.onStudyBarChanged) hooks.onStudyBarChanged();
+  }
+
+  function getOpenStudyThreadId() {
+    const sheetModal = document.getElementById('study-sheet-modal');
+    return (activeSheetCtx && activeSheetCtx.studyThread && sheetModal && !sheetModal.hidden)
+      ? activeSheetCtx.studyThread.id
+      : null;
   }
 
   function isModalOpen() {
@@ -2845,12 +3171,20 @@
     });
   }
 
+  function refreshClusterBadge() {
+    if (activeSheetCtx && activeSheetCtx.thread) {
+      renderStudyClusterBadge(getWorkspaceIdFor(activeSheetCtx.thread));
+    }
+  }
+
   window.ThreadsStudyLayer = {
     init,
     decorateThreadMessages,
     decorateSplitCard,
     setActiveMessageId,
     toggleNotebook,
+    getOpenStudyThreadId,
+    refreshClusterBadge,
     openStudySheetModal,
     openNotebookModal,
     openSidebarForMessage,

@@ -390,6 +390,114 @@
     return norm;
   }
 
+  const THREAD_ROLE_RANK = Object.freeze({ owner: 4, editor: 3, member: 2, viewer: 1 });
+  const THREAD_ROLE_META = Object.freeze({
+    owner: Object.freeze({
+      key: 'owner',
+      label: 'Owner',
+      fullLabel: 'Owner',
+      desc: 'Full control — manage people, roles, key rotation & sealing',
+    }),
+    editor: Object.freeze({
+      key: 'editor',
+      label: 'Editor',
+      fullLabel: 'Editor',
+      desc: 'Can add nodes, edit any node & publish in Broadcast',
+    }),
+    member: Object.freeze({
+      key: 'member',
+      label: 'Member',
+      fullLabel: 'Member (Appender)',
+      desc: 'Can add new nodes & edit own nodes, cannot edit others’ nodes',
+    }),
+    viewer: Object.freeze({
+      key: 'viewer',
+      label: 'Viewer',
+      fullLabel: 'Viewer',
+      desc: 'Read-only — can read, export & study privately',
+    }),
+  });
+
+  function normalizeMemberRole(raw) {
+    const s = String(raw || '').trim().toLowerCase();
+    if (s === 'editor' || s === 'ta' || s === 'co-teacher') return 'editor';
+    if (s === 'member' || s === 'member (appender)' || s === 'appender') return 'member';
+    if (s === 'viewer' || s === 'read-only' || s === 'readonly') return 'viewer';
+    return '';
+  }
+
+  function resolveThreadMemberRoles(thread) {
+    const roles = {};
+    if (!thread) return roles;
+    const ownerFp = getThreadOwnerFp(thread);
+    const msgs = Array.isArray(thread.messages) ? thread.messages : [];
+    const shouldSeed = !thread.verifiable || msgs.length === 0;
+    if (shouldSeed && thread.memberRoles && typeof thread.memberRoles === 'object') {
+      for (const [rawFp, rawRole] of Object.entries(thread.memberRoles)) {
+        const fp = normalizeFp(rawFp);
+        const role = normalizeMemberRole(rawRole);
+        if (fp && role && fp !== ownerFp) roles[fp] = role;
+      }
+    }
+    if (thread.verifiable && ownerFp) {
+      const re = /^🛡️ Role updated: .+ \(([a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4})\) → (Editor|Member \(Appender\)|Member|Viewer)\.?$/i;
+      for (const m of msgs) {
+        if (!m || m.kind !== 'system' || typeof m.text !== 'string') continue;
+        const aFp = normalizeFp(m.author && m.author.fingerprint);
+        if (!aFp || aFp !== ownerFp) continue;
+        const match = m.text.match(re);
+        if (!match) continue;
+        const targetFp = normalizeFp(match[1]);
+        const role = normalizeMemberRole(match[2]);
+        if (targetFp && role && targetFp !== ownerFp) {
+          roles[targetFp] = role;
+        }
+      }
+    }
+    return roles;
+  }
+
+  function getMemberRole(thread, fp) {
+    if (!thread) return 'owner';
+    if (!thread.verifiable && !thread.sync && !thread.isGroup) return 'owner';
+    const normFp = normalizeFp(fp);
+    const ownerFp = getThreadOwnerFp(thread);
+    if (ownerFp && normFp && normFp === ownerFp) return 'owner';
+    if (!ownerFp && !(thread.sync && thread.sync.readOnly)) return 'owner';
+    const map = resolveThreadMemberRoles(thread);
+    if (normFp && map[normFp]) return map[normFp];
+    if (thread.sync && thread.sync.readOnly) return 'viewer';
+    if (thread.isBroadcast) return 'viewer';
+    if (thread.collabMode === 'edit') return 'editor';
+    if (thread.collabMode === 'append') return 'member';
+    return 'member';
+  }
+
+  function canMemberPost(thread, fp) {
+    if (!thread) return false;
+    if (thread.verifiable && thread.sealed) return false;
+    if (thread.sync && thread.sync.readOnly) return false;
+    return getMemberRole(thread, fp) !== 'viewer';
+  }
+
+  function canMemberEditNode(thread, fp, msg) {
+    if (!thread) return false;
+    if (!thread.verifiable) return true;
+    if (thread.sealed || (thread.sync && thread.sync.readOnly)) return false;
+    const role = getMemberRole(thread, fp);
+    if (role === 'owner' || role === 'editor') return true;
+    if (role === 'member') {
+      const normFp = normalizeFp(fp);
+      const authorFp = normalizeFp(msg && msg.author && msg.author.fingerprint);
+      return Boolean(normFp && authorFp && normFp === authorFp);
+    }
+    return false;
+  }
+
+  function canMemberManageAccess(thread, fp) {
+    return getMemberRole(thread, fp) === 'owner';
+  }
+
   function collectThreadMembers(threads, thread, myFp, signingIdentity) {
     if (!thread) return [];
     const ownerFp = getThreadOwnerFp(thread);
@@ -423,11 +531,14 @@
       if (!fp || removed.has(fp) || leftSet.has(fp) || !/^[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}$/.test(fp)) return;
       if (!map.has(fp)) {
         const name = fallbackName || resolveFriendlyNameForFp(threads, thread, fp) || fp;
+        const role = getMemberRole(thread, fp);
         map.set(fp, {
           fp,
           name,
           isOwner: Boolean(ownerFp && fp === ownerFp),
           isMe: Boolean(myFpNorm && fp === myFpNorm),
+          role,
+          roleMeta: THREAD_ROLE_META[role] || THREAD_ROLE_META.member,
         });
       }
     };
@@ -450,7 +561,8 @@
     }
 
     return Array.from(map.values()).sort((a, b) => {
-      if (a.isOwner !== b.isOwner) return a.isOwner ? -1 : 1;
+      const rankDiff = (THREAD_ROLE_RANK[b.role] || 0) - (THREAD_ROLE_RANK[a.role] || 0);
+      if (rankDiff !== 0) return rankDiff;
       if (a.isMe !== b.isMe) return a.isMe ? -1 : 1;
       return a.name.localeCompare(b.name);
     });
@@ -688,14 +800,20 @@
     const badgeText = formatBackupAge(lastBackupAt, nowMs);
     const isWarn = !lastBackupAt || nowMs - lastBackupAt > staleMs;
     const realThreads = (Array.isArray(threads) ? threads : []).filter((th) => th && !th.isSandbox);
-    const hasImportantActivity = realThreads.some(
-      (th) =>
+    const hasImportantActivity = realThreads.some((th) => {
+      if (th.isStudyThread) {
+        return Array.isArray(th.messages) && th.messages.some(
+          (m) => m && ((typeof m.text === 'string' && m.text.trim().length > 0) || (Array.isArray(m.attachments) && m.attachments.length > 0))
+        );
+      }
+      return (
         (Array.isArray(th.messages) && th.messages.length > 0) ||
         th.isContact ||
         th.isGroup ||
         th.verifiable ||
         th.listedOnBoard
-    );
+      );
+    });
     if (!hasImportantActivity || snoozeUntil > nowMs) {
       return { badgeText, isWarn, showReminder: false, reminderMessage: '' };
     }
@@ -1651,10 +1769,23 @@
     return `${base}#${params.toString()}`;
   }
 
+  function getThreadAccessKind(thread) {
+    if (!thread) return 'private';
+    if (thread.isContact && !thread.isGroup) return 'contact';
+    if (thread.isBroadcast) return 'public';
+    if (thread.isGroup || thread.collabMode === 'append' || thread.collabMode === 'edit') return 'group';
+    return 'private';
+  }
+
   function matchesSidebarFolder(thread, folder, studyAnnotationsMap = {}) {
     const key = String(folder || 'all').toLowerCase();
     if (!key || key === 'all') return true;
     if (!thread) return false;
+    const access = getThreadAccessKind(thread);
+    if (key === 'private') return access === 'private';
+    if (key === 'contacts') return access === 'contact';
+    if (key === 'groups') return access === 'group';
+    if (key === 'public') return access === 'public';
     if (key === 'dms') return Boolean(thread.isContact || thread.isGroup);
     if (key === 'channels') {
       return Boolean(thread.isBroadcast || thread.collabMode === 'append' || thread.collabMode === 'edit');
@@ -1881,6 +2012,14 @@
     isThreadBlocked,
     getThreadOwnerFp,
     resolveFriendlyNameForFp,
+    THREAD_ROLE_RANK,
+    THREAD_ROLE_META,
+    normalizeMemberRole,
+    resolveThreadMemberRoles,
+    getMemberRole,
+    canMemberPost,
+    canMemberEditNode,
+    canMemberManageAccess,
     collectThreadMembers,
     parseLabeledField,
     parseBrowseListingFields,
@@ -1939,6 +2078,7 @@
     THREADS_SIDEBAR_FOLDERS,
     parseDmDeepLinkHash,
     buildDmDeepLink,
+    getThreadAccessKind,
     matchesSidebarFolder,
     matchesMention,
   };

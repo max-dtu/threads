@@ -741,6 +741,9 @@
       ...(localThread.participated !== undefined ? { participated: localThread.participated } : {}),
       ...(localThread.collabMode ? { collabMode: localThread.collabMode } : {}),
       ...(localThread.ownerFp ? { ownerFp: localThread.ownerFp } : {}),
+      ...(remoteThread.memberRoles || localThread.memberRoles
+        ? { memberRoles: { ...(localThread.memberRoles || {}), ...(remoteThread.memberRoles || {}) } }
+        : {}),
       ...(localThread.isBroadcast !== undefined ? { isBroadcast: localThread.isBroadcast } : {}),
       messages: [...remoteMsgs],
       anchors: Array.from(anchorMap.values()),

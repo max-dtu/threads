@@ -569,7 +569,12 @@
           actions.onExportPdf(thread, msg);
         });
       }
-      if (!thread.verifiable || canEditVerifiable) {
+      const canEditThisMsg =
+        !thread.verifiable ||
+        (window.ThreadsDomain && window.ThreadsDomain.canMemberEditNode
+          ? window.ThreadsDomain.canMemberEditNode(thread, myFpLower, msg)
+          : canEditVerifiable);
+      if (canEditThisMsg) {
         addItem(thread.verifiable ? 'Edit (signed revision)' : 'Edit', () => {
           if (actions.onEdit) actions.onEdit(msg);
         });
@@ -606,11 +611,24 @@
       const skipSoloRawFp = !showCollabRoles && isRawFp && !isAiAuthor;
       const skipGroupedRepeat = isGrouped && !kindBadge && !isAiAuthor;
       if (!skipSoloRawFp && !skipGroupedRepeat) {
+        const authorRole = window.ThreadsDomain && window.ThreadsDomain.getMemberRole
+          ? window.ThreadsDomain.getMemberRole(thread, msgAuthorFp)
+          : (isMsgOwner ? 'owner' : 'member');
+        const roleMeta = window.ThreadsDomain && window.ThreadsDomain.THREAD_ROLE_META
+          ? window.ThreadsDomain.THREAD_ROLE_META[authorRole]
+          : null;
+        const roleLabelShort = roleMeta ? roleMeta.label : (isMsgOwner ? 'Owner' : 'Member');
+        const roleTitleText = roleMeta
+          ? `${roleMeta.fullLabel} — ${roleMeta.desc} (ID: ${msg.author.fingerprint})`
+          : `Verification ID: ${msg.author.fingerprint}`;
+        const rolePillClass = authorRole === 'owner'
+          ? 'role-pill-owner'
+          : `role-pill-collab is-${authorRole}`;
         if (showCollabRoles && msgAuthorFp && isRawFp) {
           const rolePill = document.createElement('span');
-          rolePill.className = isMsgOwner ? 'role-pill-owner' : 'role-pill-collab';
-          rolePill.title = `Verification ID: ${msg.author.fingerprint}`;
-          rolePill.textContent = isMsgOwner ? 'Owner' : 'Collaborator';
+          rolePill.className = rolePillClass;
+          rolePill.title = roleTitleText;
+          rolePill.textContent = roleLabelShort;
           metaHeader.appendChild(rolePill);
           if (isAiAuthor) {
             const aiPill = document.createElement('span');
@@ -643,8 +661,9 @@
           }
           if (showCollabRoles && msgAuthorFp) {
             const rolePill = document.createElement('span');
-            rolePill.className = isMsgOwner ? 'role-pill-owner' : 'role-pill-collab';
-            rolePill.textContent = isMsgOwner ? 'Owner' : 'Collaborator';
+            rolePill.className = rolePillClass;
+            rolePill.title = roleTitleText;
+            rolePill.textContent = roleLabelShort;
             authorLine.appendChild(rolePill);
           }
           metaHeader.appendChild(authorLine);

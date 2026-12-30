@@ -87,9 +87,48 @@
     }
   }
 
+  const NETWORK_ACTIVATED_KEY = 'threads_network_activated_v1';
+
+  function isRelayNetworkingActive() {
+    if (!deps) return false;
+    const syncConfig = deps.getSyncConfig();
+    if (syncConfig && syncConfig.disabled) return false;
+    if (syncConfig && (syncConfig.activated || syncConfig.relayUrl)) return true;
+    try {
+      if (localStorage.getItem(NETWORK_ACTIVATED_KEY) === '1') return true;
+    } catch {
+      // ignore restricted localStorage
+    }
+    const st = deps.getState();
+    const list = st && Array.isArray(st.threads) ? st.threads : [];
+    if (list.some((th) => th && (th.isContact || th.isGroup || th.isBroadcast || Boolean(th.sync)))) {
+      return true;
+    }
+    const eng = deps.engine && deps.engine();
+    if (eng && eng.getSyncOutboxCount && eng.getSyncOutboxCount() > 0) return true;
+    return false;
+  }
+
+  function activateRelayNetworking() {
+    if (!deps) return false;
+    const syncConfig = deps.getSyncConfig();
+    if (syncConfig && syncConfig.disabled) return false;
+    try {
+      localStorage.setItem(NETWORK_ACTIVATED_KEY, '1');
+    } catch {
+      // ignore restricted localStorage
+    }
+    const eng = deps.engine && deps.engine();
+    if (eng && eng.ensureIdentity) {
+      eng.ensureIdentity().catch(() => {});
+    }
+    restartSyncPolling();
+    return true;
+  }
+
   function restartSyncPolling() {
     stopSyncPolling();
-    if (!window.ThreadsSync) return;
+    if (!window.ThreadsSync || !isRelayNetworkingActive()) return;
     deps.engine().syncPullAll({ silent: true });
     syncPollTimer = setInterval(() => {
       deps.engine().syncPullAll({ silent: true });
@@ -110,7 +149,9 @@
     el.syncRelayUrl.value = getEffectiveRelayUrl() || deps.defaultRelayUrl;
     el.syncStatusMsg.textContent = syncConfig && syncConfig.disabled
       ? 'Live Sync is currently disabled (local-only mode).'
-      : 'Connected to zero-knowledge E2EE relay. Only encrypted ciphertext ever leaves your device.';
+      : !isRelayNetworkingActive()
+        ? 'Zero-network local mode — relay stays disconnected until you connect a contact, share your Public ID, or save Sync.'
+        : 'Connected to zero-knowledge E2EE relay. Only encrypted ciphertext ever leaves your device.';
     window.ThreadsUI.openDialog(el.syncModal);
     requestAnimationFrame(() => el.syncRelayUrl.focus());
   }
@@ -133,9 +174,10 @@
           'Could not reach relay /health endpoint. Make sure the relay server is running.';
         return;
       }
-      const nextCfg = { relayUrl: url };
+      const nextCfg = { relayUrl: url, activated: true };
       deps.setSyncConfig(nextCfg);
       await window.ThreadsStorage.saveSyncConfig(nextCfg);
+      activateRelayNetworking();
       requestNotificationPermissionIfNeeded();
       closeSyncModal();
       deps.showToast('Zero-knowledge Live Sync connected!');
@@ -148,6 +190,12 @@
   async function handleSyncClear() {
     const nextCfg = { disabled: true, relayUrl: '' };
     deps.setSyncConfig(nextCfg);
+    try {
+      localStorage.removeItem(NETWORK_ACTIVATED_KEY);
+    } catch {
+      // ignore restricted localStorage
+    }
+    stopSyncPolling();
     await window.ThreadsStorage.saveSyncConfig(nextCfg);
     closeSyncModal();
     deps.showToast('Live Sync disabled (local-only mode)');
@@ -169,6 +217,7 @@
       return;
     }
     if (hash.startsWith('#contact=') || hash.startsWith('#dm=')) {
+      activateRelayNetworking();
       const dm = window.ThreadsDomain.parseDmDeepLinkHash
         ? window.ThreadsDomain.parseDmDeepLinkHash(hash)
         : null;
@@ -188,6 +237,7 @@
       return;
     }
     if (hash.startsWith('#workspace=')) {
+      activateRelayNetworking();
       const encoded = hash.slice('#workspace='.length).split('&')[0].trim();
       if (window.history && window.history.replaceState) {
         window.history.replaceState({}, '', window.location.pathname + window.location.search);
@@ -222,12 +272,16 @@
             });
           }
         }
-        const seedNotebookIfEmpty = (threadId, notebook) => {
+        const seedNotebookIfEmpty = (threadId, notebook, wsIdOverride = null) => {
           if (!notebook) return;
           if (!state.studyAnnotations || typeof state.studyAnnotations !== 'object') {
             state.studyAnnotations = {};
           }
-          const nbKey = deps.getNotebookStorageKeyForThread(threadId);
+          const nbKey = wsIdOverride
+            ? (window.ThreadsDomain && window.ThreadsDomain.getWorkspaceNotebookKey
+                ? window.ThreadsDomain.getWorkspaceNotebookKey(wsIdOverride)
+                : `ws_nb:${wsIdOverride}`)
+            : deps.getNotebookStorageKeyForThread(threadId);
           const existingMap = state.studyAnnotations[nbKey] && typeof state.studyAnnotations[nbKey] === 'object'
             ? state.studyAnnotations[nbKey]
             : {};
@@ -257,7 +311,7 @@
             },
           };
         };
-        if (ws.notebook) seedNotebookIfEmpty(null, ws.notebook);
+        if (ws.notebook) seedNotebookIfEmpty(null, ws.notebook, joinedWs ? joinedWs.id : null);
 
         const joinedIds = [];
         for (const item of ws.items.slice().reverse()) {
@@ -281,15 +335,23 @@
               if (prev) {
                 res.thread.joinedAsViewer = prev.joinedAsViewer;
                 res.thread.participated = prev.participated;
+                if (prev.workspaceId) res.thread.workspaceId = prev.workspaceId;
+              }
+              if (joinedWs && joinedWs.id && joinedWs.id !== 'personal') {
+                res.thread.workspaceId = joinedWs.id;
               }
               state.threads = state.threads.map((t) => (t.id === res.thread.id ? res.thread : t));
             } else {
               res.thread.joinedAsViewer = true;
               res.thread.participated = false;
-              deps.tagActiveWorkspace(res.thread);
+              if (joinedWs && joinedWs.id && joinedWs.id !== 'personal') {
+                res.thread.workspaceId = joinedWs.id;
+              } else {
+                deps.tagActiveWorkspace(res.thread);
+              }
               state.threads.unshift(res.thread);
             }
-            if (item.notebook) seedNotebookIfEmpty(res.thread.id, item.notebook);
+            if (item.notebook) seedNotebookIfEmpty(res.thread.id, item.notebook, joinedWs ? joinedWs.id : null);
             joinedIds.unshift(res.thread.id);
           } else if (item.kind === 'static' && item.thread) {
             const now = Date.now();
@@ -314,9 +376,13 @@
                 attachments: [],
               })),
             };
-            deps.tagActiveWorkspace(th);
+            if (joinedWs && joinedWs.id && joinedWs.id !== 'personal') {
+              th.workspaceId = joinedWs.id;
+            } else {
+              deps.tagActiveWorkspace(th);
+            }
             state.threads.unshift(th);
-            if (item.notebook) seedNotebookIfEmpty(th.id, item.notebook);
+            if (item.notebook) seedNotebookIfEmpty(th.id, item.notebook, joinedWs ? joinedWs.id : null);
             joinedIds.unshift(th.id);
           }
         }
@@ -341,6 +407,7 @@
     const isLive = hash.startsWith('#live=');
     const isRecord = hash.startsWith('#record=');
     if (!isLive && !isRecord) return;
+    activateRelayNetworking();
 
     const rawAfter = hash.slice(isLive ? '#live='.length : '#record='.length).trim();
     const isVouchInvite = /(?:^|&)vouch=1(?:&|$)/.test(rawAfter);
@@ -484,6 +551,7 @@
   function bindOnlineFlush() {
     if (typeof window !== 'undefined' && window.addEventListener) {
       window.addEventListener('online', () => {
+        if (!isRelayNetworkingActive()) return;
         const eng = deps.engine();
         if (eng && eng.flushSyncOutbox) {
           eng.flushSyncOutbox().catch(() => {});
@@ -499,6 +567,8 @@
 
   window.ThreadsSyncController = {
     init,
+    isRelayNetworkingActive,
+    activateRelayNetworking,
     syncMutedChannelsToPushCache,
     toggleMuteActiveThread,
     updateDocumentTitleUnread,

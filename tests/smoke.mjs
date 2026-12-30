@@ -1929,6 +1929,97 @@ try {
   if (migState.studyAnnotations.c1.__sheet__ || migState.studyAnnotations.c2 || !migState.studyAnnotations.c1.m1) {
     throw new Error('migrateLegacyNotebooksToWorkspaces should remove legacy __sheet__ and keep per-slide highlights');
   }
+  // Access kind (Private / Contact / Group / Public) + encrypted cluster collapsed state
+  if (
+    D.getThreadAccessKind({ title: 'Note' }) !== 'private' ||
+    D.getThreadAccessKind({ isContact: true }) !== 'contact' ||
+    D.getThreadAccessKind({ isGroup: true }) !== 'group' ||
+    D.getThreadAccessKind({ collabMode: 'append' }) !== 'group' ||
+    D.getThreadAccessKind({ isBroadcast: true }) !== 'public'
+  ) {
+    throw new Error('getThreadAccessKind classification failed');
+  }
+  // Group Member Power hierarchy: Owner > Editor > Member (Appender) > Viewer
+  {
+    const ownerFp = 'aaaa-aaaa-aaaa';
+    const editorFp = 'bbbb-bbbb-bbbb';
+    const memberFp = 'cccc-cccc-cccc';
+    const viewerFp = 'dddd-dddd-dddd';
+    const roleThread = {
+      id: 'rt1',
+      title: 'Role Test',
+      verifiable: true,
+      isGroup: true,
+      ownerFp,
+      collabMode: 'append',
+      groupMemberFps: [editorFp, memberFp, viewerFp],
+      messages: [
+        { id: 'm1', kind: 'message', text: 'Owner msg', author: { fingerprint: ownerFp, name: 'Alice' } },
+        { id: 'm2', kind: 'message', text: 'Member msg', author: { fingerprint: memberFp, name: 'Cara' } },
+        // Owner promotes Bob -> Editor and demotes Dan -> Viewer
+        { id: 's1', kind: 'system', text: `🛡️ Role updated: Bob (${editorFp}) → Editor`, author: { fingerprint: ownerFp, name: 'Alice' } },
+        { id: 's2', kind: 'system', text: `🛡️ Role updated: Dan (${viewerFp}) → Viewer`, author: { fingerprint: ownerFp, name: 'Alice' } },
+        // Non-owner tries to forge promotion to Editor -> MUST be ignored!
+        { id: 's3', kind: 'system', text: `🛡️ Role updated: Dan (${viewerFp}) → Editor`, author: { fingerprint: viewerFp, name: 'Dan' } },
+      ],
+    };
+    if (D.getMemberRole(roleThread, ownerFp) !== 'owner') throw new Error('Role owner mismatch');
+    if (D.getMemberRole(roleThread, editorFp) !== 'editor') throw new Error('Role editor promotion failed');
+    if (D.getMemberRole(roleThread, memberFp) !== 'member') throw new Error('Role member default failed');
+    if (D.getMemberRole(roleThread, viewerFp) !== 'viewer') throw new Error('Role viewer demotion failed or forged!');
+    if (!D.canMemberPost(roleThread, ownerFp) || !D.canMemberPost(roleThread, editorFp) || !D.canMemberPost(roleThread, memberFp)) {
+      throw new Error('Owner/Editor/Member should be able to post');
+    }
+    if (D.canMemberPost(roleThread, viewerFp)) throw new Error('Viewer must NOT be able to post');
+    if (!D.canMemberEditNode(roleThread, editorFp, roleThread.messages[0])) throw new Error('Editor should edit others’ nodes');
+    if (!D.canMemberEditNode(roleThread, memberFp, roleThread.messages[1])) throw new Error('Member should edit own node');
+    if (D.canMemberEditNode(roleThread, memberFp, roleThread.messages[0])) throw new Error('Member must NOT edit owner node');
+    if (D.canMemberEditNode(roleThread, viewerFp, roleThread.messages[1])) throw new Error('Viewer must NOT edit any node');
+    const roster = D.collectThreadMembers([], roleThread, ownerFp, null);
+    if (roster.map((m) => m.role).join(',') !== 'owner,editor,member,viewer') {
+      throw new Error(`Expected roster sorted Owner>Editor>Member>Viewer, got ${roster.map((m) => m.role).join(',')}`);
+    }
+    // Untouched seeded Study Thread must not trigger backup reminder
+    const idleStudyReminder = D.computeBackupReminderState({
+      threads: [{ id: 'st1', title: 'My Study Thread', isStudyThread: true, messages: [] }],
+      lastBackupAt: 0,
+    });
+    if (idleStudyReminder.showReminder) throw new Error('Empty seeded Study Thread should not trigger backup reminder');
+
+    // Pure cluster highlights Markdown node projection
+    const hlMdEmpty = D.buildClusterHighlightsMarkdown(
+      [{ id: 't1', title: 'Empty', messages: [{ id: 'm1', text: '# Slide 1' }] }],
+      {}
+    );
+    if (hlMdEmpty !== '') throw new Error('Expected empty highlights markdown when no highlights exist');
+    const hlMd = D.buildClusterHighlightsMarkdown(
+      [{ id: 't1', title: 'Week 1', messages: [{ id: 'm1', text: '# Linear Regression\n\nNever touch test set.' }] }],
+      { t1: { m1: { highlights: [{ id: 'h1', color: 'yellow', quote: 'Never touch test set', note: 'Exam!' }], note: 'Review formula' } } },
+      { yellow: 'Key Idea' }
+    );
+    if (
+      !hlMd.startsWith('# Highlights') ||
+      !hlMd.includes('## Week 1') ||
+      !hlMd.includes('> ==Never touch test set== *(Key Idea)*') ||
+      !hlMd.includes('> Note: Exam!') ||
+      !hlMd.includes('> Note: Review formula')
+    ) {
+      throw new Error(`Unexpected buildClusterHighlightsMarkdown output: ${hlMd}`);
+    }
+  }
+  if (
+    !D.matchesSidebarFolder({ title: 'Note' }, 'private') ||
+    !D.matchesSidebarFolder({ isContact: true }, 'contacts') ||
+    !D.matchesSidebarFolder({ isGroup: true }, 'groups') ||
+    !D.matchesSidebarFolder({ isBroadcast: true }, 'public') ||
+    D.matchesSidebarFolder({ isBroadcast: true }, 'private')
+  ) {
+    throw new Error('matchesSidebarFolder 4-access filter check failed');
+  }
+  const sanClusters = D.sanitizeWorkspaces([{ id: 'ws_c1', name: 'ML 101', kind: 'school', collapsed: true }]);
+  if (!sanClusters.some((c) => c.id === 'ws_c1' && c.collapsed === true)) {
+    throw new Error(`sanitizeWorkspaces dropped collapsed flag: ${JSON.stringify(sanClusters)}`);
+  }
   ok('ThreadsDomain multi-workspace helpers OK');
 } catch (err) {
   fail(`Multi-workspace domain check failed: ${err.message}`);
