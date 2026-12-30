@@ -5,6 +5,87 @@
   // Only builds DOM and invokes injected action callbacks.
   // Never calls persistState(), syncPushThread(), showToast(), or window.confirm().
 
+  function openNodeMenuAt(pop, pos = {}) {
+    if (!pop) return;
+    document.querySelectorAll('.docs-node-menu:popover-open').forEach((openMenu) => {
+      if (openMenu !== pop && openMenu.hidePopover) {
+        try { openMenu.hidePopover(); } catch { /* ignore */ }
+      }
+    });
+    if (pop.showPopover && (!pop.matches || !pop.matches(':popover-open'))) {
+      pop.showPopover();
+    }
+    const hasCoords = pos && Number.isFinite(pos.clientX) && Number.isFinite(pos.clientY) && (pos.clientX > 0 || pos.clientY > 0);
+    if (hasCoords) {
+      pop.style.position = 'fixed';
+      pop.style.margin = '0';
+      const menuW = pop.offsetWidth || 210;
+      const menuH = pop.offsetHeight || 220;
+      const left = Math.max(8, Math.min(Math.max(8, window.innerWidth - menuW - 8), Math.round(pos.clientX)));
+      const top = Math.max(8, Math.min(Math.max(8, window.innerHeight - menuH - 8), Math.round(pos.clientY)));
+      pop.style.left = `${left}px`;
+      pop.style.top = `${top}px`;
+    } else {
+      pop.style.position = '';
+      pop.style.margin = '';
+      pop.style.left = '';
+      pop.style.top = '';
+    }
+  }
+
+  function attachNodeContextGesture(bubble, pop) {
+    if (!bubble || !pop) return;
+    const interactiveSelector = '.message-text, .docs-node-menu, button, a, input, textarea, select, audio, video, mark.study-hl';
+    let lpTimer = null;
+    let lpFired = false;
+    let lpX = 0;
+    let lpY = 0;
+    const clearLp = () => {
+      if (lpTimer) {
+        clearTimeout(lpTimer);
+        lpTimer = null;
+      }
+    };
+    bubble.addEventListener('contextmenu', (ev) => {
+      if (ev.target && ev.target.closest && ev.target.closest('.message-text, .docs-node-menu, input, textarea')) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      clearLp();
+      openNodeMenuAt(pop, { clientX: ev.clientX, clientY: ev.clientY });
+    });
+    bubble.addEventListener('pointerdown', (ev) => {
+      if (ev.pointerType !== 'touch' && ev.pointerType !== 'pen') return;
+      if (ev.target && ev.target.closest && ev.target.closest(interactiveSelector)) return;
+      clearLp();
+      lpFired = false;
+      lpX = ev.clientX;
+      lpY = ev.clientY;
+      lpTimer = setTimeout(() => {
+        lpTimer = null;
+        const sel = window.getSelection ? window.getSelection() : null;
+        const hasSel = Boolean(sel && !sel.isCollapsed && String(sel).trim().length > 0);
+        if (hasSel) return;
+        lpFired = true;
+        openNodeMenuAt(pop, { clientX: lpX, clientY: lpY });
+      }, 480);
+    });
+    bubble.addEventListener('pointermove', (ev) => {
+      if (!lpTimer) return;
+      if (Math.hypot(ev.clientX - lpX, ev.clientY - lpY) > 10) clearLp();
+    });
+    bubble.addEventListener('pointerup', clearLp);
+    bubble.addEventListener('pointercancel', clearLp);
+    bubble.addEventListener('pointerleave', clearLp);
+    bubble.addEventListener('click', (ev) => {
+      if (lpFired) {
+        lpFired = false;
+        ev.preventDefault();
+        ev.stopPropagation();
+        ev.stopImmediatePropagation();
+      }
+    }, true);
+  }
+
   function createAttachmentElement(att, { renderedObjectUrls, onOpenLightbox, onEditDrawing } = {}) {
     const { formatBytes, formatDuration } = window.ThreadsDomain;
     const holder = document.createElement('div');
@@ -487,27 +568,17 @@
       (Array.isArray(thread.openedViewOnceIds) && thread.openedViewOnceIds.includes(msg.id))
     );
     const isStarred = starredSet.has(msg.id);
-    const actionsWrap = document.createElement('div');
-    actionsWrap.className = 'message-actions';
     const popId = `msg-more-menu-${msgIdx}`;
-    const moreBtn = document.createElement('button');
-    moreBtn.type = 'button';
-    moreBtn.className = 'msg-action-btn';
-    moreBtn.setAttribute('popovertarget', popId);
-    moreBtn.setAttribute('aria-label', 'Node options');
-    moreBtn.title = 'More';
-    moreBtn.textContent = '⋮';
-
     const pop = document.createElement('div');
     pop.id = popId;
     pop.className = 'docs-node-menu';
     pop.setAttribute('popover', '');
     pop.setAttribute('role', 'menu');
 
-    const addItem = (label, fn, isDanger = false) => {
+    const addItem = (label, fn, isDanger = false, extraClass = '') => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = `dropdown-item${isDanger ? ' danger' : ''}`;
+      b.className = `dropdown-item${isDanger ? ' danger' : ''}${extraClass ? ` ${extraClass}` : ''}`;
       b.setAttribute('role', 'menuitem');
       b.textContent = label;
       b.addEventListener('click', (ev) => {
@@ -518,6 +589,11 @@
       pop.appendChild(b);
     };
 
+    if (!eph.viewOnce && actions.onFocusChapter) {
+      addItem('📖 Chapter Mode', () => {
+        actions.onFocusChapter(thread, msg);
+      }, false, 'mobile-only-menu-item');
+    }
     addItem(isStarred ? '☆ Unstar' : '★ Star', () => {
       if (actions.onToggleStar) actions.onToggleStar(thread, msg.id);
     });
@@ -586,12 +662,13 @@
       }, true);
     }
 
-    actionsWrap.append(moreBtn, pop);
-
     // Bubble
     const bubble = document.createElement('article');
     bubble.className = 'message-bubble';
-    if (actionsWrap.childElementCount > 0) bubble.appendChild(actionsWrap);
+    if (pop.childElementCount > 0) {
+      bubble.appendChild(pop);
+      attachNodeContextGesture(bubble, pop);
+    }
 
     const metaHeader = document.createElement('div');
     metaHeader.className = 'node-meta-header';

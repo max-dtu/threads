@@ -35,7 +35,7 @@
     title="Threads Workspace JSON Schema" />
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=threads" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="web/styles.css?v=512" />
+  <link rel="stylesheet" href="web/styles.css?v=525" />
 </head>
 
 <body>
@@ -479,6 +479,15 @@
                 <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
               </svg>
               <span id="thread-members-count" class="thread-members-count">0</span>
+            </button>
+
+            <button id="mobile-study-btn" class="icon-btn mobile-study-btn" type="button"
+              aria-label="Study Thread" aria-pressed="false" title="Study Thread (Split Notes &amp; Highlights)">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+              </svg>
             </button>
 
             <div class="dropdown">
@@ -2246,6 +2255,7 @@
   <div id="study-sheet-modal" class="modal-backdrop study-sheet-backdrop" hidden>
     <div class="modal study-modal study-sheet-modal" role="dialog" aria-modal="false"
       aria-labelledby="study-sheet-title">
+      <div id="study-sheet-mobile-handle" class="study-sheet-mobile-handle" aria-hidden="true"></div>
       <div id="study-sheet-drag-bar" class="modal-header study-sheet-header">
         <div class="study-sheet-title-group">
           <h3 id="study-sheet-title" class="study-sheet-title">Study Thread</h3>
@@ -2276,6 +2286,16 @@
               <rect x="6" y="14" width="12" height="8"></rect>
             </svg>
           </button>
+          <button id="study-sheet-mobile-more-btn" class="icon-btn small study-sheet-mobile-more-btn" type="button"
+            popovertarget="study-sheet-mobile-menu" aria-label="More study options" title="More options">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="1"></circle>
+              <circle cx="19" cy="12" r="1"></circle>
+              <circle cx="5" cy="12" r="1"></circle>
+            </svg>
+          </button>
+          <div id="study-sheet-mobile-menu" class="dropdown-menu study-sheet-mobile-menu" popover role="menu"></div>
           <button id="study-sheet-close-btn" class="icon-btn small" type="button" aria-label="Close"
             title="Close">✕</button>
         </div>
@@ -2484,51 +2504,51 @@
   <!-- Subtle toast notification -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="core/config.js?v=512"></script>
-  <script src="node-lang/renderer.js?v=512"></script>
-  <script src="web/ui.js?v=512"></script>
-  <script src="web/i18n.js?v=512"></script>
-  <script src="core/node-schema.js?v=512"></script>
-  <script src="node-lang/index.js?v=512"></script>
-  <script src="core/zip.js?v=512"></script>
-  <script src="core/domain.js?v=512"></script>
-  <script src="core/workspace-domain.js?v=512"></script>
-  <script src="core/course-schedule.js?v=512"></script>
-  <script src="core/mini-apps.js?v=512"></script>
-  <script src="core/crypto.js?v=512"></script>
-  <script src="web/storage.js?v=512"></script>
-  <script src="core/chain.js?v=512"></script>
-  <script src="core/sync.js?v=512"></script>
-  <script src="core/publish.js?v=512"></script>
-  <script src="web/call.js?v=512"></script>
-  <script src="web/push.js?v=512"></script>
-  <script src="core/qr.js?v=512"></script>
-  <script src="web/qr-card.js?v=512"></script>
-  <script src="web/redact.js?v=512"></script>
-  <script src="web/drawing-modal.js?v=512"></script>
-  <script src="web/backup.js?v=512"></script>
-  <script src="web/fund.js?v=512"></script>
-  <script src="web/message-view.js?v=512"></script>
-  <script src="web/chain-view.js?v=512"></script>
-  <script src="web/pwa-banners.js?v=512"></script>
-  <script src="web/support-controller.js?v=512"></script>
-  <script src="web/media-controller.js?v=512"></script>
-  <script src="web/md-editor.js?v=512"></script>
-  <script src="web/split-editor.js?v=512"></script>
-  <script src="web/publish-controller.js?v=512"></script>
-  <script src="core/engine.js?v=512"></script>
-  <script src="web/slash-menu.js?v=512"></script>
-  <script src="web/discover-modal.js?v=512"></script>
-  <script src="web/ephemeral-controller.js?v=512"></script>
-  <script src="web/broadcast-controller.js?v=512"></script>
-  <script src="web/classroom-controller.js?v=512"></script>
-  <script src="ai/agent-api.js?v=512"></script>
-  <script src="web/study-layer.js?v=512"></script>
-  <script src="web/schedule-controller.js?v=512"></script>
-  <script src="web/workspace-controller.js?v=512"></script>
-  <script src="web/sync-controller.js?v=512"></script>
-  <script src="web/security-controller.js?v=512"></script>
-  <script src="web/app.js?v=512"></script>
+  <script src="core/config.js?v=525"></script>
+  <script src="node-lang/renderer.js?v=525"></script>
+  <script src="web/ui.js?v=525"></script>
+  <script src="web/i18n.js?v=525"></script>
+  <script src="core/node-schema.js?v=525"></script>
+  <script src="node-lang/index.js?v=525"></script>
+  <script src="core/zip.js?v=525"></script>
+  <script src="core/domain.js?v=525"></script>
+  <script src="core/workspace-domain.js?v=525"></script>
+  <script src="core/course-schedule.js?v=525"></script>
+  <script src="core/mini-apps.js?v=525"></script>
+  <script src="core/crypto.js?v=525"></script>
+  <script src="web/storage.js?v=525"></script>
+  <script src="core/chain.js?v=525"></script>
+  <script src="core/sync.js?v=525"></script>
+  <script src="core/publish.js?v=525"></script>
+  <script src="web/call.js?v=525"></script>
+  <script src="web/push.js?v=525"></script>
+  <script src="core/qr.js?v=525"></script>
+  <script src="web/qr-card.js?v=525"></script>
+  <script src="web/redact.js?v=525"></script>
+  <script src="web/drawing-modal.js?v=525"></script>
+  <script src="web/backup.js?v=525"></script>
+  <script src="web/fund.js?v=525"></script>
+  <script src="web/message-view.js?v=525"></script>
+  <script src="web/chain-view.js?v=525"></script>
+  <script src="web/pwa-banners.js?v=525"></script>
+  <script src="web/support-controller.js?v=525"></script>
+  <script src="web/media-controller.js?v=525"></script>
+  <script src="web/md-editor.js?v=525"></script>
+  <script src="web/split-editor.js?v=525"></script>
+  <script src="web/publish-controller.js?v=525"></script>
+  <script src="core/engine.js?v=525"></script>
+  <script src="web/slash-menu.js?v=525"></script>
+  <script src="web/discover-modal.js?v=525"></script>
+  <script src="web/ephemeral-controller.js?v=525"></script>
+  <script src="web/broadcast-controller.js?v=525"></script>
+  <script src="web/classroom-controller.js?v=525"></script>
+  <script src="ai/agent-api.js?v=525"></script>
+  <script src="web/study-layer.js?v=525"></script>
+  <script src="web/schedule-controller.js?v=525"></script>
+  <script src="web/workspace-controller.js?v=525"></script>
+  <script src="web/sync-controller.js?v=525"></script>
+  <script src="web/security-controller.js?v=525"></script>
+  <script src="web/app.js?v=525"></script>
 </body>
 
 </html>

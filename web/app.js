@@ -320,6 +320,7 @@
     publishBtnLabel: document.getElementById('publish-btn-label'),
     threadMembersBtn: document.getElementById('thread-members-btn'),
     threadMembersCount: document.getElementById('thread-members-count'),
+    mobileStudyBtn: document.getElementById('mobile-study-btn'),
     threadMenuBtn: document.getElementById('thread-menu-btn'),
     threadMenu: document.getElementById('thread-menu'),
     threadItemMenu: document.getElementById('thread-item-menu'),
@@ -1661,6 +1662,25 @@
     );
     const primaryBtn = activeClusterFirst || buttons[0] || null;
     if (primaryBtn) primaryBtn.id = 'study-notebook-btn';
+    if (el.mobileStudyBtn) {
+      const isOpen = Boolean(openId);
+      const activeWs = listWorkspaces.find((w) => w && w.id === activeWsId);
+      const wsName = (activeWs && activeWs.name) || 'Personal';
+      el.mobileStudyBtn.classList.toggle('is-active', isOpen);
+      el.mobileStudyBtn.setAttribute('aria-pressed', String(isOpen));
+      el.mobileStudyBtn.title = `Study Thread — ${wsName} (Split Notes & Highlights)`;
+      el.mobileStudyBtn.setAttribute('aria-label', `Study Thread — ${wsName}`);
+    }
+    const focusStudyBtn = document.getElementById('chapter-focus-study-btn');
+    if (focusStudyBtn) {
+      const isOpen = Boolean(openId);
+      const activeWs = listWorkspaces.find((w) => w && w.id === activeWsId);
+      const wsName = (activeWs && activeWs.name) || 'Personal';
+      focusStudyBtn.classList.toggle('is-active', isOpen);
+      focusStudyBtn.setAttribute('aria-pressed', String(isOpen));
+      focusStudyBtn.title = `Study Thread — ${wsName} (Split Notes & Highlights)`;
+      focusStudyBtn.setAttribute('aria-label', `Study Thread — ${wsName}`);
+    }
   }
 
   function renderActiveThread({ scrollToBottom = false } = {}) {
@@ -1998,6 +2018,11 @@
       renderedObjectUrls,
       actions: {
         onToggleStar: toggleStarMessage,
+        onFocusChapter: (th, m) => {
+          if (m && m.id && window.ThreadsSplitEditor && window.ThreadsSplitEditor.openMobileChapter) {
+            window.ThreadsSplitEditor.openMobileChapter(m.id, th);
+          }
+        },
         onCopy: copyMessage,
         onCopyForAi: copyNodeContextForAi,
         onReplyTo: (_, m) => setReplyTo(m),
@@ -2409,6 +2434,155 @@
   function handleSplitPaneImagePaste(ev, thread, targetMsg, taEl) { return window.ThreadsSplitEditor.handleSplitPaneImagePaste(ev, thread, targetMsg, taEl); }
   function renderSplitEditorPane(thread) { return window.ThreadsSplitEditor.renderSplitEditorPane(thread); }
 
+  const READING_POS_KEY = 'threads_reading_pos_v1';
+  let readingScrollTimer = null;
+  let cancelPendingScrollRestore = null;
+
+  function loadReadingPos() {
+    const empty = { activeChapter: null, chapterScroll: {}, threadScroll: {} };
+    try {
+      const raw = localStorage.getItem(READING_POS_KEY);
+      if (!raw) return empty;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return empty;
+      const ac = parsed.activeChapter;
+      const activeChapter =
+        ac && typeof ac === 'object' && typeof ac.threadId === 'string' && typeof ac.msgId === 'string'
+          ? { threadId: ac.threadId, msgId: ac.msgId, mobileFocus: Boolean(ac.mobileFocus) }
+          : null;
+      return {
+        activeChapter,
+        chapterScroll: parsed.chapterScroll && typeof parsed.chapterScroll === 'object' ? { ...parsed.chapterScroll } : {},
+        threadScroll: parsed.threadScroll && typeof parsed.threadScroll === 'object' ? { ...parsed.threadScroll } : {},
+      };
+    } catch {
+      return empty;
+    }
+  }
+
+  function saveReadingPos(mutator) {
+    try {
+      const data = loadReadingPos();
+      mutator(data);
+      const chEntries = Object.entries(data.chapterScroll || {});
+      if (chEntries.length > 60) {
+        data.chapterScroll = Object.fromEntries(chEntries.slice(-60));
+      }
+      const thEntries = Object.entries(data.threadScroll || {});
+      if (thEntries.length > 40) {
+        data.threadScroll = Object.fromEntries(thEntries.slice(-40));
+      }
+      localStorage.setItem(READING_POS_KEY, JSON.stringify(data));
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  function getSavedChapterScroll(threadId, msgId) {
+    if (!threadId || !msgId) return null;
+    const val = loadReadingPos().chapterScroll[`${threadId}:${msgId}`];
+    return Number.isFinite(val) && val >= 0 ? Math.round(val) : null;
+  }
+
+  function saveChapterScroll(threadId, msgId, scrollTop) {
+    if (!threadId || !msgId || !Number.isFinite(scrollTop)) return;
+    const top = Math.max(0, Math.round(scrollTop));
+    saveReadingPos((data) => {
+      if (!data.chapterScroll || typeof data.chapterScroll !== 'object') data.chapterScroll = {};
+      delete data.chapterScroll[`${threadId}:${msgId}`];
+      data.chapterScroll[`${threadId}:${msgId}`] = top;
+    });
+  }
+
+  function saveActiveChapterState(threadId, msgId, mobileFocus) {
+    saveReadingPos((data) => {
+      if (threadId && msgId) {
+        data.activeChapter = { threadId, msgId, mobileFocus: Boolean(mobileFocus) };
+      } else {
+        data.activeChapter = null;
+      }
+    });
+  }
+
+  function getSavedThreadScroll(threadId) {
+    if (!threadId) return null;
+    const val = loadReadingPos().threadScroll[threadId];
+    return Number.isFinite(val) && val >= 0 ? Math.round(val) : null;
+  }
+
+  function saveThreadScroll(threadId, scrollTop) {
+    if (!threadId || !Number.isFinite(scrollTop)) return;
+    const top = Math.max(0, Math.round(scrollTop));
+    saveReadingPos((data) => {
+      if (!data.threadScroll || typeof data.threadScroll !== 'object') data.threadScroll = {};
+      delete data.threadScroll[threadId];
+      data.threadScroll[threadId] = top;
+    });
+  }
+
+  function flushReadingPos() {
+    if (readingScrollTimer) {
+      clearTimeout(readingScrollTimer);
+      readingScrollTimer = null;
+    }
+    const thread = getActiveThread();
+    if (!thread) return;
+    const splitId = window.ThreadsSplitEditor && window.ThreadsSplitEditor.getSplitNodeId
+      ? window.ThreadsSplitEditor.getSplitNodeId()
+      : null;
+    if (el.splitEditorPane && !el.splitEditorPane.hidden && splitId) {
+      saveChapterScroll(thread.id, splitId, el.splitEditorPane.scrollTop);
+    }
+    const inMobileFocus = Boolean(
+      window.ThreadsSplitEditor &&
+      window.ThreadsSplitEditor.isMobileChapterMode &&
+      window.ThreadsSplitEditor.isMobileChapterMode()
+    );
+    if (el.messagesContainer && !inMobileFocus) {
+      saveThreadScroll(thread.id, el.messagesContainer.scrollTop);
+    }
+  }
+
+  function scheduleFlushReadingPos() {
+    if (readingScrollTimer) clearTimeout(readingScrollTimer);
+    readingScrollTimer = setTimeout(() => {
+      readingScrollTimer = null;
+      flushReadingPos();
+    }, 120);
+  }
+
+  function restoreScrollElement(scroller, targetTop) {
+    if (!scroller || !Number.isFinite(targetTop) || targetTop <= 0) return;
+    if (cancelPendingScrollRestore) cancelPendingScrollRestore();
+    let cancelled = false;
+    let timerId = null;
+    const cancel = () => {
+      cancelled = true;
+      if (timerId) {
+        clearTimeout(timerId);
+        timerId = null;
+      }
+      scroller.removeEventListener('pointerdown', cancel);
+      scroller.removeEventListener('touchstart', cancel);
+      scroller.removeEventListener('wheel', cancel);
+      if (cancelPendingScrollRestore === cancel) cancelPendingScrollRestore = null;
+    };
+    cancelPendingScrollRestore = cancel;
+    scroller.addEventListener('pointerdown', cancel, { passive: true });
+    scroller.addEventListener('touchstart', cancel, { passive: true });
+    scroller.addEventListener('wheel', cancel, { passive: true });
+    const apply = () => {
+      if (cancelled) return;
+      scroller.scrollTop = targetTop;
+    };
+    apply();
+    requestAnimationFrame(apply);
+    timerId = setTimeout(() => {
+      apply();
+      cancel();
+    }, 240);
+  }
+
   function selectThread(threadId) {
     filterStarredOnly = false;
     activeTagFilter = '';
@@ -2417,6 +2591,7 @@
       const nextThread = threadId ? (state.threads || []).find((t) => t && t.id === threadId) || null : null;
       window.ThreadsStudyLayer.resetForThreadSwitch(nextThread);
     }
+    saveActiveChapterState(null, null, false);
     closeSplitEditorPane();
     setComposerExpanded(false);
     pruneEmptyDraftThreads(threadId);
@@ -4865,6 +5040,7 @@
     }
     try {
       localStorage.removeItem('threads_board_local_v1');
+      localStorage.removeItem(READING_POS_KEY);
       if (window.ThreadsBackup) window.ThreadsBackup.clearBackupMeta();
     } catch {
       // ignore
@@ -5884,19 +6060,22 @@
         showToast(activeTagFilter ? `Filtered by ${activeTagFilter}` : 'Tag filter cleared');
         return;
       }
-      // On big screens, clicking a message bubble opens it in the right-side Docs editor pane
+      // Desktop: open node in right-side Docs pane; Mobile: open full-screen Chapter Focus Mode
       const hasSel = Boolean(window.getSelection && String(window.getSelection()).trim().length > 0);
       if (
         !hasSel &&
-        window.innerWidth >= 1025 &&
-        !e.target.closest('a, button, audio, video, input, textarea, .md-quiz, .study-layer-wrap, .study-hl, .study-note-panel, .study-hl-bar')
+        !e.target.closest('a, button, audio, video, input, textarea, label, summary, .md-quiz, .md-miniapp-card, .md-embed-card, .md-code-cell, .study-layer-wrap, .study-hl, .study-note-panel, .study-hl-bar, .docs-node-menu')
       ) {
         const bubble = e.target.closest('.message-bubble');
         const row = bubble && bubble.closest('.message-row');
         const thread = getActiveThread();
         if (row && row.dataset.messageId && thread) {
-          window.ThreadsSplitEditor.setSplitNode(row.dataset.messageId, { isNewDraft: false, preview: true });
-          renderSplitEditorPane(thread);
+          if (window.innerWidth >= 1025) {
+            window.ThreadsSplitEditor.setSplitNode(row.dataset.messageId, { isNewDraft: false, preview: true });
+            renderSplitEditorPane(thread);
+          } else if (e.target.closest('.message-meta') && window.ThreadsSplitEditor.openMobileChapter) {
+            window.ThreadsSplitEditor.openMobileChapter(row.dataset.messageId, thread);
+          }
         }
       }
     });
@@ -5969,6 +6148,8 @@
       if (window.ThreadsStudyLayer && window.ThreadsStudyLayer.hideToolbar) {
         window.ThreadsStudyLayer.hideToolbar();
       }
+      saveActiveChapterState(null, null, false);
+      closeSplitEditorPane();
       state.activeThreadId = null;
       pruneEmptyDraftThreads(null);
       el.app.setAttribute('data-view', 'list');
@@ -5999,6 +6180,13 @@
 
     if (el.threadMembersBtn) {
       el.threadMembersBtn.addEventListener('click', openCollabDialog);
+    }
+    if (el.mobileStudyBtn) {
+      el.mobileStudyBtn.addEventListener('click', () => {
+        if (window.ThreadsStudyLayer && window.ThreadsStudyLayer.toggleNotebook) {
+          window.ThreadsStudyLayer.toggleNotebook(getActiveThread());
+        }
+      });
     }
     if (el.audioCallBtn) {
       el.audioCallBtn.addEventListener('click', () => {
@@ -6218,8 +6406,19 @@
       bulkCancelBtn.addEventListener('click', exitMultiSelect);
     }
     document.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Escape' && multiSelectMode && !document.querySelector('dialog[open]')) {
+      if (ev.key !== 'Escape') return;
+      if (document.querySelector('dialog[open]')) return;
+      if (multiSelectMode) {
         exitMultiSelect();
+        return;
+      }
+      if (
+        !document.querySelector(':popover-open') &&
+        window.ThreadsSplitEditor &&
+        window.ThreadsSplitEditor.isMobileChapterMode &&
+        window.ThreadsSplitEditor.isMobileChapterMode()
+      ) {
+        window.ThreadsSplitEditor.exitMobileChapter(getActiveThread());
       }
     });
 
@@ -6781,6 +6980,9 @@
       onToggleLocalChecklist,
       onSaveMarkupAttachment,
       onSaveVerifiableRevision,
+      getSavedChapterScroll,
+      restoreScrollElement,
+      onActiveChapterChange: ({ threadId, msgId, mobileFocus }) => saveActiveChapterState(threadId, msgId, mobileFocus),
       renderThreadList,
       updateThreadTabUI,
       renderMessages,
@@ -6792,6 +6994,17 @@
         onExportPollCsv: (th, m) => window.ThreadsClassroom && window.ThreadsClassroom.exportPollCsv(th, m),
       },
       showToast,
+    });
+
+    if (el.splitEditorPane) {
+      el.splitEditorPane.addEventListener('scroll', scheduleFlushReadingPos, { passive: true });
+    }
+    if (el.messagesContainer) {
+      el.messagesContainer.addEventListener('scroll', scheduleFlushReadingPos, { passive: true });
+    }
+    window.addEventListener('pagehide', flushReadingPos);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flushReadingPos();
     });
 
     // Publish & Private Share Modal controller
@@ -8174,6 +8387,12 @@
           if (th && msgId && window.innerWidth >= 1025) {
             window.ThreadsSplitEditor.setSplitNode(msgId, { isNewDraft: false, preview: true });
             renderSplitEditorPane(th);
+          } else if (
+            th && msgId && window.innerWidth < 1025 &&
+            window.ThreadsSplitEditor.isMobileChapterMode &&
+            window.ThreadsSplitEditor.isMobileChapterMode()
+          ) {
+            window.ThreadsSplitEditor.openMobileChapter(msgId, th);
           }
         },
         getSplitNodeId: () => window.ThreadsSplitEditor.getSplitNodeId(),
@@ -8185,11 +8404,29 @@
         },
         renderMessages,
         exportMarkdownAsPdf,
-        listShareableThreads: () =>
-          state.threads
-            .filter((t) => t && !t.archived && !(t.sync && t.sync.readOnly) && !isThreadBlocked(t))
-            .map((t) => ({ id: t.id, title: t.title || 'Untitled Thread' })),
-        shareMarkdownToThread: async (targetThreadId, markdown) => {
+        listShareableThreads: (excludeStudyThreadId = null) => {
+          const myFp = (signingIdentity && signingIdentity.fingerprint ? signingIdentity.fingerprint : '').toLowerCase();
+          return state.threads
+            .filter((t) => {
+              if (!t || t.archived || (t.sync && t.sync.readOnly) || isThreadBlocked(t)) return false;
+              if (excludeStudyThreadId && t.id === excludeStudyThreadId) return false;
+              if (
+                t.verifiable &&
+                window.ThreadsDomain &&
+                window.ThreadsDomain.canMemberPost &&
+                !window.ThreadsDomain.canMemberPost(t, myFp)
+              ) {
+                return false;
+              }
+              return true;
+            })
+            .map((t) => ({
+              id: t.id,
+              title: t.isStudyThread ? `${t.title || 'Study'} (Study Thread)` : (t.title || 'Untitled Thread'),
+              isStudyThread: Boolean(t.isStudyThread),
+            }));
+        },
+        shareMarkdownToThread: async (targetThreadId, markdown, tabTitle = '') => {
           const target = state.threads.find((t) => t && t.id === targetThreadId);
           if (!target || (target.sync && target.sync.readOnly)) {
             return { ok: false, error: 'Target thread is read-only or unavailable' };
@@ -8197,7 +8434,21 @@
           const cleanMd = String(markdown || '').trim();
           if (!cleanMd) return { ok: false, error: 'Nothing to share' };
           const now = Date.now();
-          if (target.verifiable) {
+          if (target.isStudyThread) {
+            if (!Array.isArray(target.messages)) target.messages = [];
+            const cleanTitle = String(tabTitle || 'Shared Note').trim().slice(0, 40) || 'Shared Note';
+            target.messages.push({
+              id: createId(),
+              kind: 'message',
+              title: cleanTitle,
+              text: cleanMd,
+              createdAt: now,
+              editedAt: now,
+              attachments: [],
+            });
+            target.studySyncedAt = now;
+            target.updatedAt = now;
+          } else if (target.verifiable) {
             const ident = await ensureIdentity();
             const node = await window.ThreadsChain.createSignedNode({
               thread: target,
@@ -8623,7 +8874,33 @@
       restartSyncPolling();
       if (state.activeThreadId && getActiveThread()) {
         el.app.setAttribute('data-view', 'chat');
-        renderActiveThread({ scrollToBottom: true });
+        const activeThread = getActiveThread();
+        const savedPos = loadReadingPos();
+        const displayMsgs =
+          activeThread.verifiable && window.ThreadsChain && window.ThreadsChain.resolveRevisions
+            ? window.ThreadsChain.resolveRevisions(activeThread.messages || [])
+            : (activeThread.messages || []);
+        const ac = savedPos.activeChapter;
+        const hasSavedChapter = Boolean(
+          ac && ac.threadId === activeThread.id && displayMsgs.some((m) => m && m.id === ac.msgId)
+        );
+        if (window.innerWidth < 1025 && hasSavedChapter && ac.mobileFocus) {
+          renderActiveThread({ scrollToBottom: false });
+          if (window.ThreadsSplitEditor && window.ThreadsSplitEditor.openMobileChapter) {
+            window.ThreadsSplitEditor.openMobileChapter(ac.msgId, activeThread);
+          }
+        } else {
+          if (window.innerWidth >= 1025 && hasSavedChapter && window.ThreadsSplitEditor && window.ThreadsSplitEditor.setSplitNode) {
+            window.ThreadsSplitEditor.setSplitNode(ac.msgId, { isNewDraft: false, preview: true });
+          }
+          const savedChatTop = getSavedThreadScroll(activeThread.id);
+          if (savedChatTop !== null) {
+            renderActiveThread({ scrollToBottom: false });
+            restoreScrollElement(el.messagesContainer, savedChatTop);
+          } else {
+            renderActiveThread({ scrollToBottom: true });
+          }
+        }
       } else {
         el.app.setAttribute('data-view', 'list');
       }

@@ -281,6 +281,98 @@ try {
   opts[1].listeners.click();
   if (!opts[1].classList.contains('is-correct')) throw new Error('Quiz click feedback failed');
 
+  // Ordered lists interrupted by blank lines + paragraphs preserve source start number (<ol start="N">)
+  const olRoot = mkNode('div');
+  renderMarkdown(olRoot, '1. First\n\nBreak\n\n2. Second\n\nBreak\n\n3. Third');
+  const olNodes = olRoot.children.filter((c) => c.tag === 'ol');
+  if (olNodes.length !== 3 || olNodes[1].start !== 2 || olNodes[2].start !== 3) {
+    throw new Error(`Expected ordered list start numbers [undefined, 2, 3], got ${JSON.stringify(olNodes.map((n) => n.start))}`);
+  }
+
+  // CommonMark lazy (0-indent) & indented continuation lines stay inside the active <li>
+  const olContRoot = mkNode('div');
+  renderMarkdown(olContRoot, '1. **A:** Hi\n**B:** Hello\n2. **A:** Bye\n   **B:** See ya');
+  const olContLists = olContRoot.children.filter((c) => c.tag === 'ol');
+  const olContHtml = olContRoot.toString();
+  if (
+    olContLists.length !== 1 ||
+    olContLists[0].children.length !== 2 ||
+    !olContHtml.includes('<li><strong>A:</strong> Hi<br></br><strong>B:</strong> Hello</li>') ||
+    !olContHtml.includes('<li><strong>A:</strong> Bye<br></br><strong>B:</strong> See ya</li>')
+  ) {
+    throw new Error(`List continuation failed: ${olContHtml}`);
+  }
+
+  // Nested bold/italic inline emphasis renders cleanly with zero stray asterisks
+  const emphRoot = mkNode('div');
+  renderMarkdown(
+    emphRoot,
+    [
+      '*"Could I get **a tea**, please?"*',
+      '*da-**DA**-da, **DA***',
+      '***a**-gain* and ***a***',
+      '**bold with *italic* inside**',
+    ].join('\n')
+  );
+  const emphHtml = emphRoot.toString();
+  if (!emphHtml.includes('<em>"Could I get <strong>a tea</strong>, please?"</em>')) {
+    throw new Error(`Nested bold-in-italic failed: ${emphHtml}`);
+  }
+  if (!emphHtml.includes('<em>da-<strong>DA</strong>-da, <strong>DA</strong></em>')) {
+    throw new Error(`Trailing bold-in-italic failed: ${emphHtml}`);
+  }
+  if (!emphHtml.includes('<em><strong>a</strong>-gain</em>') || !emphHtml.includes('<strong><em>a</em></strong>')) {
+    throw new Error(`Leading bold-in-italic / triple-star failed: ${emphHtml}`);
+  }
+  if (!emphHtml.includes('<strong>bold with <em>italic</em> inside</strong>')) {
+    throw new Error(`Nested italic-in-bold failed: ${emphHtml}`);
+  }
+
+  // Underscore emphasis (intraword-safe), backslash escapes, balanced URL parens & formatted links
+  const polishRoot = mkNode('div');
+  renderMarkdown(
+    polishRoot,
+    [
+      '_italic_ __bold__ ___both___ _"nested __bold__"_',
+      'Keep my_var_name and _____ _____ untouched',
+      'Escapes: \\*literal\\* \\_literal\\_ \\$50 and \\$60',
+      '[Stress](https://en.wikipedia.org/wiki/Stress_(linguistics))',
+      '[**Bold** `code`](https://example.com)',
+      '(https://en.wikipedia.org/wiki/Stress_(linguistics)).',
+    ].join('\n')
+  );
+  const polishHtml = polishRoot.toString();
+  if (
+    !polishHtml.includes('<em>italic</em>') ||
+    !polishHtml.includes('<strong>bold</strong>') ||
+    !polishHtml.includes('<strong><em>both</em></strong>') ||
+    !polishHtml.includes('<em>"nested <strong>bold</strong>"</em>')
+  ) {
+    throw new Error(`Underscore emphasis failed: ${polishHtml}`);
+  }
+  if (!polishHtml.includes('my_var_name') || !polishHtml.includes('_____ _____')) {
+    throw new Error(`Intraword/blank underscores were mangled: ${polishHtml}`);
+  }
+  if (!polishHtml.includes('*literal*') || !polishHtml.includes('_literal_') || !polishHtml.includes('$50 and $60')) {
+    throw new Error(`Backslash escapes failed: ${polishHtml}`);
+  }
+  if (!polishHtml.includes('<a><strong>Bold</strong> <code>code</code></a>')) {
+    throw new Error(`Formatted link label failed: ${polishHtml}`);
+  }
+  const allLinks = [];
+  const collectLinks = (n) => {
+    if (n && n.tag === 'a') allLinks.push(n);
+    for (const c of (n && n.children) || []) collectLinks(c);
+  };
+  collectLinks(polishRoot);
+  const wikiLinks = allLinks.filter((a) => a.href === 'https://en.wikipedia.org/wiki/Stress_(linguistics)');
+  if (wikiLinks.length !== 2) {
+    throw new Error(`Balanced parens URL check failed: ${JSON.stringify(allLinks.map((a) => a.href))}`);
+  }
+  if (!polishHtml.includes('</a>).')) {
+    throw new Error(`Trailing punctuation/unmatched paren not left outside <a>: ${polishHtml}`);
+  }
+
   // Test sandboxed website embeds & offline mini-apps
   const embedRoot = mkNode('div');
   const embedSample = [

@@ -474,8 +474,8 @@
       /^\d+(?:,\d{3})*(?:\.\d+)?$/.test(inner.trim()) ||
       /^\d+(?:[.,]\d+)?\s+[a-zA-Z]{2,}/.test(inner.trim());
     const inlineRe =
-      /(\$\$[^$]+\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|(?<!\\)\$(?!\s)[^$\n]+?(?<!\s)\$(?![0-9])|\*\*[^*\n]+\*\*|~~[^~\n]+~~|==[^=\n]+==|\*[^*\n]+\*|`[^`\n]+`|\{\{[^}\n]+\}\}|\[\[[^\]\n]+\]\]|\[\^[a-zA-Z0-9_-]+\]|!\[[^\]\n]*\]\((?:https?:\/\/|media:)[^\s)]+\)|\[[^\]\n]+\]\((?:https?:\/\/|media:)[^\s)]+\)|https?:\/\/[^\s<]+|(?<![\p{L}\p{N}_])#[\p{L}][\p{L}\p{N}_-]{1,30}(?![\p{L}\p{N}_-]))/gu;
-    function appendInline(parent, str) {
+      /(\$\$[^$]+\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\\[\\*_`$~=#[\]]|(?<!\\)\$(?!\s)[^$\n]+?(?<!\s)\$(?![0-9])|\*\*\*(?!\s)[^*\n]+?(?<!\s)\*\*\*|\*\*(?!\s)(?:[^*\n]|\*(?!\*)(?!\s)[^*\n]+?(?<!\s)\*(?!\*))+?(?<!\s)\*\*|(?<![\p{L}\p{N}])___(?!\s)[^_\n]+?(?<!\s)___(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])__(?!\s)(?:[^_\n]|_(?!_)(?!\s)[^_\n]+?(?<!\s)_(?!_))+?(?<!\s)__(?![\p{L}\p{N}])|~~[^~\n]+~~|==[^=\n]+==|\*(?!\s)(?:\*\*[^*\n]+\*\*|[^*\n])+?(?<!\s)\*(?!\*)|(?<![\p{L}\p{N}])_(?!\s)(?:__[^_\n]+__|[^_\n])+?(?<!\s)_(?!_)(?![\p{L}\p{N}])|`[^`\n]+`|\{\{[^}\n]+\}\}|\[\[[^\]\n]+\]\]|\[\^[a-zA-Z0-9_-]+\]|!\[[^\]\n]*\]\((?:https?:\/\/|media:)(?:[^\s()]+|\([^\s()]*\))+\)|\[[^\]\n]+\]\((?:https?:\/\/|media:)(?:[^\s()]+|\([^\s()]*\))+\)|https?:\/\/[^\s<]+|(?<![\p{L}\p{N}_])#[\p{L}][\p{L}\p{N}_-]{1,30}(?![\p{L}\p{N}_-]))/gu;
+    function appendInline(parent, str, inLink = false) {
       const re = new RegExp(inlineRe.source, 'gu');
       let last = 0;
       let m;
@@ -486,6 +486,8 @@
           parent.appendChild(renderTex(tok.slice(2, -2), true));
         } else if (tok.startsWith('\\(')) {
           parent.appendChild(renderTex(tok.slice(2, -2), false));
+        } else if (tok.length === 2 && tok.startsWith('\\')) {
+          parent.appendChild(document.createTextNode(tok[1]));
         } else if (tok.startsWith('$')) {
           const innerTex = tok.slice(1, -1);
           if (isCurrencySpan(innerTex)) {
@@ -493,22 +495,42 @@
           } else {
             parent.appendChild(renderTex(innerTex, false));
           }
-        } else if (tok.startsWith('**')) {
+        } else if (tok.startsWith('***') && tok.endsWith('***') && tok.length > 6) {
+          const strong = document.createElement('strong');
+          const em = document.createElement('em');
+          appendInline(em, tok.slice(3, -3), inLink);
+          strong.appendChild(em);
+          parent.appendChild(strong);
+        } else if (tok.startsWith('___') && tok.endsWith('___') && tok.length > 6) {
+          const strong = document.createElement('strong');
+          const em = document.createElement('em');
+          appendInline(em, tok.slice(3, -3), inLink);
+          strong.appendChild(em);
+          parent.appendChild(strong);
+        } else if (tok.startsWith('**') && tok.endsWith('**') && tok.length > 4) {
           const el = document.createElement('strong');
-          appendInline(el, tok.slice(2, -2));
+          appendInline(el, tok.slice(2, -2), inLink);
+          parent.appendChild(el);
+        } else if (tok.startsWith('__') && tok.endsWith('__') && tok.length > 4) {
+          const el = document.createElement('strong');
+          appendInline(el, tok.slice(2, -2), inLink);
           parent.appendChild(el);
         } else if (tok.startsWith('~~')) {
           const el = document.createElement('del');
-          appendInline(el, tok.slice(2, -2));
+          appendInline(el, tok.slice(2, -2), inLink);
           parent.appendChild(el);
         } else if (tok.startsWith('==')) {
           const el = document.createElement('mark');
           el.className = 'md-inline-hl';
-          appendInline(el, tok.slice(2, -2));
+          appendInline(el, tok.slice(2, -2), inLink);
           parent.appendChild(el);
-        } else if (tok.startsWith('*')) {
+        } else if (tok.startsWith('*') && tok.endsWith('*') && tok.length > 2) {
           const el = document.createElement('em');
-          appendInline(el, tok.slice(1, -1));
+          appendInline(el, tok.slice(1, -1), inLink);
+          parent.appendChild(el);
+        } else if (tok.startsWith('_') && tok.endsWith('_') && tok.length > 2) {
+          const el = document.createElement('em');
+          appendInline(el, tok.slice(1, -1), inLink);
           parent.appendChild(el);
         } else if (tok.startsWith('`')) {
           const el = document.createElement('code');
@@ -522,7 +544,7 @@
           btn.title = 'Click to reveal';
           const inner = document.createElement('span');
           inner.className = 'md-cloze-text';
-          appendInline(inner, tok.slice(2, -2));
+          appendInline(inner, tok.slice(2, -2), inLink);
           btn.appendChild(inner);
           btn.addEventListener('click', (ev) => {
             ev.stopPropagation();
@@ -533,12 +555,16 @@
           parent.appendChild(btn);
         } else if (tok.startsWith('[[')) {
           const target = tok.slice(2, -2).trim();
-          const a = document.createElement('a');
-          a.className = 'md-wikilink';
-          a.href = '#';
-          a.dataset.wiki = target;
-          a.textContent = target;
-          parent.appendChild(a);
+          if (inLink) {
+            parent.appendChild(document.createTextNode(target));
+          } else {
+            const a = document.createElement('a');
+            a.className = 'md-wikilink';
+            a.href = '#';
+            a.dataset.wiki = target;
+            a.textContent = target;
+            parent.appendChild(a);
+          }
         } else if (tok.startsWith('[^')) {
           const fnId = tok.slice(2, -1);
           if (renderState.footnotes && renderState.footnotes.has(fnId)) {
@@ -591,23 +617,48 @@
           const sep = tok.indexOf('](');
           const linkLabel = tok.slice(1, sep);
           const linkUrl = tok.slice(sep + 2, -1);
-          if (linkUrl.startsWith('media:')) {
+          if (inLink) {
+            parent.appendChild(document.createTextNode(linkLabel));
+          } else if (linkUrl.startsWith('media:')) {
             parent.appendChild(buildInlineMediaNode(linkLabel, linkUrl.slice(6), false));
           } else {
             const a = document.createElement('a');
-            a.textContent = linkLabel;
+            appendInline(a, linkLabel, true);
             a.href = linkUrl;
             a.target = '_blank';
             a.rel = 'noopener noreferrer';
             parent.appendChild(a);
           }
+        } else if (inLink) {
+          parent.appendChild(document.createTextNode(tok));
         } else {
+          let url = tok;
+          let suffix = '';
+          while (url.length > 0) {
+            const lastChar = url[url.length - 1];
+            if (/[.,;:!?]/.test(lastChar)) {
+              suffix = lastChar + suffix;
+              url = url.slice(0, -1);
+              continue;
+            }
+            if (lastChar === ')') {
+              const opens = (url.match(/\(/g) || []).length;
+              const closes = (url.match(/\)/g) || []).length;
+              if (closes > opens) {
+                suffix = ')' + suffix;
+                url = url.slice(0, -1);
+                continue;
+              }
+            }
+            break;
+          }
           const a = document.createElement('a');
-          a.href = tok;
-          a.textContent = tok;
+          a.href = url;
+          a.textContent = url;
           a.target = '_blank';
           a.rel = 'noopener noreferrer';
           parent.appendChild(a);
+          if (suffix) parent.appendChild(document.createTextNode(suffix));
         }
         last = re.lastIndex;
       }
@@ -2377,6 +2428,12 @@
           }
           if (listStack.length === 0 || level > listStack[listStack.length - 1].level) {
             const newList = document.createElement(tag);
+            if (olMatch) {
+              const startNum = Number(olMatch[2]);
+              if (Number.isFinite(startNum) && startNum !== 1) {
+                newList.start = startNum;
+              }
+            }
             const parentLi = listStack.length > 0 ? listStack[listStack.length - 1].lastLi : null;
             if (parentLi) parentLi.appendChild(newList);
             else container.appendChild(newList);
@@ -2414,6 +2471,11 @@
           }
           topList.el.appendChild(li);
           topList.lastLi = li;
+          prevWasText = false;
+        } else if (listStack.length > 0 && line.trim().length > 0 && listStack[listStack.length - 1].lastLi) {
+          const activeLi = listStack[listStack.length - 1].lastLi;
+          activeLi.appendChild(document.createElement('br'));
+          appendInline(activeLi, line.trim());
           prevWasText = false;
         } else {
           listStack = []; bqEl = null;

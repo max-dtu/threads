@@ -9,6 +9,9 @@
   const COLORS = ['yellow', 'green', 'blue', 'pink'];
   const MODAL_PREFS_KEY = 'threads_study_modal_v1';
   const MOBILE_BREAKPOINT = 768;
+  const MOBILE_SPLIT_DEFAULT_VH = 50;
+  const MOBILE_SPLIT_MIN_VH = 28;
+  const MOBILE_SPLIT_MAX_VH = 88;
   const SIDE_BY_SIDE_MIN_MODAL_W = 540;
   const TABS_DEFAULT_W = 192;
   const SPLIT_DEFAULT_PCT = 50;
@@ -32,6 +35,7 @@
   let activeSelection = null; // { threadId, messageId, quote, occurrence }
   let activeMark = null; // { threadId, messageId, hlId }
   let activeScrollContainer = null;
+  let selectionTimer = null;
   let openedAt = 0;
   let openedScrollTop = 0;
   let bound = false;
@@ -579,9 +583,29 @@
   }
 
   function resolveRangeOffset(offsets, targetNode, targetOffset) {
+    if (!offsets || offsets.length === 0 || !targetNode) return -1;
     for (const item of offsets) {
       if (item.node === targetNode) {
         return item.start + Math.max(0, Math.min(item.end - item.start, targetOffset));
+      }
+    }
+    if (targetNode.nodeType === 1) {
+      try {
+        const probe = document.createRange();
+        const safeOffset = Math.max(0, Math.min(targetNode.childNodes.length, targetOffset));
+        probe.setStart(targetNode, safeOffset);
+        probe.collapse(true);
+        const itemStart = document.createRange();
+        for (const item of offsets) {
+          itemStart.setStart(item.node, 0);
+          itemStart.collapse(true);
+          if (probe.compareBoundaryPoints(Range.START_TO_START, itemStart) <= 0) {
+            return item.start;
+          }
+        }
+        return offsets[offsets.length - 1].end;
+      } catch {
+        return -1;
       }
     }
     return -1;
@@ -598,6 +622,9 @@
 
     toolbarEl.addEventListener('mousedown', (ev) => {
       ev.preventDefault();
+      ev.stopPropagation();
+    });
+    toolbarEl.addEventListener('pointerdown', (ev) => {
       ev.stopPropagation();
     });
     toolbarEl.addEventListener('click', (ev) => {
@@ -685,12 +712,29 @@
     bar.hidden = false;
     const barW = bar.offsetWidth || 190;
     const barH = bar.offsetHeight || 36;
+    const sheetModal = document.getElementById('study-sheet-modal');
+    const sheetDialog = sheetModal ? sheetModal.querySelector('.study-sheet-modal') : null;
+    const maxViewportBottom =
+      isMobileChatSplit() && sheetModal && !sheetModal.hidden && sheetDialog
+        ? Math.min(window.innerHeight, Math.round(sheetDialog.getBoundingClientRect().top))
+        : window.innerHeight;
     let left = rect.left + rect.width / 2 - barW / 2;
     left = Math.max(8, Math.min(window.innerWidth - barW - 8, left));
-    let top = rect.top - barH - 8;
-    if (top < 8) {
-      top = Math.min(window.innerHeight - barH - 8, rect.bottom + 8);
+    const preferBelow =
+      isMobileViewport() || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    let top;
+    if (preferBelow) {
+      top = rect.bottom + 10;
+      if (top + barH > maxViewportBottom - 8) {
+        top = rect.top - barH - 8;
+      }
+    } else {
+      top = rect.top - barH - 8;
+      if (top < 8) {
+        top = Math.min(maxViewportBottom - barH - 8, rect.bottom + 8);
+      }
     }
+    top = Math.max(8, Math.min(Math.max(8, maxViewportBottom - barH - 8), top));
     bar.style.left = `${Math.round(left)}px`;
     bar.style.top = `${Math.round(top)}px`;
     openedAt = Date.now();
@@ -699,6 +743,10 @@
   }
 
   function hideToolbar() {
+    if (selectionTimer) {
+      clearTimeout(selectionTimer);
+      selectionTimer = null;
+    }
     if (toolbarEl) toolbarEl.hidden = true;
     activeSelection = null;
     activeMark = null;
@@ -1171,7 +1219,10 @@
       renderHighlightsTab();
     });
     filterBar.appendChild(editLabelsBtn);
-    container.appendChild(filterBar);
+    const activeColorCount = COLORS.filter((c) => counts[c] > 0).length;
+    if (!isMobileViewport() || activeColorCount > 1 || notedCount > 0) {
+      container.appendChild(filterBar);
+    }
 
     if (editingColorLabels) {
       const edBox = document.createElement('div');
@@ -1459,8 +1510,25 @@
     return typeof window !== 'undefined' && window.innerWidth <= MOBILE_BREAKPOINT;
   }
 
+  function isMobileChatSplit() {
+    if (!isMobileViewport()) return false;
+    const appEl = document.getElementById('app');
+    return Boolean(appEl && appEl.getAttribute('data-view') === 'chat');
+  }
+
+  function clampMobileSplitVh(vh) {
+    const n = Number(vh);
+    if (!Number.isFinite(n)) return MOBILE_SPLIT_DEFAULT_VH;
+    return Math.max(MOBILE_SPLIT_MIN_VH, Math.min(MOBILE_SPLIT_MAX_VH, Math.round(n)));
+  }
+
+  function applyMobileSplitHeight(vh) {
+    if (typeof document === 'undefined' || !document.documentElement) return;
+    document.documentElement.style.setProperty('--mobile-study-height', `${clampMobileSplitVh(vh)}dvh`);
+  }
+
   function loadModalPrefs() {
-    const empty = { left: null, top: null, width: null, height: null, tabsWidth: null, tabsCollapsed: false, splitRatio: null, previewOn: false, lastTabs: {} };
+    const empty = { left: null, top: null, width: null, height: null, mobileSplitVh: null, tabsWidth: null, tabsCollapsed: false, splitRatio: null, previewOn: false, lastTabs: {} };
     try {
       const raw = localStorage.getItem(MODAL_PREFS_KEY);
       if (!raw) return empty;
@@ -1471,6 +1539,7 @@
         top: Number.isFinite(parsed.top) ? parsed.top : null,
         width: Number.isFinite(parsed.width) ? parsed.width : null,
         height: Number.isFinite(parsed.height) ? parsed.height : null,
+        mobileSplitVh: Number.isFinite(parsed.mobileSplitVh) ? clampMobileSplitVh(parsed.mobileSplitVh) : null,
         tabsWidth: Number.isFinite(parsed.tabsWidth)
           ? Math.max(TABS_MIN_W, Math.min(TABS_MAX_W, Math.round(parsed.tabsWidth)))
           : null,
@@ -1581,6 +1650,8 @@
       dialog.style.margin = '';
       dialog.style.width = '';
       dialog.style.height = '';
+      const prefs = loadModalPrefs();
+      applyMobileSplitHeight(Number.isFinite(prefs.mobileSplitVh) ? prefs.mobileSplitVh : MOBILE_SPLIT_DEFAULT_VH);
       return;
     }
     const prefs = loadModalPrefs();
@@ -1748,6 +1819,10 @@
     const shareBtn = document.getElementById('study-sheet-share-btn');
     if (shareMenu) shareMenu.hidden = true;
     if (shareBtn) shareBtn.setAttribute('aria-expanded', 'false');
+    const mobileMenu = document.getElementById('study-sheet-mobile-menu');
+    if (mobileMenu && mobileMenu.matches && mobileMenu.matches(':popover-open') && mobileMenu.hidePopover) {
+      try { mobileMenu.hidePopover(); } catch { /* ignore */ }
+    }
   }
 
   function switchNotebookTab(tabId, { focus = true, focusEnd = false, jumpLine = null } = {}) {
@@ -2290,9 +2365,29 @@
     if (sheetDragBar && sheetDialog) {
       let dragState = null;
       sheetDragBar.addEventListener('pointerdown', (ev) => {
+        if (ev.target && ev.target.closest && ev.target.closest('button, select, input, a')) return;
+        if (isMobileChatSplit()) {
+          if (ev.button !== 0 && ev.pointerType === 'mouse') return;
+          ev.preventDefault();
+          const rect = sheetDialog.getBoundingClientRect();
+          const curVh = clampMobileSplitVh(Math.round((rect.height / Math.max(1, window.innerHeight)) * 100));
+          dragState = {
+            mode: 'mobile-split',
+            id: ev.pointerId,
+            startY: ev.clientY,
+            origHeightPx: rect.height,
+            liveVh: curVh,
+          };
+          sheetDragBar.classList.add('is-dragging');
+          try {
+            sheetDragBar.setPointerCapture(ev.pointerId);
+          } catch {
+            // ignore synthetic pointers
+          }
+          return;
+        }
         if (isMobileViewport()) return;
         if (ev.button !== 0 && ev.pointerType === 'mouse') return;
-        if (ev.target && ev.target.closest && ev.target.closest('button, select, input, a')) return;
         ev.preventDefault();
         const rect = sheetDialog.getBoundingClientRect();
         sheetDialog.style.position = 'fixed';
@@ -2300,6 +2395,7 @@
         sheetDialog.style.top = `${Math.round(rect.top)}px`;
         sheetDialog.style.margin = '0';
         dragState = {
+          mode: 'desktop-move',
           id: ev.pointerId,
           startX: ev.clientX,
           startY: ev.clientY,
@@ -2316,6 +2412,13 @@
       });
       sheetDragBar.addEventListener('pointermove', (ev) => {
         if (!dragState || ev.pointerId !== dragState.id) return;
+        if (dragState.mode === 'mobile-split') {
+          const nextH = dragState.origHeightPx - (ev.clientY - dragState.startY);
+          const vh = clampMobileSplitVh(Math.round((nextH / Math.max(1, window.innerHeight)) * 100));
+          dragState.liveVh = vh;
+          applyMobileSplitHeight(vh);
+          return;
+        }
         const minLeft = Math.min(8, Math.round(window.innerWidth - dragState.width));
         const maxLeft = Math.max(8, Math.round(window.innerWidth - 140));
         const maxTop = Math.max(4, Math.round(window.innerHeight - 44));
@@ -2328,6 +2431,7 @@
         if (!dragState) return;
         if (ev && ev.pointerId !== dragState.id) return;
         const pid = dragState.id;
+        const finished = dragState;
         dragState = null;
         sheetDragBar.classList.remove('is-dragging');
         try {
@@ -2335,10 +2439,60 @@
         } catch {
           // ignore
         }
-        saveModalGeometry(sheetDialog);
+        if (finished.mode === 'mobile-split') {
+          saveModalPrefs({ mobileSplitVh: finished.liveVh });
+        } else {
+          saveModalGeometry(sheetDialog);
+        }
       };
       sheetDragBar.addEventListener('pointerup', finishDrag);
       sheetDragBar.addEventListener('pointercancel', finishDrag);
+      sheetDragBar.addEventListener('dblclick', (ev) => {
+        if (!isMobileChatSplit()) return;
+        if (ev.target && ev.target.closest && ev.target.closest('button, select, input, a')) return;
+        applyMobileSplitHeight(MOBILE_SPLIT_DEFAULT_VH);
+        saveModalPrefs({ mobileSplitVh: MOBILE_SPLIT_DEFAULT_VH });
+      });
+    }
+    const mobileHandle = document.getElementById('study-sheet-mobile-handle');
+    if (mobileHandle && sheetDialog) {
+      let handleDrag = null;
+      mobileHandle.addEventListener('pointerdown', (ev) => {
+        if (!isMobileChatSplit()) return;
+        if (ev.button !== 0 && ev.pointerType === 'mouse') return;
+        ev.preventDefault();
+        const rect = sheetDialog.getBoundingClientRect();
+        handleDrag = {
+          id: ev.pointerId,
+          startY: ev.clientY,
+          origHeightPx: rect.height,
+          liveVh: clampMobileSplitVh(Math.round((rect.height / Math.max(1, window.innerHeight)) * 100)),
+        };
+        try { mobileHandle.setPointerCapture(ev.pointerId); } catch { /* ignore */ }
+      });
+      mobileHandle.addEventListener('pointermove', (ev) => {
+        if (!handleDrag || ev.pointerId !== handleDrag.id) return;
+        const nextH = handleDrag.origHeightPx - (ev.clientY - handleDrag.startY);
+        const vh = clampMobileSplitVh(Math.round((nextH / Math.max(1, window.innerHeight)) * 100));
+        handleDrag.liveVh = vh;
+        applyMobileSplitHeight(vh);
+      });
+      const finishHandleDrag = (ev) => {
+        if (!handleDrag) return;
+        if (ev && ev.pointerId !== handleDrag.id) return;
+        const pid = handleDrag.id;
+        const liveVh = handleDrag.liveVh;
+        handleDrag = null;
+        try { mobileHandle.releasePointerCapture(pid); } catch { /* ignore */ }
+        saveModalPrefs({ mobileSplitVh: liveVh });
+      };
+      mobileHandle.addEventListener('pointerup', finishHandleDrag);
+      mobileHandle.addEventListener('pointercancel', finishHandleDrag);
+      mobileHandle.addEventListener('dblclick', () => {
+        if (!isMobileChatSplit()) return;
+        applyMobileSplitHeight(MOBILE_SPLIT_DEFAULT_VH);
+        saveModalPrefs({ mobileSplitVh: MOBILE_SPLIT_DEFAULT_VH });
+      });
     }
     if (sheetDialog && typeof ResizeObserver === 'function') {
       sheetResizeObserver = new ResizeObserver(() => {
@@ -2485,6 +2639,142 @@
     }
     const shareBtn = document.getElementById('study-sheet-share-btn');
     const shareMenu = document.getElementById('study-sheet-share-menu');
+    const downloadActiveTabMarkdown = () => {
+      if (!activeSheetCtx) return;
+      if (!activeSheetMd.trim()) {
+        if (hooks && hooks.showToast) hooks.showToast('Write content before exporting');
+        return;
+      }
+      const meta = getActiveTabMeta(activeSheetCtx);
+      const courseTitle = activeSheetCtx.thread.title || 'course';
+      const slugify = window.ThreadsDomain && window.ThreadsDomain.slugify
+        ? window.ThreadsDomain.slugify
+        : (s) => String(s || 'note').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'note';
+      const blob = new Blob([activeSheetMd], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${slugify(courseTitle)}-${slugify(meta.label)}.md`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      if (hooks && hooks.showToast) hooks.showToast('✓ Exported Markdown file');
+    };
+    const copyActiveTabMarkdown = async () => {
+      if (!activeSheetMd.trim()) {
+        if (hooks && hooks.showToast) hooks.showToast('Nothing to copy yet');
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(activeSheetMd);
+        if (hooks && hooks.showToast) hooks.showToast('✓ Copied tab Markdown');
+      } catch {
+        if (hooks && hooks.showToast) hooks.showToast('Could not access clipboard');
+      }
+    };
+    const mobileMoreBtn = document.getElementById('study-sheet-mobile-more-btn');
+    const mobileMenu = document.getElementById('study-sheet-mobile-menu');
+    if (mobileMenu) {
+      const populateMobileMenu = () => {
+        if (!activeSheetCtx) return;
+        if (activeSheetCtx.activeTabId === 'highlights') {
+          activeSheetMd = getHighlightsNodeText(activeSheetCtx);
+        } else {
+          flushSheetSave({ rerender: true });
+        }
+        mobileMenu.replaceChildren();
+        const meta = getActiveTabMeta(activeSheetCtx);
+        const badgeText = document.getElementById('study-cluster-badge')?.textContent?.trim() || '';
+        const statsText = document.getElementById('study-sheet-stats')?.textContent?.trim() || '';
+        const metaRow = document.createElement('div');
+        metaRow.className = 'study-sheet-mobile-menu-meta';
+        metaRow.textContent = [badgeText, statsText].filter(Boolean).join(' · ');
+        if (metaRow.textContent) mobileMenu.appendChild(metaRow);
+
+        const addMobileItem = (label, fn, threadId = '') => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'dropdown-item';
+          if (threadId) btn.dataset.threadId = threadId;
+          btn.setAttribute('role', 'menuitem');
+          btn.textContent = label;
+          btn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            if (mobileMenu.hidePopover) {
+              try { mobileMenu.hidePopover(); } catch { /* ignore */ }
+            }
+            fn();
+          });
+          mobileMenu.appendChild(btn);
+        };
+
+        if (activeSheetCtx.activeTabId === 'cheatsheet') {
+          addMobileItem('+ Import highlights & notes', () => {
+            document.getElementById('study-sheet-import-btn')?.click();
+          });
+        }
+        addMobileItem('🔍 Search notes & highlights', () => {
+          sheetSearchOpen = !sheetSearchOpen;
+          if (!sheetSearchOpen) sheetSearchQuery = '';
+          renderNotebookTabs();
+          if (sheetSearchOpen) {
+            requestAnimationFrame(() => {
+              document.getElementById('study-sheet-search-input')?.focus();
+            });
+          }
+        });
+        addMobileItem('⬇ Download .md', downloadActiveTabMarkdown);
+        addMobileItem('📋 Copy Markdown', copyActiveTabMarkdown);
+        addMobileItem('🖨 Export PDF', () => {
+          document.getElementById('study-sheet-pdf-btn')?.click();
+        });
+        if (hooks && typeof hooks.listShareableThreads === 'function' && typeof hooks.shareMarkdownToThread === 'function') {
+          const excludeId = activeSheetCtx.studyThread ? activeSheetCtx.studyThread.id : null;
+          const targets = hooks.listShareableThreads(excludeId);
+          if (Array.isArray(targets) && targets.length > 0) {
+            const sec = document.createElement('div');
+            sec.className = 'study-sheet-share-section';
+            sec.textContent = 'Share to thread';
+            mobileMenu.appendChild(sec);
+            for (const target of targets.slice(0, 8)) {
+              addMobileItem(`↗ ${target.title}`, async () => {
+                if (!activeSheetMd.trim()) {
+                  if (hooks && hooks.showToast) hooks.showToast('Write content before sharing');
+                  return;
+                }
+                const res = await hooks.shareMarkdownToThread(target.id, activeSheetMd, meta.label);
+                if (res && res.ok) {
+                  if (hooks && hooks.showToast) hooks.showToast(`✓ Shared "${meta.label}" to ${res.title}`);
+                } else if (hooks && hooks.showToast) {
+                  hooks.showToast((res && res.error) || 'Could not share tab');
+                }
+              }, target.id);
+            }
+          }
+        }
+      };
+      mobileMenu.addEventListener('beforetoggle', (ev) => {
+        if (ev.newState !== 'open') return;
+        populateMobileMenu();
+        requestAnimationFrame(() => {
+          const btnRect = mobileMoreBtn ? mobileMoreBtn.getBoundingClientRect() : null;
+          const menuW = mobileMenu.offsetWidth || 220;
+          const menuH = mobileMenu.offsetHeight || 220;
+          const left = btnRect
+            ? Math.max(8, Math.min(window.innerWidth - menuW - 8, Math.round(btnRect.right - menuW)))
+            : 8;
+          let top = btnRect ? Math.round(btnRect.bottom + 6) : 80;
+          if (top + menuH > window.innerHeight - 8 && btnRect) {
+            top = Math.max(8, Math.round(btnRect.top - menuH - 6));
+          }
+          mobileMenu.style.position = 'fixed';
+          mobileMenu.style.margin = '0';
+          mobileMenu.style.left = `${left}px`;
+          mobileMenu.style.top = `${top}px`;
+        });
+      });
+    }
     if (shareBtn && shareMenu) {
       shareBtn.addEventListener('click', (ev) => {
         ev.stopPropagation();
@@ -2501,10 +2791,6 @@
         }
         shareMenu.replaceChildren();
         const meta = getActiveTabMeta(activeSheetCtx);
-        const courseTitle = activeSheetCtx.thread.title || 'course';
-        const slugify = window.ThreadsDomain && window.ThreadsDomain.slugify
-          ? window.ThreadsDomain.slugify
-          : (s) => String(s || 'note').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'note';
 
         const dlBtn = document.createElement('button');
         dlBtn.id = 'study-sheet-download-md-btn';
@@ -2514,20 +2800,7 @@
         dlBtn.textContent = '⬇ Download .md';
         dlBtn.addEventListener('click', () => {
           closeShareMenu();
-          if (!activeSheetMd.trim()) {
-            if (hooks && hooks.showToast) hooks.showToast('Write content before exporting');
-            return;
-          }
-          const blob = new Blob([activeSheetMd], { type: 'text/markdown;charset=utf-8' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `${slugify(courseTitle)}-${slugify(meta.label)}.md`;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          setTimeout(() => URL.revokeObjectURL(url), 1000);
-          if (hooks && hooks.showToast) hooks.showToast('✓ Exported Markdown file');
+          downloadActiveTabMarkdown();
         });
         shareMenu.appendChild(dlBtn);
 
@@ -2539,21 +2812,13 @@
         copyBtn.textContent = '📋 Copy Markdown';
         copyBtn.addEventListener('click', async () => {
           closeShareMenu();
-          if (!activeSheetMd.trim()) {
-            if (hooks && hooks.showToast) hooks.showToast('Nothing to copy yet');
-            return;
-          }
-          try {
-            await navigator.clipboard.writeText(activeSheetMd);
-            if (hooks && hooks.showToast) hooks.showToast('✓ Copied tab Markdown');
-          } catch {
-            if (hooks && hooks.showToast) hooks.showToast('Could not access clipboard');
-          }
+          await copyActiveTabMarkdown();
         });
         shareMenu.appendChild(copyBtn);
 
         if (hooks && typeof hooks.listShareableThreads === 'function' && typeof hooks.shareMarkdownToThread === 'function') {
-          const targets = hooks.listShareableThreads();
+          const excludeId = activeSheetCtx.studyThread ? activeSheetCtx.studyThread.id : null;
+          const targets = hooks.listShareableThreads(excludeId);
           if (Array.isArray(targets) && targets.length > 0) {
             const sec = document.createElement('div');
             sec.className = 'study-sheet-share-section';
@@ -2572,7 +2837,7 @@
                   if (hooks && hooks.showToast) hooks.showToast('Write content before sharing');
                   return;
                 }
-                const res = await hooks.shareMarkdownToThread(target.id, activeSheetMd);
+                const res = await hooks.shareMarkdownToThread(target.id, activeSheetMd, meta.label);
                 if (res && res.ok) {
                   if (hooks && hooks.showToast) hooks.showToast(`✓ Shared "${meta.label}" to ${res.title}`);
                 } else if (hooks && hooks.showToast) {
@@ -2952,7 +3217,7 @@
     renderSheetView();
     if (hooks && hooks.onStudyBarChanged) hooks.onStudyBarChanged();
     const panesEl = dialog ? dialog.querySelector('.study-sheet-panes') : null;
-    if (editor && !editor.hidden && meta.id !== 'highlights' && !(panesEl && panesEl.classList.contains('is-editor-collapsed'))) {
+    if (editor && !editor.hidden && meta.id !== 'highlights' && !(panesEl && panesEl.classList.contains('is-editor-collapsed')) && (!isMobileViewport() || focusEnd)) {
       requestAnimationFrame(() => {
         editor.focus();
         if (focusEnd) {
@@ -3076,7 +3341,7 @@
   function decorateSplitCard(cardEl, thread, msg) {
     if (!cardEl || !thread || !msg || !msg.id) return;
     const entry = getEntry(thread.id, msg.id);
-    const textEl = cardEl.querySelector('.message-text');
+    const textEl = cardEl.classList.contains('message-text') ? cardEl : cardEl.querySelector('.message-text');
     if (textEl && entry && Array.isArray(entry.highlights) && entry.highlights.length > 0) {
       applyHighlightsToTextEl(textEl, thread.id, msg.id, entry.highlights);
     }
@@ -3084,6 +3349,10 @@
   }
 
   function handleSelectionChange() {
+    if (selectionTimer) {
+      clearTimeout(selectionTimer);
+      selectionTimer = null;
+    }
     if (!hooks) return;
     const thread = hooks.getActiveThread ? hooks.getActiveThread() : null;
     if (!thread) return;
@@ -3165,9 +3434,21 @@
     };
     bindSelectionSource(messagesList);
     bindSelectionSource(splitPane);
+    document.addEventListener('selectionchange', () => {
+      if (selectionTimer) clearTimeout(selectionTimer);
+      selectionTimer = setTimeout(() => {
+        selectionTimer = null;
+        const sel = window.getSelection ? window.getSelection() : null;
+        if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
+          if (isToolbarOpen() && !activeMark) hideToolbar();
+          return;
+        }
+        handleSelectionChange();
+      }, 160);
+    });
     bindScrollClose(messagesContainer);
     bindScrollClose(splitPane);
-    document.addEventListener('mousedown', (ev) => {
+    document.addEventListener('pointerdown', (ev) => {
       if (!isToolbarOpen()) return;
       if (toolbarEl && toolbarEl.contains(ev.target)) return;
       if (ev.target && ev.target.closest && ev.target.closest('mark.study-hl')) return;

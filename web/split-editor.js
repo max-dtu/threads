@@ -8,6 +8,7 @@
   let splitNodeId = null;
   let splitPreview = true;
   let splitNewDraft = false;
+  let mobileChapterFocus = false;
   let lastNotifiedSplitId = null;
   let activeSplitEditor = null;
   let outlineScrollHandler = null;
@@ -304,14 +305,45 @@
     splitNewDraft = Boolean(val);
   }
 
+  function isMobileChapterMode() {
+    return Boolean(mobileChapterFocus && typeof window !== 'undefined' && window.innerWidth < 1025);
+  }
+
+  function openMobileChapter(msgId, thread) {
+    if (!msgId || !thread) return;
+    mobileChapterFocus = true;
+    splitNodeId = msgId;
+    splitNewDraft = false;
+    splitPreview = true;
+    if (hooks && hooks.onActiveChapterChange) {
+      hooks.onActiveChapterChange({ threadId: thread.id, msgId, mobileFocus: true });
+    }
+    renderSplitEditorPane(thread);
+  }
+
+  function exitMobileChapter(thread) {
+    mobileChapterFocus = false;
+    if (hooks && hooks.onActiveChapterChange) {
+      hooks.onActiveChapterChange({ threadId: thread ? thread.id : null, msgId: null, mobileFocus: false });
+    }
+    renderSplitEditorPane(thread);
+  }
+
   function closeSplitEditorPane() {
     destroySplitSlash();
     splitNodeId = null;
     splitPreview = true;
     splitNewDraft = false;
+    mobileChapterFocus = false;
     if (!hooks) return;
     const { el } = hooks;
-    if (el.chatWorkspace) el.chatWorkspace.classList.remove('is-split');
+    if (el.chatWorkspace) {
+      el.chatWorkspace.classList.remove('is-split');
+      el.chatWorkspace.classList.remove('is-chapter-focus');
+    }
+    if (el.threadView) {
+      el.threadView.classList.remove('is-chapter-focus');
+    }
     if (el.splitEditorPane) {
       destroyOutlineScroll(el.splitEditorPane);
       el.splitEditorPane.classList.remove('has-doc-outline');
@@ -362,9 +394,14 @@
     const { el } = hooks;
     const { createId } = window.ThreadsDomain;
     if (!el.chatWorkspace || !el.splitEditorPane) return;
+    const prevScrollTop = el.splitEditorPane.scrollTop;
+    const prevNodeId = lastNotifiedSplitId;
     const isBigScreen = window.innerWidth >= 1025;
-    if (!isBigScreen || !thread || hooks.getActiveThreadTab() !== 'messages') {
+    const isMobileFocus = !isBigScreen && mobileChapterFocus;
+    if ((!isBigScreen && !isMobileFocus) || !thread || hooks.getActiveThreadTab() !== 'messages') {
       el.chatWorkspace.classList.remove('is-split');
+      el.chatWorkspace.classList.remove('is-chapter-focus');
+      if (el.threadView) el.threadView.classList.remove('is-chapter-focus');
       destroyOutlineScroll(el.splitEditorPane);
       el.splitEditorPane.classList.remove('has-doc-outline');
       el.splitEditorPane.hidden = true;
@@ -379,6 +416,16 @@
       splitNodeId = displayMessages[displayMessages.length - 1].id;
     }
     const activeMsg = !splitNewDraft && splitNodeId ? displayMessages.find((m) => m.id === splitNodeId) : null;
+    if (isMobileFocus && !activeMsg) {
+      mobileChapterFocus = false;
+      el.chatWorkspace.classList.remove('is-chapter-focus');
+      if (el.threadView) el.threadView.classList.remove('is-chapter-focus');
+      destroyOutlineScroll(el.splitEditorPane);
+      el.splitEditorPane.classList.remove('has-doc-outline');
+      el.splitEditorPane.hidden = true;
+      el.splitEditorPane.replaceChildren();
+      return;
+    }
     if (!activeMsg) {
       const signingIdentityDraft = hooks.getSigningIdentity();
       const myFpDraft = (signingIdentityDraft && signingIdentityDraft.fingerprint ? signingIdentityDraft.fingerprint : '').toLowerCase();
@@ -495,107 +542,235 @@
         ? window.ThreadsDomain.canMemberEditNode(thread, myFpLower, activeMsg)
         : (!isReadOnlyThread && (thread.collabMode === 'edit' || (myFpLower && ownerFpLower && myFpLower === ownerFpLower))));
 
-    el.chatWorkspace.classList.add('is-split');
+    if (isMobileFocus) {
+      el.chatWorkspace.classList.remove('is-split');
+      el.chatWorkspace.classList.add('is-chapter-focus');
+      if (el.threadView) el.threadView.classList.add('is-chapter-focus');
+    } else {
+      el.chatWorkspace.classList.remove('is-chapter-focus');
+      if (el.threadView) el.threadView.classList.remove('is-chapter-focus');
+      el.chatWorkspace.classList.add('is-split');
+    }
     el.splitEditorPane.hidden = false;
     el.splitEditorPane.replaceChildren();
     el.messagesList.querySelectorAll('.message-row').forEach((r) => {
       r.classList.toggle('is-split-active', r.dataset.messageId === splitNodeId);
     });
 
-    const card = document.createElement('article');
-    card.className = 'docs-page-card';
-    card.dataset.messageId = activeMsg.id;
-
-    const bar = document.createElement('div');
-    bar.className = 'docs-inline-bar';
-
     let saveRevBtn = null;
-    if (canEdit) {
-      const prevBtn = document.createElement('button');
-      prevBtn.type = 'button';
-      prevBtn.className = 'docs-inline-pill';
-      prevBtn.setAttribute('aria-pressed', splitPreview ? 'true' : 'false');
-      prevBtn.textContent = splitPreview ? 'Write' : 'Preview';
-      prevBtn.addEventListener('click', () => {
-        splitPreview = !splitPreview;
-        renderSplitEditorPane(thread);
-      });
-      bar.appendChild(prevBtn);
+    if (isMobileFocus) {
+      const activeIdx = displayMessages.findIndex((m) => m.id === activeMsg.id);
+      const focusBar = document.createElement('div');
+      focusBar.className = 'chapter-focus-bar';
 
-      const helpBtn = document.createElement('button');
-      helpBtn.type = 'button';
-      helpBtn.className = 'composer-tool-btn';
-      helpBtn.setAttribute('popovertarget', 'composer-help-pop');
-      helpBtn.setAttribute('aria-label', 'Formatting help');
-      helpBtn.title = 'Formatting help';
-      helpBtn.innerHTML =
-        '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>';
-      bar.appendChild(helpBtn);
+      const leftGrp = document.createElement('div');
+      leftGrp.className = 'chapter-focus-left';
 
-      if (thread.verifiable) {
-        saveRevBtn = document.createElement('button');
-        saveRevBtn.type = 'button';
-        saveRevBtn.className = 'btn btn-primary small-btn';
-        saveRevBtn.textContent = 'Save Revision';
-        saveRevBtn.hidden = true;
-        bar.appendChild(saveRevBtn);
+      const backBtn = document.createElement('button');
+      backBtn.id = 'chapter-focus-back-btn';
+      backBtn.type = 'button';
+      backBtn.className = 'icon-btn chapter-focus-back-btn';
+      backBtn.setAttribute('aria-label', 'Back to chapters');
+      backBtn.innerHTML =
+        '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>';
+      const backLabel = document.createElement('span');
+      backLabel.textContent = 'Chapters';
+      backBtn.appendChild(backLabel);
+      backBtn.addEventListener('click', () => exitMobileChapter(thread));
+      leftGrp.appendChild(backBtn);
+
+      let centerSlot;
+      if (displayMessages.length > 1) {
+        centerSlot = document.createElement('div');
+        centerSlot.className = 'chapter-focus-nav';
+
+        const prevStep = document.createElement('button');
+        prevStep.id = 'chapter-focus-prev-btn';
+        prevStep.type = 'button';
+        prevStep.className = 'icon-btn chapter-focus-step-btn';
+        prevStep.textContent = '‹';
+        prevStep.setAttribute('aria-label', 'Previous chapter');
+        prevStep.disabled = activeIdx <= 0;
+        prevStep.addEventListener('click', () => {
+          if (activeIdx <= 0) return;
+          splitNodeId = displayMessages[activeIdx - 1].id;
+          splitPreview = true;
+          renderSplitEditorPane(thread);
+        });
+
+        const counter = document.createElement('span');
+        counter.className = 'chapter-focus-counter';
+        counter.textContent = `${activeIdx + 1} / ${displayMessages.length}`;
+
+        const nextStep = document.createElement('button');
+        nextStep.id = 'chapter-focus-next-btn';
+        nextStep.type = 'button';
+        nextStep.className = 'icon-btn chapter-focus-step-btn';
+        nextStep.textContent = '›';
+        nextStep.setAttribute('aria-label', 'Next chapter');
+        nextStep.disabled = activeIdx < 0 || activeIdx >= displayMessages.length - 1;
+        nextStep.addEventListener('click', () => {
+          if (activeIdx < 0 || activeIdx >= displayMessages.length - 1) return;
+          splitNodeId = displayMessages[activeIdx + 1].id;
+          splitPreview = true;
+          renderSplitEditorPane(thread);
+        });
+
+        centerSlot.append(prevStep, counter, nextStep);
+      } else {
+        centerSlot = document.createElement('span');
       }
+
+      const rightGrp = document.createElement('div');
+      rightGrp.className = 'chapter-focus-right';
+
+      if (canEdit) {
+        if (thread.verifiable && !splitPreview) {
+          saveRevBtn = document.createElement('button');
+          saveRevBtn.type = 'button';
+          saveRevBtn.className = 'btn btn-primary small-btn';
+          saveRevBtn.textContent = 'Save Revision';
+          saveRevBtn.hidden = true;
+          rightGrp.appendChild(saveRevBtn);
+        }
+        const prevBtn = document.createElement('button');
+        prevBtn.type = 'button';
+        prevBtn.className = 'docs-inline-pill';
+        prevBtn.setAttribute('aria-pressed', splitPreview ? 'true' : 'false');
+        prevBtn.textContent = splitPreview ? 'Write' : 'Preview';
+        prevBtn.addEventListener('click', () => {
+          splitPreview = !splitPreview;
+          renderSplitEditorPane(thread);
+        });
+        rightGrp.appendChild(prevBtn);
+      }
+
+      const studyOpen = Boolean(
+        window.ThreadsStudyLayer &&
+        window.ThreadsStudyLayer.getOpenStudyThreadId &&
+        window.ThreadsStudyLayer.getOpenStudyThreadId()
+      );
+      const studyBtn = document.createElement('button');
+      studyBtn.id = 'chapter-focus-study-btn';
+      studyBtn.type = 'button';
+      studyBtn.className = `icon-btn chapter-focus-study-btn${studyOpen ? ' is-active' : ''}`;
+      studyBtn.setAttribute('aria-label', 'Study Thread');
+      studyBtn.setAttribute('aria-pressed', String(studyOpen));
+      studyBtn.title = 'Study Thread (Split Notes & Highlights)';
+      studyBtn.innerHTML =
+        '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>';
+      studyBtn.addEventListener('click', () => {
+        if (window.ThreadsStudyLayer && window.ThreadsStudyLayer.toggleNotebook) {
+          window.ThreadsStudyLayer.toggleNotebook(thread);
+        }
+      });
+      rightGrp.appendChild(studyBtn);
+
+      focusBar.append(leftGrp, centerSlot, rightGrp);
+      el.splitEditorPane.appendChild(focusBar);
     }
 
-    const statsPill = document.createElement('span');
-    statsPill.className = 'docs-stats-pill';
-    const updateDocStatsPill = (txt) => window.ThreadsMdEditor.updateStatsPill(statsPill, txt);
-    updateDocStatsPill(activeMsg.text || '');
-    bar.appendChild(statsPill);
+    const isFlatMobileReading = isMobileFocus && (!canEdit || splitPreview);
+    const card = document.createElement('article');
+    card.className = isFlatMobileReading ? 'docs-page-card message-text' : 'docs-page-card';
+    card.dataset.messageId = activeMsg.id;
+    if (isFlatMobileReading) card.setAttribute('translate', 'no');
 
-    const lintPill = buildLintPill(activeMsg.text || '');
-    bar.appendChild(lintPill);
-
+    let bar = null;
+    let updateDocStatsPill = () => {};
+    let lintPill = null;
     let liveTaRef = null;
     let updateOutline = () => {};
-    if (hooks.onExportPdf && activeMsg.text) {
-      const pdfBtn = document.createElement('button');
-      pdfBtn.type = 'button';
-      pdfBtn.className = 'docs-inline-pill docs-pdf-btn';
-      pdfBtn.textContent = '🖨 PDF';
-      pdfBtn.title = 'Print or save as clean PDF';
-      pdfBtn.addEventListener('click', () => {
-        const md = liveTaRef ? liveTaRef.value : activeMsg.text || '';
-        const cleanMd = window.ThreadsMessageView && window.ThreadsMessageView.getRenderedNodeText
-          ? window.ThreadsMessageView.getRenderedNodeText(activeMsg, md)
-          : md;
-        hooks.onExportPdf(thread, { ...activeMsg, text: cleanMd });
-      });
-      bar.appendChild(pdfBtn);
-    }
-    if (hooks.onExportMarkdown && activeMsg.text) {
-      const mdBtn = document.createElement('button');
-      mdBtn.type = 'button';
-      mdBtn.className = 'docs-inline-pill docs-md-btn';
-      mdBtn.textContent = '⬇ .md';
-      mdBtn.title = 'Download this node as a .md file';
-      mdBtn.addEventListener('click', () => {
-        const md = liveTaRef ? liveTaRef.value : activeMsg.text || '';
-        const cleanMd = window.ThreadsMessageView && window.ThreadsMessageView.getRenderedNodeText
-          ? window.ThreadsMessageView.getRenderedNodeText(activeMsg, md)
-          : md;
-        hooks.onExportMarkdown(thread, { ...activeMsg, text: cleanMd });
-      });
-      bar.appendChild(mdBtn);
-    }
-    if (hooks.onCopyForAi && activeMsg.text) {
-      const aiBtn = document.createElement('button');
-      aiBtn.type = 'button';
-      aiBtn.className = 'docs-inline-pill';
-      aiBtn.textContent = '🤖 AI';
-      aiBtn.title = 'Copy node + highlights as context for AI';
-      aiBtn.addEventListener('click', () => {
-        hooks.onCopyForAi(thread, activeMsg);
-      });
-      bar.appendChild(aiBtn);
-    }
 
-    if (bar.childElementCount > 0) card.appendChild(bar);
+    if (!isMobileFocus) {
+      bar = document.createElement('div');
+      bar.className = 'docs-inline-bar';
+
+      if (canEdit) {
+        const prevBtn = document.createElement('button');
+        prevBtn.type = 'button';
+        prevBtn.className = 'docs-inline-pill';
+        prevBtn.setAttribute('aria-pressed', splitPreview ? 'true' : 'false');
+        prevBtn.textContent = splitPreview ? 'Write' : 'Preview';
+        prevBtn.addEventListener('click', () => {
+          splitPreview = !splitPreview;
+          renderSplitEditorPane(thread);
+        });
+        bar.appendChild(prevBtn);
+
+        const helpBtn = document.createElement('button');
+        helpBtn.type = 'button';
+        helpBtn.className = 'composer-tool-btn';
+        helpBtn.setAttribute('popovertarget', 'composer-help-pop');
+        helpBtn.setAttribute('aria-label', 'Formatting help');
+        helpBtn.title = 'Formatting help';
+        helpBtn.innerHTML =
+          '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>';
+        bar.appendChild(helpBtn);
+
+        if (thread.verifiable) {
+          saveRevBtn = document.createElement('button');
+          saveRevBtn.type = 'button';
+          saveRevBtn.className = 'btn btn-primary small-btn';
+          saveRevBtn.textContent = 'Save Revision';
+          saveRevBtn.hidden = true;
+          bar.appendChild(saveRevBtn);
+        }
+      }
+
+      const statsPill = document.createElement('span');
+      statsPill.className = 'docs-stats-pill';
+      updateDocStatsPill = (txt) => window.ThreadsMdEditor.updateStatsPill(statsPill, txt);
+      updateDocStatsPill(activeMsg.text || '');
+      bar.appendChild(statsPill);
+
+      lintPill = buildLintPill(activeMsg.text || '');
+      bar.appendChild(lintPill);
+
+      if (hooks.onExportPdf && activeMsg.text) {
+        const pdfBtn = document.createElement('button');
+        pdfBtn.type = 'button';
+        pdfBtn.className = 'docs-inline-pill docs-pdf-btn';
+        pdfBtn.textContent = '🖨 PDF';
+        pdfBtn.title = 'Print or save as clean PDF';
+        pdfBtn.addEventListener('click', () => {
+          const md = liveTaRef ? liveTaRef.value : activeMsg.text || '';
+          const cleanMd = window.ThreadsMessageView && window.ThreadsMessageView.getRenderedNodeText
+            ? window.ThreadsMessageView.getRenderedNodeText(activeMsg, md)
+            : md;
+          hooks.onExportPdf(thread, { ...activeMsg, text: cleanMd });
+        });
+        bar.appendChild(pdfBtn);
+      }
+      if (hooks.onExportMarkdown && activeMsg.text) {
+        const mdBtn = document.createElement('button');
+        mdBtn.type = 'button';
+        mdBtn.className = 'docs-inline-pill docs-md-btn';
+        mdBtn.textContent = '⬇ .md';
+        mdBtn.title = 'Download this node as a .md file';
+        mdBtn.addEventListener('click', () => {
+          const md = liveTaRef ? liveTaRef.value : activeMsg.text || '';
+          const cleanMd = window.ThreadsMessageView && window.ThreadsMessageView.getRenderedNodeText
+            ? window.ThreadsMessageView.getRenderedNodeText(activeMsg, md)
+            : md;
+          hooks.onExportMarkdown(thread, { ...activeMsg, text: cleanMd });
+        });
+        bar.appendChild(mdBtn);
+      }
+      if (hooks.onCopyForAi && activeMsg.text) {
+        const aiBtn = document.createElement('button');
+        aiBtn.type = 'button';
+        aiBtn.className = 'docs-inline-pill';
+        aiBtn.textContent = '🤖 AI';
+        aiBtn.title = 'Copy node + highlights as context for AI';
+        aiBtn.addEventListener('click', () => {
+          hooks.onCopyForAi(thread, activeMsg);
+        });
+        bar.appendChild(aiBtn);
+      }
+
+      if (bar.childElementCount > 0) card.appendChild(bar);
+    }
 
     if (Array.isArray(activeMsg.attachments) && activeMsg.attachments.length > 0) {
       const inlineText = String(activeMsg.text || '');
@@ -621,7 +796,7 @@
       ta.placeholder = 'Write here, type / for commands, or paste an image...';
       ta.addEventListener('input', () => {
         updateDocStatsPill(ta.value);
-        updateLintPill(lintPill, ta.value);
+        if (lintPill) updateLintPill(lintPill, ta.value);
         updateOutline(ta.value);
         if (!thread.verifiable) {
           if (hooks.onUpdateLocalNodeText) {
@@ -639,7 +814,7 @@
         });
       }
       card.appendChild(ta);
-      attachSplitEditor(card, bar, ta, thread, activeMsg);
+      if (bar) attachSplitEditor(card, bar, ta, thread, activeMsg);
       requestAnimationFrame(() => {
         const hasSel = Boolean(window.getSelection && String(window.getSelection()).trim().length > 0);
         const studyBusy = Boolean(
@@ -660,9 +835,11 @@
         : (activeMsg.text || '');
 
       if (displayText) {
-        const textEl = document.createElement('div');
-        textEl.className = 'message-text';
-        textEl.setAttribute('translate', 'no');
+        const textTarget = isFlatMobileReading ? card : document.createElement('div');
+        if (!isFlatMobileReading) {
+          textTarget.className = 'message-text';
+          textTarget.setAttribute('translate', 'no');
+        }
         const renderOpts =
           !thread.verifiable && canEdit
             ? {
@@ -673,16 +850,16 @@
                 },
               }
             : { checklistKey: `${thread.id}:${activeMsg.id}` };
-        window.ThreadsUI.renderMarkdown(textEl, displayText, renderOpts);
+        window.ThreadsUI.renderMarkdown(textTarget, displayText, renderOpts);
         if (window.ThreadsMessageView && window.ThreadsMessageView.enhanceInlineDrawings) {
-          window.ThreadsMessageView.enhanceInlineDrawings(textEl, {
+          window.ThreadsMessageView.enhanceInlineDrawings(textTarget, {
             attachments: Array.isArray(activeMsg.attachments) ? activeMsg.attachments : [],
             readOnly: isReadOnlyThread,
             onOpenLightbox: hooks.openLightbox,
             onEditDrawing: hooks.onEditDrawing ? (att) => hooks.onEditDrawing(activeMsg, att) : null,
           });
         }
-        card.appendChild(textEl);
+        if (!isFlatMobileReading) card.appendChild(textTarget);
       }
 
       if (
@@ -707,7 +884,31 @@
     }
 
     el.splitEditorPane.appendChild(card);
-    updateOutline = mountDocOutlineRail(el.splitEditorPane, card, activeMsg.text || '', () => liveTaRef);
+    if (isMobileFocus) {
+      destroyOutlineScroll(el.splitEditorPane);
+      el.splitEditorPane.classList.remove('has-doc-outline');
+    } else {
+      updateOutline = mountDocOutlineRail(el.splitEditorPane, card, activeMsg.text || '', () => liveTaRef);
+    }
+    if (prevNodeId === activeMsg.id && prevScrollTop > 0) {
+      el.splitEditorPane.scrollTop = prevScrollTop;
+    } else {
+      const savedTop = hooks && hooks.getSavedChapterScroll
+        ? hooks.getSavedChapterScroll(thread.id, activeMsg.id)
+        : null;
+      if (Number.isFinite(savedTop) && savedTop > 0) {
+        if (hooks && hooks.restoreScrollElement) {
+          hooks.restoreScrollElement(el.splitEditorPane, savedTop);
+        } else {
+          el.splitEditorPane.scrollTop = savedTop;
+        }
+      } else {
+        el.splitEditorPane.scrollTop = 0;
+      }
+    }
+    if (hooks && hooks.onActiveChapterChange) {
+      hooks.onActiveChapterChange({ threadId: thread.id, msgId: activeMsg.id, mobileFocus: isMobileFocus });
+    }
     if (activeMsg.id !== lastNotifiedSplitId) {
       lastNotifiedSplitId = activeMsg.id;
       if (window.ThreadsStudyLayer && window.ThreadsStudyLayer.setActiveMessageId) {
@@ -728,6 +929,9 @@
     getSplitNodeId,
     setSplitNode,
     setSplitNewDraft,
+    isMobileChapterMode,
+    openMobileChapter,
+    exitMobileChapter,
     closeSplitEditorPane,
     handleSplitPaneImagePaste,
     renderSplitEditorPane,

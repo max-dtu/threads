@@ -2048,11 +2048,26 @@ try {
   if (!hlNodeCleared) fail('Expected Highlights node to be cleared after removing last highlight');
   await alice.click('#study-sheet-close-btn');
 
-  // 4) Mark Lecture 1 Needs Review via node ⋮ menu & test filter dropdown
-  await alice.click('#messages-list .message-row .msg-action-btn');
-  await alice.waitFor(`Boolean(document.querySelector('#messages-list .message-row .docs-node-menu'))`, 4000, 'message context menu present');
+  // 4) Mark Lecture 1 Needs Review via right-click node menu (no ⋮ button, ignored on .message-text)
+  const hasMsgMoreBtn = await alice.evalJs(`document.querySelectorAll('#messages-list .msg-action-btn').length > 0`);
+  if (hasMsgMoreBtn) fail('Expected no .msg-action-btn More buttons in #messages-list');
+  const textCtxIgnored = await alice.evalJs(`(() => {
+    const textEl = document.querySelector('#messages-list .message-row .message-text');
+    if (!textEl) throw new Error('Message text element missing');
+    textEl.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 180 }));
+    return !document.querySelector('#messages-list .message-row .docs-node-menu:popover-open');
+  })()`);
+  if (!textCtxIgnored) fail('Expected right-click inside .message-text NOT to open node context menu');
   await alice.evalJs(`(() => {
-    const item = Array.from(document.querySelectorAll('#messages-list .message-row .docs-node-menu button')).find((b) => b.textContent.includes('Needs Review'));
+    const target =
+      document.querySelector('#messages-list .message-row .message-meta') ||
+      document.querySelector('#messages-list .message-row .message-bubble');
+    if (!target) throw new Error('Message meta/bubble missing');
+    target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 180 }));
+  })()`);
+  await alice.waitFor(`Boolean(document.querySelector('#messages-list .message-row .docs-node-menu:popover-open'))`, 4000, 'message context menu opened via right-click');
+  await alice.evalJs(`(() => {
+    const item = Array.from(document.querySelectorAll('#messages-list .message-row .docs-node-menu:popover-open button')).find((b) => b.textContent.includes('Needs Review'));
     if (!item) throw new Error('Mark Needs Review item missing');
     item.click();
   })()`);
@@ -2797,6 +2812,422 @@ try {
     'Thread touch long-press opened context menu without switching active thread'
   );
   await alice.evalJs(`const tm = document.getElementById('thread-item-menu'); if (tm && tm.matches(':popover-open')) tm.hidePopover();`);
+
+  // Mobile viewport (390x844): monochrome header Study Thread button, resizable bottom-half split,
+  // and touch selectionchange highlighting with Element-node range boundaries
+  await alice.setViewport(390, 844);
+  try {
+    await alice.evalJs(`(() => {
+      const app = document.getElementById('app');
+      if (app) app.setAttribute('data-view', 'chat');
+      if (document.getElementById('study-sheet-modal') && !document.getElementById('study-sheet-modal').hidden) {
+        document.getElementById('study-sheet-close-btn')?.click();
+      }
+    })()`);
+    await alice.waitFor(
+      `(() => {
+        const btn = document.getElementById('mobile-study-btn');
+        return Boolean(btn && btn.getBoundingClientRect().width > 0 && document.querySelector('#messages-list .message-row .message-text'));
+      })()`,
+      4000,
+      'Mobile Study Thread header button visible in chat view'
+    );
+    const mobileWidthCheck = await alice.evalJs(`(() => {
+      const moreCount = document.querySelectorAll('#messages-list .msg-action-btn').length;
+      const widths = Array.from(document.querySelectorAll('#messages-list .message-row .message-text')).map((el) => Math.round(el.getBoundingClientRect().width));
+      const maxTextWidth = widths.length ? Math.max(...widths) : 0;
+      return { ok: moreCount === 0 && maxTextWidth >= 325, moreCount, maxTextWidth, widths };
+    })()`);
+    if (!mobileWidthCheck.ok) fail(`Mobile wide bubble / no-More-button check failed: ${JSON.stringify(mobileWidthCheck)}`);
+
+    // Touch long-press inside .message-text must NOT open node context menu (keeps native text selection)
+    const lpTextIgnored = await alice.evalJs(`(() => {
+      const textEl = document.querySelector('#messages-list .message-row .message-text');
+      if (!textEl) return false;
+      const rect = textEl.getBoundingClientRect();
+      const x = Math.round(rect.left + rect.width / 2);
+      const y = Math.round(rect.top + Math.min(20, rect.height / 2));
+      textEl.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', pointerId: 76, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+      return true;
+    })()`);
+    if (!lpTextIgnored) fail('Mobile .message-text missing for long-press exclusion test');
+    await alice.sleep(520);
+    const lpTextOpenedMenu = await alice.evalJs(`(() => {
+      const textEl = document.querySelector('#messages-list .message-row .message-text');
+      if (textEl) {
+        textEl.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'touch', pointerId: 76, bubbles: true, cancelable: true }));
+      }
+      return Boolean(document.querySelector('#messages-list .message-row .docs-node-menu:popover-open'));
+    })()`);
+    if (lpTextOpenedMenu) fail('Expected touch long-press inside .message-text NOT to open node context menu');
+
+    // Touch long-press on node bubble (non-interactive meta area) opens context menu without ⋮ button
+    const lpNodeCheck = await alice.evalJs(`(() => {
+      const row = document.querySelector('#messages-list .message-row');
+      const target = (row && row.querySelector('.message-meta')) || (row && row.querySelector('.message-bubble'));
+      if (!target) return { ok: false, reason: 'missing node bubble/meta target' };
+      const rect = target.getBoundingClientRect();
+      const x = Math.round(rect.left + rect.width / 2);
+      const y = Math.round(rect.top + rect.height / 2);
+      window.__lpNodeX = x;
+      window.__lpNodeY = y;
+      target.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', pointerId: 77, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+      return { ok: true };
+    })()`);
+    if (!lpNodeCheck.ok) fail(`Mobile node long-press setup failed: ${JSON.stringify(lpNodeCheck)}`);
+    await alice.sleep(520);
+    await alice.evalJs(`(() => {
+      const row = document.querySelector('#messages-list .message-row');
+      const target = (row && row.querySelector('.message-meta')) || (row && row.querySelector('.message-bubble'));
+      if (!target) return;
+      target.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'touch', pointerId: 77, clientX: window.__lpNodeX, clientY: window.__lpNodeY, bubbles: true, cancelable: true }));
+      target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    })()`);
+    await alice.waitFor(
+      `Boolean(document.querySelector('#messages-list .message-row .docs-node-menu:popover-open')) && Array.from(document.querySelectorAll('#messages-list .message-row .docs-node-menu:popover-open button')).some((b) => b.textContent.includes('Chapter Mode') && getComputedStyle(b).display !== 'none')`,
+      4000,
+      'Node touch long-press opened context menu with mobile Chapter Mode item'
+    );
+    await alice.evalJs(`document.querySelectorAll('#messages-list .docs-node-menu:popover-open').forEach((m) => m.hidePopover && m.hidePopover())`);
+
+    await alice.click('#mobile-study-btn');
+    await alice.waitFor(
+      `!document.getElementById('study-sheet-modal').hidden && document.getElementById('mobile-study-btn').getAttribute('aria-pressed') === 'true'`,
+      4000,
+      'Bottom-half Study Thread opened from mobile header button'
+    );
+    await alice.sleep(80);
+    const splitCheck = await alice.evalJs(`(() => {
+      const appRect = document.getElementById('app').getBoundingClientRect();
+      const backdrop = document.querySelector('.modal-backdrop.study-sheet-backdrop');
+      const modalRect = document.querySelector('#study-sheet-modal .study-sheet-modal').getBoundingClientRect();
+      const composer = document.querySelector('#app .composer-wrap');
+      const composerDisplay = composer ? getComputedStyle(composer).display : 'none';
+      const editorFocused = document.activeElement && document.activeElement.id === 'study-sheet-editor';
+      return {
+        ok:
+          modalRect.top >= 350 &&
+          modalRect.height < 520 &&
+          appRect.height <= modalRect.top + 2 &&
+          getComputedStyle(backdrop).pointerEvents === 'none' &&
+          composerDisplay === 'none' &&
+          !editorFocused,
+        modalTop: Math.round(modalRect.top),
+        modalHeight: Math.round(modalRect.height),
+        appHeight: Math.round(appRect.height),
+        backdropPE: getComputedStyle(backdrop).pointerEvents,
+        composerDisplay,
+        editorFocused: Boolean(editorFocused),
+      };
+    })()`);
+    if (!splitCheck.ok) fail(`Mobile bottom-half split layout check failed: ${JSON.stringify(splitCheck)}`);
+
+    // Verify Option A single-row mobile Study Thread bar + ⋯ overflow popover
+    const oneRowCheck = await alice.evalJs(`(() => {
+      const tabsRect = document.getElementById('study-sheet-tabs').getBoundingClientRect();
+      const actionsRect = document.querySelector('#study-sheet-modal .study-sheet-head-actions').getBoundingClientRect();
+      const titleGroup = document.querySelector('#study-sheet-modal .study-sheet-title-group');
+      const cheatsheetBar = document.getElementById('study-sheet-cheatsheet-bar');
+      const moreBtn = document.getElementById('study-sheet-mobile-more-btn');
+      return {
+        ok:
+          Math.abs(tabsRect.top - actionsRect.top) <= 4 &&
+          tabsRect.right <= actionsRect.left + 2 &&
+          getComputedStyle(titleGroup).display === 'none' &&
+          getComputedStyle(cheatsheetBar).display === 'none' &&
+          Boolean(moreBtn && moreBtn.getBoundingClientRect().width > 0),
+        tabsTop: Math.round(tabsRect.top),
+        actionsTop: Math.round(actionsRect.top),
+        tabsRight: Math.round(tabsRect.right),
+        actionsLeft: Math.round(actionsRect.left),
+        titleDisplay: getComputedStyle(titleGroup).display,
+        cheatsheetBarDisplay: getComputedStyle(cheatsheetBar).display,
+      };
+    })()`);
+    if (!oneRowCheck.ok) fail(`Mobile Study Thread single-row check failed: ${JSON.stringify(oneRowCheck)}`);
+    await alice.click('#study-sheet-mobile-more-btn');
+    await alice.waitFor(
+      `(() => {
+        const m = document.getElementById('study-sheet-mobile-menu');
+        if (!m || !m.matches(':popover-open')) return false;
+        const txt = m.textContent || '';
+        const openStId = window.ThreadsStudyLayer && window.ThreadsStudyLayer.getOpenStudyThreadId
+          ? window.ThreadsStudyLayer.getOpenStudyThreadId()
+          : '';
+        const selfTarget = openStId && m.querySelector('[data-thread-id="' + openStId + '"]');
+        return txt.includes('Search') && txt.includes('Download .md') && txt.includes('Export PDF') && !selfTarget;
+      })()`,
+      3000,
+      'Mobile Study Thread ⋯ menu opened without self-share target'
+    );
+    await alice.evalJs(`document.getElementById('study-sheet-mobile-menu')?.hidePopover?.()`);
+
+    // Switch bottom sheet to Highlights tab so we verify live sync
+    await alice.click('#study-sheet-tabs .study-sheet-tab[data-tab-id="highlights"]');
+    await alice.waitFor(`!document.getElementById('study-sheet-highlights').hidden`, 3000, 'Highlights tab open in mobile split');
+
+    // Trigger selectionchange using an Element-node range boundary inside the top chapter pane
+    const selPrep = await alice.evalJs(`(() => {
+      const excluded = 'script, style, code, pre, button, input, textarea, select, math, .md-code-cell, .md-embed-card, .md-miniapp-card, .md-link-card, mark.study-hl';
+      const roots = Array.from(document.querySelectorAll('#messages-list .message-row .message-text'));
+      for (const root of roots) {
+        const candidates = Array.from(root.querySelectorAll('p, li, h1, h2, h3, strong, em, span'));
+        for (const cand of candidates) {
+          if (cand.closest(excluded) || cand.querySelector(excluded)) continue;
+          const txt = (cand.textContent || '').trim();
+          if (txt.length >= 4 && txt.length <= 120) {
+            cand.scrollIntoView({ block: 'center' });
+            const range = document.createRange();
+            range.selectNodeContents(cand);
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(range);
+            document.dispatchEvent(new Event('selectionchange'));
+            return { ok: true, text: txt, startNodeType: range.startContainer.nodeType };
+          }
+        }
+      }
+      return { ok: false, reason: 'no eligible element in message-text' };
+    })()`);
+    if (!selPrep.ok) fail(`Mobile Element-node selection setup failed: ${JSON.stringify(selPrep)}`);
+    await alice.waitFor(`!document.getElementById('study-hl-bar').hidden`, 4000, 'selectionchange opened highlight bar on mobile split');
+    const barPosCheck = await alice.evalJs(`(() => {
+      const barRect = document.getElementById('study-hl-bar').getBoundingClientRect();
+      const modalRect = document.querySelector('#study-sheet-modal .study-sheet-modal').getBoundingClientRect();
+      return {
+        ok: barRect.bottom <= modalRect.top + 1 && barRect.top >= 0,
+        barTop: Math.round(barRect.top),
+        barBottom: Math.round(barRect.bottom),
+        modalTop: Math.round(modalRect.top),
+      };
+    })()`);
+    if (!barPosCheck.ok) fail(`Mobile highlight bar overlapped bottom Study Thread: ${JSON.stringify(barPosCheck)}`);
+
+    const beforeYellowCount = await alice.evalJs(`document.querySelectorAll('#messages-list mark.study-hl.is-yellow').length`);
+    await alice.click('#study-hl-bar .study-hl-color-btn[data-color="yellow"]');
+    await alice.waitFor(
+      `(() => {
+        const marks = Array.from(document.querySelectorAll('#messages-list mark.study-hl.is-yellow'));
+        const cards = Array.from(document.querySelectorAll('#study-sheet-highlights .study-hl-card.is-yellow'));
+        return marks.length === ${beforeYellowCount + 1} && cards.some((c) => c.textContent.includes(${JSON.stringify(selPrep.text)}));
+      })()`,
+      4000,
+      'Mobile split highlight applied to chapter and synced live to bottom Highlights tab'
+    );
+    // Clean up only the mobile test highlight so downstream assertions stay clean
+    await alice.evalJs(`(() => {
+      const cards = Array.from(document.querySelectorAll('#study-sheet-highlights .study-hl-card.is-yellow'));
+      const target = cards.find((c) => c.textContent.includes(${JSON.stringify(selPrep.text)}));
+      target?.querySelector('.study-hl-del-btn')?.click();
+    })()`);
+    await alice.waitFor(
+      `document.querySelectorAll('#messages-list mark.study-hl.is-yellow').length === ${beforeYellowCount}`,
+      3000,
+      'Cleaned up mobile test highlight'
+    );
+
+    // Closing via #mobile-study-btn restores full #app height and composer
+    await alice.click('#mobile-study-btn');
+    await alice.waitFor(`document.getElementById('study-sheet-modal').hidden`, 3000, 'Closed mobile split Study Thread via header button');
+    const restoreCheck = await alice.evalJs(`(() => {
+      const appRect = document.getElementById('app').getBoundingClientRect();
+      const composer = document.querySelector('#app .composer-wrap');
+      const composerDisplay = composer ? getComputedStyle(composer).display : 'none';
+      return { ok: appRect.height >= 840 && composerDisplay !== 'none', appHeight: Math.round(appRect.height), composerDisplay };
+    })()`);
+    if (!restoreCheck.ok) fail(`Closing mobile split did not restore app/composer: ${JSON.stringify(restoreCheck)}`);
+
+    // Mobile Chapter Focus Mode: tapping .message-text MUST NOT trigger it; tapping .message-meta opens full-screen
+    await alice.click('#messages-list .message-row .message-text');
+    await alice.sleep(80);
+    const textOpenedFocus = await alice.evalJs(`Boolean(document.querySelector('#thread-view.is-chapter-focus'))`);
+    if (textOpenedFocus) fail('Expected tapping inside .message-text NOT to open mobile Chapter Focus Mode');
+    await alice.click('#messages-list .message-row .message-meta');
+    await alice.waitFor(
+      `Boolean(document.querySelector('#thread-view.is-chapter-focus') && document.getElementById('chapter-focus-back-btn') && document.getElementById('chapter-focus-study-btn'))`,
+      4000,
+      'Mobile Chapter Focus Mode opened on .message-meta tap'
+    );
+    const focusFullCheck = await alice.evalJs(`(() => {
+      const hdr = document.querySelector('#thread-view > .chat-header');
+      const pane = document.getElementById('split-editor-pane');
+      const paneRect = pane.getBoundingClientRect();
+      const article = pane.querySelector('article.docs-page-card');
+      const nestedText = article ? article.querySelector('.message-text') : null;
+      const inlineBar = article ? article.querySelector('.docs-inline-bar') : null;
+      const outlineRail = pane.querySelector('.doc-outline-rail');
+      const borderRightW = article ? getComputedStyle(article).borderRightWidth : 'missing';
+      const articleDisplay = article ? getComputedStyle(article).display : 'missing';
+      return {
+        ok:
+          hdr &&
+          getComputedStyle(hdr).display === 'none' &&
+          paneRect.width >= 385 &&
+          paneRect.height >= 835 &&
+          Boolean(article && article.classList.contains('message-text')) &&
+          !nestedText &&
+          !inlineBar &&
+          !outlineRail &&
+          borderRightW === '0px' &&
+          articleDisplay === 'block',
+        hdrDisplay: hdr ? getComputedStyle(hdr).display : 'missing',
+        paneWidth: Math.round(paneRect.width),
+        paneHeight: Math.round(paneRect.height),
+        articleClass: article ? article.className : 'missing',
+        hasNestedText: Boolean(nestedText),
+        hasInlineBar: Boolean(inlineBar),
+        hasOutlineRail: Boolean(outlineRail),
+        borderRightW,
+        articleDisplay,
+      };
+    })()`);
+    if (!focusFullCheck.ok) fail(`Mobile Chapter Focus Mode full-screen check failed: ${JSON.stringify(focusFullCheck)}`);
+
+    await alice.click('#chapter-focus-study-btn');
+    await alice.waitFor(
+      `!document.getElementById('study-sheet-modal').hidden && document.getElementById('chapter-focus-study-btn').getAttribute('aria-pressed') === 'true'`,
+      4000,
+      'Opened Study Thread from Chapter Focus Mode'
+    );
+    await alice.sleep(80);
+    const focusSplitCheck = await alice.evalJs(`(() => {
+      const paneRect = document.getElementById('split-editor-pane').getBoundingClientRect();
+      const modalRect = document.querySelector('#study-sheet-modal .study-sheet-modal').getBoundingClientRect();
+      return {
+        ok: paneRect.bottom <= modalRect.top + 2 && paneRect.height >= 300 && modalRect.height >= 300,
+        paneBottom: Math.round(paneRect.bottom),
+        paneHeight: Math.round(paneRect.height),
+        modalTop: Math.round(modalRect.top),
+        modalHeight: Math.round(modalRect.height),
+      };
+    })()`);
+    if (!focusSplitCheck.ok) fail(`Chapter Focus Mode + Study Thread 50/50 split failed: ${JSON.stringify(focusSplitCheck)}`);
+
+    await alice.click('#study-sheet-tabs .study-sheet-tab[data-tab-id="highlights"]');
+    await alice.waitFor(`!document.getElementById('study-sheet-highlights').hidden`, 3000, 'Highlights tab open in Chapter Focus split');
+
+    const focusSelPrep = await alice.evalJs(`(() => {
+      const excluded = 'script, style, code, pre, button, input, textarea, select, math, .md-code-cell, .md-embed-card, .md-miniapp-card, .md-link-card, mark.study-hl';
+      const root = document.querySelector('#split-editor-pane .message-text');
+      if (!root) return { ok: false, reason: 'missing #split-editor-pane .message-text' };
+      const candidates = Array.from(root.querySelectorAll('p, li, h1, h2, h3, strong, em, span'));
+      for (const cand of candidates) {
+        if (cand.closest(excluded) || cand.querySelector(excluded)) continue;
+        const txt = (cand.textContent || '').trim();
+        if (txt.length >= 4 && txt.length <= 120) {
+          cand.scrollIntoView({ block: 'center' });
+          const range = document.createRange();
+          range.selectNodeContents(cand);
+          const sel = window.getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
+          document.dispatchEvent(new Event('selectionchange'));
+          return { ok: true, text: txt };
+        }
+      }
+      return { ok: false, reason: 'no eligible element in focused chapter' };
+    })()`);
+    if (!focusSelPrep.ok) fail(`Chapter Focus selection setup failed: ${JSON.stringify(focusSelPrep)}`);
+    await alice.waitFor(`!document.getElementById('study-hl-bar').hidden`, 4000, 'Highlight bar visible inside Chapter Focus Mode');
+    const focusBarCheck = await alice.evalJs(`(() => {
+      const barRect = document.getElementById('study-hl-bar').getBoundingClientRect();
+      const modalRect = document.querySelector('#study-sheet-modal .study-sheet-modal').getBoundingClientRect();
+      return { ok: barRect.bottom <= modalRect.top + 1 && barRect.top >= 0, barBottom: Math.round(barRect.bottom), modalTop: Math.round(modalRect.top) };
+    })()`);
+    if (!focusBarCheck.ok) fail(`Chapter Focus highlight bar overlapped Study Thread: ${JSON.stringify(focusBarCheck)}`);
+
+    const beforeFocusYellow = await alice.evalJs(`document.querySelectorAll('#split-editor-pane mark.study-hl.is-yellow').length`);
+    await alice.click('#study-hl-bar .study-hl-color-btn[data-color="yellow"]');
+    await alice.waitFor(
+      `(() => {
+        const marks = Array.from(document.querySelectorAll('#split-editor-pane mark.study-hl.is-yellow'));
+        const cards = Array.from(document.querySelectorAll('#study-sheet-highlights .study-hl-card.is-yellow'));
+        return marks.length === ${beforeFocusYellow + 1} && cards.some((c) => c.textContent.includes(${JSON.stringify(focusSelPrep.text)}));
+      })()`,
+      4000,
+      'Chapter Focus highlight applied and synced live to bottom Highlights tab'
+    );
+    // Clean up test highlight
+    await alice.evalJs(`(() => {
+      const cards = Array.from(document.querySelectorAll('#study-sheet-highlights .study-hl-card.is-yellow'));
+      const target = cards.find((c) => c.textContent.includes(${JSON.stringify(focusSelPrep.text)}));
+      target?.querySelector('.study-hl-del-btn')?.click();
+    })()`);
+    await alice.waitFor(
+      `document.querySelectorAll('#split-editor-pane mark.study-hl.is-yellow').length === ${beforeFocusYellow}`,
+      3000,
+      'Cleaned up Chapter Focus test highlight'
+    );
+
+    await alice.click('#chapter-focus-study-btn');
+    await alice.waitFor(`document.getElementById('study-sheet-modal').hidden`, 3000, 'Closed Study Thread from Chapter Focus Mode');
+
+    // Persist chapter scroll & reopen exact position on cold refresh/tab boot
+    const scrollPersistInfo = await alice.evalJs(`(() => {
+      const pane = document.getElementById('split-editor-pane');
+      if (!pane) return { ok: false, reason: 'missing pane' };
+      const maxScroll = Math.max(0, pane.scrollHeight - pane.clientHeight);
+      if (maxScroll < 80) return { ok: true, skipped: true, maxScroll };
+      const target = Math.min(220, Math.round(maxScroll * 0.6));
+      pane.scrollTop = target;
+      pane.dispatchEvent(new Event('scroll'));
+      window.dispatchEvent(new Event('pagehide'));
+      const saved = JSON.parse(localStorage.getItem('threads_reading_pos_v1') || 'null');
+      return {
+        ok: Boolean(saved && saved.activeChapter && saved.activeChapter.mobileFocus === true),
+        skipped: false,
+        target,
+        actual: Math.round(pane.scrollTop),
+        url: window.location.href,
+        saved,
+      };
+    })()`);
+    if (!scrollPersistInfo.ok) fail(`Failed to persist mobile chapter scroll: ${JSON.stringify(scrollPersistInfo)}`);
+    if (!scrollPersistInfo.skipped) {
+      const reloadTab = await alice.openTab(scrollPersistInfo.url);
+      try {
+        await reloadTab.setViewport(390, 844);
+        await reloadTab.waitFor(
+          `Boolean(document.querySelector('#thread-view.is-chapter-focus')) && Math.abs((document.getElementById('split-editor-pane')?.scrollTop || 0) - ${scrollPersistInfo.actual}) <= 24`,
+          8000,
+          'Cold refresh restored Mobile Chapter Focus Mode and scroll position'
+        );
+      } finally {
+        await reloadTab.closeTab();
+      }
+    }
+
+    // Step to next chapter when multiple chapters exist
+    const hasNextStep = await alice.evalJs(`(() => {
+      const btn = document.getElementById('chapter-focus-next-btn');
+      return Boolean(btn && !btn.disabled);
+    })()`);
+    if (hasNextStep) {
+      const prevCounter = await alice.evalJs(`document.querySelector('.chapter-focus-counter')?.textContent || ''`);
+      await alice.click('#chapter-focus-next-btn');
+      await alice.waitFor(
+        `(document.querySelector('.chapter-focus-counter')?.textContent || '') !== ${JSON.stringify(prevCounter)}`,
+        3000,
+        'Stepped to next chapter in Chapter Focus Mode'
+      );
+    }
+
+    await alice.click('#chapter-focus-back-btn');
+    await alice.waitFor(
+      `!document.querySelector('#thread-view.is-chapter-focus') && document.getElementById('split-editor-pane').hidden`,
+      3000,
+      'Exited mobile Chapter Focus Mode back to chapter list'
+    );
+    const focusRestoreCheck = await alice.evalJs(`(() => {
+      const hdr = document.querySelector('#thread-view > .chat-header');
+      const list = document.getElementById('messages-list');
+      return Boolean(hdr && getComputedStyle(hdr).display !== 'none' && list && list.getBoundingClientRect().height > 0);
+    })()`);
+    if (!focusRestoreCheck) fail('Exiting mobile Chapter Focus Mode did not restore thread header and chapter list');
+  } finally {
+    await alice.evalJs(`if (document.querySelector('#thread-view.is-chapter-focus')) document.getElementById('chapter-focus-back-btn')?.click();`);
+    await alice.setViewport(1280, 800);
+  }
 
   // Moving the sole thread out of a custom cluster with an empty Study Thread auto-deletes that cluster
   const autoPruneCheck = await alice.evalJs(`(async () => {
