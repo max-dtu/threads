@@ -3,15 +3,16 @@
 Local-first, end-to-end encrypted messaging, broadcast channels, and verifiable community trust — built with zero frameworks, zero dependencies, and full **English & Arabic (RTL)** support.
 
 **Live App:** https://max-dtu.github.io/threads/
+**Node Language Playground:** https://max-dtu.github.io/threads/node-lang/playground.html
 
 ## Highlights
 
-- **Private & E2EE Messaging + Audio Calls** — Stored locally on your device with optional AES-256-GCM vault lock, zero-knowledge relay sync, view-once & disappearing messages, and WebRTC audio calls.
-- **Broadcast Channels & Discover** — 1-to-many read-only channels with emoji reactions, downloadable QR Share Cards, and one-tap channel discovery.
-- **Verifiable Records & Community Trust** — Append-only `SHA-256` + `ECDSA P-256` hash chains for signed polls, ledgers (`+ In / - Out`), OpenTimestamps proofs, and public Browse / Introductions boards.
-- **Creative & Learning Tools** — Built-in Whiteboard (with arrow, text, Math Grid, and re-editable drawings), photo markup & blur brush, `/` slash command menu, reusable templates, and sandboxed offline mini-apps.
-- **Headless Terminal CLI (`cli/`)** — Pure core logic shared with a zero-dependency Node CLI (`cli/threads.mjs`).
-- **AI Interface (`ai/`)** — Zero-dependency stdio MCP server (`ai/mcp-server.mjs`), browser agent API (`ai/agent-api.js`, `window.ThreadsAgent`, WebMCP), teacher skill (`ai/SKILL.md`), and auto-generated docs (`ai/gen-docs.mjs` → `llms.txt`, `workspace-schema.json`) derived from `core/domain.js`.
+- **Zero-Network First Boot & E2EE Messaging + Audio Calls** — Local-first normalized IndexedDB v3 storage with zero background network calls until you connect a contact or sync, optional AES-256-GCM vault lock, zero-knowledge relay sync, view-once & disappearing messages, and WebRTC audio calls.
+- **Private Clusters & Monochrome Study Threads** — Group threads into private encrypted `<details>` clusters (drag-and-drop & safe multi-thread selection), each paired with a floating monochrome Study Thread (Cheatsheet, live-synced Highlights, SRS Flashcards, Cloze, custom `.md` tabs) and a single-row resizable 50/50 split on mobile.
+- **Mobile Chapter Focus Mode & Reading Experience** — Full-width reading bubbles with desktop right-click / mobile long-touch menus, distraction-free full-screen Chapter Focus Mode with `‹ 1 / N ›` stepping, touch-selection highlighting, and scroll-position persistence across refreshes.
+- **The Node Language (`node-lang/`, v1.3 Teacher Edition)** — Portable CommonMark/GFM + native MathML + interactive quizzes, checks, flashcards, steps, rubrics, callouts, Mermaid diagrams, sandboxed offline mini-apps, `.md`/`.zip`/HTML exports, and a standalone Playground.
+- **Group Member Power, Broadcast Channels & Course Schedules** — Transparent `Owner > Editor > Member (Appender) > Viewer` roles, signed `SHA-256` + `ECDSA P-256` hash chains (polls, ledgers, OpenTimestamps), QR Share Cards, Discover, and optional course schedules with zero-knowledge push reminders.
+- **Dual-Native AI (`ai/`) & Terminal CLI (`cli/`)** — Zero-dependency stdio MCP server (`ai/mcp-server.mjs`), `window.ThreadsAgent` / WebMCP, teacher skill (`ai/SKILL.md`), auto-generated docs (`llms.txt`, `workspace-schema.json`, `node-lang.md`), and shared Node CLI (`cli/threads.mjs`).
 
 ## Run Locally & Test
 
