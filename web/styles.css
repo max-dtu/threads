@@ -10451,7 +10451,7 @@ mark.study-hl.is-pulse {
     border-top: 1.5px solid var(--border) !important;
     border-radius: 14px 14px 0 0 !important;
     box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.35) !important;
-    grid-template-rows: 14px auto minmax(0, 1fr);
+    grid-template-rows: 22px auto minmax(0, 1fr);
   }
 
   .study-sheet-mobile-handle {
@@ -10471,11 +10471,18 @@ mark.study-hl.is-pulse {
 
   body:has(#app[data-view="chat"]):has(#study-sheet-modal:not([hidden])) .study-sheet-mobile-handle::before {
     content: '';
-    width: 38px;
+    width: 44px;
     height: 4px;
     border-radius: 999px;
-    background: var(--border);
+    background: var(--text-muted);
+    opacity: 0.55;
     pointer-events: none;
+    transition: opacity 0.12s ease, background 0.12s ease;
+  }
+
+  body:has(#app[data-view="chat"]):has(#study-sheet-modal:not([hidden])) .study-sheet-mobile-handle.is-dragging::before {
+    opacity: 1;
+    background: var(--text-primary);
   }
 
   .study-sheet-header,
@@ -10500,6 +10507,7 @@ mark.study-hl.is-pulse {
 
   body:has(#app[data-view="chat"]):has(#study-sheet-modal:not([hidden])) .study-sheet-head-actions {
     grid-row: 2;
+    touch-action: none;
   }
 
   #study-sheet-share-wrap,
@@ -10546,6 +10554,7 @@ mark.study-hl.is-pulse {
 
   body:has(#app[data-view="chat"]):has(#study-sheet-modal:not([hidden])) .study-sheet-tabs {
     grid-row: 2;
+    touch-action: pan-x;
   }
 
   .study-sheet-main {
@@ -10571,6 +10580,10 @@ mark.study-hl.is-pulse {
     border-radius: var(--radius-md);
     padding: 8px;
     box-shadow: var(--shadow-md);
+  }
+
+  body:has(#app[data-view="chat"]):has(#study-sheet-modal:not([hidden])) #study-sheet-search-box {
+    top: 62px;
   }
 
   .study-sheet-tabs::-webkit-scrollbar {

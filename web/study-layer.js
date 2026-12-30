@@ -2455,44 +2455,137 @@
       });
     }
     const mobileHandle = document.getElementById('study-sheet-mobile-handle');
-    if (mobileHandle && sheetDialog) {
-      let handleDrag = null;
-      mobileHandle.addEventListener('pointerdown', (ev) => {
-        if (!isMobileChatSplit()) return;
-        if (ev.button !== 0 && ev.pointerType === 'mouse') return;
-        ev.preventDefault();
-        const rect = sheetDialog.getBoundingClientRect();
-        handleDrag = {
-          id: ev.pointerId,
-          startY: ev.clientY,
-          origHeightPx: rect.height,
-          liveVh: clampMobileSplitVh(Math.round((rect.height / Math.max(1, window.innerHeight)) * 100)),
+    const mobileTabsRow = document.getElementById('study-sheet-tabs');
+    const mobileActionsRow = sheetDialog ? sheetDialog.querySelector('.study-sheet-head-actions') : null;
+    if (sheetDialog && (mobileHandle || mobileTabsRow || mobileActionsRow)) {
+      const getViewportHeight = () =>
+        Math.max(1, (window.visualViewport && window.visualViewport.height) || window.innerHeight || 1);
+      const bindMobileSheetResize = (targetEl, { immediate = false } = {}) => {
+        if (!targetEl) return;
+        let drag = null;
+        let suppressClickUntil = 0;
+
+        const startDrag = (kind, id, startX, startY, ev) => {
+          if (!isMobileChatSplit()) return;
+          if (immediate && ev && ev.cancelable) ev.preventDefault();
+          const rect = sheetDialog.getBoundingClientRect();
+          drag = {
+            kind,
+            id,
+            startX,
+            startY,
+            origHeightPx: rect.height,
+            liveVh: clampMobileSplitVh(Math.round((rect.height / getViewportHeight()) * 100)),
+            locked: immediate,
+          };
+          if (immediate && mobileHandle) mobileHandle.classList.add('is-dragging');
+          if (kind === 'pointer' && immediate && targetEl.setPointerCapture) {
+            try { targetEl.setPointerCapture(id); } catch { /* ignore */ }
+          }
         };
-        try { mobileHandle.setPointerCapture(ev.pointerId); } catch { /* ignore */ }
-      });
-      mobileHandle.addEventListener('pointermove', (ev) => {
-        if (!handleDrag || ev.pointerId !== handleDrag.id) return;
-        const nextH = handleDrag.origHeightPx - (ev.clientY - handleDrag.startY);
-        const vh = clampMobileSplitVh(Math.round((nextH / Math.max(1, window.innerHeight)) * 100));
-        handleDrag.liveVh = vh;
-        applyMobileSplitHeight(vh);
-      });
-      const finishHandleDrag = (ev) => {
-        if (!handleDrag) return;
-        if (ev && ev.pointerId !== handleDrag.id) return;
-        const pid = handleDrag.id;
-        const liveVh = handleDrag.liveVh;
-        handleDrag = null;
-        try { mobileHandle.releasePointerCapture(pid); } catch { /* ignore */ }
-        saveModalPrefs({ mobileSplitVh: liveVh });
+
+        const moveDrag = (kind, id, clientX, clientY, ev) => {
+          if (!drag || drag.kind !== kind || drag.id !== id) return;
+          const dx = clientX - drag.startX;
+          const dy = clientY - drag.startY;
+          if (!drag.locked) {
+            if (Math.abs(dx) >= 8 && Math.abs(dx) > Math.abs(dy)) {
+              drag = null;
+              return;
+            }
+            if (Math.abs(dy) >= 8 && Math.abs(dy) > Math.abs(dx) * 1.15) {
+              drag.locked = true;
+              if (mobileHandle) mobileHandle.classList.add('is-dragging');
+              if (kind === 'pointer' && targetEl.setPointerCapture) {
+                try { targetEl.setPointerCapture(id); } catch { /* ignore */ }
+              }
+            } else {
+              return;
+            }
+          }
+          if (ev && ev.cancelable) ev.preventDefault();
+          const nextH = drag.origHeightPx - dy;
+          const vh = clampMobileSplitVh(Math.round((nextH / getViewportHeight()) * 100));
+          drag.liveVh = vh;
+          applyMobileSplitHeight(vh);
+        };
+
+        const endDrag = (kind, id) => {
+          if (!drag || drag.kind !== kind) return;
+          if (id !== null && drag.id !== id) return;
+          const finished = drag;
+          drag = null;
+          if (mobileHandle) mobileHandle.classList.remove('is-dragging');
+          if (kind === 'pointer' && targetEl.releasePointerCapture) {
+            try { targetEl.releasePointerCapture(finished.id); } catch { /* ignore */ }
+          }
+          if (finished.locked) {
+            if (kind === 'pointer') suppressClickUntil = Date.now() + 80;
+            saveModalPrefs({ mobileSplitVh: finished.liveVh });
+          }
+        };
+
+        targetEl.addEventListener('touchstart', (ev) => {
+          if (!ev.touches || ev.touches.length !== 1) return;
+          const t = ev.touches[0];
+          startDrag('touch', t.identifier, t.clientX, t.clientY, ev);
+        }, { passive: !immediate });
+
+        targetEl.addEventListener('touchmove', (ev) => {
+          if (!drag || drag.kind !== 'touch' || !ev.changedTouches) return;
+          const t = Array.from(ev.changedTouches).find((item) => item.identifier === drag.id);
+          if (!t) return;
+          moveDrag('touch', t.identifier, t.clientX, t.clientY, ev);
+        }, { passive: false });
+
+        targetEl.addEventListener('touchend', (ev) => {
+          const t = ev.changedTouches && ev.changedTouches[0];
+          endDrag('touch', t ? t.identifier : null);
+        });
+        targetEl.addEventListener('touchcancel', (ev) => {
+          const t = ev.changedTouches && ev.changedTouches[0];
+          endDrag('touch', t ? t.identifier : null);
+        });
+
+        targetEl.addEventListener('pointerdown', (ev) => {
+          if (ev.pointerType === 'touch') return;
+          if (ev.button !== 0 && ev.pointerType === 'mouse') return;
+          startDrag('pointer', ev.pointerId, ev.clientX, ev.clientY, ev);
+        });
+        targetEl.addEventListener('pointermove', (ev) => {
+          if (ev.pointerType === 'touch') return;
+          moveDrag('pointer', ev.pointerId, ev.clientX, ev.clientY, ev);
+        });
+        targetEl.addEventListener('pointerup', (ev) => {
+          if (ev.pointerType === 'touch') return;
+          endDrag('pointer', ev.pointerId);
+        });
+        targetEl.addEventListener('pointercancel', (ev) => {
+          if (ev.pointerType === 'touch') return;
+          endDrag('pointer', ev.pointerId);
+        });
+
+        targetEl.addEventListener('click', (ev) => {
+          if (Date.now() < suppressClickUntil) {
+            suppressClickUntil = 0;
+            ev.preventDefault();
+            ev.stopPropagation();
+            ev.stopImmediatePropagation();
+          }
+        }, true);
       };
-      mobileHandle.addEventListener('pointerup', finishHandleDrag);
-      mobileHandle.addEventListener('pointercancel', finishHandleDrag);
-      mobileHandle.addEventListener('dblclick', () => {
-        if (!isMobileChatSplit()) return;
-        applyMobileSplitHeight(MOBILE_SPLIT_DEFAULT_VH);
-        saveModalPrefs({ mobileSplitVh: MOBILE_SPLIT_DEFAULT_VH });
-      });
+
+      bindMobileSheetResize(mobileHandle, { immediate: true });
+      bindMobileSheetResize(mobileTabsRow, { immediate: false });
+      bindMobileSheetResize(mobileActionsRow, { immediate: false });
+
+      if (mobileHandle) {
+        mobileHandle.addEventListener('dblclick', () => {
+          if (!isMobileChatSplit()) return;
+          applyMobileSplitHeight(MOBILE_SPLIT_DEFAULT_VH);
+          saveModalPrefs({ mobileSplitVh: MOBILE_SPLIT_DEFAULT_VH });
+        });
+      }
     }
     if (sheetDialog && typeof ResizeObserver === 'function') {
       sheetResizeObserver = new ResizeObserver(() => {

@@ -2962,6 +2962,55 @@ try {
     );
     await alice.evalJs(`document.getElementById('study-sheet-mobile-menu')?.hidePopover?.()`);
 
+    // Vertical drag on #study-sheet-mobile-handle AND on Row 2 (#study-sheet-tabs) resizes smoothly
+    const dragResizeCheck = await alice.evalJs(`(() => {
+      const dialog = document.querySelector('#study-sheet-modal .study-sheet-modal');
+      const handle = document.getElementById('study-sheet-mobile-handle');
+      const tabs = document.getElementById('study-sheet-tabs');
+      const activeBefore = document.querySelector('#study-sheet-tabs .study-sheet-tab.is-active')?.dataset.tabId || '';
+      const beforeH = Math.round(dialog.getBoundingClientRect().height);
+
+      // Drag handle upward by 120px (mouse pointer)
+      const hRect = handle.getBoundingClientRect();
+      const hx = Math.round(hRect.left + hRect.width / 2);
+      const hy = Math.round(hRect.top + hRect.height / 2);
+      handle.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'mouse', pointerId: 91, button: 0, clientX: hx, clientY: hy, bubbles: true, cancelable: true }));
+      handle.dispatchEvent(new PointerEvent('pointermove', { pointerType: 'mouse', pointerId: 91, button: 0, clientX: hx, clientY: hy - 120, bubbles: true, cancelable: true }));
+      handle.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'mouse', pointerId: 91, button: 0, clientX: hx, clientY: hy - 120, bubbles: true, cancelable: true }));
+      const afterUpH = Math.round(dialog.getBoundingClientRect().height);
+
+      // Drag tabs row (Row 2) downward by 120px (direction-locked, must not switch active tab)
+      const tRect = tabs.getBoundingClientRect();
+      const tx = Math.round(tRect.left + Math.min(40, tRect.width / 2));
+      const ty = Math.round(tRect.top + tRect.height / 2);
+      tabs.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'mouse', pointerId: 92, button: 0, clientX: tx, clientY: ty, bubbles: true, cancelable: true }));
+      tabs.dispatchEvent(new PointerEvent('pointermove', { pointerType: 'mouse', pointerId: 92, button: 0, clientX: tx, clientY: ty + 120, bubbles: true, cancelable: true }));
+      tabs.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'mouse', pointerId: 92, button: 0, clientX: tx, clientY: ty + 120, bubbles: true, cancelable: true }));
+      // Immediate post-drag synthetic click must be swallowed
+      tabs.querySelector('.study-sheet-tab[data-tab-id="highlights"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      const afterDownH = Math.round(dialog.getBoundingClientRect().height);
+      const activeAfter = document.querySelector('#study-sheet-tabs .study-sheet-tab.is-active')?.dataset.tabId || '';
+
+      // Double-click handle resets back to ~50dvh
+      handle.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+      const resetH = Math.round(dialog.getBoundingClientRect().height);
+
+      return {
+        ok:
+          afterUpH >= beforeH + 80 &&
+          afterDownH <= afterUpH - 80 &&
+          activeAfter === activeBefore &&
+          Math.abs(resetH - beforeH) <= 12,
+        beforeH,
+        afterUpH,
+        afterDownH,
+        resetH,
+        activeBefore,
+        activeAfter,
+      };
+    })()`);
+    if (!dragResizeCheck.ok) fail(`Mobile Study Thread vertical drag resize check failed: ${JSON.stringify(dragResizeCheck)}`);
+
     // Switch bottom sheet to Highlights tab so we verify live sync
     await alice.click('#study-sheet-tabs .study-sheet-tab[data-tab-id="highlights"]');
     await alice.waitFor(`!document.getElementById('study-sheet-highlights').hidden`, 3000, 'Highlights tab open in mobile split');
