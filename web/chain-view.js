@@ -90,7 +90,6 @@
     }
 
     if (els.cosignBtn) els.cosignBtn.hidden = false;
-    if (els.challengeBtn) els.challengeBtn.hidden = isReadOnly;
     if (els.readonlyBanner) {
       const isBroadcastOwner = Boolean(thread.isBroadcast && !isReadOnly);
       const isBroadcastSub = Boolean(thread.isBroadcast && isReadOnly);

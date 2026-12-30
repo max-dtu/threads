@@ -205,7 +205,6 @@
       created[spec.role] = th;
     }
     await hooks.persistState();
-    if (typeof hooks.renderWorkspaceSwitcher === 'function') hooks.renderWorkspaceSwitcher();
     hooks.renderThreadList();
     const qaThread = created.qa;
     if (qaThread) {
@@ -436,7 +435,6 @@
         syncUndoBtn();
       }
       await hooks.persistState();
-      if (typeof hooks.renderWorkspaceSwitcher === 'function') hooks.renderWorkspaceSwitcher();
       hooks.renderThreadList();
       if (touched[0]) hooks.selectThread(touched[0].id);
       if (hooks.showToast) {
@@ -520,7 +518,6 @@
     };
     syncUndoBtn();
     await hooks.persistState();
-    if (typeof hooks.renderWorkspaceSwitcher === 'function') hooks.renderWorkspaceSwitcher();
     hooks.renderThreadList();
     if (bundle.schedule && wsRes && wsRes.workspace && typeof hooks.onCourseScheduleImported === 'function') {
       hooks.onCourseScheduleImported(wsRes.workspace.id, bundle.schedule);

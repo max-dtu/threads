@@ -222,15 +222,8 @@
     menuPublicIdLabel: document.getElementById('menu-public-id-label'),
     themeMenuLabel: document.getElementById('theme-menu-label'),
     quickLockBtn: document.getElementById('quick-lock-btn'),
-    quickOfferBtn: document.getElementById('quick-offer-btn'),
-    quickDonationBtn: document.getElementById('quick-donation-btn'),
     dataMenuBtn: document.getElementById('data-menu-btn'),
     dataMenu: document.getElementById('data-menu'),
-    workspaceSwitcherBtn: document.getElementById('workspace-switcher-btn'),
-    workspaceSwitcherIcon: document.getElementById('workspace-switcher-icon'),
-    workspaceSwitcherLabel: document.getElementById('workspace-switcher-label'),
-    workspaceSwitcherDot: document.getElementById('workspace-switcher-dot'),
-    workspaceSwitcherMenu: document.getElementById('workspace-switcher-menu'),
     moveThreadWsBtn: document.getElementById('move-thread-ws-btn'),
     moveWorkspaceDialog: document.getElementById('move-workspace-dialog'),
     moveWorkspaceDesc: document.getElementById('move-workspace-desc'),
@@ -307,7 +300,6 @@
     vaCopyBtn: document.getElementById('va-copy-btn'),
     vaCancelBtn: document.getElementById('va-cancel-btn'),
     vaSubmitBtn: document.getElementById('va-submit-btn'),
-    emptyNewThreadBtn: document.getElementById('empty-new-thread-btn'),
     searchWrap: document.getElementById('search-wrap'),
     railSearchBtn: document.getElementById('rail-search-btn'),
     threadSearch: document.getElementById('thread-search'),
@@ -357,7 +349,6 @@
     chainBar: document.getElementById('chain-bar'),
     threadChainMenuGroup: document.getElementById('thread-chain-menu-group'),
     chainStatusPill: document.getElementById('chain-status-pill'),
-    techDetailsToggle: document.getElementById('tech-details-toggle'),
     techDetailsBox: document.getElementById('tech-details-box'),
     chainMetaText: document.getElementById('chain-meta-text'),
     cosignBtn: document.getElementById('cosign-btn'),
@@ -373,10 +364,7 @@
     donorInboxBox: document.getElementById('donor-inbox-box'),
     donorInboxSummary: document.getElementById('donor-inbox-summary'),
     donorInboxList: document.getElementById('donor-inbox-list'),
-    challengeBtn: document.getElementById('challenge-btn'),
     anchorBtcBtn: document.getElementById('anchor-btc-btn'),
-    passThreadBtn: document.getElementById('pass-thread-btn'),
-    certificateBtn: document.getElementById('certificate-btn'),
     chainDetailsRow: document.getElementById('chain-details-row'),
     ledgerSummaryBar: document.getElementById('ledger-summary-bar'),
     participantsStrip: document.getElementById('participants-strip'),
@@ -513,30 +501,13 @@
     publishModal: document.getElementById('publish-modal'),
     publishCloseBtn: document.getElementById('publish-close-btn'),
     publishEasyPanel: document.getElementById('publish-easy-panel'),
-    publishEasyDesc: document.getElementById('publish-easy-desc'),
     publishBrowseCard: document.getElementById('publish-browse-card'),
-    publishBrowseTitle: document.getElementById('publish-browse-title'),
-    publishBrowseHint: document.getElementById('publish-browse-hint'),
     publishBrowseForm: document.getElementById('publish-browse-form'),
     publishBrowseCategory: document.getElementById('publish-browse-category'),
     publishBrowseListed: document.getElementById('publish-browse-listed'),
     publishBrowseStatus: document.getElementById('publish-browse-status'),
     publishBrowseOpenLink: document.getElementById('publish-browse-open-link'),
     publishBrowseUnlistBtn: document.getElementById('publish-browse-unlist-btn'),
-    publishGithubTitle: document.getElementById('publish-github-title'),
-    publishGithubHint: document.getElementById('publish-github-hint'),
-    easyLinkPwCheckbox: document.getElementById('easy-link-pw-checkbox'),
-    easyLinkPwRow: document.getElementById('easy-link-pw-row'),
-    easyLinkPwInput: document.getElementById('easy-link-pw-input'),
-    easyLinkPwGen: document.getElementById('easy-link-pw-gen'),
-    easySharePreview: document.getElementById('easy-share-preview'),
-    shareCopyMsgBtn: document.getElementById('share-copy-msg-btn'),
-    easySendVoucherBtn: document.getElementById('easy-send-voucher-btn'),
-    easyPrivateCheckbox: document.getElementById('easy-private-checkbox'),
-    easyPassRow: document.getElementById('easy-pass-row'),
-    easyPassInput: document.getElementById('easy-pass-input'),
-    easyPassGen: document.getElementById('easy-pass-gen'),
-    easyShareHtmlBtn: document.getElementById('easy-share-html-btn'),
     publishEasyError: document.getElementById('publish-easy-error'),
     openGhSetupBtn: document.getElementById('open-gh-setup-btn'),
     publishSetupForm: document.getElementById('publish-setup-form'),
@@ -798,16 +769,12 @@
   function getActiveWorkspace() { return wsCtrl().getActiveWorkspace(); }
   function tagActiveWorkspace(thread) { return wsCtrl().tagActiveWorkspace(thread); }
   function countThreadsInWorkspace(wsId) { return wsCtrl().countThreadsInWorkspace(wsId); }
-  function renderWorkspaceSwitcher() { return wsCtrl().renderWorkspaceSwitcher(); }
-  function renderWorkspaceSwitcherMenu() { return wsCtrl().renderWorkspaceSwitcherMenu(); }
   function openCreateWorkspaceDialog() { return wsCtrl().openCreateWorkspaceDialog(); }
-  function switchWorkspace(wsId) { return wsCtrl().switchWorkspace(wsId); }
   function createWorkspace(opts) { return wsCtrl().createWorkspace(opts); }
   function ensureWorkspaceForImport(opts) { return wsCtrl().ensureWorkspaceForImport(opts); }
   function renameWorkspace(wsId, nextName) { return wsCtrl().renameWorkspace(wsId, nextName); }
   function openEditClusterDialog(wsId) { return wsCtrl().openEditClusterDialog(wsId); }
   function getNotebookStorageKeyForThread(threadId) { return wsCtrl().getNotebookStorageKeyForThread(threadId); }
-  function deleteWorkspace(wsId) { return wsCtrl().deleteWorkspace(wsId); }
   function pruneEmptyClusterIfUnused(wsId, opts) { return wsCtrl().pruneEmptyClusterIfUnused(wsId, opts); }
   function createClusterFromThread(threadId) { return wsCtrl().createClusterFromThread(threadId); }
   function moveThreadToWorkspace(threadId, targetWsId) { return wsCtrl().moveThreadToWorkspace(threadId, targetWsId); }
@@ -5492,7 +5459,7 @@
 
   // ---------- Dropdowns (native Popover API) ----------
   function closeDropdowns() {
-    for (const m of [el.dataMenu, el.threadMenu, el.threadItemMenu, el.workspaceSwitcherMenu]) {
+    for (const m of [el.dataMenu, el.threadMenu, el.threadItemMenu]) {
       if (m && m.matches && m.matches(':popover-open') && m.hidePopover) {
         m.hidePopover();
       }
@@ -5819,15 +5786,6 @@
         el.vouchersPickerDialog.close();
         handleInviteVoucher();
       });
-    }
-    if (el.emptyNewThreadBtn) {
-      el.emptyNewThreadBtn.addEventListener('click', createInstantPrivateThread);
-    }
-    if (el.quickOfferBtn) {
-      el.quickOfferBtn.addEventListener('click', () => startFromTemplate('skills'));
-    }
-    if (el.quickDonationBtn) {
-      el.quickDonationBtn.addEventListener('click', () => startFromTemplate('aid'));
     }
 
     const setRailSearchOpen = (open) => {
@@ -6290,12 +6248,6 @@
       el.techDetailsBox.hidden = !el.techDetailsBox.hidden;
       syncChainBarVisibility();
     });
-    if (el.techDetailsToggle) {
-      el.techDetailsToggle.addEventListener('click', () => {
-        el.techDetailsBox.hidden = !el.techDetailsBox.hidden;
-        syncChainBarVisibility();
-      });
-    }
     el.cosignBtn.addEventListener('click', () => {
       closeDropdowns();
       handleCosignThread();
@@ -6307,10 +6259,7 @@
       });
     }
     if (el.vouchBannerBtn) el.vouchBannerBtn.addEventListener('click', handleCosignThread);
-    if (el.challengeBtn) el.challengeBtn.addEventListener('click', handleChallengeThread);
     el.anchorBtcBtn.addEventListener('click', handleAnchorBitcoin);
-    if (el.passThreadBtn) el.passThreadBtn.addEventListener('click', handlePassSignedThread);
-    if (el.certificateBtn) el.certificateBtn.addEventListener('click', handleOpenCertificate);
 
     for (const pill of el.entryPills) {
       pill.addEventListener('click', () => setComposerKind(pill.dataset.kind));
@@ -6867,43 +6816,6 @@
       showToast,
       copyMessage,
     });
-    if (el.easyLinkPwCheckbox) {
-      el.easyLinkPwCheckbox.addEventListener('change', () => {
-        el.easyLinkPwRow.hidden = !el.easyLinkPwCheckbox.checked;
-        if (el.easyLinkPwCheckbox.checked && !el.easyLinkPwInput.value.trim()) {
-          el.easyLinkPwInput.value = window.ThreadsPublish.generatePassphrase();
-        }
-        const th = getActiveThread();
-        if (th) populateEasyShareLinks(th);
-      });
-    }
-    if (el.easyLinkPwInput) {
-      el.easyLinkPwInput.addEventListener('input', () => {
-        const th = getActiveThread();
-        if (th) populateEasyShareLinks(th);
-      });
-    }
-    if (el.easyLinkPwGen) {
-      el.easyLinkPwGen.addEventListener('click', () => {
-        el.easyLinkPwInput.value = window.ThreadsPublish.generatePassphrase();
-        const th = getActiveThread();
-        if (th) populateEasyShareLinks(th);
-      });
-    }
-    if (el.easyPrivateCheckbox) {
-      el.easyPrivateCheckbox.addEventListener('change', () => {
-        const on = el.easyPrivateCheckbox.checked;
-        el.easyPassRow.hidden = !on;
-        if (on && !el.easyPassInput.value.trim()) {
-          el.easyPassInput.value = window.ThreadsPublish.generatePassphrase();
-        }
-      });
-    }
-    if (el.easyPassGen) {
-      el.easyPassGen.addEventListener('click', () => {
-        el.easyPassInput.value = window.ThreadsPublish.generatePassphrase();
-      });
-    }
 
     // Photo Redaction Modal (extracted to redact.js)
     if (window.ThreadsRedact) {
@@ -7350,7 +7262,6 @@
       }
       state.activeThreadId = nextActive;
       await persistState();
-      renderWorkspaceSwitcher();
       renderThreadList();
       if (nextActive) {
         selectThread(nextActive);
@@ -7375,13 +7286,10 @@
         },
         getWorkspaces,
         getActiveWorkspace,
-        switchWorkspace,
         createWorkspace,
         ensureWorkspaceForImport,
         renameWorkspace,
-        deleteWorkspace,
         countThreadsInWorkspace,
-        renderWorkspaceSwitcher,
         onCourseScheduleImported: (wsId, schedule) => {
           if (window.ThreadsScheduleController && window.ThreadsScheduleController.openScheduleModal) {
             window.ThreadsScheduleController.openScheduleModal(wsId, { isOnboarding: true, schedule });
@@ -8406,7 +8314,6 @@
           else delete state.draftMedia[rec.threadId];
         }
       }
-      renderWorkspaceSwitcher();
       renderThreadList();
       if (activeThreadUpdated && state.activeThreadId) {
         renderActiveThread({ scrollToBottom: false });
@@ -8454,7 +8361,6 @@
         getNotebookStorageKeyForThread,
         tagActiveWorkspace,
         ensureWorkspaceForImport,
-        renderWorkspaceSwitcher,
         onCourseScheduleJoined: (wsId, schedule) => {
           if (window.ThreadsScheduleController && window.ThreadsScheduleController.openScheduleModal) {
             window.ThreadsScheduleController.openScheduleModal(wsId, { isOnboarding: true, schedule });

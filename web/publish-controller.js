@@ -81,22 +81,6 @@
     if (!hooks) return;
     const { el } = hooks;
     if (!el.publishBrowseCard) return;
-    if (el.publishEasyDesc) {
-      el.publishEasyDesc.textContent = 'Choose how you want to publish this thread.';
-    }
-    if (el.publishBrowseTitle) {
-      el.publishBrowseTitle.textContent = '1. Publish Listing on Browse';
-    }
-    if (el.publishBrowseHint) {
-      el.publishBrowseHint.textContent =
-        'List this thread publicly on the Browse marketplace (auto-expires after 6 months).';
-    }
-    if (el.publishGithubTitle) {
-      el.publishGithubTitle.textContent = '2. Publish to GitHub Pages';
-    }
-    if (el.publishGithubHint) {
-      el.publishGithubHint.textContent = 'Host this thread on your own free static website on GitHub Pages.';
-    }
     if (el.openGhSetupBtn) {
       el.openGhSetupBtn.textContent = 'Publish';
     }
@@ -200,9 +184,6 @@
       el.publishEasyPanel.hidden = false;
       el.publishSetupForm.hidden = true;
       el.publishMainPanel.hidden = true;
-      if (el.easyPrivateCheckbox) el.easyPrivateCheckbox.checked = false;
-      if (el.easyPassRow) el.easyPassRow.hidden = true;
-      if (el.easyPassInput) el.easyPassInput.value = '';
       syncPublishBrowseCard(thread);
       window.ThreadsUI.openDialog(el.publishModal);
       return;
@@ -260,59 +241,21 @@
     window.ThreadsUI.openDialog(el.publishModal);
   }
 
-  async function handleEasySendVoucher() {
-    if (!hooks) return;
-    const { el } = hooks;
-    const thread = hooks.getActiveThread();
-    if (!thread) return;
-    el.publishEasyError.hidden = true;
-
-    if (!thread.verifiable) {
-      closePublishModal();
-      await hooks.requireNamedIdentity(async (identity) => {
-        try {
-          hooks.cancelEdit();
-          await window.ThreadsChain.sealThreadToChain(thread, identity);
-          const res = await window.ThreadsChain.anchorToBitcoin(thread);
-          thread.anchors.push(res.anchor);
-          await hooks.persistState();
-          hooks.renderThreadList();
-          hooks.renderActiveThread({ scrollToBottom: false });
-          await hooks.handlePassSignedThread();
-        } catch (err) {
-          hooks.showToast(err.message || 'Could not prepare signed record');
-        }
-      });
-      return;
-    }
-
-    closePublishModal();
-    await hooks.handlePassSignedThread();
-  }
-
   async function handleEasyShareHtml() {
     if (!hooks) return;
     const { el } = hooks;
     const thread = hooks.getActiveThread();
     if (!thread) return;
     el.publishEasyError.hidden = true;
-    const isPriv = Boolean(el.easyPrivateCheckbox && el.easyPrivateCheckbox.checked);
-    const passphrase = isPriv && el.easyPassInput ? el.easyPassInput.value.trim() : null;
-    if (isPriv && (!passphrase || passphrase.length < 4)) {
-      el.publishEasyError.textContent = 'Enter a password (at least 4 characters) or click Generate.';
-      el.publishEasyError.hidden = false;
-      return;
-    }
     try {
-      const html = await window.ThreadsPublish.generateOfflineHtml(thread, { passphrase });
+      const html = await window.ThreadsPublish.generateOfflineHtml(thread);
       const slug = thread.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'thread';
-      const suffix = passphrase ? '-private' : '';
       const outcome = await hooks.shareOrDownloadFile(
-        `${slug}${suffix}.html`,
+        `${slug}.html`,
         html,
         'text/html',
         thread.title,
-        passphrase ? 'Open this password-protected webpage in any browser.' : 'Open this webpage in any browser.'
+        'Open this webpage in any browser.'
       );
       closePublishModal();
       if (outcome === 'shared') hooks.showToast('Webpage shared!');
@@ -531,17 +474,6 @@
     hooks = configHooks;
     const { el } = hooks;
     el.publishCloseBtn.addEventListener('click', closePublishModal);
-    if (el.shareCopyMsgBtn) {
-      el.shareCopyMsgBtn.addEventListener('click', () => {
-        if (el.easySharePreview && el.easySharePreview.value) hooks.copyMessage(el.easySharePreview.value);
-      });
-    }
-    if (el.easySendVoucherBtn) {
-      el.easySendVoucherBtn.addEventListener('click', handleEasySendVoucher);
-    }
-    if (el.easyShareHtmlBtn) {
-      el.easyShareHtmlBtn.addEventListener('click', handleEasyShareHtml);
-    }
     if (el.publishBrowseCategory) {
       el.publishBrowseCategory.addEventListener('change', handlePublishToBrowse);
     }
