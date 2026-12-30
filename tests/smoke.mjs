@@ -849,7 +849,7 @@ try {
     { id: 't3', title: 'Gamma', pinned: false, createdAt: 10, updatedAt: 900, messages: [{ text: 'notes' }] },
   ];
   const sorted = D.getSortedFilteredThreads(list, '');
-  if (sorted.map((x) => x.id).join(',') !== 't2,t3,t1') throw new Error('getSortedFilteredThreads sort order wrong');
+  if (sorted.map((x) => x.id).join(',') !== 't3,t1,t2') throw new Error('getSortedFilteredThreads sort order wrong');
   if (D.getSortedFilteredThreads(list, 'receipt.pdf').map((x) => x.id).join(',') !== 't2') {
     throw new Error('getSortedFilteredThreads attachment filter failed');
   }

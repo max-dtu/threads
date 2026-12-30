@@ -5,6 +5,8 @@
   let deps = null;
   let createWsSelectedPreset = { kind: 'school', icon: '🎓' };
   let editingClusterId = null;
+  let pendingMoveThreadIds = [];
+  let pendingMoveOnDone = null;
 
   function D() {
     return window.ThreadsDomain || {};
@@ -514,18 +516,24 @@
     return true;
   }
 
-  async function moveThreadToWorkspace(threadId, targetWsId) {
+  async function moveThreadsToWorkspace(threadIds, targetWsId) {
     const state = getState();
-    const th = (state.threads || []).find((t) => t && t.id === threadId);
-    if (!th) return false;
     const list = getWorkspaces();
-    const prevWsId = D().getThreadWorkspaceId ? D().getThreadWorkspaceId(th, list) : (th.workspaceId || 'personal');
-    const target = list.find((w) => w.id === targetWsId) || list[0];
-    delete th.unclustered;
-    if (target.id === 'personal') delete th.workspaceId;
-    else th.workspaceId = target.id;
+    const target = list.find((w) => w && w.id === targetWsId) || list[0];
+    if (!target) return false;
+    const idSet = new Set((Array.isArray(threadIds) ? threadIds : [threadIds]).filter(Boolean));
+    const targets = (state.threads || []).filter((t) => t && !t.isStudyThread && idSet.has(t.id));
+    if (targets.length === 0) return false;
+    const prevWsIds = new Set();
+    for (const th of targets) {
+      const prev = D().getThreadWorkspaceId ? D().getThreadWorkspaceId(th, list) : (th.workspaceId || 'personal');
+      if (prev && prev !== target.id) prevWsIds.add(prev);
+      delete th.unclustered;
+      if (target.id === 'personal') delete th.workspaceId;
+      else th.workspaceId = target.id;
+    }
     target.collapsed = false;
-    if (prevWsId && prevWsId !== target.id) {
+    for (const prevWsId of prevWsIds) {
       await pruneEmptyClusterIfUnused(prevWsId, { persist: false });
     }
     await deps.persistState();
@@ -534,8 +542,13 @@
     }
     deps.renderThreadList();
     deps.renderActiveThread({ scrollToBottom: false });
-    deps.showToast(`✓ Moved to ${target.icon || '📁'} ${target.name}`);
+    const countLabel = targets.length === 1 ? '1 thread' : `${targets.length} threads`;
+    deps.showToast(`✓ Moved ${countLabel} to ${target.icon || '📁'} ${target.name}`);
     return true;
+  }
+
+  async function moveThreadToWorkspace(threadId, targetWsId) {
+    return moveThreadsToWorkspace([threadId], targetWsId);
   }
 
   async function createClusterFromThread(threadId) {
@@ -577,13 +590,22 @@
     return ws;
   }
 
-  function openMoveWorkspaceDialog(thread) {
+  function openMoveWorkspaceDialog(threadOrThreads, { onMoved = null } = {}) {
     const el = deps.el;
-    if (!thread || !el.moveWorkspaceDialog || !el.moveWorkspaceList) return;
+    if (!threadOrThreads || !el.moveWorkspaceDialog || !el.moveWorkspaceList) return;
+    const threads = (Array.isArray(threadOrThreads) ? threadOrThreads : [threadOrThreads]).filter((t) => t && t.id);
+    if (threads.length === 0) return;
+    pendingMoveThreadIds = threads.map((t) => t.id);
+    pendingMoveOnDone = typeof onMoved === 'function' ? onMoved : null;
     const list = getWorkspaces();
-    const currentWsId = D().getThreadWorkspaceId ? D().getThreadWorkspaceId(thread, list) : 'personal';
+    const wsIds = new Set(
+      threads.map((t) => (D().getThreadWorkspaceId ? D().getThreadWorkspaceId(t, list) : (t.workspaceId || 'personal')))
+    );
+    const singleWsId = wsIds.size === 1 ? Array.from(wsIds)[0] : '';
     if (el.moveWorkspaceDesc) {
-      el.moveWorkspaceDesc.textContent = `Cluster for "${deps.getThreadDisplayTitle(thread) || 'Thread'}":`;
+      el.moveWorkspaceDesc.textContent = threads.length === 1
+        ? `Cluster for "${deps.getThreadDisplayTitle(threads[0]) || 'Thread'}":`
+        : `Move ${threads.length} selected threads to cluster:`;
     }
     el.moveWorkspaceList.replaceChildren();
     for (const ws of list) {
@@ -591,9 +613,9 @@
       row.type = 'button';
       row.className = 'ws-manager-row';
       row.style.width = '100%';
-      row.style.cursor = ws.id === currentWsId ? 'default' : 'pointer';
+      row.style.cursor = ws.id === singleWsId ? 'default' : 'pointer';
       row.style.textAlign = 'left';
-      if (ws.id === currentWsId) row.classList.add('is-active');
+      if (ws.id === singleWsId) row.classList.add('is-active');
       const info = document.createElement('span');
       info.className = 'ws-manager-info';
       const icon = document.createElement('span');
@@ -604,15 +626,20 @@
       name.textContent = ws.name;
       info.append(icon, name);
       row.appendChild(info);
-      if (ws.id === currentWsId) {
+      if (ws.id === singleWsId) {
         const pill = document.createElement('span');
         pill.className = 'ws-active-pill';
         pill.textContent = 'Current';
         row.appendChild(pill);
       } else {
-        row.addEventListener('click', () => {
+        row.addEventListener('click', async () => {
+          const ids = pendingMoveThreadIds.slice();
+          const cb = pendingMoveOnDone;
+          pendingMoveThreadIds = [];
+          pendingMoveOnDone = null;
           el.moveWorkspaceDialog.close();
-          moveThreadToWorkspace(thread.id, ws.id);
+          await moveThreadsToWorkspace(ids, ws.id);
+          if (cb) cb();
         });
       }
       el.moveWorkspaceList.appendChild(row);
@@ -628,7 +655,11 @@
       });
     }
     if (el.moveWorkspaceCancelBtn && el.moveWorkspaceDialog) {
-      el.moveWorkspaceCancelBtn.addEventListener('click', () => el.moveWorkspaceDialog.close());
+      el.moveWorkspaceCancelBtn.addEventListener('click', () => {
+        pendingMoveThreadIds = [];
+        pendingMoveOnDone = null;
+        el.moveWorkspaceDialog.close();
+      });
     }
     const moveNewClusterBtn = document.getElementById('move-ws-new-cluster-btn');
     if (moveNewClusterBtn && el.moveWorkspaceDialog) {
@@ -673,10 +704,24 @@
         if (created) {
           el.wsCreateName.value = '';
           el.createWorkspaceDialog.close();
+          if (pendingMoveThreadIds.length > 0) {
+            const ids = pendingMoveThreadIds.slice();
+            const cb = pendingMoveOnDone;
+            pendingMoveThreadIds = [];
+            pendingMoveOnDone = null;
+            await moveThreadsToWorkspace(ids, created.id);
+            if (cb) cb();
+          }
         }
       };
       if (el.wsCreateBtn) el.wsCreateBtn.addEventListener('click', handleCreateWs);
-      if (el.wsCreateCancelBtn) el.wsCreateCancelBtn.addEventListener('click', () => el.createWorkspaceDialog.close());
+      if (el.wsCreateCancelBtn) {
+        el.wsCreateCancelBtn.addEventListener('click', () => {
+          pendingMoveThreadIds = [];
+          pendingMoveOnDone = null;
+          el.createWorkspaceDialog.close();
+        });
+      }
       if (el.wsCreateName) {
         el.wsCreateName.addEventListener('keydown', (ev) => {
           if (ev.key === 'Enter') {
@@ -779,6 +824,7 @@
     pruneEmptyClusterIfUnused,
     toggleClusterCollapsed,
     createClusterFromThread,
+    moveThreadsToWorkspace,
     moveThreadToWorkspace,
     openMoveWorkspaceDialog,
   };

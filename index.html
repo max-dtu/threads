@@ -35,7 +35,7 @@
     title="Threads Workspace JSON Schema" />
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=threads" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="web/styles.css?v=509" />
+  <link rel="stylesheet" href="web/styles.css?v=511" />
 </head>
 
 <body>
@@ -479,16 +479,6 @@
                 <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
               </svg>
               <span id="thread-members-count" class="thread-members-count">0</span>
-            </button>
-
-            <button id="pin-thread-btn" class="icon-btn" type="button" aria-label="Pin thread" title="Pin thread">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                stroke-linecap="round" stroke-linejoin="round">
-                <line x1="12" y1="17" x2="12" y2="22"></line>
-                <path
-                  d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z">
-                </path>
-              </svg>
             </button>
 
             <div class="dropdown">
@@ -1017,6 +1007,14 @@
         </div>
       </section>
     </main>
+  </div>
+
+  <!-- Multi-Thread Safe Selection Bar -->
+  <div id="bulk-thread-bar" class="bulk-thread-bar" role="toolbar" aria-label="Selected threads actions" hidden>
+    <span id="bulk-thread-count" class="bulk-thread-count">0 selected</span>
+    <button id="bulk-move-cluster-btn" class="btn btn-primary small-btn" type="button">📁 Move to Cluster</button>
+    <button id="bulk-mute-btn" class="btn btn-ghost small-btn" type="button">🔕 Mute</button>
+    <button id="bulk-cancel-btn" class="icon-btn small" type="button" aria-label="Cancel selection" title="Cancel (Esc)">✕</button>
   </div>
 
   <!-- Create / Rename Thread Modal -->
@@ -1803,8 +1801,8 @@
   <div id="thread-item-menu" class="dropdown-menu thread-item-context-menu" popover role="menu"
     aria-label="Thread options">
     <div id="thread-item-menu-title" class="menu-section-label thread-item-menu-title"></div>
+    <button type="button" class="dropdown-item" data-ctx-action="select-threads" role="menuitem">☑ Select threads</button>
     <button type="button" class="dropdown-item" data-ctx-action="move-cluster" role="menuitem">📁 Move to Cluster…</button>
-    <button id="thread-ctx-pin-btn" type="button" class="dropdown-item" data-ctx-action="toggle-pin" role="menuitem">📌 Pin thread</button>
     <button id="thread-ctx-mute-btn" type="button" class="dropdown-item" data-ctx-action="toggle-mute" role="menuitem">🔕 Mute notifications</button>
     <button id="thread-ctx-rename-btn" type="button" class="dropdown-item" data-ctx-action="rename" role="menuitem">✏️ Rename thread</button>
     <button type="button" class="dropdown-item" data-ctx-action="all-options" role="menuitem">⋯ More options…</button>
@@ -2486,51 +2484,51 @@
   <!-- Subtle toast notification -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="core/config.js?v=509"></script>
-  <script src="node-lang/renderer.js?v=509"></script>
-  <script src="web/ui.js?v=509"></script>
-  <script src="web/i18n.js?v=509"></script>
-  <script src="core/node-schema.js?v=509"></script>
-  <script src="node-lang/index.js?v=509"></script>
-  <script src="core/zip.js?v=509"></script>
-  <script src="core/domain.js?v=509"></script>
-  <script src="core/workspace-domain.js?v=509"></script>
-  <script src="core/course-schedule.js?v=509"></script>
-  <script src="core/mini-apps.js?v=509"></script>
-  <script src="core/crypto.js?v=509"></script>
-  <script src="web/storage.js?v=509"></script>
-  <script src="core/chain.js?v=509"></script>
-  <script src="core/sync.js?v=509"></script>
-  <script src="core/publish.js?v=509"></script>
-  <script src="web/call.js?v=509"></script>
-  <script src="web/push.js?v=509"></script>
-  <script src="core/qr.js?v=509"></script>
-  <script src="web/qr-card.js?v=509"></script>
-  <script src="web/redact.js?v=509"></script>
-  <script src="web/drawing-modal.js?v=509"></script>
-  <script src="web/backup.js?v=509"></script>
-  <script src="web/fund.js?v=509"></script>
-  <script src="web/message-view.js?v=509"></script>
-  <script src="web/chain-view.js?v=509"></script>
-  <script src="web/pwa-banners.js?v=509"></script>
-  <script src="web/support-controller.js?v=509"></script>
-  <script src="web/media-controller.js?v=509"></script>
-  <script src="web/md-editor.js?v=509"></script>
-  <script src="web/split-editor.js?v=509"></script>
-  <script src="web/publish-controller.js?v=509"></script>
-  <script src="core/engine.js?v=509"></script>
-  <script src="web/slash-menu.js?v=509"></script>
-  <script src="web/discover-modal.js?v=509"></script>
-  <script src="web/ephemeral-controller.js?v=509"></script>
-  <script src="web/broadcast-controller.js?v=509"></script>
-  <script src="web/classroom-controller.js?v=509"></script>
-  <script src="ai/agent-api.js?v=509"></script>
-  <script src="web/study-layer.js?v=509"></script>
-  <script src="web/schedule-controller.js?v=509"></script>
-  <script src="web/workspace-controller.js?v=509"></script>
-  <script src="web/sync-controller.js?v=509"></script>
-  <script src="web/security-controller.js?v=509"></script>
-  <script src="web/app.js?v=509"></script>
+  <script src="core/config.js?v=511"></script>
+  <script src="node-lang/renderer.js?v=511"></script>
+  <script src="web/ui.js?v=511"></script>
+  <script src="web/i18n.js?v=511"></script>
+  <script src="core/node-schema.js?v=511"></script>
+  <script src="node-lang/index.js?v=511"></script>
+  <script src="core/zip.js?v=511"></script>
+  <script src="core/domain.js?v=511"></script>
+  <script src="core/workspace-domain.js?v=511"></script>
+  <script src="core/course-schedule.js?v=511"></script>
+  <script src="core/mini-apps.js?v=511"></script>
+  <script src="core/crypto.js?v=511"></script>
+  <script src="web/storage.js?v=511"></script>
+  <script src="core/chain.js?v=511"></script>
+  <script src="core/sync.js?v=511"></script>
+  <script src="core/publish.js?v=511"></script>
+  <script src="web/call.js?v=511"></script>
+  <script src="web/push.js?v=511"></script>
+  <script src="core/qr.js?v=511"></script>
+  <script src="web/qr-card.js?v=511"></script>
+  <script src="web/redact.js?v=511"></script>
+  <script src="web/drawing-modal.js?v=511"></script>
+  <script src="web/backup.js?v=511"></script>
+  <script src="web/fund.js?v=511"></script>
+  <script src="web/message-view.js?v=511"></script>
+  <script src="web/chain-view.js?v=511"></script>
+  <script src="web/pwa-banners.js?v=511"></script>
+  <script src="web/support-controller.js?v=511"></script>
+  <script src="web/media-controller.js?v=511"></script>
+  <script src="web/md-editor.js?v=511"></script>
+  <script src="web/split-editor.js?v=511"></script>
+  <script src="web/publish-controller.js?v=511"></script>
+  <script src="core/engine.js?v=511"></script>
+  <script src="web/slash-menu.js?v=511"></script>
+  <script src="web/discover-modal.js?v=511"></script>
+  <script src="web/ephemeral-controller.js?v=511"></script>
+  <script src="web/broadcast-controller.js?v=511"></script>
+  <script src="web/classroom-controller.js?v=511"></script>
+  <script src="ai/agent-api.js?v=511"></script>
+  <script src="web/study-layer.js?v=511"></script>
+  <script src="web/schedule-controller.js?v=511"></script>
+  <script src="web/workspace-controller.js?v=511"></script>
+  <script src="web/sync-controller.js?v=511"></script>
+  <script src="web/security-controller.js?v=511"></script>
+  <script src="web/app.js?v=511"></script>
 </body>
 
 </html>

@@ -2814,6 +2814,63 @@ try {
   })()`);
   if (!autoPruneCheck.ok) fail(`Empty custom cluster auto-delete check failed: ${JSON.stringify(autoPruneCheck)}`);
 
+  // Multi-thread selection -> safe bulk Move to a New Cluster (no delete in bulk bar)
+  const batchOrigins = await alice.evalJs(`(() => {
+    const items = Array.from(document.querySelectorAll('#thread-list .thread-item'));
+    if (items.length < 2) return null;
+    const first = items[0];
+    const second = items[1];
+    return {
+      id1: first.dataset.threadId,
+      ws1: first.closest('.thread-cluster')?.dataset.clusterId || 'personal',
+      id2: second.dataset.threadId,
+      ws2: second.closest('.thread-cluster')?.dataset.clusterId || 'personal',
+    };
+  })()`);
+  if (!batchOrigins) fail('Need at least 2 threads for multi-thread selection check');
+  await alice.evalJs(`(() => {
+    const el1 = document.querySelector('#thread-list .thread-item[data-thread-id="${batchOrigins.id1}"]');
+    el1.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 160 }));
+  })()`);
+  await alice.waitFor(`document.getElementById('thread-item-menu')?.matches(':popover-open')`, 3000, 'Opened thread context menu for multi-select');
+  await alice.click('#thread-item-menu [data-ctx-action="select-threads"]');
+  await alice.waitFor(
+    `!document.getElementById('bulk-thread-bar').hidden && document.getElementById('bulk-thread-count').textContent.trim() === '1 selected' && !document.getElementById('bulk-thread-bar').textContent.toLowerCase().includes('delete') && !document.getElementById('pin-thread-btn') && !document.getElementById('thread-ctx-pin-btn') && !document.getElementById('bulk-pin-btn')`,
+    3000,
+    'Multi-select bar visible with 1 selected, no delete action, and no pinning UI'
+  );
+  await alice.click(`#thread-list .thread-item[data-thread-id="${batchOrigins.id2}"]`);
+  await alice.waitFor(`document.getElementById('bulk-thread-count').textContent.trim() === '2 selected'`, 3000, 'Second thread added to multi-selection');
+  await alice.click('#bulk-move-cluster-btn');
+  await alice.waitFor(
+    `document.getElementById('move-workspace-dialog').open && document.getElementById('move-workspace-desc').textContent.includes('2 selected threads')`,
+    3000,
+    'Move to Cluster dialog opened for 2 selected threads'
+  );
+  await alice.click('#move-ws-new-cluster-btn');
+  await alice.waitFor(`document.getElementById('create-workspace-dialog').open`, 3000, 'New Cluster dialog opened from multi-move');
+  await alice.fill('#ws-create-name', 'Batch Cluster');
+  await alice.click('#ws-create-btn');
+  await alice.waitFor(
+    `(() => {
+      const cl = Array.from(document.querySelectorAll('#thread-list details.thread-cluster')).find((d) => d.querySelector('summary')?.textContent.includes('Batch Cluster'));
+      return Boolean(cl && document.getElementById('bulk-thread-bar').hidden && cl.querySelector('.thread-item[data-thread-id="${batchOrigins.id1}"]') && cl.querySelector('.thread-item[data-thread-id="${batchOrigins.id2}"]'));
+    })()`,
+    5000,
+    'Both selected threads moved into newly created Batch Cluster and multi-select exited'
+  );
+  // Restore both threads to their original clusters & confirm Batch Cluster auto-deletes
+  await alice.evalJs(`(async () => {
+    const ctrl = window.ThreadsWorkspaceController;
+    await ctrl.moveThreadToWorkspace('${batchOrigins.id1}', '${batchOrigins.ws1}');
+    await ctrl.moveThreadToWorkspace('${batchOrigins.id2}', '${batchOrigins.ws2}');
+  })()`);
+  await alice.waitFor(
+    `!Array.from(document.querySelectorAll('#thread-list details.thread-cluster summary')).some((s) => s.textContent.includes('Batch Cluster'))`,
+    4000,
+    'Batch Cluster auto-deleted after restoring both threads'
+  );
+
   // Switch to Lab 1 (has # Lab 1 and ## Tasks) and verify Preview default + nested - ticks & popover reveal
   await alice.evalJs(`(() => {
     const rows = document.querySelectorAll('#messages-list .message-row');

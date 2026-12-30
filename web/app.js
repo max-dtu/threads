@@ -328,7 +328,6 @@
     publishBtnLabel: document.getElementById('publish-btn-label'),
     threadMembersBtn: document.getElementById('thread-members-btn'),
     threadMembersCount: document.getElementById('thread-members-count'),
-    pinThreadBtn: document.getElementById('pin-thread-btn'),
     threadMenuBtn: document.getElementById('thread-menu-btn'),
     threadMenu: document.getElementById('thread-menu'),
     threadItemMenu: document.getElementById('thread-item-menu'),
@@ -812,7 +811,7 @@
   function pruneEmptyClusterIfUnused(wsId, opts) { return wsCtrl().pruneEmptyClusterIfUnused(wsId, opts); }
   function createClusterFromThread(threadId) { return wsCtrl().createClusterFromThread(threadId); }
   function moveThreadToWorkspace(threadId, targetWsId) { return wsCtrl().moveThreadToWorkspace(threadId, targetWsId); }
-  function openMoveWorkspaceDialog(thread) { return wsCtrl().openMoveWorkspaceDialog(thread); }
+  function openMoveWorkspaceDialog(threadOrThreads, opts) { return wsCtrl().openMoveWorkspaceDialog(threadOrThreads, opts); }
 
   function getSortedFilteredThreads() {
     // Pure flat list: all threads live together, filtered only by search & audience access pill.
@@ -1280,15 +1279,6 @@
       scopePill.title = scope.title;
       badges.appendChild(scopePill);
 
-      if (thread.pinned) {
-        const pin = document.createElement('span');
-        pin.className = 'pin-indicator';
-        pin.title = 'Pinned';
-        pin.innerHTML =
-          '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 3a1 1 0 0 1 .117 1.993L16 5h-1v4.76l1.78.9A3 3 0 0 1 18.44 13.34V16a1 1 0 0 1-1 1h-4.4v4a1 1 0 0 1-2 0v-4H6.6a1 1 0 0 1-1-1v-2.66a3 3 0 0 1 1.66-2.68L9 9.76V5H8a1 1 0 0 1 0-2h8z"/></svg>';
-        badges.appendChild(pin);
-      }
-
       if (thread.muted) {
         const muteEl = document.createElement('span');
         muteEl.className = 'mute-indicator';
@@ -1328,8 +1318,30 @@
       rsb.title = blocked ? 'Blocked contact' : scope.title;
       btn.appendChild(rsb);
 
+      const multiCheck = document.createElement('span');
+      multiCheck.className = 'thread-multi-check';
+      multiCheck.setAttribute('aria-hidden', 'true');
+      multiCheck.textContent = '✓';
+      btn.appendChild(multiCheck);
+      if (multiSelectMode && selectedThreadIds.has(thread.id)) {
+        btn.classList.add('is-multi-selected');
+      }
+
       attachContextGesture(btn, (pos) => openThreadItemContextMenu(thread, pos, btn));
-      btn.addEventListener('click', () => selectThread(thread.id));
+      btn.addEventListener('click', (ev) => {
+        if (ev.metaKey || ev.ctrlKey) {
+          ev.preventDefault();
+          if (!multiSelectMode) enterMultiSelect(thread.id);
+          else toggleMultiSelectThread(thread.id);
+          return;
+        }
+        if (multiSelectMode) {
+          ev.preventDefault();
+          toggleMultiSelectThread(thread.id);
+          return;
+        }
+        selectThread(thread.id);
+      });
       btn.draggable = true;
       btn.dataset.threadId = thread.id;
       btn.addEventListener('dragstart', (ev) => {
@@ -1554,6 +1566,7 @@
 
     el.threadList.appendChild(fragment);
     syncClusterStudyActiveState(getActiveThread());
+    updateBulkThreadBar();
 
     if (!el.threadList.dataset.dragBound) {
       el.threadList.dataset.dragBound = '1';
@@ -1832,10 +1845,6 @@
     if (passMenuItem) passMenuItem.hidden = !thread.verifiable;
     const pdfMenuItem = el.threadMenu.querySelector('[data-action="pdf-report"]');
     if (pdfMenuItem) pdfMenuItem.hidden = !thread.verifiable;
-
-    el.pinThreadBtn.classList.toggle('is-active', Boolean(thread.pinned));
-    el.pinThreadBtn.title = thread.pinned ? 'Unpin thread' : 'Pin thread';
-    el.pinThreadBtn.setAttribute('aria-label', thread.pinned ? 'Unpin thread' : 'Pin thread');
 
     if (el.threadMembersBtn && el.threadMembersCount) {
       const myFp = normalizeFp(signingIdentity && signingIdentity.fingerprint);
@@ -2656,15 +2665,6 @@
       syncPushThread(thread);
     }
     showToast('Thread updated');
-  }
-
-  async function togglePinActiveThread() {
-    const thread = getActiveThread();
-    if (!thread) return;
-    const res = await engine.togglePinThread(thread.id);
-    if (!res) return;
-    render();
-    showToast(res.pinned ? 'Thread pinned' : 'Thread unpinned');
   }
 
   async function openOrCreateContactThread(targetFp, targetName = 'Contact', { prefill = '' } = {}) {
@@ -3972,7 +3972,7 @@
       id: createId(),
       title: 'Sandbox',
       color: '#10b981',
-      pinned: true,
+      pinned: false,
       verifiable: false,
       isSandbox: true,
       createdAt: now,
@@ -5405,6 +5405,65 @@
   }
 
   let activeContextThreadId = null;
+  let multiSelectMode = false;
+  const selectedThreadIds = new Set();
+
+  function getSelectedThreads() {
+    const valid = [];
+    for (const id of Array.from(selectedThreadIds)) {
+      const th = (state.threads || []).find((t) => t && !t.isStudyThread && t.id === id);
+      if (th) valid.push(th);
+      else selectedThreadIds.delete(id);
+    }
+    return valid;
+  }
+
+  function updateBulkThreadBar() {
+    const bar = document.getElementById('bulk-thread-bar');
+    const countEl = document.getElementById('bulk-thread-count');
+    const muteBtn = document.getElementById('bulk-mute-btn');
+    const selected = getSelectedThreads();
+    if (!multiSelectMode || selected.length === 0) {
+      multiSelectMode = false;
+      selectedThreadIds.clear();
+      if (el.threadList) {
+        el.threadList.classList.remove('is-multi-select');
+        el.threadList.querySelectorAll('.thread-item.is-multi-selected').forEach((n) => n.classList.remove('is-multi-selected'));
+      }
+      if (bar) bar.hidden = true;
+      return;
+    }
+    if (el.threadList) {
+      el.threadList.classList.add('is-multi-select');
+      el.threadList.querySelectorAll('.thread-item').forEach((n) => {
+        const isSel = selectedThreadIds.has(n.dataset.threadId);
+        n.classList.toggle('is-multi-selected', isSel);
+      });
+    }
+    if (countEl) countEl.textContent = `${selected.length} selected`;
+    if (muteBtn) muteBtn.textContent = selected.every((t) => Boolean(t.muted)) ? '🔔 Unmute' : '🔕 Mute';
+    if (bar) bar.hidden = false;
+  }
+
+  function enterMultiSelect(initialThreadId = null) {
+    multiSelectMode = true;
+    if (initialThreadId) selectedThreadIds.add(initialThreadId);
+    updateBulkThreadBar();
+  }
+
+  function toggleMultiSelectThread(threadId) {
+    if (!threadId) return;
+    if (selectedThreadIds.has(threadId)) selectedThreadIds.delete(threadId);
+    else selectedThreadIds.add(threadId);
+    if (selectedThreadIds.size === 0) multiSelectMode = false;
+    updateBulkThreadBar();
+  }
+
+  function exitMultiSelect() {
+    multiSelectMode = false;
+    selectedThreadIds.clear();
+    updateBulkThreadBar();
+  }
 
   function openThreadItemContextMenu(thread, pos = {}, anchorEl = null) {
     const menu = el.threadItemMenu || document.getElementById('thread-item-menu');
@@ -5413,8 +5472,6 @@
     activeContextThreadId = thread.id;
     const titleEl = document.getElementById('thread-item-menu-title');
     if (titleEl) titleEl.textContent = getThreadDisplayTitle(thread);
-    const pinBtn = document.getElementById('thread-ctx-pin-btn');
-    if (pinBtn) pinBtn.textContent = thread.pinned ? '📌 Unpin thread' : '📌 Pin thread';
     const muteBtn = document.getElementById('thread-ctx-mute-btn');
     if (muteBtn) muteBtn.textContent = thread.muted ? '🔔 Unmute notifications' : '🔕 Mute notifications';
     const renBtn = document.getElementById('thread-ctx-rename-btn');
@@ -5985,7 +6042,6 @@
     if (el.threadMembersBtn) {
       el.threadMembersBtn.addEventListener('click', openCollabDialog);
     }
-    el.pinThreadBtn.addEventListener('click', togglePinActiveThread);
     if (el.audioCallBtn) {
       el.audioCallBtn.addEventListener('click', () => {
         if (window.ThreadsCall) window.ThreadsCall.startCall(getActiveThread());
@@ -6146,14 +6202,10 @@
         if (!tid) return;
         const target = (state.threads || []).find((t) => t && t.id === tid);
         if (!target) return;
-        if (action === 'move-cluster') {
+        if (action === 'select-threads') {
+          enterMultiSelect(target.id);
+        } else if (action === 'move-cluster') {
           openMoveWorkspaceDialog(target);
-        } else if (action === 'toggle-pin') {
-          const res = await engine.togglePinThread(target.id);
-          if (res) {
-            render();
-            showToast(res.pinned ? 'Thread pinned' : 'Thread unpinned');
-          }
         } else if (action === 'toggle-mute') {
           const res = await engine.toggleMuteThread(target.id);
           if (res) {
@@ -6178,6 +6230,40 @@
         }
       });
     }
+
+    const bulkMoveBtn = document.getElementById('bulk-move-cluster-btn');
+    const bulkMuteBtn = document.getElementById('bulk-mute-btn');
+    const bulkCancelBtn = document.getElementById('bulk-cancel-btn');
+    if (bulkMoveBtn) {
+      bulkMoveBtn.addEventListener('click', () => {
+        const selected = getSelectedThreads();
+        if (selected.length === 0) return;
+        openMoveWorkspaceDialog(selected, { onMoved: () => exitMultiSelect() });
+      });
+    }
+    if (bulkMuteBtn) {
+      bulkMuteBtn.addEventListener('click', async () => {
+        const selected = getSelectedThreads();
+        if (selected.length === 0) return;
+        const shouldMute = !selected.every((t) => Boolean(t.muted));
+        for (const t of selected) {
+          if (Boolean(t.muted) !== shouldMute) await engine.toggleMuteThread(t.id);
+        }
+        syncMutedChannelsToPushCache();
+        updateDocumentTitleUnread();
+        exitMultiSelect();
+        render();
+        showToast(shouldMute ? `🔕 Muted ${selected.length} threads` : `🔔 Unmuted ${selected.length} threads`);
+      });
+    }
+    if (bulkCancelBtn) {
+      bulkCancelBtn.addEventListener('click', exitMultiSelect);
+    }
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape' && multiSelectMode && !document.querySelector('dialog[open]')) {
+        exitMultiSelect();
+      }
+    });
 
     el.importFileInput.addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];

@@ -185,12 +185,7 @@
       });
     });
 
-    return filtered.slice().sort((a, b) => {
-      if (Boolean(a.pinned) !== Boolean(b.pinned)) {
-        return a.pinned ? -1 : 1;
-      }
-      return (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt);
-    });
+    return filtered.slice().sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt));
   }
 
   function getThreadScopeInfo(thread) {
