@@ -3448,8 +3448,103 @@ try {
       if (!pubCourse.ok || pubCourse.category !== 'course' || !String(pubCourse.browseUrl || '').includes('directory.html?tab=courses') || pubCourse.listing?.chapterCount !== 3) {
         throw new Error(`browse publish course failed: ${JSON.stringify(pubCourse)}`);
       }
+      runCli('name', 'Prof. Smoke');
+      const repub = JSON.parse(runCli('browse', 'publish', impCreate.threadId, '--category', 'course', '--topic', 'learning', '--confirm', '--json'));
+      if (
+        !repub.ok ||
+        repub.updated !== true ||
+        repub.listingId !== pubCourse.listingId ||
+        repub.listing?.creatorName !== 'Prof. Smoke' ||
+        repub.listing?.deleteTokenHash !== pubCourse.listing?.deleteTokenHash ||
+        !String(repub.listing?.en?.summary || '').includes('Lesson 1 (Updated)')
+      ) {
+        throw new Error(`browse republish course failed: ${JSON.stringify(repub)}`);
+      }
     } finally {
       fs.rmSync(courseDir, { recursive: true, force: true });
+    }
+
+    // In-process mock relay check verifying deleteToken ownership gate on re-publish
+    {
+      const http = await import('node:http');
+      const nodeCrypto = await import('node:crypto');
+      const { createHeadlessApp, publishThreadToBrowse } = await import('../cli/core-loader.mjs');
+      const listings = new Map();
+      const postBodies = [];
+      const mockDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'threads-repub-mock-'));
+      const server = http.createServer((req, res) => {
+        const chunks = [];
+        req.on('data', (c) => chunks.push(c));
+        req.on('end', () => {
+          const raw = Buffer.concat(chunks).toString('utf8');
+          const sendJson = (code, obj) => {
+            res.writeHead(code, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify(obj));
+          };
+          if (req.url === '/board/requests' && req.method === 'POST') {
+            const body = JSON.parse(raw || '{}');
+            postBodies.push(body);
+            const item = body && body.item;
+            if (!item || !item.id) return sendJson(400, { error: 'Missing item.id' });
+            const prev = listings.get(item.id);
+            if (prev && prev.deleteTokenHash) {
+              const tok = typeof body.deleteToken === 'string' ? body.deleteToken.trim() : '';
+              const tokHash = tok ? nodeCrypto.createHash('sha256').update(tok).digest('hex') : '';
+              if (!tokHash || tokHash !== prev.deleteTokenHash) {
+                return sendJson(403, { error: 'Unauthorized: invalid owner token for listing update' });
+              }
+            }
+            listings.set(item.id, item);
+            return sendJson(200, { ok: true, count: listings.size });
+          }
+          if (req.url && req.url.startsWith('/relay/')) {
+            return sendJson(200, { ok: true });
+          }
+          return sendJson(404, { error: 'Not found' });
+        });
+      });
+      await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+      const { port } = server.address();
+      try {
+        const app = await createHeadlessApp({
+          dataDir: mockDataDir,
+          relayUrl: `http://127.0.0.1:${port}`,
+        });
+        const ident = await app.engine.ensureIdentity();
+        ident.displayName = 'Author v1';
+        await app.engine.persistState();
+        const th = await app.engine.createThread('Mock Course');
+        await app.engine.sendMessage(th.id, { text: '# Chapter 1\nLearning how re-publish preserves ownership token.' });
+        const first = await publishThreadToBrowse(app, th, {
+          category: 'course',
+          courseTopic: 'learning',
+          ownerConfirmed: true,
+        });
+        if (!first.ok || first.updated !== false || 'deleteToken' in postBodies[0]) {
+          throw new Error(`mock initial publish failed: ok=${first.ok} updated=${first.updated} hasTok=${'deleteToken' in (postBodies[0] || {})}`);
+        }
+        ident.displayName = 'Author v2';
+        await app.engine.persistState();
+        const second = await publishThreadToBrowse(app, th, {
+          category: 'course',
+          courseTopic: 'learning',
+          ownerConfirmed: true,
+        });
+        const sentTok = postBodies[1] && postBodies[1].deleteToken;
+        const sentTokHash = sentTok ? nodeCrypto.createHash('sha256').update(sentTok).digest('hex') : '';
+        if (
+          !second.ok ||
+          second.updated !== true ||
+          second.listingId !== first.listingId ||
+          second.listing?.creatorName !== 'Author v2' ||
+          sentTokHash !== first.listing?.deleteTokenHash
+        ) {
+          throw new Error(`mock republish failed: ${JSON.stringify(second)}`);
+        }
+      } finally {
+        await new Promise((resolve) => server.close(resolve));
+        fs.rmSync(mockDataDir, { recursive: true, force: true });
+      }
     }
 
     ok(`Terminal CLI subprocess E2E OK (ID: ${fpMatch[0]}, edit/verify/joinLiveLink/import-md verified)`);

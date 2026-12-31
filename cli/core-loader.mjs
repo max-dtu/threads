@@ -171,7 +171,11 @@ export async function publishThreadToBrowse(
   } = {}
 ) {
   if (!thread) return { ok: false, error: 'Thread not found.' };
-  const firstMsg = (thread.messages || []).find(
+  const effectiveMessages =
+    thread.verifiable && app.chain && typeof app.chain.resolveRevisions === 'function'
+      ? app.chain.resolveRevisions(thread.messages || [])
+      : (thread.messages || []);
+  const firstMsg = effectiveMessages.find(
     (m) => m && m.kind !== 'system' && m.kind !== 'revision' && String(m.text || '').trim()
   );
   const firstText = firstMsg ? String(firstMsg.text).trim() : '';
@@ -221,7 +225,9 @@ export async function publishThreadToBrowse(
   }
   thread.listingCategory = cat;
 
-  const deleteToken = app.crypto.generateSyncKeyB64Url();
+  const hadExistingListing = Boolean(thread.listingId && thread.deleteToken);
+  const prevListed = Boolean(thread.listedOnBoard);
+  const deleteToken = thread.deleteToken || app.crypto.generateSyncKeyB64Url();
   const deleteTokenHash = await app.crypto.sha256Hex(deleteToken);
   const listing = app.domain.buildBrowseListingPayload({
     thread,
@@ -254,13 +260,18 @@ export async function publishThreadToBrowse(
     const pow = typeof app.crypto.solveListingPoW === 'function'
       ? await app.crypto.solveListingPoW(listing.id, 14)
       : null;
+    const postBody = {
+      item: listing,
+      ...(pow ? { pow } : {}),
+      ...(hadExistingListing ? { deleteToken } : {}),
+    };
     const res = await fetch(`${relayUrl}/board/requests`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ item: listing, ...(pow ? { pow } : {}) }),
+      body: JSON.stringify(postBody),
     });
     if (!res.ok) {
-      thread.listedOnBoard = false;
+      thread.listedOnBoard = prevListed;
       const errData = await res.json().catch(() => null);
       return {
         ok: false,
@@ -276,6 +287,7 @@ export async function publishThreadToBrowse(
   const cleanBase = String(baseAppUrl || 'https://max-dtu.github.io/threads/').replace(/\/[^/]*$/, '/');
   return {
     ok: true,
+    updated: hadExistingListing,
     listingId: listing.id,
     category: cat,
     browseUrl: `${cleanBase}directory.html?tab=${tab}`,
