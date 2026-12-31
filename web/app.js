@@ -1820,7 +1820,7 @@
     if (el.channelDiscoverBtn) {
       el.channelDiscoverBtn.hidden = !isFeature('discover') || !isFeature('broadcast') || !Boolean(thread.isBroadcast && !(thread.sync && thread.sync.readOnly));
       if (el.channelDiscoverLabel) {
-        el.channelDiscoverLabel.textContent = thread.listedInDiscover ? 'Unlist from Discover' : 'Publish to Discover';
+        el.channelDiscoverLabel.textContent = thread.listedInDiscover ? 'Unlist from Browse' : 'Publish to Browse';
       }
     }
     if (el.moveThreadWsBtn) {
@@ -2924,8 +2924,6 @@
   async function advanceBrowseListingStatus(thread, nextStatus) {
     if (!thread || !thread.listedOnBoard || !thread.listingId || !thread.deleteToken) return false;
     if (thread.sync && thread.sync.readOnly) return false;
-    const isClub = thread.listingCategory === 'club';
-    const boardKind = isClub ? 'circles' : 'requests';
     let claimedBy = thread.claimedBy || '';
 
     if (nextStatus === 'in_progress') {
@@ -2982,7 +2980,7 @@
       };
 
       if (relayUrl) {
-        const res = await fetch(`${relayUrl.replace(/\/+$/, '')}/board/${boardKind}`, {
+        const res = await fetch(`${relayUrl.replace(/\/+$/, '')}/board/requests`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ item: updatedItem, deleteToken: thread.deleteToken }),
@@ -3000,20 +2998,18 @@
       if (claimedBy) thread.claimedBy = claimedBy;
       await persistState();
 
-      if (!isClub) {
-        try {
-          const BOARD_KEY = 'threads_board_local_v1';
-          const raw = localStorage.getItem(BOARD_KEY);
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            if (parsed && Array.isArray(parsed.requests)) {
-              parsed.requests = parsed.requests.map((r) => (r && r.id === thread.listingId ? updatedItem : r));
-              localStorage.setItem(BOARD_KEY, JSON.stringify(parsed));
-            }
+      try {
+        const BOARD_KEY = 'threads_board_local_v1';
+        const raw = localStorage.getItem(BOARD_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.requests)) {
+            parsed.requests = parsed.requests.map((r) => (r && r.id === thread.listingId ? updatedItem : r));
+            localStorage.setItem(BOARD_KEY, JSON.stringify(parsed));
           }
-        } catch {
-          // ignore
         }
+      } catch {
+        // ignore
       }
 
       if (thread.sync && !thread.sync.readOnly) syncPushThread(thread);
@@ -3033,10 +3029,9 @@
       if (!ok) return false;
     }
     const relayUrl = getEffectiveRelayUrl();
-    const boardKind = thread.listingCategory === 'club' ? 'circles' : 'requests';
     if (relayUrl) {
       try {
-        const res = await fetch(`${relayUrl.replace(/\/+$/, '')}/board/${boardKind}/delete`, {
+        const res = await fetch(`${relayUrl.replace(/\/+$/, '')}/board/requests/delete`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ id: thread.listingId, deleteToken: thread.deleteToken }),
@@ -3263,13 +3258,11 @@
 
   async function checkBrowseListingEditable(thread, nodeId) {
     if (!isFirstListingNode(thread, nodeId)) return { locked: false, existing: null };
-    const isClub = thread.listingCategory === 'club';
-    const boardKind = isClub ? 'circles' : 'requests';
     const relayUrl = getEffectiveRelayUrl();
     let existing = null;
     if (relayUrl) {
       try {
-        const res = await fetch(`${relayUrl.replace(/\/+$/, '')}/board/${boardKind}?_=${Date.now()}`, {
+        const res = await fetch(`${relayUrl.replace(/\/+$/, '')}/board/requests?_=${Date.now()}`, {
           cache: 'no-store',
         });
         if (res.ok) {
@@ -3281,7 +3274,7 @@
         // fallback to localStorage below
       }
     }
-    if (!existing && !isClub) {
+    if (!existing) {
       try {
         const raw = localStorage.getItem('threads_board_local_v1');
         const parsed = raw ? JSON.parse(raw) : null;
@@ -3305,9 +3298,6 @@
     const check = prefetchedExisting ? { locked: Boolean(prefetchedExisting.status && prefetchedExisting.status !== 'open'), existing: prefetchedExisting } : await checkBrowseListingEditable(thread, revisedNodeId);
     if (check.locked) return { updated: false, locked: true };
 
-    const cat = thread.listingCategory;
-    const isClub = cat === 'club';
-    const boardKind = isClub ? 'circles' : 'requests';
     const relayUrl = getEffectiveRelayUrl();
     const BOARD_KEY = 'threads_board_local_v1';
     const existing = check.existing || {};
@@ -3334,7 +3324,7 @@
 
     if (relayUrl) {
       try {
-        const res = await fetch(`${relayUrl.replace(/\/+$/, '')}/board/${boardKind}`, {
+        const res = await fetch(`${relayUrl.replace(/\/+$/, '')}/board/requests`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -3348,18 +3338,16 @@
       }
     }
 
-    if (!isClub) {
-      try {
-        const raw = localStorage.getItem(BOARD_KEY);
-        const board = raw ? JSON.parse(raw) : { version: 1, isDemo: false, requests: [] };
-        if (board && Array.isArray(board.requests)) {
-          board.requests = [updatedListing, ...board.requests.filter((r) => r && r.id !== thread.listingId)];
-          board.updatedAt = new Date().toISOString();
-          localStorage.setItem(BOARD_KEY, JSON.stringify(board));
-        }
-      } catch {
-        // ignore
+    try {
+      const raw = localStorage.getItem(BOARD_KEY);
+      const board = raw ? JSON.parse(raw) : { version: 1, isDemo: false, requests: [] };
+      if (board && Array.isArray(board.requests)) {
+        board.requests = [updatedListing, ...board.requests.filter((r) => r && r.id !== thread.listingId)];
+        board.updatedAt = new Date().toISOString();
+        localStorage.setItem(BOARD_KEY, JSON.stringify(board));
       }
+    } catch {
+      // ignore
     }
     return { updated: true, locked: false };
   }
@@ -3421,7 +3409,6 @@
     const deleteTokenHash = await window.ThreadsCrypto.sha256Hex(deleteToken);
     thread.deleteToken = deleteToken;
 
-    const isClub = cat === 'club';
     const listing = window.ThreadsDomain.buildBrowseListingPayload({
       thread,
       firstText,
@@ -3433,19 +3420,19 @@
     });
 
     // Minimum real content check (reject blank/unfilled templates before publishing)
-    if (!window.ThreadsDomain.hasMinimumListingContent(firstText, 15)) {
+    if (cat !== 'course' && !window.ThreadsDomain.hasMinimumListingContent(firstText, 15)) {
       showToast('Please fill in more details before posting to Browse.', 4000);
       return false;
     }
 
-    // Publish to shared Cloudflare board so other browsers/devices see it immediately
+    // Publish to shared Cloudflare Browse board so other browsers/devices see it immediately
     if (relayUrl) {
       try {
         const pow =
           window.ThreadsCrypto && typeof window.ThreadsCrypto.solveListingPoW === 'function'
             ? await window.ThreadsCrypto.solveListingPoW(listing.id, 14)
             : null;
-        const res = await fetch(`${relayUrl.replace(/\/+$/, '')}/board/${isClub ? 'circles' : 'requests'}`, {
+        const res = await fetch(`${relayUrl.replace(/\/+$/, '')}/board/requests`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ item: listing, ...(pow ? { pow } : {}) }),
@@ -3460,57 +3447,67 @@
       }
     }
 
-    if (!isClub) {
-      board.requests = [listing, ...board.requests];
-      board.updatedAt = new Date().toISOString();
-      try {
-        localStorage.setItem(BOARD_KEY, JSON.stringify(board));
-      } catch {
-        // ignore
-      }
+    board.requests = [listing, ...board.requests.filter((r) => r && r.id !== listing.id)];
+    board.updatedAt = new Date().toISOString();
+    try {
+      localStorage.setItem(BOARD_KEY, JSON.stringify(board));
+    } catch {
+      // ignore
     }
 
     const isArabicPost = /[\u0600-\u06FF]/.test(firstText || '');
     const sectionName =
-      cat === 'club'
-        ? 'Find a Club or Member'
+      cat === 'course'
+        ? 'Courses'
         : cat === 'skills'
           ? 'Services & Goods'
           : cat === 'other'
             ? 'Other'
             : 'Donations';
     const sectionNameAr =
-      cat === 'club'
-        ? 'نادٍ محلي أو البحث عن أعضاء'
+      cat === 'course'
+        ? 'الدورات'
         : cat === 'skills'
           ? 'خدمات ومنتجات'
           : cat === 'other'
             ? 'أخرى'
             : 'التبرعات';
-    const confirmText = isArabicPost
-      ? `✓ تم نشر إعلانك الآن في صفحة التصفّح (${sectionNameAr}).\n\n• يطّلع الزوّار على هذا الموضوع للقراءة فقط (دون إزعاج) ويتواصلون معك عبر صفحة التصفّح.\n• يمكنك تعديل الرسالة #1 (⋮ ← Edit) في أي وقت ما دام الإعلان مفتوحاً لتحديث بطاقتك.\n• أي تحديثات أو صور أو إيصالات تضيفها هنا ستظهر مباشرةً لكل من يتابع إعلانك.`
-      : `✓ Your listing is live on Browse (${sectionName}).\n\n• Visitors view this thread read-only (no spam) and reach you via Browse.\n• Edit Node #1 (⋮ → Edit) anytime while it is open to update your Browse card.\n• Post follow-up nodes here (photos, receipts, Ledger +/-) — they appear live for everyone viewing your listing.`;
-
-    const noticeNode = await window.ThreadsChain.createSignedNode({
-      thread,
-      identity,
-      text: confirmText,
-      attachments: [],
-      kind: 'system',
-      ledger: null,
-      id: createId(),
-    });
-    thread.messages.push(noticeNode);
-    thread.updatedAt = noticeNode.createdAt;
+    const nowListed = Date.now();
     thread.listingId = listing.id;
     thread.listedOnBoard = true;
-    thread.listedAt = noticeNode.createdAt;
+    thread.listedAt = nowListed;
+    if (cat !== 'course') {
+      const confirmText = isArabicPost
+        ? `✓ تم نشر إعلانك الآن في صفحة التصفّح (${sectionNameAr}).\n\n• يطّلع الزوّار على هذا الموضوع للقراءة فقط (دون إزعاج) ويتواصلون معك عبر صفحة التصفّح.\n• يمكنك تعديل الرسالة #1 (⋮ ← Edit) في أي وقت ما دام الإعلان مفتوحاً لتحديث بطاقتك.\n• أي تحديثات أو صور أو إيصالات تضيفها هنا ستظهر مباشرةً لكل من يتابع إعلانك.`
+        : `✓ Your listing is live on Browse (${sectionName}).\n\n• Visitors view this thread read-only (no spam) and reach you via Browse.\n• Edit Node #1 (⋮ → Edit) anytime while it is open to update your Browse card.\n• Post follow-up nodes here (photos, receipts, Ledger +/-) — they appear live for everyone viewing your listing.`;
+
+      const noticeNode = thread.verifiable
+        ? await window.ThreadsChain.createSignedNode({
+            thread,
+            identity,
+            text: confirmText,
+            attachments: [],
+            kind: 'system',
+            ledger: null,
+            id: createId(),
+          })
+        : {
+            id: createId(),
+            kind: 'system',
+            text: confirmText,
+            attachments: [],
+            createdAt: nowListed,
+          };
+      thread.messages.push(noticeNode);
+      thread.updatedAt = noticeNode.createdAt;
+      thread.listedAt = noticeNode.createdAt;
+    }
     await persistState();
     if (thread.sync) {
       syncPushThread(thread);
     }
-    // Auto-anchor Bitcoin OpenTimestamps proof in background for public listings
-    if (window.ThreadsChain && window.ThreadsChain.anchorToBitcoin) {
+    // Auto-anchor Bitcoin OpenTimestamps proof in background for verifiable marketplace listings
+    if (cat !== 'course' && thread.verifiable && window.ThreadsChain && window.ThreadsChain.anchorToBitcoin) {
       window.ThreadsChain.anchorToBitcoin(thread)
         .then(async (res) => {
           if (res && res.anchor) {
@@ -6286,7 +6283,6 @@
         window.ThreadsClassroom.openManageWorkspaceModal('import');
       }
       if (action === 'new-donation-fund') openModal('create', { donation: true });
-      if (action === 'open-discover-channels' && window.ThreadsDiscover) window.ThreadsDiscover.open();
       if (action === 'open-templates') openModal('create', { showTemplates: true });
       if (action === 'open-my-qr-card') {
         activateRelayNetworking();
@@ -8008,7 +8004,7 @@
           }
           await persistState();
           renderThreadList();
-          const tab = cat === 'club' ? 'clubs' : cat === 'skills' ? 'teachers' : cat === 'other' ? 'other' : 'donations';
+          const tab = cat === 'course' ? 'courses' : cat === 'skills' ? 'teachers' : cat === 'other' ? 'other' : 'donations';
           const base = `${window.location.origin}${window.location.pathname}`.replace(/\/[^/]*$/, '/');
           return {
             ok: true,
@@ -8032,23 +8028,6 @@
           });
         },
       });
-    }
-
-    // Discover Public Broadcast Channels Modal (extracted to discover-modal.js)
-    if (isFeature('discover') && window.ThreadsDiscover) {
-      window.ThreadsDiscover.init({
-        getRelayUrl: getEffectiveRelayUrl,
-        getSubscribedChannelIds: () =>
-          (state.threads || [])
-            .filter((th) => th && th.sync && th.sync.channelId)
-            .map((th) => th.sync.channelId),
-        onFollowChannel: followChannelFromLiveLink,
-        onLaunchStarterChannel: launchStarterBroadcastChannel,
-        showToast,
-      });
-    }
-    if (el.emptyDiscoverBtn && isFeature('discover') && window.ThreadsDiscover) {
-      el.emptyDiscoverBtn.addEventListener('click', () => window.ThreadsDiscover.open());
     }
 
     // Broadcast Channels & Reactions controller (extracted to broadcast-controller.js)
@@ -8168,34 +8147,15 @@
     }
   }
 
-  async function handleCircleParam() {
+  async function handleStarterParam() {
     const params = new URLSearchParams(window.location.search);
-    const circleId = params.get('circle');
-    if (!circleId) return;
-
+    const starter = (params.get('starter') || '').trim().toLowerCase();
+    if (!starter || !['learning', 'community', 'village'].includes(starter)) return;
     if (window.history && window.history.replaceState) {
-      window.history.replaceState({}, '', window.location.pathname);
+      window.history.replaceState({}, '', window.location.pathname + window.location.hash);
     }
-
-    try {
-      const res = await fetch('./circles.json');
-      if (!res.ok) return;
-      const data = await res.json();
-      const item = (data.circles || []).find((x) => x.id === circleId);
-      if (!item) return;
-
-      const loc = item.en;
-      const draft = `Taking a seat in: ${loc.title} (${loc.city})\nSchedule: ${loc.schedule}\nPublic Venue: ${loc.venue}\nIcebreaker (${loc.icebreaker}):\n`;
-
-      await requireNamedIdentity(async () => {
-        await createThread(loc.title, '#10b981', true, {
-          name: loc.title,
-          starterKind: 'decision',
-          starterDraft: draft,
-        });
-      });
-    } catch {
-      // ignore if offline
+    if (typeof launchStarterBroadcastChannel === 'function') {
+      await launchStarterBroadcastChannel(starter);
     }
   }
 
@@ -8958,7 +8918,7 @@
       await handleRecordHashParam();
       await handleFulfillParam();
       await handleIntroParam();
-      await handleCircleParam();
+      await handleStarterParam();
       await handleStartupShortcutAction();
       const initParams = new URLSearchParams(window.location.search);
       const tplParam = initParams.get('template');

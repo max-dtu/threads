@@ -94,8 +94,8 @@
     if (el.publishBrowseOpenLink) {
       el.publishBrowseOpenLink.textContent = 'Open Browse ↗';
       const tab =
-        thread && thread.listingCategory === 'club'
-          ? 'clubs'
+        thread && thread.listingCategory === 'course'
+          ? 'courses'
           : thread && thread.listingCategory === 'skills'
             ? 'teachers'
             : thread && thread.listingCategory === 'other'

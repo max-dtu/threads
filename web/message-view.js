@@ -305,16 +305,16 @@
   function buildSystemMessageRow(thread, msg) {
     const { formatTime } = window.ThreadsDomain;
     const isCallLog = typeof msg.text === 'string' && msg.text.trim().startsWith('📞');
+    const isCourse = thread.listingCategory === 'course';
     const isSkills = thread.listingCategory === 'skills';
-    const isClub = thread.listingCategory === 'club';
-    const isOther = thread.listingCategory === 'other';
+    const isOther = thread.listingCategory === 'other' || thread.listingCategory === 'club';
     const isIntro = thread.listingCategory === 'intro';
     const browseHref = isIntro
       ? './intros.html'
-      : isSkills
-        ? './directory.html?tab=teachers'
-        : isClub
-          ? './directory.html?tab=clubs'
+      : isCourse
+        ? './directory.html?tab=courses'
+        : isSkills
+          ? './directory.html?tab=teachers'
           : isOther
             ? './directory.html?tab=other'
             : './directory.html?tab=donations';

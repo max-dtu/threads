@@ -908,10 +908,10 @@
       { name: 'setHighlightLabels', category: 'study', summary: 'Rename highlight color labels for a thread\'s study layer.' },
       { name: 'reportFeatureRequest', category: 'support', summary: 'Submit an owner-confirmed E2EE feature request (or bug report) to Threads Support.' },
       { name: 'evaluateAidRequestTrust', category: 'browse', summary: 'Score an aid/Browse listing draft for donor trust and list missing high-trust fields (English & Arabic).' },
-      { name: 'publishBrowseListing', category: 'browse', summary: 'Publish an owner-confirmed verifiable thread to the public Browse marketplace (/board/requests or /board/circles).' },
+      { name: 'publishBrowseListing', category: 'browse', summary: 'Publish an owner-confirmed course, channel, or marketplace thread to Browse (/board/requests).' },
     ],
     aidRequestProtocol: {
-      categories: ['equipment', 'family_essentials', 'skills', 'club', 'other'],
+      categories: ['course', 'equipment', 'family_essentials', 'skills', 'other'],
       requiredFields: ['School / Organization (or اسم المدرسة)', 'City / Area (or المدينة)', 'Equipment Requested (or المعدات المطلوبة)'],
       trustBoosters: ['Students Impacted (or عدد الطلاب)', 'Price / budget breakdown (or السعر)', 'School Social video/page URL', 'Village / Town community group URL', 'Local Voucher / coordinator sign-off'],
       requireOwnerConfirmationBeforePublishing: true,

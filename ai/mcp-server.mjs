@@ -222,12 +222,12 @@ const TOOL_DEFS = [
   },
   {
     name: 'threads_publish_browse_listing',
-    description: 'Publish an owner-confirmed verifiable thread to the public Browse marketplace (/board/requests or /board/circles). Ask the requester first and pass ownerConfirmed: true only after approval.',
+    description: 'Publish an owner-confirmed course or verifiable thread to Browse (/board/requests). Ask the requester first and pass ownerConfirmed: true only after approval.',
     inputSchema: {
       type: 'object',
       properties: {
         threadId: { type: 'string' },
-        category: { type: 'string', enum: ['equipment', 'family_essentials', 'skills', 'club', 'other'] },
+        category: { type: 'string', enum: ['course', 'equipment', 'family_essentials', 'skills', 'other'] },
         locationOverride: { type: 'string' },
         url: { type: 'string' },
         ownerConfirmed: { type: 'boolean' },

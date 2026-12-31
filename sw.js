@@ -1,4 +1,4 @@
-const CACHE_NAME = 'threads-pwa-v531';
+const CACHE_NAME = 'threads-pwa-v533';
 const PUSH_META_CACHE = 'threads-push-meta';
 const ASSETS = [
   './',
@@ -50,7 +50,6 @@ const ASSETS = [
   './node-lang/sandbox-frame.html',
   './web/app.js',
   './web/slash-menu.js',
-  './web/discover-modal.js',
   './web/ephemeral-controller.js',
   './web/broadcast-controller.js',
   './web/classroom-controller.js',
@@ -70,7 +69,6 @@ const ASSETS = [
   './vouchers.json',
   './developers.json',
   './intros.json',
-  './circles.json',
   './manifest.json',
   './intros-manifest.webmanifest',
   './icon.svg',

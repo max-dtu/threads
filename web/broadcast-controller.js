@@ -155,7 +155,7 @@
         thread.listedInDiscover = false;
         await hooks.persistState();
         hooks.renderActiveThread({ scrollToBottom: false });
-        hooks.showToast('Removed channel from Discover');
+        hooks.showToast('Removed channel from Browse');
       } catch (err) {
         hooks.showToast((err && err.message) || 'Could not unlist channel');
       }
@@ -218,7 +218,7 @@
       await hooks.persistState();
       closePublishChannelModal();
       hooks.renderActiveThread({ scrollToBottom: false });
-      hooks.showToast('✓ Channel published to Discover!');
+      hooks.showToast('✓ Channel published to Browse!');
     } catch (err) {
       hooks.showToast((err && err.message) || 'Could not publish channel');
     } finally {

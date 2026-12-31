@@ -1503,7 +1503,7 @@ try {
   await alice.waitFor(`document.getElementById('messages-list').innerText.includes('Temp 24h note') && Boolean(document.querySelector('.msg-timer-badge'))`, 5000, 'disappearing timer badge rendered');
   ok('14. Photo Markup, QR Share Card PNG, View-Once & Disappearing Messages OK');
 
-  // 15. Social Growth Loop: Publish Channel to Discover -> 1-Tap Follow -> Emoji Reactions -> Share Post
+  // 15. Social Growth Loop: Publish Channel to Browse -> Follow on Browse Channels tab -> Emoji Reactions -> Publish Private Thread as Course to Browse
   await alice.evalJs(`(() => {
     const row = Array.from(document.querySelectorAll('.thread-item')).find((el) => el.textContent.includes('Village News'));
     if (!row) throw new Error('Village News channel not found');
@@ -1514,7 +1514,7 @@ try {
   await alice.waitFor(`document.getElementById('publish-channel-modal').open`, 5000, 'publish channel modal open');
   await alice.fill('#publish-channel-desc', 'Direct village harvest & real prices');
   await alice.evalJs(`document.getElementById('publish-channel-form').requestSubmit()`);
-  await alice.waitFor(`!document.getElementById('publish-channel-modal').open && document.getElementById('readonly-discover-btn').textContent.includes('In Discover')`, 8000, 'channel published to Discover');
+  await alice.waitFor(`!document.getElementById('publish-channel-modal').open && document.getElementById('readonly-discover-btn').textContent.includes('On Browse')`, 8000, 'channel published to Browse');
 
   // Alice reacts 🔥 on First broadcast update
   await alice.evalJs(`(() => {
@@ -1524,24 +1524,118 @@ try {
   })()`);
   await alice.waitFor(`document.querySelector('.msg-reaction-btn[data-emoji="🔥"]')?.textContent.includes('1')`, 5000, 'Alice reaction count 1');
 
-  // Charlie opens Discover Channels -> clicks Follow -> lands in Village News read-only
-  await charlie.click('#data-menu-btn');
-  await charlie.waitFor(`document.getElementById('data-menu').matches(':popover-open')`, 5000, 'Charlie data menu open');
-  await charlie.click('#discover-channels-btn');
-  await charlie.waitFor(`document.getElementById('discover-modal').open && document.getElementById('discover-channel-list').innerText.includes('Village News')`, 8000, 'Discover modal lists Village News');
+  // Verify Welcome CTA & menu link directly to Browse (no duplicate Discover modal)
+  const navLinksCheck = await charlie.evalJs(`(() => {
+    const emptyBtn = document.getElementById('empty-discover-btn');
+    const menuBtn = document.getElementById('discover-channels-btn');
+    const oldModal = document.getElementById('discover-modal');
+    return {
+      ok:
+        Boolean(emptyBtn && emptyBtn.getAttribute('href') === './directory.html') &&
+        Boolean(menuBtn && menuBtn.getAttribute('href') === './directory.html?tab=channels') &&
+        !oldModal,
+      emptyHref: emptyBtn && emptyBtn.getAttribute('href'),
+      menuHref: menuBtn && menuBtn.getAttribute('href'),
+      hasOldModal: Boolean(oldModal),
+    };
+  })()`);
+  if (!navLinksCheck.ok) fail(`Expected Browse nav links & retired discover-modal: ${JSON.stringify(navLinksCheck)}`);
+
+  // Charlie opens Browse → Channels tab -> clicks Follow -> lands in Village News read-only
+  const charlieOrigin = await charlie.evalJs(`location.origin`);
+  await charlie.evalJs(`location.href = ${JSON.stringify(`${charlieOrigin}/directory.html?tab=channels`)}`);
+  await charlie.waitFor(
+    `location.pathname.endsWith('/directory.html') && document.querySelector('.browse-tab.is-active')?.dataset.section === 'channels' && Boolean(document.getElementById('req-grid')) && document.getElementById('req-grid').innerText.includes('Village News')`,
+    8000,
+    'Browse Channels tab lists Village News'
+  );
+  const channelNotInAll = await charlie.evalJs(`(() => {
+    document.querySelector('.browse-tab[data-section="all"]')?.click();
+    const leaked = document.getElementById('req-grid').innerText.includes('Village News');
+    document.querySelector('.browse-tab[data-section="channels"]')?.click();
+    return !leaked;
+  })()`);
+  if (!channelNotInAll) fail('Expected Village News channel NOT to appear in All Requests tab');
   await charlie.evalJs(`(() => {
-    const btn = Array.from(document.querySelectorAll('#discover-channel-list button')).find((b) => b.textContent.trim() === 'Follow');
-    if (!btn) throw new Error('Follow button not found');
+    const btn = Array.from(document.querySelectorAll('#req-grid a')).find((a) => a.textContent.includes('Follow'));
+    if (!btn) throw new Error('Follow button not found on Browse Channels tab');
     btn.click();
   })()`);
-  await charlie.waitFor(`document.getElementById('chat-title').textContent.includes('Village News') && document.getElementById('messages-list').innerText.includes('First broadcast update')`, 10000, 'Charlie followed Village News');
+  await charlie.waitFor(`document.getElementById('chat-title').textContent.includes('Village News') && document.getElementById('messages-list').innerText.includes('First broadcast update')`, 10000, 'Charlie followed Village News from Browse');
   const charlieFireText = await charlie.evalJs(`document.querySelector('.msg-reaction-btn[data-emoji="🔥"]')?.textContent || ''`);
   if (!charlieFireText.includes('1') || charlieFireText.includes('2')) {
     fail(`Expected Charlie to see 🔥 1 (not sender's local myReactions), got "${charlieFireText}"`);
   }
   await charlie.evalJs(`document.querySelector('.msg-reaction-btn[data-emoji="👍"]')?.click()`);
   await charlie.waitFor(`document.querySelector('.msg-reaction-btn[data-emoji="👍"]')?.classList.contains('is-reacted')`, 5000, 'Charlie reaction active');
-  ok('15. Discover Channels, 1-Tap Follow, A/B/C Starters & Emoji Reactions OK');
+
+  // Alice creates a normal private thread with 2 chapters and publishes it as a Course to Browse (default tab)
+  await alice.click('#new-thread-btn');
+  await alice.waitFor(
+    `!document.getElementById('thread-view').hidden && !document.getElementById('chat-title').textContent.includes('Village News')`,
+    6000,
+    'new private thread active for course'
+  );
+  await alice.fill('#message-input', '# Chapter 1: Basics\nWelcome to Solar Energy 101.');
+  await alice.waitFor(`!document.getElementById('send-btn').disabled`, 5000, 'send enabled for course chapter 1');
+  await alice.click('#send-btn');
+  await alice.waitFor(`document.getElementById('messages-list').innerText.includes('Solar Energy 101')`, 5000, 'course chapter 1 sent');
+  await alice.fill('#message-input', '# Chapter 2: Panels\nHow photovoltaic cells work.');
+  await alice.waitFor(`!document.getElementById('send-btn').disabled`, 5000, 'send enabled for course chapter 2');
+  await alice.click('#send-btn');
+  await alice.waitFor(`document.getElementById('messages-list').innerText.includes('photovoltaic cells')`, 5000, 'course chapter 2 sent');
+  await alice.click('#publish-thread-btn');
+  await alice.waitFor(`document.getElementById('publish-modal').open`, 5000, 'publish modal open for course');
+  await alice.evalJs(`(() => {
+    const sel = document.getElementById('publish-browse-category');
+    sel.value = 'course';
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await alice.waitFor(`!document.getElementById('publish-browse-listed').hidden && document.getElementById('publish-browse-open-link').getAttribute('href').includes('tab=courses')`, 8000, 'private thread published as Course to Browse');
+  await alice.click('#publish-close-btn');
+
+  // Charlie opens Browse (default tab MUST be Courses), sees the 2-chapter course, NOT in All Requests, and opens it read-only
+  await charlie.evalJs(`location.href = ${JSON.stringify(`${charlieOrigin}/directory.html`)}`);
+  await charlie.waitFor(
+    `location.pathname.endsWith('/directory.html') && document.querySelector('.browse-tab.is-active')?.dataset.section === 'courses' && Boolean(document.getElementById('req-grid')) && document.getElementById('req-grid').innerText.includes('Solar Energy 101') && document.getElementById('req-grid').innerText.includes('2 chapters')`,
+    8000,
+    'Browse default Courses tab lists published 2-chapter course'
+  );
+  const courseNotInAll = await charlie.evalJs(`(() => {
+    document.querySelector('.browse-tab[data-section="all"]')?.click();
+    const leaked = document.getElementById('req-grid').innerText.includes('Solar Energy 101');
+    document.querySelector('.browse-tab[data-section="courses"]')?.click();
+    return !leaked;
+  })()`);
+  if (!courseNotInAll) fail('Expected published Course NOT to appear in All Requests tab');
+  await charlie.evalJs(`(() => {
+    const btn = Array.from(document.querySelectorAll('#req-grid a')).find((a) => a.textContent.includes('Open & Study'));
+    if (!btn) throw new Error('Open & Study link not found on Browse Courses tab');
+    btn.click();
+  })()`);
+  await charlie.waitFor(`Boolean(document.getElementById('messages-list')) && document.getElementById('messages-list').innerText.includes('Solar Energy 101') && document.getElementById('messages-list').innerText.includes('photovoltaic cells')`, 10000, 'Charlie opened published Course read-only from Browse');
+  const courseViewCheck = await charlie.evalJs(`(() => {
+    const title = document.getElementById('chat-title')?.textContent || '';
+    const roBanner = document.getElementById('readonly-banner');
+    const msgs = document.getElementById('messages-list')?.innerText || '';
+    const rowCount = document.querySelectorAll('#messages-list .message-row').length;
+    const splitPane = document.getElementById('split-editor-pane');
+    const splitText = splitPane && !splitPane.hidden ? splitPane.innerText : '';
+    return {
+      ok:
+        !title.toLowerCase().includes('donation') &&
+        Boolean(roBanner && roBanner.hidden) &&
+        !msgs.includes('Your course is live on Browse') &&
+        rowCount === 2 &&
+        (window.innerWidth < 1025 || splitText.includes('Solar Energy 101')),
+      title,
+      roHidden: roBanner ? roBanner.hidden : null,
+      rowCount,
+      splitStartsWithCh1: splitText.includes('Solar Energy 101'),
+    };
+  })()`);
+  if (!courseViewCheck.ok) fail(`Course read-only view check failed: ${JSON.stringify(courseViewCheck)}`);
+  ok('15. Unified Browse (Default Courses, Channels, 1-Tap Follow, Publish Private Course) & Emoji Reactions OK');
 
   // 16. Desktop Right-Pane Split Editor ("the big editor") "/" Slash Menu
   await alice.setViewport(1280, 800);

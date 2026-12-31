@@ -252,7 +252,7 @@ Creation and editing are undoable; destructive actions (deleteThread, erase) rem
 - `window.ThreadsAgent.setHighlightLabels(...)` *(study)* — Rename highlight color labels for a thread's study layer.
 - `window.ThreadsAgent.reportFeatureRequest(...)` *(support)* — Submit an owner-confirmed E2EE feature request (or bug report) to Threads Support.
 - `window.ThreadsAgent.evaluateAidRequestTrust(...)` *(browse)* — Score an aid/Browse listing draft for donor trust and list missing high-trust fields (English & Arabic).
-- `window.ThreadsAgent.publishBrowseListing(...)` *(browse)* — Publish an owner-confirmed verifiable thread to the public Browse marketplace (/board/requests or /board/circles).
+- `window.ThreadsAgent.publishBrowseListing(...)` *(browse)* — Publish an owner-confirmed course, channel, or marketplace thread to Browse (/board/requests).
 
 When `navigator.modelContext.registerTool` is available, Threads also registers matching WebMCP tools (`threads_describe`, `threads_validate_workspace`, `threads_list_threads`, `threads_get_thread`, `threads_get_thread_summary`, `threads_search`, `threads_get_notebook`, `threads_create_thread`, `threads_update_thread`, `threads_add_node`, `threads_edit_node`, `threads_add_media`, `threads_set_notebook_tab`, `threads_set_highlight_labels`, `threads_report_feature_request`, `threads_evaluate_aid_request_trust`, `threads_publish_browse_listing`, `threads_import_workspace`, `threads_export_workspace`, `threads_share_workspace`, `threads_undo_last_import`, `threads_get_course_schema`, `threads_import_course`).
 

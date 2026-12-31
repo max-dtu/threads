@@ -33,14 +33,19 @@
       vouchersEmpty: 'No trusted vouchers listed yet. Verified partner NGOs, local coordinators, and community references will appear here.',
       viewRawRegistry: 'Inspect raw public list (vouchers.json) ↗',
       curatorBtn: 'Curator',
+      tabCourses: 'Courses',
+      tabChannels: 'Channels',
       tabDonations: 'Donations',
       tabTeachers: 'Services & Goods',
-      tabClubs: 'Find a Club or Member',
-      tabAll: 'All',
+      tabAll: 'All Requests',
       tabOther: 'Other',
-      heroTitle: 'Browse Verified Community Marketplace',
+      heroTitle: 'Browse Courses, Channels & Community',
       heroSub:
-        'Support vetted schools & relief funds, book direct services & handmade goods, or browse local clubs, study groups & community announcements—100% transparent.',
+        'Study interactive courses, follow live broadcast channels, or support verified community requests — local-first and transparent.',
+      openCourseBtn: '📖 Open & Study',
+      followChannelBtn: '📢 Follow',
+      noCourses: 'No public courses yet. Open any thread in Threads → Share → Publish as Course.',
+      noChannels: 'No public channels yet. Start a Broadcast Channel in Threads and publish it to Browse.',
       submitBtn: 'Vet & Add Listing',
       hostClubBtn: 'Host a Club',
       mixed: 'Mixed',
@@ -59,7 +64,7 @@
       takeSeat: 'Take a Seat',
       demoBanner:
         'Showing sample pilot requests. Use "Vet & Add Request" to verify a .vthread.json and publish it to the board.',
-      searchPlaceholder: 'Search schools, cities, or equipment...',
+      searchPlaceholder: 'Search courses, channels, or requests...',
       all: 'All',
       open: 'Open',
       in_progress: 'In Progress',
@@ -130,7 +135,7 @@
   };
 
   let lang = 'en';
-  let activeSection = 'all'; // 'all' | 'donations' | 'teachers' | 'other'
+  let activeSection = 'courses'; // 'courses' | 'channels' | 'donations' | 'teachers' | 'other' | 'all'
   let statusFilter = 'open';
   let categoryFilter = 'all';
   let searchQuery = '';
@@ -197,9 +202,10 @@
   const showToast = window.ThreadsUI.createToaster(el.toast);
 
   function copyBrowseListingLink(section, item) {
+    const isContent = item && (item.category === 'course' || item.category === 'channel');
     const url =
       item && item.liveLink && item.liveLink.includes('#live=')
-        ? `${item.liveLink}&vouch=1`
+        ? (isContent ? item.liveLink : `${item.liveLink}&vouch=1`)
         : `${window.location.origin}${window.location.pathname}?tab=${encodeURIComponent(section)}&id=${encodeURIComponent(item.id)}`;
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard
@@ -268,14 +274,15 @@
     el.heroTitle.textContent = c('heroTitle');
     el.heroSubtitle.textContent = c('heroSub');
     if (el.submitReqBtn) {
-      el.submitReqBtn.textContent = activeSection === 'clubs' ? c('hostClubBtn') : c('submitBtn');
+      el.submitReqBtn.textContent = c('submitBtn');
     }
     el.browseTabs.forEach((tab) => {
       const sec = tab.dataset.section;
+      if (sec === 'courses') tab.textContent = c('tabCourses');
+      if (sec === 'channels') tab.textContent = c('tabChannels');
       if (sec === 'all') tab.textContent = c('tabAll');
       if (sec === 'donations') tab.textContent = c('tabDonations');
       if (sec === 'teachers') tab.textContent = c('tabTeachers');
-      if (sec === 'clubs') tab.textContent = c('tabClubs');
       if (sec === 'other') tab.textContent = c('tabOther');
       const isAct = sec === activeSection;
       tab.classList.toggle('is-active', isAct);
@@ -310,11 +317,45 @@
     }
   }
 
+  function getTopicLabel(topicId) {
+    const list = (window.ThreadsDomain && window.ThreadsDomain.CHANNEL_TOPICS) || [];
+    const hit = list.find((t) => t.id === topicId);
+    return hit ? hit.label : 'Other';
+  }
+
   function renderFilters() {
     el.statusFilters.innerHTML = '';
     el.categoryFilters.innerHTML = '';
 
     const sectionItems = window.ThreadsBoardLogic.filterSectionRequests(dataset.requests, activeSection);
+    const isContentTab = activeSection === 'courses' || activeSection === 'channels';
+
+    if (isContentTab) {
+      el.statusFilters.hidden = true;
+      const topics = [
+        { id: 'all', label: c('all') },
+        ...((window.ThreadsDomain && window.ThreadsDomain.CHANNEL_TOPICS) || []),
+      ];
+      for (const topic of topics) {
+        const count =
+          topic.id === 'all'
+            ? sectionItems.length
+            : sectionItems.filter((r) => (r.courseTopic || r.channelTopic || 'other') === topic.id).length;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `entry-pill${categoryFilter === topic.id ? ' is-active' : ''}`;
+        btn.textContent = `${topic.label} (${count})`;
+        btn.addEventListener('click', () => {
+          categoryFilter = topic.id;
+          renderFilters();
+          renderGrid();
+        });
+        el.categoryFilters.appendChild(btn);
+      }
+      return;
+    }
+
+    el.statusFilters.hidden = false;
     const sectionStats = window.ThreadsBoardLogic.computeBoardStats(sectionItems);
     const counts = {
       open: sectionStats.open,
@@ -503,13 +544,96 @@
     if (filtered.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'media-empty';
-      empty.textContent = c('noResults');
+      empty.textContent =
+        activeSection === 'courses'
+          ? c('noCourses')
+          : activeSection === 'channels'
+            ? c('noChannels')
+            : c('noResults');
       el.reqGrid.appendChild(empty);
-      return;
     }
 
     for (const req of filtered) {
-      const loc = req[lang] || req.en;
+      const loc = req[lang] || req.en || {};
+      if (req.category === 'course' || req.category === 'channel') {
+        const isCourse = req.category === 'course';
+        const card = document.createElement('article');
+        card.className = 'req-card';
+
+        const top = document.createElement('div');
+        top.className = 'req-card-top';
+
+        const headLeft = document.createElement('div');
+        const title = document.createElement('h2');
+        title.className = 'req-title';
+        title.textContent = loc.title || (isCourse ? 'Course' : 'Broadcast Channel');
+        const locLine = document.createElement('div');
+        locLine.className = 'req-location';
+        const author = req.creatorName || loc.location || 'Community';
+        const chCount = Number(req.chapterCount) || 0;
+        locLine.textContent =
+          isCourse && chCount > 0
+            ? `By ${author} · ${chCount} chapter${chCount === 1 ? '' : 's'}`
+            : `By ${author}`;
+        headLeft.append(title, locLine);
+
+        const topicBadge = document.createElement('span');
+        topicBadge.className = 'participant-chip';
+        topicBadge.textContent = `${isCourse ? '📖' : '📢'} ${getTopicLabel(req.courseTopic || req.channelTopic)}`;
+        top.append(headLeft, topicBadge);
+
+        card.appendChild(top);
+        if (loc.summary) {
+          const summary = document.createElement('p');
+          summary.className = 'req-summary';
+          summary.textContent = loc.summary;
+          card.appendChild(summary);
+        }
+
+        const reqDev = resolveDevInfo(req, req.creatorFp || req.requesterFingerprint);
+        if (reqDev) {
+          const trust = document.createElement('div');
+          trust.className = 'req-trust-strip';
+          trust.appendChild(createDevTestBadge(reqDev, req.creatorFp || req.requesterFingerprint));
+          card.appendChild(trust);
+        }
+
+        const actions = document.createElement('div');
+        actions.className = 'req-actions';
+        const openLink = document.createElement('a');
+        openLink.className = 'btn btn-primary small-btn';
+        openLink.href = req.liveLink || './index.html';
+        openLink.textContent = isCourse ? c('openCourseBtn') : c('followChannelBtn');
+        actions.append(
+          openLink,
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'btn btn-ghost small-btn',
+              style: 'border:1px solid var(--border)',
+              onclick: () => copyBrowseListingLink(activeSection, req),
+            },
+            'Copy'
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'flag-link-btn',
+              title: flagged.has(req.id) ? 'Report sent' : c('reportBtn'),
+              disabled: flagged.has(req.id),
+              style: flagged.has(req.id) ? 'opacity:0.6;cursor:default' : '',
+              onclick: (ev) => flagBoardItem('requests', req.id, ev.currentTarget),
+            },
+            flagged.has(req.id) ? 'Report sent' : `⚑ ${c('reportBtn')}`
+          )
+        );
+        card.appendChild(actions);
+        el.reqGrid.appendChild(card);
+        continue;
+      }
+
       const card = document.createElement('article');
       card.className = 'req-card';
 
@@ -726,6 +850,33 @@
       }
 
       el.reqGrid.appendChild(card);
+    }
+
+    if (activeSection === 'channels') {
+      const starters = document.createElement('section');
+      starters.className = 'req-card';
+      starters.style.gridColumn = '1 / -1';
+      const stTitle = document.createElement('h3');
+      stTitle.className = 'req-title';
+      stTitle.style.fontSize = '0.96rem';
+      stTitle.textContent = 'Start your own channel (1 tap)';
+      const stRow = document.createElement('div');
+      stRow.className = 'req-actions';
+      stRow.style.marginTop = '10px';
+      for (const [wedge, label] of [
+        ['learning', '⚡ Daily English'],
+        ['community', '📢 Community & Polls'],
+        ['village', '🌿 Village Harvest'],
+      ]) {
+        const a = document.createElement('a');
+        a.className = 'btn btn-ghost small-btn';
+        a.style.border = '1px solid var(--border)';
+        a.href = `./index.html?starter=${encodeURIComponent(wedge)}`;
+        a.textContent = label;
+        stRow.appendChild(a);
+      }
+      starters.append(stTitle, stRow);
+      el.reqGrid.appendChild(starters);
     }
   }
 
@@ -1160,7 +1311,8 @@
 
     el.browseTabs.forEach((tab) => {
       tab.addEventListener('click', () => {
-        activeSection = tab.dataset.section || 'donations';
+        activeSection = tab.dataset.section || 'courses';
+        categoryFilter = 'all';
         applyLang();
         renderFilters();
         renderGrid();
@@ -1267,10 +1419,21 @@
     const urlTab = params.get('tab');
     const urlCat = params.get('cat');
     const urlId = (params.get('id') || '').trim();
-    if (urlTab === 'all' || urlTab === 'donations' || urlTab === 'teachers' || urlTab === 'other') {
+    if (
+      urlTab === 'courses' ||
+      urlTab === 'channels' ||
+      urlTab === 'all' ||
+      urlTab === 'donations' ||
+      urlTab === 'teachers' ||
+      urlTab === 'other'
+    ) {
       activeSection = urlTab;
     } else if (urlTab === 'clubs' || urlCat === 'other') {
       activeSection = 'other';
+    } else if (urlCat === 'course') {
+      activeSection = 'courses';
+    } else if (urlCat === 'channel') {
+      activeSection = 'channels';
     } else if (urlCat === 'skills') {
       activeSection = 'teachers';
     } else if (urlCat === 'equipment' || urlCat === 'funds') {

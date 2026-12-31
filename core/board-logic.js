@@ -30,32 +30,43 @@
     const list = Array.isArray(requests) ? requests : [];
     return list.filter((r) => {
       if (!r) return false;
+      if (activeSection === 'courses') return r.category === 'course';
       if (activeSection === 'channels') return r.category === 'channel';
-      if (r.category === 'channel') return false;
+      if (r.category === 'channel' || r.category === 'course') return false;
       if (activeSection === 'all') return true;
       if (activeSection === 'teachers') return r.category === 'skills';
-      if (activeSection === 'other') return r.category === 'other';
-      return r.category !== 'skills' && r.category !== 'other';
+      if (activeSection === 'other') return r.category === 'other' || r.category === 'club';
+      return r.category !== 'skills' && r.category !== 'other' && r.category !== 'club';
     });
   }
 
   function filterBoardRequests(
     requests,
-    { activeSection = 'donations', statusFilter = 'all', categoryFilter = 'all', searchQuery = '', lang = 'en' } = {}
+    { activeSection = 'courses', statusFilter = 'all', categoryFilter = 'all', searchQuery = '', lang = 'en' } = {}
   ) {
     const q = String(searchQuery || '').trim().toLowerCase();
     return (Array.isArray(requests) ? requests : []).filter((req) => {
       if (!req) return false;
+      const isContentTab = activeSection === 'courses' || activeSection === 'channels';
+      if (activeSection === 'courses' && req.category !== 'course') return false;
       if (activeSection === 'channels' && req.category !== 'channel') return false;
-      if (activeSection !== 'channels' && req.category === 'channel') return false;
+      if (!isContentTab && (req.category === 'channel' || req.category === 'course')) return false;
       if (activeSection === 'teachers' && req.category !== 'skills') return false;
-      if (activeSection === 'other' && req.category !== 'other') return false;
-      if (activeSection === 'donations' && (req.category === 'skills' || req.category === 'other')) return false;
-      if (statusFilter !== 'all' && req.status !== statusFilter) return false;
-      if (activeSection === 'donations' && categoryFilter !== 'all' && req.category !== categoryFilter) return false;
+      if (activeSection === 'other' && req.category !== 'other' && req.category !== 'club') return false;
+      if (activeSection === 'donations' && (req.category === 'skills' || req.category === 'other' || req.category === 'club')) return false;
+      if (isContentTab) {
+        if (categoryFilter !== 'all') {
+          const topic = req.courseTopic || req.channelTopic || 'other';
+          if (topic !== categoryFilter) return false;
+        }
+      } else {
+        if (statusFilter !== 'all' && req.status !== statusFilter) return false;
+        if (activeSection === 'donations' && categoryFilter !== 'all' && req.category !== categoryFilter) return false;
+      }
       if (!q) return true;
       const loc = req[lang] || req.en || {};
-      const hay = `${req.id} ${loc.title || ''} ${loc.location || ''} ${loc.need || ''} ${loc.summary || ''} ${req.vouchedBy || ''}`.toLowerCase();
+      const topic = req.courseTopic || req.channelTopic || '';
+      const hay = `${req.id} ${loc.title || ''} ${loc.location || ''} ${loc.need || ''} ${loc.summary || ''} ${req.vouchedBy || ''} ${req.creatorName || ''} ${topic}`.toLowerCase();
       return hay.includes(q);
     });
   }

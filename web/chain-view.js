@@ -93,7 +93,8 @@
     if (els.readonlyBanner) {
       const isBroadcastOwner = Boolean(thread.isBroadcast && !isReadOnly);
       const isBroadcastSub = Boolean(thread.isBroadcast && isReadOnly);
-      els.readonlyBanner.hidden = !isReadOnly && !isBroadcastOwner;
+      const isCourse = Boolean(thread.listingCategory === 'course' || String(thread.listingId || '').startsWith('course-'));
+      els.readonlyBanner.hidden = isCourse || (!isReadOnly && !isBroadcastOwner);
       if (els.readonlyBannerText) {
         if (isBroadcastSub) {
           els.readonlyBannerText.textContent =
@@ -127,7 +128,7 @@
       }
       if (els.readonlyDiscoverBtn) {
         if (isBroadcastOwner && actions.onToggleDiscoverChannel) {
-          els.readonlyDiscoverBtn.textContent = thread.listedInDiscover ? '✓ In Discover (Unlist)' : 'Publish to Discover';
+          els.readonlyDiscoverBtn.textContent = thread.listedInDiscover ? '✓ On Browse (Unlist)' : 'Publish to Browse';
           els.readonlyDiscoverBtn.hidden = false;
           els.readonlyDiscoverBtn.onclick = () => actions.onToggleDiscoverChannel(thread);
         } else {

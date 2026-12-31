@@ -413,7 +413,15 @@
         ? window.ThreadsChain.resolveRevisions(thread.messages)
         : thread.messages;
     if (!splitNewDraft && !splitNodeId && displayMessages.length > 0) {
-      splitNodeId = displayMessages[displayMessages.length - 1].id;
+      const isCourse = Boolean(
+        thread.listingCategory === 'course' || String(thread.listingId || '').startsWith('course-')
+      );
+      if (isCourse) {
+        const firstChapter = displayMessages.find((m) => m && m.kind !== 'system') || displayMessages[0];
+        splitNodeId = firstChapter.id;
+      } else {
+        splitNodeId = displayMessages[displayMessages.length - 1].id;
+      }
     }
     const activeMsg = !splitNewDraft && splitNodeId ? displayMessages.find((m) => m.id === splitNodeId) : null;
     if (isMobileFocus && !activeMsg) {

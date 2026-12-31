@@ -49,7 +49,6 @@ const JS_FILES = [
   'core/intros-logic.js',
   'core/engine.js',
   'web/slash-menu.js',
-  'web/discover-modal.js',
   'web/ephemeral-controller.js',
   'web/broadcast-controller.js',
   'web/classroom-controller.js',
@@ -82,7 +81,6 @@ const JSON_FILES = [
   'developers.json',
   'requests.json',
   'intros.json',
-  'circles.json',
 ];
 
 let failures = 0;
@@ -1904,18 +1902,80 @@ try {
     { id: 'r2', category: 'skills', status: 'delivered', voucherFingerprint: 'fp-1', en: { title: 'Tutor', location: 'Homs', need: 'Arabic', summary: 'online' } },
     { id: 'r3', category: 'other', status: 'in_progress', voucherFingerprint: 'fp-2', en: { title: 'Club', location: 'Idlib', need: 'Meetup', summary: 'sat' } },
   ];
-  const reqsWithChannel = [
+  const reqsWithContent = [
     ...reqs,
-    { id: 'ch1', category: 'channel', status: 'open', en: { title: 'Daily English', location: 'Alice', summary: 'deck' } },
+    { id: 'ch1', category: 'channel', channelTopic: 'community', status: 'open', en: { title: 'Daily English', location: 'Alice', summary: 'deck' } },
+    { id: 'c1', category: 'course', courseTopic: 'learning', status: 'open', chapterCount: 2, en: { title: 'Learn English', location: 'Alice', summary: 'course' } },
   ];
-  if (B.filterSectionRequests(reqsWithChannel, 'donations').some((r) => r.id === 'ch1')) {
-    throw new Error('channel leaked into donations section');
+  if (B.filterSectionRequests(reqsWithContent, 'donations').some((r) => r.id === 'ch1' || r.id === 'c1')) {
+    throw new Error('channel/course leaked into donations section');
   }
-  if (B.filterSectionRequests(reqsWithChannel, 'other').some((r) => r.id === 'ch1')) {
-    throw new Error('channel leaked into other section');
+  if (B.filterSectionRequests(reqsWithContent, 'other').some((r) => r.id === 'ch1' || r.id === 'c1')) {
+    throw new Error('channel/course leaked into other section');
   }
-  if (B.filterSectionRequests(reqsWithChannel, 'channels').length !== 1) {
+  if (B.filterSectionRequests(reqsWithContent, 'all').some((r) => r.id === 'ch1' || r.id === 'c1')) {
+    throw new Error('channel/course leaked into all marketplace requests section');
+  }
+  if (B.filterSectionRequests(reqsWithContent, 'channels').map((x) => x.id).join(',') !== 'ch1') {
     throw new Error('filterSectionRequests channels failed');
+  }
+  if (B.filterSectionRequests(reqsWithContent, 'courses').map((x) => x.id).join(',') !== 'c1') {
+    throw new Error('filterSectionRequests courses failed');
+  }
+  if (B.filterBoardRequests(reqsWithContent, { activeSection: 'courses', categoryFilter: 'learning' }).map((x) => x.id).join(',') !== 'c1') {
+    throw new Error('filterBoardRequests courses topic filter failed');
+  }
+  if (B.filterBoardRequests(reqsWithContent, { activeSection: 'courses', categoryFilter: 'village' }).length !== 0) {
+    throw new Error('filterBoardRequests courses topic exclusion failed');
+  }
+  if (B.filterBoardRequests(reqsWithContent, { activeSection: 'channels', categoryFilter: 'community' }).map((x) => x.id).join(',') !== 'ch1') {
+    throw new Error('filterBoardRequests channels topic filter failed');
+  }
+  // Course listing payload check (pure ThreadsDomain)
+  const dWin = {};
+  new Function('window', fs.readFileSync('core/domain.js', 'utf8'))(dWin);
+  const courseItem = dWin.ThreadsDomain.buildBrowseListingPayload({
+    thread: {
+      id: 'course-thread-1234',
+      title: 'Intro Physics',
+      listingCategory: 'course',
+      messages: [
+        { id: 'm1', kind: 'message', text: '# Lesson 1\nMotion basics' },
+        { id: 'm2', kind: 'message', text: '# Lesson 2\nEnergy' },
+        { id: 'm3', kind: 'system', text: 'ignore me' },
+      ],
+    },
+    firstText: '# Lesson 1\nMotion basics',
+    identity: { displayName: 'Prof. Ali', fingerprint: 'aaaa-bbbb-cccc' },
+    liveLink: 'https://example.com/#live=abc',
+    deleteTokenHash: 'hash1',
+    courseTopic: 'learning',
+  });
+  if (courseItem.category !== 'course' || courseItem.chapterCount !== 2 || courseItem.courseTopic !== 'learning' || courseItem.liveLink !== 'https://example.com/#live=abc') {
+    throw new Error(`buildBrowseListingPayload course failed: ${JSON.stringify(courseItem)}`);
+  }
+  const longCourseText =
+    '# Lecture 1: Sounds\nStart speaking real English on Day 1 with ==stress rhythm== and see [[Course Hub|Hub]] and [notes](https://example.com). ' +
+    'This extra sentence keeps going past two hundred and twenty characters so our word boundary trimming kicks in cleanly without cutting words awkwardly.';
+  const longCourseItem = dWin.ThreadsDomain.buildBrowseListingPayload({
+    thread: { id: 'course-long-1234', title: 'Learn English', listingCategory: 'course', messages: [{ id: 'm1', kind: 'message', text: longCourseText }] },
+    firstText: longCourseText,
+    identity: { displayName: 'Teacher', fingerprint: 'aaaa-bbbb-cccc' },
+    liveLink: 'https://example.com/#live=xyz',
+    deleteTokenHash: 'hash2',
+  });
+  const longSum = longCourseItem.en.summary;
+  if (longSum.includes('==') || longSum.includes('[[') || longSum.includes('https://example.com') || !longSum.endsWith('…') || longSum.length > 225) {
+    throw new Error(`course summary sanitize/trim failed: ${longSum}`);
+  }
+  const courseDisplayTitle = dWin.ThreadsDomain.getThreadDisplayTitle({
+    id: 't1',
+    title: 'Learn English',
+    listingCategory: 'course',
+    listingId: 'course-1234',
+  });
+  if (courseDisplayTitle !== 'Learn English') {
+    throw new Error(`expected course display title "Learn English", got "${courseDisplayTitle}"`);
   }
   const st = B.computeBoardStats(reqs);
   if (st.open !== 1 || st.in_progress !== 1 || st.delivered !== 1) throw new Error('computeBoardStats failed');

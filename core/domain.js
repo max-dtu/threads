@@ -258,7 +258,7 @@
     const pubId = thread.listingId || (thread.listingCategory ? thread.id.slice(0, 8) : '');
     if (!pubId) return '';
     const cat = thread.listingCategory || '';
-    if (thread.isBroadcast || cat === 'channel') return thread.title || pubId;
+    if (thread.isBroadcast || cat === 'channel' || cat === 'course' || String(pubId).startsWith('course-')) return thread.title || pubId;
     if (cat === 'skills') return `service/sell ${pubId}`;
     if (cat === 'club' || String(pubId).startsWith('circle-')) return `club ${pubId}`;
     if (cat === 'intro') return `intro ${pubId}`;
@@ -1072,39 +1072,65 @@
     liveLink = '',
     deleteTokenHash = '',
     today = new Date().toISOString().slice(0, 10),
+    courseTopic = 'learning',
+    courseDesc = '',
   }) {
-    const cat = thread.listingCategory || 'equipment';
+    const rawCat = thread.listingCategory || 'equipment';
+    const cat = rawCat === 'club' ? 'other' : rawCat;
     const { nameVal, locVal, needVal, priceVal, voucherVal, socialVideoUrl, villageGroupUrl, studentsImpacted } =
       parseBrowseListingFields(firstText, thread.title, locationOverride);
     const needLine = priceVal ? `${needVal} · ${priceVal}` : needVal;
-    const isClub = cat === 'club';
-    const id = thread.listingId || `${thread.id.slice(0, 8)}-${Date.now().toString(36).slice(-4)}`;
 
-    if (isClub) {
+    if (cat === 'course') {
+      const chapterCount = (Array.isArray(thread && thread.messages) ? thread.messages : []).filter(
+        (m) =>
+          m &&
+          m.kind !== 'system' &&
+          m.kind !== 'revision' &&
+          (String(m.text || '').trim() || (Array.isArray(m.attachments) && m.attachments.length > 0))
+      ).length;
+      const cleanTopic = CHANNEL_TOPICS.some((t) => t.id === courseTopic) ? courseTopic : 'learning';
+      const creatorName =
+        identity && identity.displayName && identity.displayName !== 'Me'
+          ? String(identity.displayName).trim().slice(0, 60)
+          : 'Community';
+      const title = String((thread && thread.title) || nameVal || 'Course').trim().slice(0, 80);
+      const cleaned = String(courseDesc || firstText || '')
+        .replace(/^#+\s*/gm, '')
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+        .replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, target, label) => label || target)
+        .replace(/==([^=]+)==/g, '$1')
+        .replace(/[*_`~]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      let rawSummary = cleaned;
+      if (rawSummary.length > 220) {
+        const cut = rawSummary.slice(0, 220);
+        const lastSpace = cut.lastIndexOf(' ');
+        rawSummary = `${(lastSpace > 140 ? cut.slice(0, lastSpace) : cut).replace(/[,;:\-–—]+$/, '').trim()}…`;
+      }
+      const summary = rawSummary || `${title} — interactive study thread`;
+      const courseId =
+        thread.listingId || `course-${String(thread.id || '').slice(0, 8)}-${Date.now().toString(36).slice(-4)}`;
       return {
-        id,
+        id: courseId,
         status: 'open',
-        category: 'club',
-        seatsTaken: 1,
-        seatsMax: 6,
-        hostName: identity.displayName || nameVal,
-        hostFingerprint: identity.fingerprint || '',
+        category: 'course',
+        courseTopic: cleanTopic,
+        chapterCount,
+        creatorName,
+        creatorFp: normalizeFp(identity && identity.fingerprint),
         deleteTokenHash,
         ...(devGithub ? { isDevTest: true, devGithub } : {}),
         ...(liveLink ? { liveLink } : {}),
         createdAt: today,
-        en: {
-          title: nameVal,
-          location: locVal,
-          summary: String(firstText || '').slice(0, 380),
-        },
-        ar: {
-          title: nameVal,
-          location: locVal,
-          summary: String(firstText || '').slice(0, 380),
-        },
+        updatedAt: today,
+        en: { title, location: creatorName, summary },
+        ar: { title, location: creatorName, summary },
       };
     }
+
+    const id = thread.listingId || `${thread.id.slice(0, 8)}-${Date.now().toString(36).slice(-4)}`;
 
     return {
       id,
@@ -1816,7 +1842,7 @@
   }
 
 
-  const BROWSE_LISTING_CATEGORIES = ['equipment', 'family_essentials', 'skills', 'club', 'other'];
+  const BROWSE_LISTING_CATEGORIES = ['course', 'equipment', 'family_essentials', 'skills', 'other'];
 
   function evaluateAidRequestTrust(text, { category = 'equipment', fallbackTitle = '', locationOverride = '' } = {}) {
     const cleanText = String(text || '').trim();
