@@ -3429,7 +3429,30 @@ try {
       fs.rmSync(tmpDir2, { recursive: true, force: true });
     }
 
-    ok(`Terminal CLI subprocess E2E OK (ID: ${fpMatch[0]}, edit/verify/joinLiveLink verified)`);
+    // Test course import-md (create -> merge -> browse publish --category course)
+    const courseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'threads-md-course-'));
+    try {
+      fs.writeFileSync(path.join(courseDir, '01-intro.node.md'), '# Lesson 1\nWelcome to CLI MD Course!\n');
+      fs.writeFileSync(path.join(courseDir, '02-next.node.md'), '# Lesson 2\nGoing deeper.\n');
+      const impCreate = JSON.parse(runCli('course', 'import-md', courseDir, '--title', 'CLI MD Course', '--json'));
+      if (!impCreate.ok || impCreate.mode !== 'create' || impCreate.chapterCount !== 2 || !impCreate.threadId) {
+        throw new Error(`course import-md create failed: ${JSON.stringify(impCreate)}`);
+      }
+      fs.writeFileSync(path.join(courseDir, '01-intro.node.md'), '# Lesson 1 (Updated)\nWelcome to CLI MD Course v2!\n');
+      fs.writeFileSync(path.join(courseDir, '03-final.node.md'), '# Lesson 3\nWrap up.\n');
+      const impMerge = JSON.parse(runCli('course', 'import-md', courseDir, '--title', 'CLI MD Course', '--merge', '--json'));
+      if (!impMerge.ok || impMerge.mode !== 'merge' || impMerge.chapterCount !== 3 || impMerge.revisedNodes !== 1 || impMerge.appendedNodes !== 1) {
+        throw new Error(`course import-md merge failed: ${JSON.stringify(impMerge)}`);
+      }
+      const pubCourse = JSON.parse(runCli('browse', 'publish', impCreate.threadId, '--category', 'course', '--topic', 'learning', '--confirm', '--json'));
+      if (!pubCourse.ok || pubCourse.category !== 'course' || !String(pubCourse.browseUrl || '').includes('directory.html?tab=courses') || pubCourse.listing?.chapterCount !== 3) {
+        throw new Error(`browse publish course failed: ${JSON.stringify(pubCourse)}`);
+      }
+    } finally {
+      fs.rmSync(courseDir, { recursive: true, force: true });
+    }
+
+    ok(`Terminal CLI subprocess E2E OK (ID: ${fpMatch[0]}, edit/verify/joinLiveLink/import-md verified)`);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

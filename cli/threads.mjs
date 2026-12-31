@@ -48,7 +48,8 @@ function parseFlags(rawArgs) {
     mention: '',
     replyTo: '',
     start: '',
-    category: 'equipment',
+    category: '',
+    topic: '',
     location: '',
     confirm: false,
   };
@@ -125,6 +126,10 @@ function parseFlags(rawArgs) {
       opts.category = rawArgs[++i];
     } else if (a.startsWith('--category=')) {
       opts.category = a.slice('--category='.length);
+    } else if (a === '--topic' && i + 1 < rawArgs.length) {
+      opts.topic = rawArgs[++i];
+    } else if (a.startsWith('--topic=')) {
+      opts.topic = a.slice('--topic='.length);
     } else if (a === '--location' && i + 1 < rawArgs.length) {
       opts.location = rawArgs[++i];
     } else if (a.startsWith('--location=')) {
@@ -169,7 +174,7 @@ ${bold('One-shot commands:')}
   assistant link [--start <ctx>]  Print shareable #dm=<fp>&start=<ctx> deep-link
   feedback <feature|bug> <text>   Send E2EE feature request or bug report to Support
   browse check <num|id>           Score aid request draft for donor trust (EN/AR)
-  browse publish <num|id> --confirm [--category c] [--location "..."]
+  browse publish <num|id> --confirm [--category c] [--topic t] [--location "..."]
                                   Publish confirmed thread to public Browse board
   describe                        Show live THREADS_CAPABILITIES manifest
   spec [--prompt [topic]] [--json] Print The Node Language v1.3 spec or AI prompt
@@ -195,6 +200,8 @@ ${bold('One-shot commands:')}
   workspace export [outFile]            Export workspace threads, notebooks & pollResults
   workspace share [refs...] [--title]   Publish threads as one encrypted #workspace= link
   media add <filePath> [--json]   Store a local file offline & print markdown tag
+  course import-md <dir|files...> [--title "..."] [--merge] [--json]
+                                  Lint & push .node.md chapter files into a Course thread
   course import <file.json>       Import a threads-course-v1 JSON course pack
   course export <num|id> [out]    Export a thread as threads-course-v1 JSON
 
@@ -680,6 +687,7 @@ async function main() {
       } else {
         const res = await publishThreadToBrowse(app, th, {
           category: opts.category || th.listingCategory || 'equipment',
+          courseTopic: opts.topic || 'learning',
           locationOverride: opts.location || '',
           baseAppUrl: opts.url || 'https://max-dtu.github.io/threads/',
           ownerConfirmed: Boolean(opts.confirm),
@@ -1185,7 +1193,156 @@ async function main() {
       };
       const resolveMsgs = (th) => (th.verifiable && chain.resolveRevisions ? chain.resolveRevisions(th.messages) : th.messages);
 
-      if (sub === 'validate' && !isCourse) {
+      if (sub === 'import-md') {
+        const fs = await import('node:fs');
+        const targets = args.slice(1);
+        if (targets.length === 0) {
+          const msg = `Usage: ${cmd} import-md <dir|file.node.md...> [--title "..."] [--merge] [--json]`;
+          if (opts.json) console.log(JSON.stringify({ ok: false, error: msg }));
+          else console.error(msg);
+          exitCode = 1;
+        } else {
+          const isMdFile = (name) => /\.(node\.)?(md|markdown)$/i.test(name) && !name.startsWith('.');
+          const filePaths = [];
+          let folderBaseName = '';
+          for (const t of targets) {
+            const abs = path.resolve(t);
+            let st;
+            try {
+              st = fs.statSync(abs);
+            } catch (err) {
+              const msg = `Could not access "${t}": ${err && err.message ? err.message : err}`;
+              if (opts.json) console.log(JSON.stringify({ ok: false, error: msg }));
+              else console.error(red(msg));
+              exitCode = 1;
+              break;
+            }
+            if (st.isDirectory()) {
+              if (!folderBaseName) folderBaseName = path.basename(abs);
+              const entries = fs.readdirSync(abs, { withFileTypes: true })
+                .filter((d) => d.isFile() && isMdFile(d.name))
+                .map((d) => d.name)
+                .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+              for (const name of entries) filePaths.push(path.join(abs, name));
+            } else if (st.isFile() && isMdFile(path.basename(abs))) {
+              filePaths.push(abs);
+            }
+          }
+          if (exitCode === 0 && filePaths.length === 0) {
+            const msg = 'No .node.md / .md files found to import.';
+            if (opts.json) console.log(JSON.stringify({ ok: false, error: msg }));
+            else console.error(red(msg));
+            exitCode = 1;
+          }
+          if (exitCode === 0) {
+            const chapters = [];
+            const lintErrors = [];
+            const lintWarnings = [];
+            const nl = app.nodeLang;
+            for (const fp of filePaths) {
+              const raw = fs.readFileSync(fp, 'utf8').replace(/^\uFEFF/, '');
+              if (!raw.trim()) continue;
+              const relName = path.basename(fp);
+              if (nl && typeof nl.lintNodeMarkdown === 'function') {
+                const report = nl.lintNodeMarkdown(raw, { allowMediaRefs: false });
+                for (const e of (report && report.errors) || []) {
+                  lintErrors.push({ file: relName, line: e.line || 0, code: e.code || 'lint', message: e.message || String(e) });
+                }
+                for (const w of (report && report.warnings) || []) {
+                  lintWarnings.push({ file: relName, line: w.line || 0, code: w.code || 'lint', message: w.message || String(w) });
+                }
+              }
+              const hMatch = raw.match(/^#\s+(.+)$/m);
+              chapters.push({
+                file: relName,
+                heading: hMatch ? hMatch[1].trim() : relName.replace(/\.(node\.)?(md|markdown)$/i, ''),
+                text: raw.trim(),
+              });
+            }
+            if (chapters.length === 0) {
+              const msg = 'All matched .md files were empty.';
+              if (opts.json) console.log(JSON.stringify({ ok: false, error: msg }));
+              else console.error(red(msg));
+              exitCode = 1;
+            } else if (lintErrors.length > 0) {
+              if (opts.json) {
+                console.log(JSON.stringify({ ok: false, error: 'Node Language lint errors found', lintErrors, lintWarnings }, null, 2));
+              } else {
+                console.error(red(`✗ ${lintErrors.length} lint error(s) — fix before importing:`));
+                for (const e of lintErrors) console.error(red(`  ✗ ${e.file}${e.line ? `:${e.line}` : ''} [${e.code}] ${e.message}`));
+              }
+              exitCode = 1;
+            } else {
+              const courseTitle = (
+                opts.title.trim() ||
+                (folderBaseName ? folderBaseName.replace(/[-_]+/g, ' ').trim() : '') ||
+                chapters[0].heading ||
+                'Course'
+              ).slice(0, 60);
+              const titleKey = courseTitle.toLowerCase();
+              const existingTh = opts.merge
+                ? (engine.getState().threads || []).find(
+                    (t) => t && !t.isStudyThread && String(t.title || '').trim().toLowerCase() === titleKey
+                  )
+                : null;
+              if (existingTh) {
+                existingTh.listingCategory = 'course';
+                const currentNodes = resolveMsgs(existingTh).filter((m) => m && m.kind !== 'system');
+                let revisedNodes = 0;
+                let appendedNodes = 0;
+                for (let i = 0; i < chapters.length; i += 1) {
+                  if (i < currentNodes.length) {
+                    if (String(currentNodes[i].text || '').trim() !== chapters[i].text) {
+                      const eRes = await engine.editMessage(existingTh.id, currentNodes[i].id, chapters[i].text);
+                      if (eRes && eRes.error) throw new Error(eRes.error);
+                      revisedNodes += 1;
+                    }
+                  } else {
+                    const sRes = await engine.sendMessage(existingTh.id, { text: chapters[i].text, kind: 'message' });
+                    if (sRes && sRes.error) throw new Error(sRes.error);
+                    appendedNodes += 1;
+                  }
+                }
+                await engine.persistState();
+                if (existingTh.sync && !existingTh.sync.readOnly && !opts.offline && sync && sync.pushThread) {
+                  try { await sync.pushThread(existingTh); } catch { /* non-fatal */ }
+                }
+                const out = {
+                  ok: true,
+                  mode: 'merge',
+                  threadId: existingTh.id,
+                  title: existingTh.title,
+                  chapterCount: chapters.length,
+                  revisedNodes,
+                  appendedNodes,
+                  lintWarnings,
+                };
+                if (opts.json) console.log(JSON.stringify(out, null, 2));
+                else console.log(green(`✓ Merged "${out.title}" (${revisedNodes} revised, +${appendedNodes} appended, ${chapters.length} chapters)`));
+              } else {
+                const th = await engine.createThread({ title: courseTitle, verifiable: true, color: '#6366f1' });
+                th.listingCategory = 'course';
+                for (const ch of chapters) {
+                  const sRes = await engine.sendMessage(th.id, { text: ch.text, kind: 'message' });
+                  if (sRes && sRes.error) throw new Error(sRes.error);
+                }
+                await engine.persistState();
+                const out = {
+                  ok: true,
+                  mode: 'create',
+                  threadId: th.id,
+                  title: th.title,
+                  chapterCount: chapters.length,
+                  chapters: chapters.map((c) => ({ file: c.file, heading: c.heading })),
+                  lintWarnings,
+                };
+                if (opts.json) console.log(JSON.stringify(out, null, 2));
+                else console.log(green(`✓ Created Course "${out.title}" (${chapters.length} chapters, ID: ${th.id})`));
+              }
+            }
+          }
+        }
+      } else if (sub === 'validate' && !isCourse) {
         const filePath = args[1];
         if (!filePath) {
           console.error('Usage: workspace validate <file.json> [--json]');

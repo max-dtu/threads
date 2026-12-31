@@ -164,6 +164,7 @@ export async function publishThreadToBrowse(
   thread,
   {
     category = 'equipment',
+    courseTopic = 'learning',
     locationOverride = '',
     baseAppUrl = 'https://max-dtu.github.io/threads/',
     ownerConfirmed = false,
@@ -229,6 +230,7 @@ export async function publishThreadToBrowse(
     locationOverride,
     liveLink: '',
     deleteTokenHash,
+    courseTopic,
   });
 
   thread.listingId = listing.id;

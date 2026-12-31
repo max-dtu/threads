@@ -37,7 +37,11 @@ Lint every `.node.md` file and (when packaging a bundle) run the workspace valid
 Check `summary` (counts of threads, nodes, TeX, JS, apps, mermaid, quizzes, cloze, media), `errors[]` (JS syntax, missing `media:` refs, empty poll options), and `warnings[]` (unsupported TeX macros, emoji avatars, duplicate 2-word labels, fragmented weeks, ungraded quizzes, missing headings).
 
 ## 4. Import or Live-Update (Merge)
-- **Direct `.node.md` / `.zip` import (simplest for single-thread courses):**
+- **CLI `.node.md` folder → Course thread (recommended 2-command pipeline, zero JSON):**
+  - Import: `node cli/threads.mjs course import-md ./my-course --title "Course Name" --json` *(auto-lints every `.node.md` file in numeric order; fails fast on lint errors)*
+  - Live-update: add `--merge` to revise edited chapters via signed revisions and append new chapters without breaking learner links.
+  - Publish: `node cli/threads.mjs browse publish <threadId> --category course --confirm --json` *(optional `--topic learning|community|village|other`)*
+- **Direct `.node.md` / `.zip` browser import:**
   - Drag-and-drop multiple `.node.md` files (or a `.zip` archive of them) into a thread — or use **More (`⋮`) → Import .md / .zip**. Threads sorts them numerically (`1, 2, …, 10`), creating one chapter node per file.
 - **New workspace bundle (multi-thread, Study Thread tabs, or `schedule`):**
   - CLI: `node cli/threads.mjs workspace import course.threads.json --json`
