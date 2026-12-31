@@ -1635,6 +1635,23 @@ try {
     };
   })()`);
   if (!courseViewCheck.ok) fail(`Course read-only view check failed: ${JSON.stringify(courseViewCheck)}`);
+  // Verify Course Schedule Onboarding dialog auto-opens on Browse "Open & Study" with .ics + notifications + dedicated 🎓 cluster
+  await charlie.waitFor(
+    `document.getElementById('course-schedule-dialog')?.open && Boolean(document.getElementById('course-sched-ics-btn')) && Boolean(document.getElementById('course-sched-save-btn')) && Boolean(document.getElementById('course-sched-skip-btn'))`,
+    5000,
+    'Course schedule onboarding dialog opened automatically on Open & Study'
+  );
+  const courseClusterCheck = await charlie.evalJs(`(() => {
+    const schoolCluster = Array.from(document.querySelectorAll('#thread-list .thread-cluster')).find((c) => c.dataset.clusterId !== 'personal' && c.textContent.includes('🎓'));
+    return Boolean(schoolCluster);
+  })()`);
+  if (!courseClusterCheck) fail('Expected Browse Course to be placed in its own dedicated 🎓 cluster');
+  await charlie.click('#course-sched-save-btn');
+  await charlie.waitFor(
+    `!document.getElementById('course-schedule-dialog').open && !document.getElementById('study-plan-banner').hidden`,
+    5000,
+    'Course schedule saved and Next Up banner shown'
+  );
   ok('15. Unified Browse (Default Courses, Channels, 1-Tap Follow, Publish Private Course) & Emoji Reactions OK');
 
   // 16. Desktop Right-Pane Split Editor ("the big editor") "/" Slash Menu

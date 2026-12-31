@@ -6371,6 +6371,16 @@
       if (action === 'open-broadcast-qr') openBroadcastQrCard(getActiveThread());
       if (action === 'toggle-discover-channel') toggleDiscoverChannel(getActiveThread());
       if (action === 'move-thread-workspace') openMoveWorkspaceDialog(getActiveThread());
+      if (action === 'open-study-schedule' && window.ThreadsScheduleController && window.ThreadsScheduleController.openScheduleModal) {
+        const th = getActiveThread();
+        if (th) {
+          const wsId =
+            window.ThreadsDomain && window.ThreadsDomain.getThreadWorkspaceId
+              ? window.ThreadsDomain.getThreadWorkspaceId(th, getWorkspaces())
+              : (th.workspaceId || state.activeWorkspaceId || 'personal');
+          window.ThreadsScheduleController.openScheduleModal(wsId, { isOnboarding: false });
+        }
+      }
       if (action === 'save-template') openSaveTemplateModal();
       if (action === 'import-md-nodes' && el.importMdNodesInput) el.importMdNodesInput.click();
       if (action === 'export-thread') exportActiveThreadMarkdown();

@@ -266,15 +266,6 @@
 
     bodyEl.replaceChildren();
 
-    const desc = document.createElement('p');
-    desc.className = 'modal-desc';
-    desc.textContent = mode === 'scheduled'
-      ? 'Course timetable & deadlines. Turn on reminders so you never miss a lecture, TA lab, assignment, or exam.'
-      : isOnboarding
-        ? 'Which days do you want to study? Threads will remind you when your next lesson is waiting and advance automatically when you mark Done.'
-        : 'Pick your study days and reminder time. Progress tracks your Understood / Done lessons automatically.';
-    bodyEl.appendChild(desc);
-
     let selectedDays = new Set(
       (existingPlan && Array.isArray(existingPlan.days) && existingPlan.days.length > 0
         ? existingPlan.days
@@ -424,11 +415,6 @@
       dlToggle.append(dlCb, dlText);
       bodyEl.appendChild(dlToggle);
     }
-
-    const privacyNote = document.createElement('p');
-    privacyNote.className = 'field-hint';
-    privacyNote.textContent = '🔒 Zero-knowledge: only numeric reminder times reach the relay. Course & lecture titles stay strictly on your device.';
-    bodyEl.appendChild(privacyNote);
 
     const actions = document.createElement('div');
     actions.className = 'modal-actions feedback-actions';

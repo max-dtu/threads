@@ -476,17 +476,43 @@
         res.thread.waliInvited = true;
       }
 
+      const isCourseJoin = Boolean(
+        res.thread.listingCategory === 'course' ||
+        String(res.thread.listingId || '').startsWith('course-')
+      );
+      let courseWsId = '';
       if (res.action === 'merge') {
         const prev = state.threads.find((t) => t.id === res.thread.id);
         if (prev) {
           res.thread.joinedAsViewer = prev.joinedAsViewer;
           res.thread.participated = prev.participated;
+          if (prev.workspaceId) res.thread.workspaceId = prev.workspaceId;
         }
+        courseWsId = res.thread.workspaceId || state.activeWorkspaceId || 'personal';
         state.threads = state.threads.map((t) => (t.id === res.thread.id ? res.thread : t));
       } else {
         res.thread.joinedAsViewer = true;
         res.thread.participated = false;
-        deps.tagActiveWorkspace(res.thread);
+        if (isCourseJoin && deps.ensureWorkspaceForImport) {
+          const wsRes = deps.ensureWorkspaceForImport({
+            title: res.thread.title || 'Course',
+            kind: 'school',
+            icon: '🎓',
+            existingThreadIds: [res.thread.id],
+            reuseByName: true,
+          });
+          if (wsRes && wsRes.workspace && wsRes.workspace.id) {
+            res.thread.workspaceId = wsRes.workspace.id;
+            state.activeWorkspaceId = wsRes.workspace.id;
+            courseWsId = wsRes.workspace.id;
+          } else {
+            deps.tagActiveWorkspace(res.thread);
+            courseWsId = res.thread.workspaceId || state.activeWorkspaceId || 'personal';
+          }
+        } else {
+          deps.tagActiveWorkspace(res.thread);
+          courseWsId = res.thread.workspaceId || state.activeWorkspaceId || 'personal';
+        }
         state.threads.unshift(res.thread);
       }
       state.activeThreadId = res.thread.id;
@@ -494,12 +520,20 @@
       await deps.persistState();
       el.app.setAttribute('data-view', 'chat');
       deps.render();
-      deps.renderActiveThread({ scrollToBottom: true });
+      deps.renderActiveThread({ scrollToBottom: !isCourseJoin });
       deps.showToast(
-        isLive
-          ? '✓ Live encrypted thread joined — your replies will sync automatically!'
-          : '✓ Verified record opened — ready to review or Sign Off!'
+        isCourseJoin
+          ? '📖 Course opened — set up your study schedule & reminders!'
+          : isLive
+            ? '✓ Live encrypted thread joined — your replies will sync automatically!'
+            : '✓ Verified record opened — ready to review or Sign Off!'
       );
+      if (isCourseJoin && deps.onCourseScheduleJoined && courseWsId) {
+        const targetWs = (state.workspaces || []).find((w) => w && w.id === courseWsId);
+        if (!(targetWs && targetWs.studyPlan && targetWs.studyPlan.enabled)) {
+          deps.onCourseScheduleJoined(courseWsId, res.thread.courseSchedule || null);
+        }
+      }
       if (quickAction === 'proof' || quickAction === 'ask_social') {
         const code = window.ThreadsChain.generateChallengeCode();
         el.messageInput.value = `Hi! To verify the school before donating, could you please share:\n1. A fresh photo or short video holding today's code (${code}) by the school sign or classroom.\n2. A link to a short video from inside the school posted on the school's Facebook or Instagram.\n3. A link to your village or town's active Facebook group.\nThank you!`;

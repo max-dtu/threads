@@ -35,7 +35,7 @@
     title="Threads Workspace JSON Schema" />
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=threads" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="web/styles.css?v=533" />
+  <link rel="stylesheet" href="web/styles.css?v=535" />
 </head>
 
 <body>
@@ -611,6 +611,17 @@
                     <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
                   </svg>
                   <span>Add to Cluster</span>
+                </button>
+                <button id="thread-schedule-btn" type="button" class="dropdown-item" data-action="open-study-schedule"
+                  role="menuitem">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                    <line x1="16" y1="2" x2="16" y2="6"></line>
+                    <line x1="8" y1="2" x2="8" y2="6"></line>
+                    <line x1="3" y1="10" x2="21" y2="10"></line>
+                  </svg>
+                  <span>Study Schedule &amp; Reminders</span>
                 </button>
                 <button id="save-template-btn" type="button" class="dropdown-item" data-action="save-template"
                   role="menuitem">
@@ -2468,50 +2479,50 @@
   <!-- Subtle toast notification -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="core/config.js?v=533"></script>
-  <script src="node-lang/renderer.js?v=533"></script>
-  <script src="web/ui.js?v=533"></script>
-  <script src="web/i18n.js?v=533"></script>
-  <script src="core/node-schema.js?v=533"></script>
-  <script src="node-lang/index.js?v=533"></script>
-  <script src="core/zip.js?v=533"></script>
-  <script src="core/domain.js?v=533"></script>
-  <script src="core/workspace-domain.js?v=533"></script>
-  <script src="core/course-schedule.js?v=533"></script>
-  <script src="core/mini-apps.js?v=533"></script>
-  <script src="core/crypto.js?v=533"></script>
-  <script src="web/storage.js?v=533"></script>
-  <script src="core/chain.js?v=533"></script>
-  <script src="core/sync.js?v=533"></script>
-  <script src="core/publish.js?v=533"></script>
-  <script src="web/call.js?v=533"></script>
-  <script src="web/push.js?v=533"></script>
-  <script src="core/qr.js?v=533"></script>
-  <script src="web/qr-card.js?v=533"></script>
-  <script src="web/redact.js?v=533"></script>
-  <script src="web/drawing-modal.js?v=533"></script>
-  <script src="web/backup.js?v=533"></script>
-  <script src="web/fund.js?v=533"></script>
-  <script src="web/message-view.js?v=533"></script>
-  <script src="web/chain-view.js?v=533"></script>
-  <script src="web/pwa-banners.js?v=533"></script>
-  <script src="web/support-controller.js?v=533"></script>
-  <script src="web/media-controller.js?v=533"></script>
-  <script src="web/md-editor.js?v=533"></script>
-  <script src="web/split-editor.js?v=533"></script>
-  <script src="web/publish-controller.js?v=533"></script>
-  <script src="core/engine.js?v=533"></script>
-  <script src="web/slash-menu.js?v=533"></script>
-  <script src="web/ephemeral-controller.js?v=533"></script>
-  <script src="web/broadcast-controller.js?v=533"></script>
-  <script src="web/classroom-controller.js?v=533"></script>
-  <script src="ai/agent-api.js?v=533"></script>
-  <script src="web/study-layer.js?v=533"></script>
-  <script src="web/schedule-controller.js?v=533"></script>
-  <script src="web/workspace-controller.js?v=533"></script>
-  <script src="web/sync-controller.js?v=533"></script>
-  <script src="web/security-controller.js?v=533"></script>
-  <script src="web/app.js?v=533"></script>
+  <script src="core/config.js?v=535"></script>
+  <script src="node-lang/renderer.js?v=535"></script>
+  <script src="web/ui.js?v=535"></script>
+  <script src="web/i18n.js?v=535"></script>
+  <script src="core/node-schema.js?v=535"></script>
+  <script src="node-lang/index.js?v=535"></script>
+  <script src="core/zip.js?v=535"></script>
+  <script src="core/domain.js?v=535"></script>
+  <script src="core/workspace-domain.js?v=535"></script>
+  <script src="core/course-schedule.js?v=535"></script>
+  <script src="core/mini-apps.js?v=535"></script>
+  <script src="core/crypto.js?v=535"></script>
+  <script src="web/storage.js?v=535"></script>
+  <script src="core/chain.js?v=535"></script>
+  <script src="core/sync.js?v=535"></script>
+  <script src="core/publish.js?v=535"></script>
+  <script src="web/call.js?v=535"></script>
+  <script src="web/push.js?v=535"></script>
+  <script src="core/qr.js?v=535"></script>
+  <script src="web/qr-card.js?v=535"></script>
+  <script src="web/redact.js?v=535"></script>
+  <script src="web/drawing-modal.js?v=535"></script>
+  <script src="web/backup.js?v=535"></script>
+  <script src="web/fund.js?v=535"></script>
+  <script src="web/message-view.js?v=535"></script>
+  <script src="web/chain-view.js?v=535"></script>
+  <script src="web/pwa-banners.js?v=535"></script>
+  <script src="web/support-controller.js?v=535"></script>
+  <script src="web/media-controller.js?v=535"></script>
+  <script src="web/md-editor.js?v=535"></script>
+  <script src="web/split-editor.js?v=535"></script>
+  <script src="web/publish-controller.js?v=535"></script>
+  <script src="core/engine.js?v=535"></script>
+  <script src="web/slash-menu.js?v=535"></script>
+  <script src="web/ephemeral-controller.js?v=535"></script>
+  <script src="web/broadcast-controller.js?v=535"></script>
+  <script src="web/classroom-controller.js?v=535"></script>
+  <script src="ai/agent-api.js?v=535"></script>
+  <script src="web/study-layer.js?v=535"></script>
+  <script src="web/schedule-controller.js?v=535"></script>
+  <script src="web/workspace-controller.js?v=535"></script>
+  <script src="web/sync-controller.js?v=535"></script>
+  <script src="web/security-controller.js?v=535"></script>
+  <script src="web/app.js?v=535"></script>
 </body>
 
 </html>
