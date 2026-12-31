@@ -1145,6 +1145,7 @@
       if (!targetEl || typeof onTrigger !== 'function') return;
       let lpTimer = null;
       let lpFired = false;
+      let suppressClickUntil = 0;
       let lpX = 0;
       let lpY = 0;
       const clearLp = () => {
@@ -1157,6 +1158,7 @@
         ev.preventDefault();
         ev.stopPropagation();
         clearLp();
+        if (Date.now() < suppressClickUntil) return;
         onTrigger({ clientX: ev.clientX, clientY: ev.clientY });
       });
       targetEl.addEventListener('pointerdown', (ev) => {
@@ -1168,6 +1170,7 @@
         lpTimer = setTimeout(() => {
           lpTimer = null;
           lpFired = true;
+          suppressClickUntil = Date.now() + 600;
           onTrigger({ clientX: lpX, clientY: lpY });
         }, 450);
       });
@@ -1179,8 +1182,9 @@
       targetEl.addEventListener('pointercancel', clearLp);
       targetEl.addEventListener('pointerleave', clearLp);
       targetEl.addEventListener('click', (ev) => {
-        if (lpFired) {
+        if (lpFired || Date.now() < suppressClickUntil) {
           lpFired = false;
+          suppressClickUntil = 0;
           ev.preventDefault();
           ev.stopPropagation();
           ev.stopImmediatePropagation();
@@ -1871,12 +1875,14 @@
       el.composerWrap.hidden = blocked || isBroadcastSub || isViewerLocked;
       if (viewerBanner) viewerBanner.hidden = !isViewerLocked || isBroadcastSub || blocked;
       el.mediaTabPanel.hidden = true;
+      updateChapterFocusTip(thread);
       renderMessages(thread, { scrollToBottom });
     } else {
       el.messagesContainer.hidden = true;
       el.composerWrap.hidden = true;
       if (viewerBanner) viewerBanner.hidden = true;
       el.mediaTabPanel.hidden = false;
+      updateChapterFocusTip(thread);
       renderMediaTab(thread, activeThreadTab);
     }
   }
@@ -2000,6 +2006,7 @@
   }
 
   function renderMessages(thread, { scrollToBottom = false } = {}) {
+    updateChapterFocusTip(thread);
     revokeRenderedUrls();
     const threadStudyMap =
       state.studyAnnotations && thread && state.studyAnnotations[thread.id]
@@ -2435,6 +2442,29 @@
   function renderSplitEditorPane(thread) { return window.ThreadsSplitEditor.renderSplitEditorPane(thread); }
 
   const READING_POS_KEY = 'threads_reading_pos_v1';
+  const CHAPTER_TIP_DISMISS_KEY = 'threads_chapter_focus_tip_dismissed_v1';
+  let chapterFocusTipDismissed = false;
+  try {
+    chapterFocusTipDismissed = localStorage.getItem(CHAPTER_TIP_DISMISS_KEY) === '1';
+  } catch {
+    // ignore
+  }
+
+  function dismissChapterFocusTip() {
+    chapterFocusTipDismissed = true;
+    if (el.messagesList) el.messagesList.classList.remove('show-chapter-hint');
+    try {
+      localStorage.setItem(CHAPTER_TIP_DISMISS_KEY, '1');
+    } catch {
+      // ignore
+    }
+  }
+
+  function updateChapterFocusTip() {
+    if (!el.messagesList) return;
+    el.messagesList.classList.toggle('show-chapter-hint', !chapterFocusTipDismissed);
+  }
+
   let readingScrollTimer = null;
   let cancelPendingScrollRestore = null;
 
@@ -5041,6 +5071,9 @@
     try {
       localStorage.removeItem('threads_board_local_v1');
       localStorage.removeItem(READING_POS_KEY);
+      localStorage.removeItem(CHAPTER_TIP_DISMISS_KEY);
+      chapterFocusTipDismissed = false;
+      updateChapterFocusTip();
       if (window.ThreadsBackup) window.ThreadsBackup.clearBackupMeta();
     } catch {
       // ignore
@@ -5651,6 +5684,21 @@
   // ---------- Events ----------
   function bindEvents() {
     el.newThreadBtn.addEventListener('click', createInstantPrivateThread);
+
+    document.addEventListener('pointerdown', (ev) => {
+      const menu = el.threadItemMenu || document.getElementById('thread-item-menu');
+      if (menu && menu.matches && menu.matches(':popover-open') && !(ev.target && ev.target.closest && ev.target.closest('#thread-item-menu'))) {
+        if (menu.hidePopover) menu.hidePopover();
+      }
+    }, true);
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') {
+        const menu = el.threadItemMenu || document.getElementById('thread-item-menu');
+        if (menu && menu.matches && menu.matches(':popover-open') && menu.hidePopover) {
+          menu.hidePopover();
+        }
+      }
+    });
 
     if (el.contactsTabBtn) {
       el.contactsTabBtn.addEventListener('click', openAddContactDialog);
@@ -6982,7 +7030,10 @@
       onSaveVerifiableRevision,
       getSavedChapterScroll,
       restoreScrollElement,
-      onActiveChapterChange: ({ threadId, msgId, mobileFocus }) => saveActiveChapterState(threadId, msgId, mobileFocus),
+      onActiveChapterChange: ({ threadId, msgId, mobileFocus }) => {
+        if (mobileFocus) dismissChapterFocusTip();
+        saveActiveChapterState(threadId, msgId, mobileFocus);
+      },
       renderThreadList,
       updateThreadTabUI,
       renderMessages,

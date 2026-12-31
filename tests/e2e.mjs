@@ -2888,7 +2888,27 @@ try {
       4000,
       'Node touch long-press opened context menu with mobile Chapter Mode item'
     );
-    await alice.evalJs(`document.querySelectorAll('#messages-list .docs-node-menu:popover-open').forEach((m) => m.hidePopover && m.hidePopover())`);
+    const lpGuardCheck = await alice.evalJs(`(() => {
+      const pop = document.querySelector('#messages-list .message-row .docs-node-menu:popover-open');
+      const txt = document.querySelector('#messages-list .message-row .message-text');
+      const popUS = pop ? (getComputedStyle(pop).userSelect || getComputedStyle(pop).webkitUserSelect) : '';
+      const txtUS = txt ? (getComputedStyle(txt).userSelect || getComputedStyle(txt).webkitUserSelect) : '';
+      const focused = Boolean(document.querySelector('#thread-view.is-chapter-focus'));
+      return {
+        ok: Boolean(pop) && pop.getAttribute('popover') === 'manual' && popUS === 'none' && txtUS === 'text' && !focused,
+        popover: pop ? pop.getAttribute('popover') : null,
+        popUS,
+        txtUS,
+        focused,
+      };
+    })()`);
+    if (!lpGuardCheck.ok) fail(`Node long-press menu guard check failed: ${JSON.stringify(lpGuardCheck)}`);
+    await alice.evalJs(`document.body.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', pointerId: 78, clientX: 5, clientY: 5, bubbles: true, cancelable: true }))`);
+    await alice.waitFor(
+      `!document.querySelector('#messages-list .docs-node-menu:popover-open')`,
+      3000,
+      'Outside pointerdown dismissed manual node context menu'
+    );
 
     await alice.click('#mobile-study-btn');
     await alice.waitFor(
@@ -3086,7 +3106,21 @@ try {
     })()`);
     if (!restoreCheck.ok) fail(`Closing mobile split did not restore app/composer: ${JSON.stringify(restoreCheck)}`);
 
-    // Mobile Chapter Focus Mode: tapping .message-text MUST NOT trigger it; tapping .message-meta opens full-screen
+    // Mobile Chapter Focus Mode: animated circular touch beacon shows on mobile before first use, tapping .message-text MUST NOT trigger it; tapping .message-meta opens full-screen and hides the cue
+    const tipVisibleBefore = await alice.evalJs(`(() => {
+      const list = document.getElementById('messages-list');
+      const meta = document.querySelector('#messages-list .message-row .message-bubble > .message-meta');
+      const cs = meta ? getComputedStyle(meta, '::before') : null;
+      return Boolean(
+        list &&
+        list.classList.contains('show-chapter-hint') &&
+        cs &&
+        cs.content === '""' &&
+        cs.borderRadius === '50%' &&
+        cs.animationName === 'chapterTouchBeacon'
+      );
+    })()`);
+    if (!tipVisibleBefore) fail('Expected mobile .message-meta::before animated circular touch beacon to be visible before first Chapter Focus Mode open');
     await alice.click('#messages-list .message-row .message-text');
     await alice.sleep(80);
     const textOpenedFocus = await alice.evalJs(`Boolean(document.querySelector('#thread-view.is-chapter-focus'))`);
@@ -3097,6 +3131,11 @@ try {
       4000,
       'Mobile Chapter Focus Mode opened on .message-meta tap'
     );
+    const tipDismissedOnOpen = await alice.evalJs(`(() => {
+      const list = document.getElementById('messages-list');
+      return Boolean(list && !list.classList.contains('show-chapter-hint') && localStorage.getItem('threads_chapter_focus_tip_dismissed_v1') === '1');
+    })()`);
+    if (!tipDismissedOnOpen) fail('Expected Focus Mode cue to auto-dismiss and persist dismissal on entering Chapter Focus Mode');
     const focusFullCheck = await alice.evalJs(`(() => {
       const hdr = document.querySelector('#thread-view > .chat-header');
       const pane = document.getElementById('split-editor-pane');
@@ -3270,9 +3309,18 @@ try {
     const focusRestoreCheck = await alice.evalJs(`(() => {
       const hdr = document.querySelector('#thread-view > .chat-header');
       const list = document.getElementById('messages-list');
-      return Boolean(hdr && getComputedStyle(hdr).display !== 'none' && list && list.getBoundingClientRect().height > 0);
+      const meta = document.querySelector('#messages-list .message-row .message-bubble > .message-meta');
+      const beforeContent = meta ? getComputedStyle(meta, '::before').content : 'none';
+      return Boolean(
+        hdr &&
+        getComputedStyle(hdr).display !== 'none' &&
+        list &&
+        list.getBoundingClientRect().height > 0 &&
+        !list.classList.contains('show-chapter-hint') &&
+        beforeContent === 'none'
+      );
     })()`);
-    if (!focusRestoreCheck) fail('Exiting mobile Chapter Focus Mode did not restore thread header and chapter list');
+    if (!focusRestoreCheck) fail('Exiting mobile Chapter Focus Mode did not restore thread header, chapter list, or keep Focus Mode cue hidden');
   } finally {
     await alice.evalJs(`if (document.querySelector('#thread-view.is-chapter-focus')) document.getElementById('chapter-focus-back-btn')?.click();`);
     await alice.setViewport(1280, 800);

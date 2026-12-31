@@ -5,13 +5,70 @@
   // Only builds DOM and invokes injected action callbacks.
   // Never calls persistState(), syncPushThread(), showToast(), or window.confirm().
 
-  function openNodeMenuAt(pop, pos = {}) {
-    if (!pop) return;
+  let nodeMenuDismissBound = false;
+  let suppressNextOutsideClickUntil = 0;
+  let suppressOutsideTarget = null;
+
+  function hideAllOpenNodeMenus(except = null) {
     document.querySelectorAll('.docs-node-menu:popover-open').forEach((openMenu) => {
-      if (openMenu !== pop && openMenu.hidePopover) {
+      if (openMenu !== except && openMenu.hidePopover) {
         try { openMenu.hidePopover(); } catch { /* ignore */ }
       }
     });
+  }
+
+  function ensureNodeMenuDismissListeners() {
+    if (nodeMenuDismissBound) return;
+    nodeMenuDismissBound = true;
+    document.addEventListener('pointerdown', (ev) => {
+      const openMenus = document.querySelectorAll('.docs-node-menu:popover-open');
+      if (!openMenus.length) {
+        suppressNextOutsideClickUntil = 0;
+        suppressOutsideTarget = null;
+        return;
+      }
+      if (ev.target && ev.target.closest && ev.target.closest('.docs-node-menu')) return;
+      openMenus.forEach((m) => {
+        if (m.hidePopover) {
+          try { m.hidePopover(); } catch { /* ignore */ }
+        }
+      });
+      suppressOutsideTarget = ev.target || null;
+      suppressNextOutsideClickUntil = Date.now() + 350;
+    }, true);
+    document.addEventListener('click', (ev) => {
+      if (Date.now() < suppressNextOutsideClickUntil && suppressOutsideTarget) {
+        if (ev.target && ev.target.closest && ev.target.closest('.docs-node-menu')) return;
+        const matchesTarget =
+          ev.target === suppressOutsideTarget ||
+          (ev.target &&
+            typeof ev.target.contains === 'function' &&
+            suppressOutsideTarget !== document.body &&
+            suppressOutsideTarget !== document.documentElement &&
+            ev.target.contains(suppressOutsideTarget));
+        if (!matchesTarget) return;
+        suppressNextOutsideClickUntil = 0;
+        suppressOutsideTarget = null;
+        ev.preventDefault();
+        ev.stopPropagation();
+        ev.stopImmediatePropagation();
+      }
+    }, true);
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') hideAllOpenNodeMenus();
+    });
+  }
+
+  function openNodeMenuAt(pop, pos = {}) {
+    if (!pop) return;
+    ensureNodeMenuDismissListeners();
+    hideAllOpenNodeMenus(pop);
+    if (pos && pos.fromTouch) {
+      const sel = window.getSelection ? window.getSelection() : null;
+      if (sel && sel.rangeCount) {
+        try { sel.removeAllRanges(); } catch { /* ignore */ }
+      }
+    }
     if (pop.showPopover && (!pop.matches || !pop.matches(':popover-open'))) {
       pop.showPopover();
     }
@@ -21,8 +78,19 @@
       pop.style.margin = '0';
       const menuW = pop.offsetWidth || 210;
       const menuH = pop.offsetHeight || 220;
-      const left = Math.max(8, Math.min(Math.max(8, window.innerWidth - menuW - 8), Math.round(pos.clientX)));
-      const top = Math.max(8, Math.min(Math.max(8, window.innerHeight - menuH - 8), Math.round(pos.clientY)));
+      const maxLeft = Math.max(8, window.innerWidth - menuW - 8);
+      const maxTop = Math.max(8, window.innerHeight - menuH - 8);
+      let left;
+      let top;
+      if (pos.fromTouch) {
+        left = Math.max(8, Math.min(maxLeft, Math.round(pos.clientX - menuW / 2)));
+        const aboveTop = Math.round(pos.clientY - menuH - 16);
+        const belowTop = Math.round(pos.clientY + 16);
+        top = aboveTop >= 8 ? aboveTop : Math.max(8, Math.min(maxTop, belowTop));
+      } else {
+        left = Math.max(8, Math.min(maxLeft, Math.round(pos.clientX)));
+        top = Math.max(8, Math.min(maxTop, Math.round(pos.clientY)));
+      }
       pop.style.left = `${left}px`;
       pop.style.top = `${top}px`;
     } else {
@@ -38,6 +106,7 @@
     const interactiveSelector = '.message-text, .docs-node-menu, button, a, input, textarea, select, audio, video, mark.study-hl';
     let lpTimer = null;
     let lpFired = false;
+    let suppressClickUntil = 0;
     let lpX = 0;
     let lpY = 0;
     const clearLp = () => {
@@ -51,7 +120,8 @@
       ev.preventDefault();
       ev.stopPropagation();
       clearLp();
-      openNodeMenuAt(pop, { clientX: ev.clientX, clientY: ev.clientY });
+      if (Date.now() < suppressClickUntil) return;
+      openNodeMenuAt(pop, { clientX: ev.clientX, clientY: ev.clientY, fromTouch: false });
     });
     bubble.addEventListener('pointerdown', (ev) => {
       if (ev.pointerType !== 'touch' && ev.pointerType !== 'pen') return;
@@ -66,7 +136,8 @@
         const hasSel = Boolean(sel && !sel.isCollapsed && String(sel).trim().length > 0);
         if (hasSel) return;
         lpFired = true;
-        openNodeMenuAt(pop, { clientX: lpX, clientY: lpY });
+        suppressClickUntil = Date.now() + 600;
+        openNodeMenuAt(pop, { clientX: lpX, clientY: lpY, fromTouch: true });
       }, 480);
     });
     bubble.addEventListener('pointermove', (ev) => {
@@ -77,8 +148,9 @@
     bubble.addEventListener('pointercancel', clearLp);
     bubble.addEventListener('pointerleave', clearLp);
     bubble.addEventListener('click', (ev) => {
-      if (lpFired) {
+      if (lpFired || Date.now() < suppressClickUntil) {
         lpFired = false;
+        suppressClickUntil = 0;
         ev.preventDefault();
         ev.stopPropagation();
         ev.stopImmediatePropagation();
@@ -572,7 +644,7 @@
     const pop = document.createElement('div');
     pop.id = popId;
     pop.className = 'docs-node-menu';
-    pop.setAttribute('popover', '');
+    pop.setAttribute('popover', 'manual');
     pop.setAttribute('role', 'menu');
 
     const addItem = (label, fn, isDanger = false, extraClass = '') => {
