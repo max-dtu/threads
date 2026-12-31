@@ -220,6 +220,21 @@ export async function publishThreadToBrowse(
   }
   thread.listingCategory = cat;
 
+  const deleteToken = app.crypto.generateSyncKeyB64Url();
+  const deleteTokenHash = await app.crypto.sha256Hex(deleteToken);
+  const listing = app.domain.buildBrowseListingPayload({
+    thread,
+    firstText,
+    identity: ident,
+    locationOverride,
+    liveLink: '',
+    deleteTokenHash,
+  });
+
+  thread.listingId = listing.id;
+  thread.listedOnBoard = true;
+  thread.deleteToken = deleteToken;
+
   let liveLink = '';
   const relayUrl = String(app.relayUrl || '').trim().replace(/\/+$/, '');
   if (relayUrl && app.sync) {
@@ -231,29 +246,19 @@ export async function publishThreadToBrowse(
       liveLink = '';
     }
   }
+  listing.liveLink = liveLink;
 
-  const deleteToken = app.crypto.generateSyncKeyB64Url();
-  const deleteTokenHash = await app.crypto.sha256Hex(deleteToken);
-  const listing = app.domain.buildBrowseListingPayload({
-    thread,
-    firstText,
-    identity: ident,
-    locationOverride,
-    liveLink,
-    deleteTokenHash,
-  });
-
-  const isClub = cat === 'club';
   if (relayUrl && typeof fetch === 'function') {
     const pow = typeof app.crypto.solveListingPoW === 'function'
       ? await app.crypto.solveListingPoW(listing.id, 14)
       : null;
-    const res = await fetch(`${relayUrl}/board/${isClub ? 'circles' : 'requests'}`, {
+    const res = await fetch(`${relayUrl}/board/requests`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ item: listing, ...(pow ? { pow } : {}) }),
     });
     if (!res.ok) {
+      thread.listedOnBoard = false;
       const errData = await res.json().catch(() => null);
       return {
         ok: false,
@@ -263,12 +268,9 @@ export async function publishThreadToBrowse(
     }
   }
 
-  thread.listingId = listing.id;
-  thread.listedOnBoard = true;
-  thread.deleteToken = deleteToken;
   await app.engine.persistState();
 
-  const tab = isClub ? 'clubs' : cat === 'skills' ? 'teachers' : cat === 'other' ? 'other' : 'donations';
+  const tab = cat === 'course' ? 'courses' : cat === 'skills' ? 'teachers' : cat === 'other' ? 'other' : 'donations';
   const cleanBase = String(baseAppUrl || 'https://max-dtu.github.io/threads/').replace(/\/[^/]*$/, '/');
   return {
     ok: true,

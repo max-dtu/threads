@@ -8,30 +8,38 @@ description: Build, validate, update, and share interactive offline-first course
 Use this workflow whenever asked to build, audit, update, or publish a course, study pack, or multi-thread workspace for **Threads** (`https://max-dtu.github.io/threads/`).
 
 ## 1. Discover
-- Read `llms.txt` and `workspace-schema.json` (or run `node cli/threads.mjs describe --json` / `window.ThreadsAgent.describe()`).
-- Always prefer `threads-workspace-v1` (up to 40 threads, 100 nodes/thread, 24 notebook tabs/thread, no 3-thread limit).
+- Read `llms.txt`, `node-lang.md`, and `workspace-schema.json` (or run `node cli/threads.mjs describe --json` / `window.ThreadsAgent.describe()`).
+- **Default to `.node.md`-first authoring** — write each chapter as its own clean raw `.node.md` file (`01-intro.node.md`, `02-basics.node.md`, …) so TeX math, quotes, and ```` ```app ```` HTML/JS never suffer JSON escaping bugs.
+- Only assemble `threads-workspace-v1` JSON **programmatically** from those `.node.md` files when you need multiple threads, starter Study Thread tabs, a `schedule` timetable, or typed `poll`/`decision`/`ledger` nodes (up to 40 threads, 100 nodes/thread, 24 notebook tabs/thread).
 
-## 2. Author Well-Structured Bundles
-- **Group by stream/role, not by week/item:** keep sequential `Lecture 1`, `Lab 1`, … `Lecture N`, `Lab N` as ordered nodes in ONE `Lectures & Labs` broadcast thread so students share one continuous stream and one unified `My Notebook`.
+## 2. Author Well-Structured Courses (`.node.md`-First)
+- **Write one `.node.md` file per chapter** (`01-intro.node.md`, `02-basics.node.md`, …) in a course folder. Never hand-escape long lessons into giant JSON strings; import the `.node.md` / `.zip` files directly or read them programmatically when building a thread/bundle.
+- **Group by stream/role, not by week/item:** keep sequential `Lecture 1`, `Lab 1`, … `Lecture N`, `Lab N` as ordered nodes in ONE stream so learners get a continuous chapter list, mobile **Chapter Focus Mode**, and one unified monochrome **Study Thread** per cluster.
 - **Omit `avatar` by default** and make the **first 2 words of each `title` distinct** (e.g. `"Announcements"`, `"Lectures & Labs"`, `"Q&A & Polls"`).
 - **Start every node with `# Heading` + 1–2 sentence overview** (bubbles land collapsed showing the title + ~2 lines, and headings drive the floating Outline rail).
-- Use the full Markdown toolkit:
+- **Optional `schedule` timetable:** include a `schedule` (`self_paced` suggested days/time or `scheduled` weekly classes/labs + deadlines) so joining learners get automatic **Study Schedule Onboarding** (`.ics` calendar export + reminders).
+- Use **The Node Language v1.3 Teacher Edition** (`node-lang.md`, live Playground: `https://max-dtu.github.io/threads/node-lang/playground.html`):
   - Offline TeX math (`$inline$`, `$$block$$`) sticking to Threads' MathML subset (supports `\boxed`, `\underset`, `\overset`, `\underbrace`, `\|`, `\color`, `matrix`, `array`; avoid `\newcommand`, `\def`, `\tikz`, `\usepackage`).
-  - Active-recall blanks (`{{hidden answer}}`), checklists (`- [ ]`), and graded `Quiz:` blocks with `- [x]` correct answers.
+  - Academic callouts (`> [!OBJECTIVES]`, `> [!DEFINITION]`, `> [!THEOREM]`, `> [!EXAMPLE]`, `> [!EXERCISE]`), `==highlight==`, and `[^1]` footnotes.
+  - Active-recall blanks (`{{hidden answer}}`), checklists (`- [ ]`), graded `Quiz:` blocks (`- [x]` + optional `Explain:`), and `Check:` short-answer/numeric (± tol) drills (`Answer:`, `Hint:`, `Explain:`).
+  - Interactive study blocks: `:::cards`, `:::steps`, `:::solution`, `:::rubric`, and `:::details`.
   - ```` ```mermaid ```` diagrams for architectures, pipelines, and flows.
   - ```` ```js ```` for headless computation (`console.log` + auto-prints final expression) and ```` ```app ```` (`<!-- title: ... -->`, `<!-- height: 160-900 -->`) for interactive sliders, Canvas/SVG plots, and visualizers.
   - Bare YouTube/Vimeo URLs on their own line for auto-video cards, and optional `media[]` for offline files (images, video, audio, PDF, CSV, JSON, text; max 15 MB each; SVG/HTML blocked).
   - Typed verifiable nodes: `poll` (including `[vote-options:Present|Late|Remote]`), `decision`, and `ledger`.
 
 ## 3. Validate Before Importing
-Run the built-in validator and fix **all errors** (and design warnings where appropriate):
-- CLI: `node cli/threads.mjs workspace validate course.threads.json --json`
-- Browser: `window.ThreadsAgent.validateWorkspace(bundle)` (or WebMCP `threads_validate_workspace`)
+Lint every `.node.md` file and (when packaging a bundle) run the workspace validator — fix **all errors** (and design warnings where appropriate):
+- Single `.node.md` file: `ThreadsNodeLang.lint(md)` (from `node-lang/index.js`) or the live Playground (`https://max-dtu.github.io/threads/node-lang/playground.html`)
+- CLI bundle: `node cli/threads.mjs workspace validate course.threads.json --json`
+- Browser bundle: `window.ThreadsAgent.validateWorkspace(bundle)` (or WebMCP `threads_validate_workspace`)
 
 Check `summary` (counts of threads, nodes, TeX, JS, apps, mermaid, quizzes, cloze, media), `errors[]` (JS syntax, missing `media:` refs, empty poll options), and `warnings[]` (unsupported TeX macros, emoji avatars, duplicate 2-word labels, fragmented weeks, ungraded quizzes, missing headings).
 
 ## 4. Import or Live-Update (Merge)
-- **New workspace:**
+- **Direct `.node.md` / `.zip` import (simplest for single-thread courses):**
+  - Drag-and-drop multiple `.node.md` files (or a `.zip` archive of them) into a thread — or use **More (`⋮`) → Import .md / .zip**. Threads sorts them numerically (`1, 2, …, 10`), creating one chapter node per file.
+- **New workspace bundle (multi-thread, Study Thread tabs, or `schedule`):**
   - CLI: `node cli/threads.mjs workspace import course.threads.json --json`
   - Browser: `await window.ThreadsAgent.importWorkspace(bundle)`
 - **Updating an existing course without duplicating threads or breaking student `#workspace=` links:**
@@ -39,8 +47,12 @@ Check `summary` (counts of threads, nodes, TeX, JS, apps, mermaid, quizzes, cloz
   - Browser: `await window.ThreadsAgent.importWorkspace(bundle, { mode: 'merge' })`
   - Matching uses thread `id` first, then normalized title; modified nodes become signed revisions on verifiable threads and new nodes append cleanly without deleting student replies.
 
-## 5. Share & Co-Teacher Feedback Loop
-- **Publish one encrypted `#workspace=` link & QR:**
+## 5. Publish, Share & Co-Teacher Feedback Loop
+- **Publish publicly to Browse → Courses** *(only after explicit owner confirmation)* — learners clicking **`📖 Open & Study`** automatically get a dedicated `🎓` cluster, monochrome Study Thread, **Study Schedule Onboarding** (`.ics` calendar export + reminders), and mobile Chapter Focus Mode:
+  - MCP: `threads_publish_browse_listing({ threadId, category: 'course', ownerConfirmed: true })`
+  - Browser / WebMCP: `await window.ThreadsAgent.publishBrowseListing(threadId, { category: 'course', ownerConfirmed: true })`
+  - CLI: `node cli/threads.mjs browse publish <threadRef> --category course --confirm --json`
+- **Publish a private / cohort encrypted `#workspace=` link & QR:**
   - CLI: `node cli/threads.mjs workspace share --title "Course Name" --json`
   - Browser: `await window.ThreadsAgent.shareWorkspace(threadIds, { title: 'Course Name' })`
 - **Close the feedback loop:** export the live workspace (`workspace export out.json` or `exportWorkspace()`) to inspect student Q&A and anonymized `pollResults` tallies (zero voter fingerprints), then author targeted recap nodes, quizzes, or revisions and merge them back with `workspace sync`.

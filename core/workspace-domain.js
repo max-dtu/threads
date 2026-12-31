@@ -886,7 +886,7 @@
       { name: 'describe', category: 'discover', summary: 'Return live runtime capabilities manifest, URLs, and workspace status.' },
       { name: 'getCapabilities', category: 'discover', summary: 'Return capabilities summary, supported formats, and method list.' },
       { name: 'getSchema', category: 'discover', summary: 'Return workspace/course formats, AI teacher prompt, and example bundles.' },
-      { name: 'getNodeLanguage', category: 'discover', summary: 'Return The Node Language v1.0 spec, hosted node-lang.md URL, and paste-ready AI prompt.' },
+      { name: 'getNodeLanguage', category: 'discover', summary: 'Return The Node Language v1.3 Teacher Edition spec, hosted node-lang.md URL, and paste-ready AI prompt.' },
       { name: 'validateWorkspace', category: 'discover', summary: 'Validate a threads-workspace-v1 (or course-v1) bundle, checking schema, JS syntax, media refs, TeX macros, and design lints, and return a dry-run summary.' },
       { name: 'listThreads', category: 'read', summary: 'List threads currently stored in the workspace.' },
       { name: 'getThread', category: 'read', summary: 'Read a thread and its resolved message nodes.' },

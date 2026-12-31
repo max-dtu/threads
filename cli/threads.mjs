@@ -172,7 +172,7 @@ ${bold('One-shot commands:')}
   browse publish <num|id> --confirm [--category c] [--location "..."]
                                   Publish confirmed thread to public Browse board
   describe                        Show live THREADS_CAPABILITIES manifest
-  spec [--prompt [topic]] [--json] Print The Node Language v1.0 spec or AI prompt
+  spec [--prompt [topic]] [--json] Print The Node Language v1.3 spec or AI prompt
   name <displayName> [role]       Set display name and optional role
   ls [query]                      List threads
   new <title> [--verifiable|-v]   Create a thread
@@ -657,7 +657,7 @@ async function main() {
       const sub = (args[0] || '').toLowerCase();
       const th = resolveThreadRef(args[1]);
       if ((sub !== 'check' && sub !== 'publish') || !th) {
-        const msg = 'Usage: browse <check <num|id> | publish <num|id> --confirm [--category equipment|family_essentials|skills|club|other] [--location "..."]> [--json]';
+        const msg = 'Usage: browse <check <num|id> | publish <num|id> --confirm [--category course|equipment|family_essentials|skills|other] [--location "..."]> [--json]';
         if (opts.json) console.log(JSON.stringify({ ok: false, error: msg }));
         else console.error(msg);
         exitCode = 1;
