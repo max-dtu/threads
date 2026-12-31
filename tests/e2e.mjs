@@ -3394,6 +3394,19 @@ try {
       } finally {
         await reloadTab.closeTab();
       }
+      // Bare "/" cold relaunch (no #/thread/<id> hash) also lands back in Chapter Focus Mode & restores hash + scroll
+      const bareUrl = scrollPersistInfo.url.split('#')[0];
+      const bareTab = await alice.openTab(bareUrl);
+      try {
+        await bareTab.setViewport(390, 844);
+        await bareTab.waitFor(
+          `document.getElementById('app')?.getAttribute('data-view') === 'chat' && Boolean(document.querySelector('#thread-view.is-chapter-focus')) && location.hash.startsWith('#/thread/') && Math.abs((document.getElementById('split-editor-pane')?.scrollTop || 0) - ${scrollPersistInfo.actual}) <= 24`,
+          8000,
+          'Bare "/" refresh restored Mobile Chapter Focus Mode, URL hash, and scroll position'
+        );
+      } finally {
+        await bareTab.closeTab();
+      }
     }
 
     // Step to next chapter when multiple chapters exist
@@ -3435,6 +3448,71 @@ try {
   } finally {
     await alice.evalJs(`if (document.querySelector('#thread-view.is-chapter-focus')) document.getElementById('chapter-focus-back-btn')?.click();`);
     await alice.setViewport(1280, 800);
+  }
+
+  // Desktop (1280x860) remembers non-default chapter AND scroll position across page reload
+  {
+    const deskUrl = await alice.evalJs(`window.location.href`);
+    const deskTab = await alice.openTab(deskUrl);
+    try {
+      await deskTab.setViewport(1280, 860);
+      await deskTab.waitFor(
+        `document.querySelectorAll('#messages-list .message-row[data-message-id]').length >= 1 && !document.getElementById('split-editor-pane').hidden`,
+        8000,
+        'Desktop split editor loaded for chapter reload check'
+      );
+      const deskPick = await deskTab.evalJs(`(() => {
+        const rows = Array.from(document.querySelectorAll('#messages-list .message-row[data-message-id]'));
+        if (rows.length < 2) return { ok: true, skipped: true, count: rows.length };
+        const currentId = document.querySelector('#split-editor-pane .docs-page-card')?.dataset.messageId || '';
+        const candidates = rows.filter((r) => r.dataset.messageId && r.dataset.messageId !== currentId);
+        const chosen = candidates[0] || rows[0];
+        const chosenId = chosen.dataset.messageId;
+        const bubble = chosen.querySelector('.message-bubble') || chosen;
+        bubble.click();
+        return { ok: true, skipped: false, chosenId, currentId };
+      })()`);
+      if (!deskPick.skipped) {
+        await deskTab.waitFor(
+          `document.querySelector('#split-editor-pane .docs-page-card')?.dataset.messageId === ${JSON.stringify(deskPick.chosenId)}`,
+          4000,
+          'Desktop selected non-default chapter in split pane'
+        );
+        const deskScrollInfo = await deskTab.evalJs(`(() => {
+          const pane = document.getElementById('split-editor-pane');
+          const maxScroll = Math.max(0, pane.scrollHeight - pane.clientHeight);
+          let target = 0;
+          if (maxScroll >= 60) {
+            target = Math.min(220, Math.round(maxScroll * 0.6));
+            pane.scrollTop = target;
+            pane.dispatchEvent(new Event('scroll'));
+          }
+          window.dispatchEvent(new Event('pagehide'));
+          const saved = JSON.parse(localStorage.getItem('threads_reading_pos_v1') || 'null');
+          return {
+            target,
+            actual: Math.round(pane.scrollTop),
+            maxScroll,
+            savedChapter: saved?.activeChapter?.msgId || null,
+            lastByThread: saved?.lastChapterByThread || {},
+          };
+        })()`);
+        if (deskScrollInfo.savedChapter !== deskPick.chosenId) {
+          fail(`Desktop activeChapter was not saved: ${JSON.stringify({ expected: deskPick.chosenId, ...deskScrollInfo })}`);
+        }
+        await deskTab.evalJs(`location.reload()`);
+        await deskTab.waitFor(
+          `document.querySelector('#split-editor-pane .docs-page-card')?.dataset.messageId === ${JSON.stringify(deskPick.chosenId)}` +
+          (deskScrollInfo.maxScroll >= 60
+            ? ` && Math.abs((document.getElementById('split-editor-pane')?.scrollTop || 0) - ${deskScrollInfo.actual}) <= 24`
+            : ''),
+          8000,
+          'Desktop reload restored selected non-default chapter and scroll position'
+        );
+      }
+    } finally {
+      await deskTab.closeTab();
+    }
   }
 
   // Moving the sole thread out of a custom cluster with an empty Study Thread auto-deletes that cluster

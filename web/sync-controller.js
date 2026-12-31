@@ -392,6 +392,9 @@
         }
         await deps.persistState();
         el.app.setAttribute('data-view', 'chat');
+        if (state.activeThreadId && deps.syncThreadUrlHash) {
+          deps.syncThreadUrlHash(state.activeThreadId, { replace: true });
+        }
         deps.render();
         deps.renderActiveThread({ scrollToBottom: false });
         deps.showToast(`✓ Joined "${ws.title}" (${joinedIds.length} ${joinedIds.length === 1 ? 'thread' : 'threads'} synced!)`, 4000);
@@ -519,6 +522,9 @@
       deps.setActiveThreadTab('messages');
       await deps.persistState();
       el.app.setAttribute('data-view', 'chat');
+      if (deps.syncThreadUrlHash) {
+        deps.syncThreadUrlHash(res.thread.id, { replace: true });
+      }
       deps.render();
       deps.renderActiveThread({ scrollToBottom: !isCourseJoin });
       deps.showToast(

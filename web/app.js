@@ -2466,10 +2466,31 @@
   }
 
   let readingScrollTimer = null;
-  let cancelPendingScrollRestore = null;
+  let suppressScrollSaveUntil = 0;
+  const activeScrollRestores = new WeakMap();
+
+  function syncThreadUrlHash(threadId, { replace = true } = {}) {
+    if (!threadId) return;
+    const targetHash = `#/thread/${encodeURIComponent(threadId)}`;
+    if (window.location.hash === targetHash) return;
+    if (replace && window.history && window.history.replaceState) {
+      window.history.replaceState({}, '', `${window.location.pathname}${window.location.search}${targetHash}`);
+    } else {
+      window.location.hash = targetHash;
+    }
+  }
+
+  function suppressReadingScrollSave(ms = 180) {
+    suppressScrollSaveUntil = Math.max(suppressScrollSaveUntil, Date.now() + ms);
+  }
+
+  function getPendingScrollTarget(scroller) {
+    const rec = scroller ? activeScrollRestores.get(scroller) : null;
+    return rec && Number.isFinite(rec.targetTop) ? rec.targetTop : null;
+  }
 
   function loadReadingPos() {
-    const empty = { activeChapter: null, chapterScroll: {}, threadScroll: {} };
+    const empty = { activeChapter: null, lastChapterByThread: {}, chapterScroll: {}, threadScroll: {} };
     try {
       const raw = localStorage.getItem(READING_POS_KEY);
       if (!raw) return empty;
@@ -2482,6 +2503,10 @@
           : null;
       return {
         activeChapter,
+        lastChapterByThread:
+          parsed.lastChapterByThread && typeof parsed.lastChapterByThread === 'object'
+            ? { ...parsed.lastChapterByThread }
+            : {},
         chapterScroll: parsed.chapterScroll && typeof parsed.chapterScroll === 'object' ? { ...parsed.chapterScroll } : {},
         threadScroll: parsed.threadScroll && typeof parsed.threadScroll === 'object' ? { ...parsed.threadScroll } : {},
       };
@@ -2494,6 +2519,10 @@
     try {
       const data = loadReadingPos();
       mutator(data);
+      const lcEntries = Object.entries(data.lastChapterByThread || {});
+      if (lcEntries.length > 40) {
+        data.lastChapterByThread = Object.fromEntries(lcEntries.slice(-40));
+      }
       const chEntries = Object.entries(data.chapterScroll || {});
       if (chEntries.length > 60) {
         data.chapterScroll = Object.fromEntries(chEntries.slice(-60));
@@ -2506,6 +2535,12 @@
     } catch {
       // ignore storage errors
     }
+  }
+
+  function getSavedThreadChapter(threadId) {
+    if (!threadId) return null;
+    const val = loadReadingPos().lastChapterByThread[threadId];
+    return typeof val === 'string' && val ? val : null;
   }
 
   function getSavedChapterScroll(threadId, msgId) {
@@ -2528,6 +2563,11 @@
     saveReadingPos((data) => {
       if (threadId && msgId) {
         data.activeChapter = { threadId, msgId, mobileFocus: Boolean(mobileFocus) };
+        if (!data.lastChapterByThread || typeof data.lastChapterByThread !== 'object') {
+          data.lastChapterByThread = {};
+        }
+        delete data.lastChapterByThread[threadId];
+        data.lastChapterByThread[threadId] = msgId;
       } else {
         data.activeChapter = null;
       }
@@ -2555,12 +2595,13 @@
       clearTimeout(readingScrollTimer);
       readingScrollTimer = null;
     }
+    if (Date.now() < suppressScrollSaveUntil) return;
     const thread = getActiveThread();
     if (!thread) return;
     const splitId = window.ThreadsSplitEditor && window.ThreadsSplitEditor.getSplitNodeId
       ? window.ThreadsSplitEditor.getSplitNodeId()
       : null;
-    if (el.splitEditorPane && !el.splitEditorPane.hidden && splitId) {
+    if (el.splitEditorPane && !el.splitEditorPane.hidden && splitId && !activeScrollRestores.has(el.splitEditorPane)) {
       saveChapterScroll(thread.id, splitId, el.splitEditorPane.scrollTop);
     }
     const inMobileFocus = Boolean(
@@ -2568,12 +2609,16 @@
       window.ThreadsSplitEditor.isMobileChapterMode &&
       window.ThreadsSplitEditor.isMobileChapterMode()
     );
-    if (el.messagesContainer && !inMobileFocus) {
+    if (el.messagesContainer && !inMobileFocus && !activeScrollRestores.has(el.messagesContainer)) {
       saveThreadScroll(thread.id, el.messagesContainer.scrollTop);
     }
   }
 
   function scheduleFlushReadingPos() {
+    if (Date.now() < suppressScrollSaveUntil) return;
+    const splitActive = Boolean(el.splitEditorPane && !el.splitEditorPane.hidden && !activeScrollRestores.has(el.splitEditorPane));
+    const chatActive = Boolean(el.messagesContainer && !activeScrollRestores.has(el.messagesContainer));
+    if (!splitActive && !chatActive) return;
     if (readingScrollTimer) clearTimeout(readingScrollTimer);
     readingScrollTimer = setTimeout(() => {
       readingScrollTimer = null;
@@ -2583,37 +2628,74 @@
 
   function restoreScrollElement(scroller, targetTop) {
     if (!scroller || !Number.isFinite(targetTop) || targetTop <= 0) return;
-    if (cancelPendingScrollRestore) cancelPendingScrollRestore();
+    const prev = activeScrollRestores.get(scroller);
+    if (prev && prev.cancel) prev.cancel();
     let cancelled = false;
-    let timerId = null;
+    let maxTimer = null;
+    let stableTimer = null;
+    let ro = null;
+    const cancelKeys = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
+    const onKeyDown = (ev) => {
+      if (cancelKeys.has(ev.key)) cancel();
+    };
     const cancel = () => {
+      if (cancelled) return;
       cancelled = true;
-      if (timerId) {
-        clearTimeout(timerId);
-        timerId = null;
+      if (maxTimer) {
+        clearTimeout(maxTimer);
+        maxTimer = null;
+      }
+      if (stableTimer) {
+        clearTimeout(stableTimer);
+        stableTimer = null;
+      }
+      if (ro) {
+        ro.disconnect();
+        ro = null;
       }
       scroller.removeEventListener('pointerdown', cancel);
       scroller.removeEventListener('touchstart', cancel);
       scroller.removeEventListener('wheel', cancel);
-      if (cancelPendingScrollRestore === cancel) cancelPendingScrollRestore = null;
+      scroller.removeEventListener('keydown', onKeyDown);
+      if (activeScrollRestores.get(scroller) === rec) {
+        activeScrollRestores.delete(scroller);
+      }
     };
-    cancelPendingScrollRestore = cancel;
+    const rec = { cancel, targetTop };
+    activeScrollRestores.set(scroller, rec);
     scroller.addEventListener('pointerdown', cancel, { passive: true });
     scroller.addEventListener('touchstart', cancel, { passive: true });
     scroller.addEventListener('wheel', cancel, { passive: true });
+    scroller.addEventListener('keydown', onKeyDown, { passive: true });
+    const scheduleStableDone = () => {
+      if (stableTimer) clearTimeout(stableTimer);
+      if (
+        scroller.scrollHeight - scroller.clientHeight >= targetTop &&
+        Math.abs(scroller.scrollTop - targetTop) <= 2
+      ) {
+        stableTimer = setTimeout(cancel, 350);
+      }
+    };
     const apply = () => {
       if (cancelled) return;
       scroller.scrollTop = targetTop;
+      scheduleStableDone();
     };
     apply();
     requestAnimationFrame(apply);
-    timerId = setTimeout(() => {
+    if (typeof ResizeObserver === 'function') {
+      ro = new ResizeObserver(apply);
+      ro.observe(scroller);
+      if (scroller.firstElementChild) ro.observe(scroller.firstElementChild);
+    }
+    maxTimer = setTimeout(() => {
       apply();
       cancel();
-    }, 240);
+    }, 1500);
   }
 
   function selectThread(threadId) {
+    flushReadingPos();
     filterStarredOnly = false;
     activeTagFilter = '';
     studyFilter = 'all';
@@ -2641,12 +2723,21 @@
       chosen.unreadCount = 0;
       updateDocumentTitleUnread();
     }
+    if (window.innerWidth >= 1025 && chosen && window.ThreadsSplitEditor && window.ThreadsSplitEditor.setSplitNode) {
+      const savedMsgId = getSavedThreadChapter(chosen.id);
+      if (savedMsgId) {
+        const displayMsgs =
+          chosen.verifiable && window.ThreadsChain && window.ThreadsChain.resolveRevisions
+            ? window.ThreadsChain.resolveRevisions(chosen.messages || [])
+            : (chosen.messages || []);
+        if (displayMsgs.some((m) => m && m.id === savedMsgId)) {
+          window.ThreadsSplitEditor.setSplitNode(savedMsgId, { isNewDraft: false, preview: true });
+        }
+      }
+    }
     persistState();
     el.app.setAttribute('data-view', 'chat');
-    const targetHash = `#/thread/${encodeURIComponent(threadId)}`;
-    if (window.location.hash !== targetHash) {
-      window.location.hash = targetHash;
-    }
+    syncThreadUrlHash(threadId, { replace: false });
     renderThreadList();
     renderActiveThread({ scrollToBottom: true });
     if (window.innerWidth > 768 && window.innerWidth < 1025) {
@@ -4994,6 +5085,7 @@
         activeThreadTab = 'messages';
         await persistState();
         el.app.setAttribute('data-view', 'chat');
+        syncThreadUrlHash(res.thread.id, { replace: true });
         render();
         renderActiveThread({ scrollToBottom: true });
       } catch (err) {
@@ -6116,6 +6208,7 @@
         const thread = getActiveThread();
         if (row && row.dataset.messageId && thread) {
           if (window.innerWidth >= 1025) {
+            flushReadingPos();
             window.ThreadsSplitEditor.setSplitNode(row.dataset.messageId, { isNewDraft: false, preview: true });
             renderSplitEditorPane(thread);
           } else if (e.target.closest('.message-meta') && window.ThreadsSplitEditor.openMobileChapter) {
@@ -7036,8 +7129,18 @@
       onSaveVerifiableRevision,
       getSavedChapterScroll,
       restoreScrollElement,
+      flushReadingPos,
+      getPendingScrollTarget,
+      suppressReadingScrollSave,
       onActiveChapterChange: ({ threadId, msgId, mobileFocus }) => {
-        if (mobileFocus) dismissChapterFocusTip();
+        if (mobileFocus) {
+          dismissChapterFocusTip();
+          const curHash = window.location.hash || '';
+          const isSpecialHash = /^#(?:doc|live|record|workspace)=/.test(curHash);
+          if (threadId && !isSpecialHash) {
+            syncThreadUrlHash(threadId, { replace: true });
+          }
+        }
         saveActiveChapterState(threadId, msgId, mobileFocus);
       },
       renderThreadList,
@@ -7060,6 +7163,7 @@
       el.messagesContainer.addEventListener('scroll', scheduleFlushReadingPos, { passive: true });
     }
     window.addEventListener('pagehide', flushReadingPos);
+    window.addEventListener('beforeunload', flushReadingPos);
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') flushReadingPos();
     });
@@ -8647,6 +8751,7 @@
         renderThreadList,
         renderActiveThread,
         selectThread,
+        syncThreadUrlHash,
         closeDropdowns,
         getMessagePreviewText,
         showToast,
@@ -8698,17 +8803,58 @@
           }
           publishConfig = await window.ThreadsStorage.getPublishConfig();
           syncConfig = await window.ThreadsStorage.getSyncConfig();
-          render();
-          updateDocumentTitleUnread();
-          syncMutedChannelsToPushCache();
-          restartSyncPolling();
-          if (state.activeThreadId && getActiveThread()) {
-            el.app.setAttribute('data-view', 'chat');
-            renderActiveThread({ scrollToBottom: true });
-          }
+          renderInitialActiveView(loadReadingPos());
         },
       });
     }
+  }
+
+  function renderInitialActiveView(savedPos) {
+    updatePrivacyIndicators();
+    updateBlockedContactsMenu();
+    if (window.ThreadsScheduleController && window.ThreadsScheduleController.renderBanner) {
+      window.ThreadsScheduleController.renderBanner();
+    }
+    renderThreadList();
+    updateDocumentTitleUnread();
+    syncMutedChannelsToPushCache();
+    const activeThread = state.activeThreadId ? getActiveThread() : null;
+    if (activeThread) {
+      el.app.setAttribute('data-view', 'chat');
+      const displayMsgs =
+        activeThread.verifiable && window.ThreadsChain && window.ThreadsChain.resolveRevisions
+          ? window.ThreadsChain.resolveRevisions(activeThread.messages || [])
+          : (activeThread.messages || []);
+      const rawAc = savedPos && savedPos.activeChapter;
+      const ac =
+        rawAc && rawAc.threadId === activeThread.id && displayMsgs.some((m) => m && m.id === rawAc.msgId)
+          ? rawAc
+          : null;
+      const lastForThread =
+        savedPos && savedPos.lastChapterByThread && savedPos.lastChapterByThread[activeThread.id];
+      const savedChapterId =
+        (ac && ac.msgId) ||
+        (lastForThread && displayMsgs.some((m) => m && m.id === lastForThread) ? lastForThread : null);
+      if (window.innerWidth < 1025 && ac && ac.mobileFocus) {
+        renderActiveThread({ scrollToBottom: false });
+        if (window.ThreadsSplitEditor && window.ThreadsSplitEditor.openMobileChapter) {
+          window.ThreadsSplitEditor.openMobileChapter(ac.msgId, activeThread);
+        }
+      } else {
+        if (window.innerWidth >= 1025 && savedChapterId && window.ThreadsSplitEditor && window.ThreadsSplitEditor.setSplitNode) {
+          window.ThreadsSplitEditor.setSplitNode(savedChapterId, { isNewDraft: false, preview: true });
+        }
+        const savedChatTop = getSavedThreadScroll(activeThread.id);
+        renderActiveThread({ scrollToBottom: savedChatTop === null });
+        if (savedChatTop !== null) {
+          restoreScrollElement(el.messagesContainer, savedChatTop);
+        }
+      }
+    } else {
+      el.app.setAttribute('data-view', 'list');
+      renderActiveThread();
+    }
+    restartSyncPolling();
   }
 
   async function init() {
@@ -8787,6 +8933,14 @@
         typeof window.ThreadsStorage.getSyncConfig === 'function'
           ? await window.ThreadsStorage.getSyncConfig()
           : null;
+      const startupReadingPos = loadReadingPos();
+      const startupSearchParams = new URLSearchParams(window.location.search);
+      const hasStartupActionParam = Boolean(
+        startupSearchParams.get('template') ||
+        startupSearchParams.get('starter') ||
+        startupSearchParams.get('action') ||
+        startupSearchParams.get('templates')
+      );
       const hashThreadMatch = (window.location.hash || '').match(/^#\/thread\/([^/?#]+)$/);
       if (hashThreadMatch) {
         const hashThreadId = decodeURIComponent(hashThreadMatch[1]);
@@ -8795,6 +8949,23 @@
           state.activeWorkspaceId = window.ThreadsDomain.getThreadWorkspaceId(targetThread, getWorkspaces());
         }
         state.activeThreadId = targetThread ? targetThread.id : null;
+      } else if (
+        !window.location.hash &&
+        !hasStartupActionParam &&
+        startupReadingPos.activeChapter &&
+        startupReadingPos.activeChapter.mobileFocus
+      ) {
+        const targetThread =
+          state.threads.find((t) => t.id === startupReadingPos.activeChapter.threadId) || null;
+        if (targetThread) {
+          if (window.ThreadsDomain && window.ThreadsDomain.getThreadWorkspaceId) {
+            state.activeWorkspaceId = window.ThreadsDomain.getThreadWorkspaceId(targetThread, getWorkspaces());
+          }
+          state.activeThreadId = targetThread.id;
+          syncThreadUrlHash(targetThread.id, { replace: true });
+        } else {
+          state.activeThreadId = null;
+        }
       } else {
         // Stay on Home when refreshing "/" without a #/thread/<id> hash
         state.activeThreadId = null;
@@ -8889,42 +9060,7 @@
           });
         }
       }
-      render();
-      updateDocumentTitleUnread();
-      syncMutedChannelsToPushCache();
-      restartSyncPolling();
-      if (state.activeThreadId && getActiveThread()) {
-        el.app.setAttribute('data-view', 'chat');
-        const activeThread = getActiveThread();
-        const savedPos = loadReadingPos();
-        const displayMsgs =
-          activeThread.verifiable && window.ThreadsChain && window.ThreadsChain.resolveRevisions
-            ? window.ThreadsChain.resolveRevisions(activeThread.messages || [])
-            : (activeThread.messages || []);
-        const ac = savedPos.activeChapter;
-        const hasSavedChapter = Boolean(
-          ac && ac.threadId === activeThread.id && displayMsgs.some((m) => m && m.id === ac.msgId)
-        );
-        if (window.innerWidth < 1025 && hasSavedChapter && ac.mobileFocus) {
-          renderActiveThread({ scrollToBottom: false });
-          if (window.ThreadsSplitEditor && window.ThreadsSplitEditor.openMobileChapter) {
-            window.ThreadsSplitEditor.openMobileChapter(ac.msgId, activeThread);
-          }
-        } else {
-          if (window.innerWidth >= 1025 && hasSavedChapter && window.ThreadsSplitEditor && window.ThreadsSplitEditor.setSplitNode) {
-            window.ThreadsSplitEditor.setSplitNode(ac.msgId, { isNewDraft: false, preview: true });
-          }
-          const savedChatTop = getSavedThreadScroll(activeThread.id);
-          if (savedChatTop !== null) {
-            renderActiveThread({ scrollToBottom: false });
-            restoreScrollElement(el.messagesContainer, savedChatTop);
-          } else {
-            renderActiveThread({ scrollToBottom: true });
-          }
-        }
-      } else {
-        el.app.setAttribute('data-view', 'list');
-      }
+      renderInitialActiveView(startupReadingPos);
       await handleRecordHashParam();
       await handleFulfillParam();
       await handleIntroParam();

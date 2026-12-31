@@ -311,6 +311,7 @@
 
   function openMobileChapter(msgId, thread) {
     if (!msgId || !thread) return;
+    if (hooks && hooks.flushReadingPos) hooks.flushReadingPos();
     mobileChapterFocus = true;
     splitNodeId = msgId;
     splitNewDraft = false;
@@ -322,6 +323,7 @@
   }
 
   function exitMobileChapter(thread) {
+    if (hooks && hooks.flushReadingPos) hooks.flushReadingPos();
     mobileChapterFocus = false;
     if (hooks && hooks.onActiveChapterChange) {
       hooks.onActiveChapterChange({ threadId: thread ? thread.id : null, msgId: null, mobileFocus: false });
@@ -396,6 +398,12 @@
     if (!el.chatWorkspace || !el.splitEditorPane) return;
     const prevScrollTop = el.splitEditorPane.scrollTop;
     const prevNodeId = lastNotifiedSplitId;
+    const pendingScrollTarget = hooks && hooks.getPendingScrollTarget
+      ? hooks.getPendingScrollTarget(el.splitEditorPane)
+      : null;
+    if (hooks && hooks.suppressReadingScrollSave) {
+      hooks.suppressReadingScrollSave(180);
+    }
     const isBigScreen = window.innerWidth >= 1025;
     const isMobileFocus = !isBigScreen && mobileChapterFocus;
     if ((!isBigScreen && !isMobileFocus) || !thread || hooks.getActiveThreadTab() !== 'messages') {
@@ -601,6 +609,7 @@
         prevStep.disabled = activeIdx <= 0;
         prevStep.addEventListener('click', () => {
           if (activeIdx <= 0) return;
+          if (hooks && hooks.flushReadingPos) hooks.flushReadingPos();
           splitNodeId = displayMessages[activeIdx - 1].id;
           splitPreview = true;
           renderSplitEditorPane(thread);
@@ -619,6 +628,7 @@
         nextStep.disabled = activeIdx < 0 || activeIdx >= displayMessages.length - 1;
         nextStep.addEventListener('click', () => {
           if (activeIdx < 0 || activeIdx >= displayMessages.length - 1) return;
+          if (hooks && hooks.flushReadingPos) hooks.flushReadingPos();
           splitNodeId = displayMessages[activeIdx + 1].id;
           splitPreview = true;
           renderSplitEditorPane(thread);
@@ -898,7 +908,13 @@
     } else {
       updateOutline = mountDocOutlineRail(el.splitEditorPane, card, activeMsg.text || '', () => liveTaRef);
     }
-    if (prevNodeId === activeMsg.id && prevScrollTop > 0) {
+    if (prevNodeId === activeMsg.id && Number.isFinite(pendingScrollTarget) && pendingScrollTarget > 0) {
+      if (hooks && hooks.restoreScrollElement) {
+        hooks.restoreScrollElement(el.splitEditorPane, pendingScrollTarget);
+      } else {
+        el.splitEditorPane.scrollTop = pendingScrollTarget;
+      }
+    } else if (prevNodeId === activeMsg.id && prevScrollTop > 0) {
       el.splitEditorPane.scrollTop = prevScrollTop;
     } else {
       const savedTop = hooks && hooks.getSavedChapterScroll

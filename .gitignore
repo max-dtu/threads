@@ -19,5 +19,3 @@ threads-backup-*.json
 Thumbs.db
 *.log
 node_modules/
-
-ml-outline-course/
