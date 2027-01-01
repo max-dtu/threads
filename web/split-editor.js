@@ -663,6 +663,23 @@
         rightGrp.appendChild(prevBtn);
       }
 
+      const findOpen = Boolean(hooks && hooks.isThreadFindOpen && hooks.isThreadFindOpen());
+      const findBtn = document.createElement('button');
+      findBtn.id = 'chapter-focus-find-btn';
+      findBtn.type = 'button';
+      findBtn.className = `icon-btn chapter-focus-find-btn${findOpen ? ' is-active' : ''}`;
+      findBtn.setAttribute('aria-label', 'Find');
+      findBtn.setAttribute('aria-pressed', String(findOpen));
+      findBtn.title = 'Find in chapter or all chapters';
+      findBtn.innerHTML =
+        '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>';
+      findBtn.addEventListener('click', () => {
+        if (hooks && hooks.onToggleThreadFind) {
+          hooks.onToggleThreadFind({ defaultScope: 'chapter' });
+        }
+      });
+      rightGrp.appendChild(findBtn);
+
       const studyOpen = Boolean(
         window.ThreadsStudyLayer &&
         window.ThreadsStudyLayer.getOpenStudyThreadId &&
@@ -941,6 +958,9 @@
     }
     if ((!canEdit || splitPreview) && activeMsg.text && window.ThreadsStudyLayer && window.ThreadsStudyLayer.decorateSplitCard) {
       window.ThreadsStudyLayer.decorateSplitCard(card, thread, activeMsg);
+    }
+    if (hooks && hooks.onAfterSplitRender) {
+      hooks.onAfterSplitRender(thread, activeMsg);
     }
   }
 

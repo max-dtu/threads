@@ -732,6 +732,13 @@ math .tex-boxed {
   font-weight: 600;
 }
 
+.md-fn-ref.is-fn-target,
+.md-footnotes li.is-fn-target {
+  background: color-mix(in srgb, var(--nl-accent) 22%, transparent);
+  border-radius: 4px;
+  transition: background-color 0.25s ease;
+}
+
 /* Shared Buttons & Toast for Playground */
 .btn {
   display: inline-flex;

@@ -3515,6 +3515,138 @@ try {
     }
   }
 
+  // Footnote jump/return + Find in Chapter / Across All Chapters (Desktop & Mobile Chapter Focus Mode)
+  {
+    const baseUrl = (await alice.evalJs(`window.location.href`)).split('#')[0];
+    const findTab = await alice.openTab(baseUrl);
+    try {
+      await findTab.setViewport(1280, 860);
+      await findTab.waitFor(
+        `document.querySelectorAll('#thread-list .thread-item').length >= 1 && Boolean(document.getElementById('new-thread-btn'))`,
+        8000,
+        'findTab loaded'
+      );
+      await findTab.click('#new-thread-btn');
+      await findTab.waitFor(
+        `!document.getElementById('thread-view').hidden && location.hash.startsWith('#/thread/')`,
+        8000,
+        'Created fresh thread for Footnote & Find checks'
+      );
+      const sendChapter = async (text) => {
+        const before = await findTab.evalJs(`document.querySelectorAll('#messages-list .message-row[data-message-id]').length`);
+        await findTab.fill('#message-input', text);
+        await findTab.waitFor(`!document.getElementById('send-btn').disabled`, 4000, 'send enabled for chapter');
+        await findTab.click('#send-btn');
+        await findTab.waitFor(
+          `document.querySelectorAll('#messages-list .message-row[data-message-id]').length === ${before + 1}`,
+          5000,
+          'Sent chapter for Footnote & Find test'
+        );
+      };
+      await sendChapter('# Chapter 1\nIntro with QUANTUMFIND one and QUANTUMFIND two.[^1]\n\n' + 'Spacer line.\n\n'.repeat(18) + '[^1]: First chapter footnote explanation.');
+      await sendChapter('# Chapter 2\nSecond chapter has QUANTUMFIND three only here.\n\nMore reading text.');
+
+      const ids = await findTab.evalJs(`Array.from(document.querySelectorAll('#messages-list .message-row[data-message-id]')).map(r => r.dataset.messageId)`);
+      if (ids.length < 2) fail(`Expected 2 chapters for Find test, got ${ids.length}`);
+      const ch1Id = ids[0];
+      const ch2Id = ids[1];
+
+      // Click Chapter 1 to view it in desktop split pane
+      await findTab.evalJs(`document.querySelector('#messages-list .message-row[data-message-id="${ch1Id}"] .message-bubble')?.click()`);
+      await findTab.waitFor(
+        `document.querySelector('#split-editor-pane .docs-page-card')?.dataset.messageId === ${JSON.stringify(ch1Id)} && Boolean(document.querySelector('#split-editor-pane .md-fn-ref a'))`,
+        5000,
+        'Loaded Chapter 1 with footnote in desktop split pane'
+      );
+
+      // 1) Footnote click jumps within the same chapter & pulses .is-fn-target without touching location.hash
+      const hashBeforeFn = await findTab.evalJs(`location.hash`);
+      await findTab.click('#split-editor-pane .md-fn-ref a');
+      const fnJumpOk = await findTab.evalJs(`(() => {
+        const li = document.querySelector('#split-editor-pane .md-footnotes li[data-fn="1"]');
+        return Boolean(li && li.classList.contains('is-fn-target') && location.hash === ${JSON.stringify(hashBeforeFn)});
+      })()`);
+      if (!fnJumpOk) fail('Clicking [^1] did not jump/pulse footnote within the same chapter or mutated location.hash');
+
+      // Clicking ↩ jumps back to the reference without mutating location.hash
+      await findTab.click('#split-editor-pane .md-fn-back');
+      const fnBackOk = await findTab.evalJs(`(() => {
+        const ref = document.querySelector('#split-editor-pane .md-fn-ref[data-fn-ref="1"]');
+        return Boolean(ref && ref.classList.contains('is-fn-target') && location.hash === ${JSON.stringify(hashBeforeFn)});
+      })()`);
+      if (!fnBackOk) fail('Clicking ↩ did not jump/pulse back to [^1] reference or mutated location.hash');
+
+      // 2) Desktop Find: Chapter mode highlights only active chapter & steps matches
+      await findTab.click('#thread-find-btn');
+      await findTab.waitFor(`!document.getElementById('thread-find-bar').hidden`, 3000, 'Opened desktop Find bar');
+      await findTab.evalJs(`(() => {
+        const inp = document.getElementById('thread-find-input');
+        inp.value = 'QUANTUMFIND';
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+      })()`);
+      await findTab.waitFor(
+        `document.querySelectorAll('#split-editor-pane mark.find-match').length === 2 && (document.getElementById('thread-find-count')?.textContent || '').includes('1 / 2')`,
+        4000,
+        'Chapter mode highlighted 2 matches in Chapter 1'
+      );
+      await findTab.click('#thread-find-next');
+      const stepOk = await findTab.evalJs(`(document.getElementById('thread-find-count')?.textContent || '').includes('2 / 2')`);
+      if (!stepOk) fail('Find Next did not advance from 1 / 2 to 2 / 2');
+
+      // Switch to All mode -> shows Ch 1 (2) and Ch 2 (1) pills & jumps to Chapter 2 on click
+      await findTab.click('#thread-find-scope-all');
+      await findTab.waitFor(
+        `!document.getElementById('thread-find-chapters').hidden && document.querySelectorAll('#thread-find-chapters .thread-find-ch-pill').length === 2`,
+        4000,
+        'All mode showed chapter-hit pills for Ch 1 and Ch 2'
+      );
+      await findTab.click(`#thread-find-chapters .thread-find-ch-pill[data-message-id="${ch2Id}"]`);
+      await findTab.waitFor(
+        `document.querySelector('#split-editor-pane .docs-page-card')?.dataset.messageId === ${JSON.stringify(ch2Id)} && document.querySelectorAll('#split-editor-pane mark.find-match').length === 1`,
+        4000,
+        'Clicking Ch 2 pill switched chapter and highlighted its match'
+      );
+
+      // Closing Find unwraps all marks cleanly
+      await findTab.click('#thread-find-close');
+      await findTab.waitFor(
+        `document.getElementById('thread-find-bar').hidden && document.querySelectorAll('mark.find-match').length === 0`,
+        3000,
+        'Closing Find hid bar and unwrapped all highlights'
+      );
+
+      // 3) Mobile Chapter Focus Mode Find button keeps Find bar visible & highlights matches
+      await findTab.setViewport(390, 844);
+      await findTab.evalJs(`document.querySelector('#messages-list .message-row[data-message-id="${ch1Id}"] .message-meta')?.click()`);
+      await findTab.waitFor(
+        `Boolean(document.querySelector('#thread-view.is-chapter-focus') && document.getElementById('chapter-focus-find-btn'))`,
+        4000,
+        'Opened mobile Chapter Focus Mode with Find button'
+      );
+      await findTab.click('#chapter-focus-find-btn');
+      await findTab.waitFor(
+        `!document.getElementById('thread-find-bar').hidden && getComputedStyle(document.getElementById('thread-find-bar')).display !== 'none'`,
+        3000,
+        'Mobile Chapter Focus Find bar remained visible'
+      );
+      await findTab.evalJs(`(() => {
+        const inp = document.getElementById('thread-find-input');
+        inp.value = 'QUANTUMFIND';
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+      })()`);
+      await findTab.waitFor(
+        `document.querySelectorAll('#split-editor-pane mark.find-match').length === 2`,
+        4000,
+        'Mobile Chapter Focus Find highlighted matches inside Chapter 1'
+      );
+      await findTab.click('#thread-find-close');
+      await findTab.waitFor(`document.getElementById('thread-find-bar').hidden && document.querySelectorAll('mark.find-match').length === 0`, 3000, 'Closed mobile Find cleanly');
+      await findTab.click('#chapter-focus-back-btn');
+    } finally {
+      await findTab.closeTab();
+    }
+  }
+
   // Moving the sole thread out of a custom cluster with an empty Study Thread auto-deletes that cluster
   const autoPruneCheck = await alice.evalJs(`(async () => {
     const ctrl = window.ThreadsWorkspaceController;

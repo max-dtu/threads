@@ -1243,6 +1243,161 @@ math .tex-boxed {
   font-weight: 600;
 }
 
+.message-text .md-fn-ref.is-fn-target,
+.message-text .md-footnotes li.is-fn-target {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  border-radius: 4px;
+  transition: background-color 0.25s ease;
+}
+
+/* Thread / Chapter Find Bar */
+.thread-find-btn.is-active,
+.chapter-focus-find-btn.is-active {
+  background: var(--bg-active);
+  color: var(--text-primary);
+}
+
+.thread-find-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 10px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  z-index: 15;
+}
+
+.thread-find-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.thread-find-input {
+  flex: 1 1 110px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input, var(--bg-chat));
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.thread-find-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.thread-find-scope {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.thread-find-scope-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 5px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.thread-find-scope-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.thread-find-scope-btn.is-active {
+  background: var(--accent);
+  color: #0b141a;
+}
+
+.thread-find-count {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.thread-find-nav-btn,
+.thread-find-close-btn {
+  width: 26px;
+  height: 26px;
+  font-size: 1.05rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.thread-find-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.thread-find-chapters {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 1px;
+}
+
+.thread-find-chapters::-webkit-scrollbar {
+  display: none;
+}
+
+.thread-find-ch-pill {
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  border-radius: 999px;
+  padding: 3px 9px;
+  font: inherit;
+  font-size: 0.73rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.thread-find-ch-pill:hover {
+  color: var(--text-primary);
+  border-color: var(--accent);
+}
+
+.thread-find-ch-pill.is-active {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+mark.find-match {
+  background: rgba(250, 204, 21, 0.36);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+}
+
+mark.find-match.is-current {
+  background: #f59e0b;
+  color: #111827;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.45);
+}
+
 /* Teacher Edition v1.3 Pedagogical Blocks */
 .md-callout.is-objectives { border-inline-start-color: #0ea5e9; background: rgba(14, 165, 233, 0.09); }
 .md-callout.is-definition { border-inline-start-color: #6366f1; background: rgba(99, 102, 241, 0.09); }
@@ -5385,7 +5540,7 @@ a.btn {
     flex-shrink: 0;
   }
 
-  .thread-view.is-chapter-focus > :not(.chat-workspace),
+  .thread-view.is-chapter-focus > :not(.chat-workspace):not(#thread-find-bar),
   .chat-pane:has(#thread-view.is-chapter-focus) > #study-plan-banner,
   .chat-workspace.is-chapter-focus > .chat-col,
   .chat-workspace.is-chapter-focus > .pane-resizer-split {

@@ -35,7 +35,7 @@
     title="Threads Workspace JSON Schema" />
   <link rel="icon" type="image/svg+xml" href="icon.svg?v=threads" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="web/styles.css?v=537" />
+  <link rel="stylesheet" href="web/styles.css?v=538" />
 </head>
 
 <body>
@@ -482,6 +482,15 @@
               <span id="thread-members-count" class="thread-members-count">0</span>
             </button>
 
+            <button id="thread-find-btn" class="icon-btn thread-find-btn" type="button"
+              aria-label="Find in chapter or thread" aria-pressed="false" title="Find (Ctrl/Cmd+F)">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+            </button>
+
             <button id="mobile-study-btn" class="icon-btn mobile-study-btn" type="button"
               aria-label="Study Thread" aria-pressed="false" title="Study Thread (Split Notes &amp; Highlights)">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -762,6 +771,27 @@
             <button id="anchor-btc-btn" class="jump-pill-btn" type="button"
               title="Submit SHA-256 hash to Bitcoin OpenTimestamps" data-i18n="reTimestamp">Re-timestamp now</button>
           </div>
+        </div>
+
+        <div id="thread-find-bar" class="thread-find-bar" role="search" aria-label="Find in thread" hidden>
+          <div class="thread-find-row">
+            <input id="thread-find-input" class="thread-find-input" type="search" placeholder="Find…"
+              aria-label="Find text" autocomplete="off" spellcheck="false">
+            <div class="thread-find-scope" role="group" aria-label="Search scope">
+              <button id="thread-find-scope-chapter" class="thread-find-scope-btn is-active" type="button"
+                data-scope="chapter" aria-pressed="true">Chapter</button>
+              <button id="thread-find-scope-all" class="thread-find-scope-btn" type="button"
+                data-scope="all" aria-pressed="false">All</button>
+            </div>
+            <span id="thread-find-count" class="thread-find-count" aria-live="polite"></span>
+            <button id="thread-find-prev" class="icon-btn thread-find-nav-btn" type="button"
+              aria-label="Previous match" title="Previous (Shift+Enter)">‹</button>
+            <button id="thread-find-next" class="icon-btn thread-find-nav-btn" type="button"
+              aria-label="Next match" title="Next (Enter)">›</button>
+            <button id="thread-find-close" class="icon-btn thread-find-close-btn" type="button"
+              aria-label="Close find" title="Close (Esc)">×</button>
+          </div>
+          <div id="thread-find-chapters" class="thread-find-chapters" hidden></div>
         </div>
 
         <div id="chat-workspace" class="chat-workspace bubbles-compact">
@@ -2479,50 +2509,50 @@
   <!-- Subtle toast notification -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="core/config.js?v=537"></script>
-  <script src="node-lang/renderer.js?v=537"></script>
-  <script src="web/ui.js?v=537"></script>
-  <script src="web/i18n.js?v=537"></script>
-  <script src="core/node-schema.js?v=537"></script>
-  <script src="node-lang/index.js?v=537"></script>
-  <script src="core/zip.js?v=537"></script>
-  <script src="core/domain.js?v=537"></script>
-  <script src="core/workspace-domain.js?v=537"></script>
-  <script src="core/course-schedule.js?v=537"></script>
-  <script src="core/mini-apps.js?v=537"></script>
-  <script src="core/crypto.js?v=537"></script>
-  <script src="web/storage.js?v=537"></script>
-  <script src="core/chain.js?v=537"></script>
-  <script src="core/sync.js?v=537"></script>
-  <script src="core/publish.js?v=537"></script>
-  <script src="web/call.js?v=537"></script>
-  <script src="web/push.js?v=537"></script>
-  <script src="core/qr.js?v=537"></script>
-  <script src="web/qr-card.js?v=537"></script>
-  <script src="web/redact.js?v=537"></script>
-  <script src="web/drawing-modal.js?v=537"></script>
-  <script src="web/backup.js?v=537"></script>
-  <script src="web/fund.js?v=537"></script>
-  <script src="web/message-view.js?v=537"></script>
-  <script src="web/chain-view.js?v=537"></script>
-  <script src="web/pwa-banners.js?v=537"></script>
-  <script src="web/support-controller.js?v=537"></script>
-  <script src="web/media-controller.js?v=537"></script>
-  <script src="web/md-editor.js?v=537"></script>
-  <script src="web/split-editor.js?v=537"></script>
-  <script src="web/publish-controller.js?v=537"></script>
-  <script src="core/engine.js?v=537"></script>
-  <script src="web/slash-menu.js?v=537"></script>
-  <script src="web/ephemeral-controller.js?v=537"></script>
-  <script src="web/broadcast-controller.js?v=537"></script>
-  <script src="web/classroom-controller.js?v=537"></script>
-  <script src="ai/agent-api.js?v=537"></script>
-  <script src="web/study-layer.js?v=537"></script>
-  <script src="web/schedule-controller.js?v=537"></script>
-  <script src="web/workspace-controller.js?v=537"></script>
-  <script src="web/sync-controller.js?v=537"></script>
-  <script src="web/security-controller.js?v=537"></script>
-  <script src="web/app.js?v=537"></script>
+  <script src="core/config.js?v=538"></script>
+  <script src="node-lang/renderer.js?v=538"></script>
+  <script src="web/ui.js?v=538"></script>
+  <script src="web/i18n.js?v=538"></script>
+  <script src="core/node-schema.js?v=538"></script>
+  <script src="node-lang/index.js?v=538"></script>
+  <script src="core/zip.js?v=538"></script>
+  <script src="core/domain.js?v=538"></script>
+  <script src="core/workspace-domain.js?v=538"></script>
+  <script src="core/course-schedule.js?v=538"></script>
+  <script src="core/mini-apps.js?v=538"></script>
+  <script src="core/crypto.js?v=538"></script>
+  <script src="web/storage.js?v=538"></script>
+  <script src="core/chain.js?v=538"></script>
+  <script src="core/sync.js?v=538"></script>
+  <script src="core/publish.js?v=538"></script>
+  <script src="web/call.js?v=538"></script>
+  <script src="web/push.js?v=538"></script>
+  <script src="core/qr.js?v=538"></script>
+  <script src="web/qr-card.js?v=538"></script>
+  <script src="web/redact.js?v=538"></script>
+  <script src="web/drawing-modal.js?v=538"></script>
+  <script src="web/backup.js?v=538"></script>
+  <script src="web/fund.js?v=538"></script>
+  <script src="web/message-view.js?v=538"></script>
+  <script src="web/chain-view.js?v=538"></script>
+  <script src="web/pwa-banners.js?v=538"></script>
+  <script src="web/support-controller.js?v=538"></script>
+  <script src="web/media-controller.js?v=538"></script>
+  <script src="web/md-editor.js?v=538"></script>
+  <script src="web/split-editor.js?v=538"></script>
+  <script src="web/publish-controller.js?v=538"></script>
+  <script src="core/engine.js?v=538"></script>
+  <script src="web/slash-menu.js?v=538"></script>
+  <script src="web/ephemeral-controller.js?v=538"></script>
+  <script src="web/broadcast-controller.js?v=538"></script>
+  <script src="web/classroom-controller.js?v=538"></script>
+  <script src="ai/agent-api.js?v=538"></script>
+  <script src="web/study-layer.js?v=538"></script>
+  <script src="web/schedule-controller.js?v=538"></script>
+  <script src="web/workspace-controller.js?v=538"></script>
+  <script src="web/sync-controller.js?v=538"></script>
+  <script src="web/security-controller.js?v=538"></script>
+  <script src="web/app.js?v=538"></script>
 </body>
 
 </html>

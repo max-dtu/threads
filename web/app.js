@@ -186,6 +186,14 @@
   let composerKind = 'message'; // 'message' | 'ledger' | 'decision'
   let ledgerDirection = 'in'; // 'in' | 'out'
   let searchQuery = '';
+  let threadFindOpen = false;
+  let threadFindQuery = '';
+  let threadFindScope = 'chapter';
+  let threadFindMarks = [];
+  let threadFindIdx = -1;
+  let threadFindChapterHits = [];
+  let pendingFindJumpEdge = null;
+  let threadFindInputTimer = null;
   let contactsMode = false;
   let activeThreadTab = 'messages'; // 'messages' | 'ledger' | 'gallery' | 'documents' | 'audio' | 'links'
   let editingMessageId = null;
@@ -320,6 +328,16 @@
     publishBtnLabel: document.getElementById('publish-btn-label'),
     threadMembersBtn: document.getElementById('thread-members-btn'),
     threadMembersCount: document.getElementById('thread-members-count'),
+    threadFindBtn: document.getElementById('thread-find-btn'),
+    threadFindBar: document.getElementById('thread-find-bar'),
+    threadFindInput: document.getElementById('thread-find-input'),
+    threadFindScopeChapter: document.getElementById('thread-find-scope-chapter'),
+    threadFindScopeAll: document.getElementById('thread-find-scope-all'),
+    threadFindCount: document.getElementById('thread-find-count'),
+    threadFindPrev: document.getElementById('thread-find-prev'),
+    threadFindNext: document.getElementById('thread-find-next'),
+    threadFindClose: document.getElementById('thread-find-close'),
+    threadFindChapters: document.getElementById('thread-find-chapters'),
     mobileStudyBtn: document.getElementById('mobile-study-btn'),
     threadMenuBtn: document.getElementById('thread-menu-btn'),
     threadMenu: document.getElementById('thread-menu'),
@@ -1666,6 +1684,59 @@
     );
     const primaryBtn = activeClusterFirst || buttons[0] || null;
     if (primaryBtn) primaryBtn.id = 'study-notebook-btn';
+    if (el.threadFindBtn) {
+      el.threadFindBtn.addEventListener('click', () => {
+        toggleThreadFind({ defaultScope: isSplitPaneVisible() ? 'chapter' : 'all' });
+      });
+    }
+    if (el.threadFindInput) {
+      el.threadFindInput.addEventListener('input', () => {
+        threadFindQuery = el.threadFindInput.value || '';
+        if (threadFindInputTimer) clearTimeout(threadFindInputTimer);
+        threadFindInputTimer = setTimeout(() => {
+          threadFindInputTimer = null;
+          applyThreadFind({ jumpTo: 'auto' });
+        }, 60);
+      });
+      el.threadFindInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          threadFindQuery = el.threadFindInput.value || '';
+          if (threadFindInputTimer) {
+            clearTimeout(threadFindInputTimer);
+            threadFindInputTimer = null;
+            applyThreadFind({ jumpTo: 'auto' });
+          } else {
+            stepThreadFind(e.shiftKey ? -1 : 1);
+          }
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          closeThreadFind();
+        }
+      });
+    }
+    if (el.threadFindScopeChapter) {
+      el.threadFindScopeChapter.addEventListener('click', () => {
+        threadFindScope = 'chapter';
+        applyThreadFind({ jumpTo: 'auto' });
+      });
+    }
+    if (el.threadFindScopeAll) {
+      el.threadFindScopeAll.addEventListener('click', () => {
+        threadFindScope = 'all';
+        applyThreadFind({ jumpTo: 'auto' });
+      });
+    }
+    if (el.threadFindPrev) {
+      el.threadFindPrev.addEventListener('click', () => stepThreadFind(-1));
+    }
+    if (el.threadFindNext) {
+      el.threadFindNext.addEventListener('click', () => stepThreadFind(1));
+    }
+    if (el.threadFindClose) {
+      el.threadFindClose.addEventListener('click', closeThreadFind);
+    }
     if (el.mobileStudyBtn) {
       const isOpen = Boolean(openId);
       const activeWs = listWorkspaces.find((w) => w && w.id === activeWsId);
@@ -2694,8 +2765,429 @@
     }, 1500);
   }
 
+  // ---------- Find in Chapter / Across All Chapters ----------
+  function isSplitPaneVisible() {
+    return Boolean(el.splitEditorPane && !el.splitEditorPane.hidden);
+  }
+
+  function clearFindHighlights() {
+    const roots = [el.splitEditorPane, el.messagesList].filter(Boolean);
+    for (const root of roots) {
+      const marks = root.querySelectorAll('mark.find-match');
+      if (marks.length === 0) continue;
+      const parents = new Set();
+      marks.forEach((m) => {
+        const parent = m.parentNode;
+        if (!parent) return;
+        parents.add(parent);
+        parent.replaceChild(document.createTextNode(m.textContent || ''), m);
+      });
+      parents.forEach((p) => {
+        if (typeof p.normalize === 'function') p.normalize();
+      });
+    }
+    threadFindMarks = [];
+    threadFindIdx = -1;
+  }
+
+  function shouldSkipFindTextNode(node) {
+    let cur = node.parentElement;
+    while (cur) {
+      if (cur.hidden) return true;
+      const tag = cur.tagName;
+      if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'SVG' || tag === 'TEXTAREA' || tag === 'INPUT') {
+        return true;
+      }
+      if (
+        cur.classList &&
+        (cur.classList.contains('md-embed-source') ||
+          cur.classList.contains('md-embed-head') ||
+          cur.classList.contains('chapter-focus-bar') ||
+          cur.classList.contains('docs-inline-bar') ||
+          cur.classList.contains('doc-outline-rail') ||
+          cur.classList.contains('md-embed-btn'))
+      ) {
+        return true;
+      }
+      if (cur.id === 'split-editor-pane' || cur.id === 'messages-list') break;
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
+  function highlightMatchesInRoot(root, query) {
+    const needle = String(query || '').trim().toLowerCase();
+    if (!root || !needle) return [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const hits = [];
+    let node;
+    while ((node = walker.nextNode())) {
+      const val = node.nodeValue || '';
+      if (!val || shouldSkipFindTextNode(node)) continue;
+      const lower = val.toLowerCase();
+      let pos = lower.indexOf(needle);
+      if (pos === -1) continue;
+      const ranges = [];
+      while (pos !== -1) {
+        ranges.push([pos, pos + needle.length]);
+        pos = lower.indexOf(needle, pos + needle.length);
+      }
+      hits.push({ node, ranges });
+    }
+    const created = [];
+    for (const { node: textNode, ranges } of hits) {
+      let curNode = textNode;
+      // Split in reverse so earlier offsets remain exact
+      const localMarks = [];
+      for (let i = ranges.length - 1; i >= 0; i -= 1) {
+        const [start, end] = ranges[i];
+        const afterNode = curNode.splitText(end);
+        const matchNode = curNode.splitText(start);
+        const mark = document.createElement('mark');
+        mark.className = 'find-match';
+        mark.textContent = matchNode.nodeValue || '';
+        matchNode.parentNode.replaceChild(mark, matchNode);
+        localMarks.push(mark);
+        void afterNode;
+      }
+      localMarks.reverse();
+      created.push(...localMarks);
+    }
+    return created;
+  }
+
+  function extractSearchableChapterText(rawMd) {
+    let txt = String(rawMd || '');
+    // Ignore fenced app/embed source code so counts match visible reading text
+    txt = txt.replace(/```(?:app|html-app|miniapp)[\s\S]*?```/gi, ' ');
+    txt = txt.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, target, label) => label || target);
+    txt = txt.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
+    txt = txt.replace(/\{\{([^}]+)\}\}/g, '$1');
+    txt = txt.replace(/==([^=]+)==/g, '$1');
+    txt = txt.replace(/[`*_~#>]/g, ' ');
+    txt = txt.replace(/\s+/g, ' ').trim();
+    return txt;
+  }
+
+  function countSubstringCI(haystack, needle) {
+    if (!haystack || !needle) return 0;
+    const h = haystack.toLowerCase();
+    const n = needle.toLowerCase();
+    let count = 0;
+    let pos = h.indexOf(n);
+    while (pos !== -1) {
+      count += 1;
+      pos = h.indexOf(n, pos + n.length);
+    }
+    return count;
+  }
+
+  function getResolvedChapters(thread) {
+    if (!thread) return [];
+    const msgs =
+      thread.verifiable && window.ThreadsChain && window.ThreadsChain.resolveRevisions
+        ? window.ThreadsChain.resolveRevisions(thread.messages || [])
+        : (thread.messages || []);
+    return msgs.filter((m) => m && m.kind !== 'system');
+  }
+
+  function syncFindToggleButtons() {
+    if (el.threadFindBtn) {
+      el.threadFindBtn.classList.toggle('is-active', threadFindOpen);
+      el.threadFindBtn.setAttribute('aria-pressed', String(threadFindOpen));
+    }
+    const focusFindBtn = document.getElementById('chapter-focus-find-btn');
+    if (focusFindBtn) {
+      focusFindBtn.classList.toggle('is-active', threadFindOpen);
+      focusFindBtn.setAttribute('aria-pressed', String(threadFindOpen));
+    }
+  }
+
+  function syncFindScopeButtons() {
+    const splitVisible = isSplitPaneVisible();
+    const effective = splitVisible ? threadFindScope : 'all';
+    if (el.threadFindScopeChapter) {
+      el.threadFindScopeChapter.hidden = !splitVisible;
+      el.threadFindScopeChapter.classList.toggle('is-active', effective === 'chapter');
+      el.threadFindScopeChapter.setAttribute('aria-pressed', String(effective === 'chapter'));
+    }
+    if (el.threadFindScopeAll) {
+      el.threadFindScopeAll.classList.toggle('is-active', effective === 'all');
+      el.threadFindScopeAll.setAttribute('aria-pressed', String(effective === 'all'));
+    }
+    return effective;
+  }
+
+  function updateFindCountAndNav(effectiveScope, activeMsgId) {
+    const totalInMarks = threadFindMarks.length;
+    const totalAcross = threadFindChapterHits.reduce((acc, ch) => acc + ch.count, 0);
+    if (el.threadFindCount) {
+      if (!threadFindQuery.trim()) {
+        el.threadFindCount.textContent = '';
+      } else if (effectiveScope === 'all' && isSplitPaneVisible()) {
+        if (totalInMarks > 0 && threadFindIdx >= 0) {
+          el.threadFindCount.textContent = `${threadFindIdx + 1}/${totalInMarks} · ${totalAcross}`;
+        } else {
+          el.threadFindCount.textContent = totalAcross > 0 ? `0/${totalAcross}` : '0 / 0';
+        }
+      } else {
+        el.threadFindCount.textContent = totalInMarks > 0 && threadFindIdx >= 0
+          ? `${threadFindIdx + 1} / ${totalInMarks}`
+          : '0 / 0';
+      }
+    }
+    const canStep =
+      totalInMarks > 0 ||
+      (effectiveScope === 'all' && isSplitPaneVisible() && threadFindChapterHits.length > 0 && activeMsgId !== null);
+    if (el.threadFindPrev) el.threadFindPrev.disabled = !canStep;
+    if (el.threadFindNext) el.threadFindNext.disabled = !canStep;
+  }
+
+  function focusFindMarkAt(idx, { scroll = true } = {}) {
+    if (threadFindMarks.length === 0) {
+      threadFindIdx = -1;
+      return;
+    }
+    threadFindMarks.forEach((m) => m.classList.remove('is-current'));
+    const nextIdx = ((idx % threadFindMarks.length) + threadFindMarks.length) % threadFindMarks.length;
+    threadFindIdx = nextIdx;
+    const mark = threadFindMarks[nextIdx];
+    mark.classList.add('is-current');
+    if (scroll && typeof mark.scrollIntoView === 'function') {
+      mark.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }
+
+  function switchToChapterForFind(thread, msgId, jumpEdge = 'first') {
+    if (!thread || !msgId) return;
+    pendingFindJumpEdge = jumpEdge;
+    if (window.innerWidth < 1025 && window.ThreadsSplitEditor && window.ThreadsSplitEditor.openMobileChapter) {
+      window.ThreadsSplitEditor.openMobileChapter(msgId, thread);
+    } else if (window.ThreadsSplitEditor && window.ThreadsSplitEditor.setSplitNode) {
+      flushReadingPos();
+      window.ThreadsSplitEditor.setSplitNode(msgId, { isNewDraft: false, preview: true });
+      renderSplitEditorPane(thread);
+    }
+  }
+
+  function renderFindChapterPills(thread, activeMsgId, splitVisible) {
+    if (!el.threadFindChapters) return;
+    el.threadFindChapters.replaceChildren();
+    if (threadFindChapterHits.length === 0) {
+      el.threadFindChapters.hidden = true;
+      return;
+    }
+    for (const hit of threadFindChapterHits) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `thread-find-ch-pill${hit.msgId === activeMsgId ? ' is-active' : ''}`;
+      btn.dataset.messageId = hit.msgId;
+      btn.textContent = `Ch ${hit.chapterNum} (${hit.count})`;
+      btn.title = hit.title ? `Chapter ${hit.chapterNum}: ${hit.title}` : `Chapter ${hit.chapterNum}`;
+      btn.addEventListener('click', () => {
+        if (splitVisible) {
+          if (hit.msgId === activeMsgId) {
+            focusFindMarkAt(0, { scroll: true });
+            updateFindCountAndNav('all', activeMsgId);
+          } else {
+            switchToChapterForFind(thread, hit.msgId, 'first');
+          }
+        } else {
+          const targetIdx = threadFindMarks.findIndex(
+            (m) => m.closest('.message-row')?.dataset.messageId === hit.msgId
+          );
+          if (targetIdx >= 0) {
+            focusFindMarkAt(targetIdx, { scroll: true });
+            updateFindCountAndNav('all', hit.msgId);
+            el.threadFindChapters.querySelectorAll('.thread-find-ch-pill').forEach((p) => {
+              p.classList.toggle('is-active', p.dataset.messageId === hit.msgId);
+            });
+          }
+        }
+      });
+      el.threadFindChapters.appendChild(btn);
+    }
+    el.threadFindChapters.hidden = false;
+  }
+
+  function applyThreadFind({ jumpTo = 'keep', preferredIdx = 0 } = {}) {
+    clearFindHighlights();
+    const effective = syncFindScopeButtons();
+    const thread = getActiveThread();
+    const needle = threadFindQuery.trim();
+    if (!threadFindOpen || !thread || !needle) {
+      threadFindChapterHits = [];
+      if (el.threadFindChapters) {
+        el.threadFindChapters.replaceChildren();
+        el.threadFindChapters.hidden = true;
+      }
+      updateFindCountAndNav(effective, null);
+      return;
+    }
+
+    const splitVisible = isSplitPaneVisible();
+    const activeCard = splitVisible ? el.splitEditorPane.querySelector('.docs-page-card') : null;
+    const activeMsgId = activeCard ? (activeCard.dataset.messageId || null) : null;
+
+    if (effective === 'chapter' && activeCard) {
+      threadFindChapterHits = [];
+      if (el.threadFindChapters) {
+        el.threadFindChapters.replaceChildren();
+        el.threadFindChapters.hidden = true;
+      }
+      threadFindMarks = highlightMatchesInRoot(activeCard, needle);
+      if (threadFindMarks.length > 0) {
+        const idx = Math.max(0, Math.min(preferredIdx, threadFindMarks.length - 1));
+        focusFindMarkAt(idx, { scroll: jumpTo !== 'none' });
+      }
+      updateFindCountAndNav('chapter', activeMsgId);
+      return;
+    }
+
+    // Scope: 'all' (across all chapters/nodes in the thread)
+    const chapters = getResolvedChapters(thread);
+    threadFindChapterHits = [];
+    if (splitVisible) {
+      threadFindMarks = activeCard ? highlightMatchesInRoot(activeCard, needle) : [];
+      chapters.forEach((m, i) => {
+        const isCurrent = m.id === activeMsgId;
+        const count = isCurrent
+          ? threadFindMarks.length
+          : countSubstringCI(extractSearchableChapterText(m.text || ''), needle);
+        if (count > 0) {
+          const titleLine = String(m.text || '').split(/\r?\n/).find((l) => l.trim()) || '';
+          const cleanTitle = titleLine.replace(/^#+\s*/, '').trim().slice(0, 48);
+          threadFindChapterHits.push({ msgId: m.id, chapterNum: i + 1, title: cleanTitle, count });
+        }
+      });
+      if (threadFindMarks.length === 0 && jumpTo === 'auto' && threadFindChapterHits.length > 0) {
+        switchToChapterForFind(thread, threadFindChapterHits[0].msgId, 'first');
+        return;
+      }
+      if (threadFindMarks.length > 0) {
+        const idx = preferredIdx === 'last'
+          ? threadFindMarks.length - 1
+          : Math.max(0, Math.min(Number(preferredIdx) || 0, threadFindMarks.length - 1));
+        focusFindMarkAt(idx, { scroll: jumpTo !== 'none' });
+      }
+      renderFindChapterPills(thread, activeMsgId, true);
+      updateFindCountAndNav('all', activeMsgId);
+      return;
+    }
+
+    // Mobile chapter list view: highlight across all visible chapter rows in #messages-list
+    const allMarks = [];
+    const rows = el.messagesList ? Array.from(el.messagesList.querySelectorAll('.message-row[data-message-id]')) : [];
+    const chapterNumMap = new Map(chapters.map((m, i) => [m.id, i + 1]));
+    for (const row of rows) {
+      const msgId = row.dataset.messageId;
+      const msgTextEl = row.querySelector('.message-text');
+      if (!msgTextEl) continue;
+      const rowMarks = highlightMatchesInRoot(msgTextEl, needle);
+      if (rowMarks.length > 0) {
+        allMarks.push(...rowMarks);
+        const chapterNum = chapterNumMap.get(msgId) || threadFindChapterHits.length + 1;
+        const cleanTitle = (msgTextEl.textContent || '').trim().slice(0, 48);
+        threadFindChapterHits.push({ msgId, chapterNum, title: cleanTitle, count: rowMarks.length });
+      }
+    }
+    threadFindMarks = allMarks;
+    if (threadFindMarks.length > 0) {
+      const idx = Math.max(0, Math.min(Number(preferredIdx) || 0, threadFindMarks.length - 1));
+      focusFindMarkAt(idx, { scroll: jumpTo !== 'none' });
+    }
+    const curRowId = threadFindIdx >= 0 ? (threadFindMarks[threadFindIdx].closest('.message-row')?.dataset.messageId || null) : null;
+    renderFindChapterPills(thread, curRowId, false);
+    updateFindCountAndNav('all', curRowId);
+  }
+
+  function stepThreadFind(delta) {
+    if (!threadFindOpen || !threadFindQuery.trim()) return;
+    const thread = getActiveThread();
+    if (!thread) return;
+    const splitVisible = isSplitPaneVisible();
+    const effective = splitVisible ? threadFindScope : 'all';
+    const activeCard = splitVisible ? el.splitEditorPane.querySelector('.docs-page-card') : null;
+    const activeMsgId = activeCard ? (activeCard.dataset.messageId || null) : null;
+
+    if (effective === 'all' && splitVisible && threadFindChapterHits.length > 0) {
+      const nextIdx = threadFindIdx + delta;
+      if (threadFindMarks.length > 0 && nextIdx >= 0 && nextIdx < threadFindMarks.length) {
+        focusFindMarkAt(nextIdx, { scroll: true });
+        updateFindCountAndNav('all', activeMsgId);
+        return;
+      }
+      if (threadFindChapterHits.length > 1 || threadFindMarks.length === 0) {
+        const curHitPos = threadFindChapterHits.findIndex((h) => h.msgId === activeMsgId);
+        const nextHitPos =
+          curHitPos === -1
+            ? (delta > 0 ? 0 : threadFindChapterHits.length - 1)
+            : (curHitPos + delta + threadFindChapterHits.length) % threadFindChapterHits.length;
+        const targetHit = threadFindChapterHits[nextHitPos];
+        if (targetHit && targetHit.msgId !== activeMsgId) {
+          switchToChapterForFind(thread, targetHit.msgId, delta > 0 ? 'first' : 'last');
+          return;
+        }
+      }
+    }
+
+    if (threadFindMarks.length > 0) {
+      focusFindMarkAt(threadFindIdx + delta, { scroll: true });
+      const curId = splitVisible
+        ? activeMsgId
+        : (threadFindMarks[threadFindIdx].closest('.message-row')?.dataset.messageId || null);
+      if (effective === 'all' && !splitVisible && el.threadFindChapters) {
+        el.threadFindChapters.querySelectorAll('.thread-find-ch-pill').forEach((p) => {
+          p.classList.toggle('is-active', p.dataset.messageId === curId);
+        });
+      }
+      updateFindCountAndNav(effective, curId);
+    }
+  }
+
+  function openThreadFind({ defaultScope } = {}) {
+    if (!el.threadFindBar || !el.threadFindInput || !getActiveThread()) return;
+    if (defaultScope === 'chapter' || defaultScope === 'all') {
+      threadFindScope = defaultScope;
+    } else if (!isSplitPaneVisible()) {
+      threadFindScope = 'all';
+    }
+    threadFindOpen = true;
+    el.threadFindBar.hidden = false;
+    syncFindToggleButtons();
+    syncFindScopeButtons();
+    applyThreadFind({ jumpTo: 'none' });
+    requestAnimationFrame(() => {
+      el.threadFindInput.focus();
+      el.threadFindInput.select();
+    });
+  }
+
+  function closeThreadFind() {
+    threadFindOpen = false;
+    pendingFindJumpEdge = null;
+    if (threadFindInputTimer) {
+      clearTimeout(threadFindInputTimer);
+      threadFindInputTimer = null;
+    }
+    clearFindHighlights();
+    threadFindChapterHits = [];
+    if (el.threadFindChapters) {
+      el.threadFindChapters.replaceChildren();
+      el.threadFindChapters.hidden = true;
+    }
+    if (el.threadFindBar) el.threadFindBar.hidden = true;
+    syncFindToggleButtons();
+  }
+
+  function toggleThreadFind(opts) {
+    if (threadFindOpen) closeThreadFind();
+    else openThreadFind(opts);
+  }
+
   function selectThread(threadId) {
     flushReadingPos();
+    closeThreadFind();
     filterStarredOnly = false;
     activeTagFilter = '';
     studyFilter = 'all';
@@ -5160,6 +5652,7 @@
     try {
       localStorage.removeItem('threads_board_local_v1');
       localStorage.removeItem(READING_POS_KEY);
+      closeThreadFind();
       localStorage.removeItem(CHAPTER_TIP_DISMISS_KEY);
       chapterFocusTipDismissed = false;
       updateChapterFocusTip();
@@ -6286,6 +6779,7 @@
       if (window.ThreadsStudyLayer && window.ThreadsStudyLayer.hideToolbar) {
         window.ThreadsStudyLayer.hideToolbar();
       }
+      closeThreadFind();
       saveActiveChapterState(null, null, false);
       closeSplitEditorPane();
       state.activeThreadId = null;
@@ -6318,6 +6812,59 @@
 
     if (el.threadMembersBtn) {
       el.threadMembersBtn.addEventListener('click', openCollabDialog);
+    }
+    if (el.threadFindBtn) {
+      el.threadFindBtn.addEventListener('click', () => {
+        toggleThreadFind({ defaultScope: isSplitPaneVisible() ? 'chapter' : 'all' });
+      });
+    }
+    if (el.threadFindInput) {
+      el.threadFindInput.addEventListener('input', () => {
+        threadFindQuery = el.threadFindInput.value || '';
+        if (threadFindInputTimer) clearTimeout(threadFindInputTimer);
+        threadFindInputTimer = setTimeout(() => {
+          threadFindInputTimer = null;
+          applyThreadFind({ jumpTo: 'auto' });
+        }, 60);
+      });
+      el.threadFindInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          threadFindQuery = el.threadFindInput.value || '';
+          if (threadFindInputTimer) {
+            clearTimeout(threadFindInputTimer);
+            threadFindInputTimer = null;
+            applyThreadFind({ jumpTo: 'auto' });
+          } else {
+            stepThreadFind(e.shiftKey ? -1 : 1);
+          }
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          closeThreadFind();
+        }
+      });
+    }
+    if (el.threadFindScopeChapter) {
+      el.threadFindScopeChapter.addEventListener('click', () => {
+        threadFindScope = 'chapter';
+        applyThreadFind({ jumpTo: 'auto' });
+      });
+    }
+    if (el.threadFindScopeAll) {
+      el.threadFindScopeAll.addEventListener('click', () => {
+        threadFindScope = 'all';
+        applyThreadFind({ jumpTo: 'auto' });
+      });
+    }
+    if (el.threadFindPrev) {
+      el.threadFindPrev.addEventListener('click', () => stepThreadFind(-1));
+    }
+    if (el.threadFindNext) {
+      el.threadFindNext.addEventListener('click', () => stepThreadFind(1));
+    }
+    if (el.threadFindClose) {
+      el.threadFindClose.addEventListener('click', closeThreadFind);
     }
     if (el.mobileStudyBtn) {
       el.mobileStudyBtn.addEventListener('click', () => {
@@ -7132,6 +7679,17 @@
       flushReadingPos,
       getPendingScrollTarget,
       suppressReadingScrollSave,
+      isThreadFindOpen: () => threadFindOpen,
+      onToggleThreadFind: toggleThreadFind,
+      onAfterSplitRender: () => {
+        if (!threadFindOpen || !threadFindQuery.trim()) return;
+        const edge = pendingFindJumpEdge;
+        pendingFindJumpEdge = null;
+        applyThreadFind({
+          jumpTo: edge ? 'auto' : 'none',
+          preferredIdx: edge === 'last' ? 'last' : 0,
+        });
+      },
       onActiveChapterChange: ({ threadId, msgId, mobileFocus }) => {
         if (mobileFocus) {
           dismissChapterFocusTip();
@@ -8234,11 +8792,24 @@
           window.ThreadsStudyLayer.closeModals();
         } else if (window.ThreadsStudyLayer && window.ThreadsStudyLayer.isToolbarOpen && window.ThreadsStudyLayer.isToolbarOpen()) {
           window.ThreadsStudyLayer.hideToolbar();
+        } else if (threadFindOpen) {
+          closeThreadFind();
         } else if (el.searchWrap && el.searchWrap.classList.contains('is-open')) {
           setRailSearchOpen(false);
         } else if (editingMessageId) {
           cancelEdit();
         }
+      }
+      if (
+        (e.metaKey || e.ctrlKey) &&
+        e.key.toLowerCase() === 'f' &&
+        el.lockScreen.hidden &&
+        state.activeThreadId &&
+        !document.querySelector('dialog[open]')
+      ) {
+        e.preventDefault();
+        openThreadFind({ defaultScope: isSplitPaneVisible() ? 'chapter' : 'all' });
+        return;
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && el.lockScreen.hidden) {
         e.preventDefault();

@@ -64,7 +64,27 @@
   function renderMarkdown(container, text, options = {}) {
     const MNS = 'http://www.w3.org/1998/Math/MathML';
     const renderOpts = options && typeof options === 'object' ? options : {};
-    const renderState = renderOpts._state || { taskIndex: 0, footnotes: new Map(), footnoteOrder: [], footnoteSeen: new Map() };
+    const renderState = renderOpts._state || {
+      taskIndex: 0,
+      footnotes: new Map(),
+      footnoteOrder: [],
+      footnoteSeen: new Map(),
+      lastFnRef: new Map(),
+      rootContainer: container,
+    };
+    if (!renderState.lastFnRef) renderState.lastFnRef = new Map();
+    if (!renderState.rootContainer) renderState.rootContainer = container;
+    const pulseFnTarget = (targetEl) => {
+      if (!targetEl || !targetEl.classList) return;
+      if (targetEl._fnPulseTimer) clearTimeout(targetEl._fnPulseTimer);
+      targetEl.classList.remove('is-fn-target');
+      if (typeof targetEl.offsetWidth === 'number') void targetEl.offsetWidth;
+      targetEl.classList.add('is-fn-target');
+      targetEl._fnPulseTimer = setTimeout(() => {
+        targetEl.classList.remove('is-fn-target');
+        targetEl._fnPulseTimer = null;
+      }, 1400);
+    };
     const CHECKLIST_STORAGE_KEY = 'threads_checklist_state_v1';
     const loadChecklistState = () => {
       try {
@@ -576,10 +596,26 @@
             }
             const sup = document.createElement('sup');
             sup.className = 'md-fn-ref';
+            sup.dataset.fnRef = fnId;
             const a = document.createElement('a');
             a.href = `#fn-${fnId}`;
             a.dataset.fn = fnId;
             a.textContent = `[${num}]`;
+            a.addEventListener('click', (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              renderState.lastFnRef.set(fnId, sup);
+              const root = renderState.rootContainer || container;
+              if (!root || typeof root.querySelectorAll !== 'function') return;
+              const items = Array.from(root.querySelectorAll('.md-footnotes li'));
+              const target = items.find((li) => li.dataset && li.dataset.fn === fnId);
+              if (target) {
+                if (typeof target.scrollIntoView === 'function') {
+                  target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+                pulseFnTarget(target);
+              }
+            });
             sup.appendChild(a);
             parent.appendChild(sup);
           } else {
@@ -2498,12 +2534,30 @@
       for (const fnId of renderState.footnoteOrder) {
         const li = document.createElement('li');
         li.id = `fn-${fnId}`;
+        li.dataset.fn = fnId;
         appendInline(li, renderState.footnotes.get(fnId) || '');
         const back = document.createElement('a');
         back.className = 'md-fn-back';
         back.href = '#';
+        back.dataset.fn = fnId;
         back.textContent = ' ↩';
         back.setAttribute('aria-label', 'Back to reference');
+        back.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const root = renderState.rootContainer || container;
+          const remembered = renderState.lastFnRef.get(fnId);
+          let refEl = remembered && (!root || !root.contains || root.contains(remembered)) ? remembered : null;
+          if (!refEl && root && typeof root.querySelectorAll === 'function') {
+            refEl = Array.from(root.querySelectorAll('.md-fn-ref')).find((n) => n.dataset && n.dataset.fnRef === fnId) || null;
+          }
+          if (refEl) {
+            if (typeof refEl.scrollIntoView === 'function') {
+              refEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+            pulseFnTarget(refEl);
+          }
+        });
         li.appendChild(back);
         fnList.appendChild(li);
       }
