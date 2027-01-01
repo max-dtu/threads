@@ -3543,7 +3543,14 @@ try {
           'Sent chapter for Footnote & Find test'
         );
       };
-      await sendChapter('# Chapter 1\nIntro with QUANTUMFIND one and QUANTUMFIND two.[^1]\n\n' + 'Spacer line.\n\n'.repeat(18) + '[^1]: First chapter footnote explanation.');
+      await sendChapter(
+        '# Chapter 1\n' +
+        'Intro with QUANTUMFIND one and QUANTUMFIND two.[^1]\n' +
+        'Substring trap: PREQUANTUMFINDPOST and unrevealed {{QUANTUMFIND}} blank.\n\n' +
+        ':::solution Hidden Check\nInside closed details QUANTUMFIND hidden.\n:::\n\n' +
+        'Spacer line.\n\n'.repeat(18) +
+        '[^1]: First chapter footnote explanation.'
+      );
       await sendChapter('# Chapter 2\nSecond chapter has QUANTUMFIND three only here.\n\nMore reading text.');
 
       const ids = await findTab.evalJs(`Array.from(document.querySelectorAll('#messages-list .message-row[data-message-id]')).map(r => r.dataset.messageId)`);
@@ -3576,18 +3583,23 @@ try {
       })()`);
       if (!fnBackOk) fail('Clicking ↩ did not jump/pulse back to [^1] reference or mutated location.hash');
 
-      // 2) Desktop Find: Chapter mode highlights only active chapter & steps matches
-      await findTab.click('#thread-find-btn');
+      // 2) Desktop Find: header icon hidden on desktop; .docs-inline-bar #docs-find-btn opens Chapter | All bar
+      const headerFindHidden = await findTab.evalJs(`getComputedStyle(document.getElementById('thread-find-btn')).display === 'none'`);
+      if (!headerFindHidden) fail('Expected #thread-find-btn to be hidden on desktop');
+      await findTab.click('#docs-find-btn');
       await findTab.waitFor(`!document.getElementById('thread-find-bar').hidden`, 3000, 'Opened desktop Find bar');
       await findTab.evalJs(`(() => {
         const inp = document.getElementById('thread-find-input');
-        inp.value = 'QUANTUMFIND';
+        inp.value = ' QUANTUMFIND ';
         inp.dispatchEvent(new Event('input', { bubbles: true }));
       })()`);
       await findTab.waitFor(
-        `document.querySelectorAll('#split-editor-pane mark.find-match').length === 2 && (document.getElementById('thread-find-count')?.textContent || '').includes('1 / 2')`,
+        `(() => {
+          const marks = Array.from(document.querySelectorAll('#split-editor-pane mark.find-match'));
+          return marks.length === 2 && marks.every((m) => m.getClientRects().length > 0) && (document.getElementById('thread-find-count')?.textContent || '').includes('1 / 2');
+        })()`,
         4000,
-        'Chapter mode highlighted 2 matches in Chapter 1'
+        'Chapter mode preserved spaces and skipped closed details/cloze matches'
       );
       await findTab.click('#thread-find-next');
       const stepOk = await findTab.evalJs(`(document.getElementById('thread-find-count')?.textContent || '').includes('2 / 2')`);
@@ -3614,6 +3626,18 @@ try {
         3000,
         'Closing Find hid bar and unwrapped all highlights'
       );
+
+      // Thread menu "Search" opens Find bar directly in "All" mode (across all nodes)
+      await findTab.click('#thread-menu-btn');
+      await findTab.waitFor(`Boolean(document.querySelector('#thread-menu:popover-open #search-thread-btn'))`, 3000, 'Opened thread menu with Search item');
+      await findTab.click('#search-thread-btn');
+      await findTab.waitFor(
+        `!document.getElementById('thread-find-bar').hidden && document.getElementById('thread-find-scope-all').getAttribute('aria-pressed') === 'true'`,
+        3000,
+        'Thread menu Search opened Find bar in All mode'
+      );
+      await findTab.click('#thread-find-close');
+      await findTab.waitFor(`document.getElementById('thread-find-bar').hidden`, 3000, 'Closed Find bar opened from thread menu');
 
       // 3) Mobile Chapter Focus Mode Find button keeps Find bar visible & highlights matches
       await findTab.setViewport(390, 844);
@@ -4596,12 +4620,34 @@ try {
     'Quiz Explain revealed after answering'
   );
   const mdFileChecks = await alice.evalJs(`(() => ({
-    hasMdBtn: Boolean(document.querySelector('#split-editor-pane .docs-md-btn')),
+    hasFindBtn: Boolean(document.querySelector('#split-editor-pane #docs-find-btn')),
+    hasNodeMenuBtn: Boolean(document.querySelector('#split-editor-pane #docs-node-menu-btn')),
+    hasOldPdfBtn: Boolean(document.querySelector('#split-editor-pane .docs-pdf-btn')),
+    hasOldMdBtn: Boolean(document.querySelector('#split-editor-pane .docs-md-btn')),
     hasImportMenu: Boolean(document.querySelector('#thread-menu [data-action="import-md-nodes"]')),
   }))()`);
-  if (!mdFileChecks.hasMdBtn || !mdFileChecks.hasImportMenu) {
-    fail(`Missing .md node UI controls: ${JSON.stringify(mdFileChecks)}`);
+  if (
+    !mdFileChecks.hasFindBtn ||
+    !mdFileChecks.hasNodeMenuBtn ||
+    mdFileChecks.hasOldPdfBtn ||
+    mdFileChecks.hasOldMdBtn ||
+    !mdFileChecks.hasImportMenu
+  ) {
+    fail(`Unexpected desktop chapter toolbar controls: ${JSON.stringify(mdFileChecks)}`);
   }
+  await alice.click('#split-editor-pane #docs-node-menu-btn');
+  await alice.waitFor(
+    `(() => {
+      const open = document.querySelector('.docs-node-menu:popover-open');
+      if (!open) return false;
+      const txt = open.textContent || '';
+      return txt.includes('Download .md') && txt.includes('Export PDF');
+    })()`,
+    3000,
+    '#docs-node-menu-btn opened node menu containing Download .md and Export PDF'
+  );
+  await alice.evalJs(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  await alice.waitFor(`!document.querySelector('.docs-node-menu:popover-open')`, 3000, 'Node menu closed on Escape');
   await alice.evalJs(`(() => {
     const dt = new DataTransfer();
     dt.items.add(new File(['# Dropped File Node\\n\\nLoaded directly as a node.'], '01-dropped.md', { type: 'text/markdown' }));

@@ -1257,6 +1257,26 @@ math .tex-boxed {
   color: var(--text-primary);
 }
 
+.docs-find-btn,
+.docs-node-menu-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 7px;
+}
+
+.docs-find-btn.is-active {
+  background: var(--bg-active);
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+@media (min-width: 1025px) {
+  .thread-find-btn {
+    display: none;
+  }
+}
+
 .thread-find-bar {
   display: flex;
   flex-direction: column;

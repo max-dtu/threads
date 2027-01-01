@@ -329,6 +329,7 @@
     threadMembersBtn: document.getElementById('thread-members-btn'),
     threadMembersCount: document.getElementById('thread-members-count'),
     threadFindBtn: document.getElementById('thread-find-btn'),
+    searchThreadBtn: document.getElementById('search-thread-btn'),
     threadFindBar: document.getElementById('thread-find-bar'),
     threadFindInput: document.getElementById('thread-find-input'),
     threadFindScopeChapter: document.getElementById('thread-find-scope-chapter'),
@@ -1684,59 +1685,6 @@
     );
     const primaryBtn = activeClusterFirst || buttons[0] || null;
     if (primaryBtn) primaryBtn.id = 'study-notebook-btn';
-    if (el.threadFindBtn) {
-      el.threadFindBtn.addEventListener('click', () => {
-        toggleThreadFind({ defaultScope: isSplitPaneVisible() ? 'chapter' : 'all' });
-      });
-    }
-    if (el.threadFindInput) {
-      el.threadFindInput.addEventListener('input', () => {
-        threadFindQuery = el.threadFindInput.value || '';
-        if (threadFindInputTimer) clearTimeout(threadFindInputTimer);
-        threadFindInputTimer = setTimeout(() => {
-          threadFindInputTimer = null;
-          applyThreadFind({ jumpTo: 'auto' });
-        }, 60);
-      });
-      el.threadFindInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          threadFindQuery = el.threadFindInput.value || '';
-          if (threadFindInputTimer) {
-            clearTimeout(threadFindInputTimer);
-            threadFindInputTimer = null;
-            applyThreadFind({ jumpTo: 'auto' });
-          } else {
-            stepThreadFind(e.shiftKey ? -1 : 1);
-          }
-        } else if (e.key === 'Escape') {
-          e.preventDefault();
-          e.stopPropagation();
-          closeThreadFind();
-        }
-      });
-    }
-    if (el.threadFindScopeChapter) {
-      el.threadFindScopeChapter.addEventListener('click', () => {
-        threadFindScope = 'chapter';
-        applyThreadFind({ jumpTo: 'auto' });
-      });
-    }
-    if (el.threadFindScopeAll) {
-      el.threadFindScopeAll.addEventListener('click', () => {
-        threadFindScope = 'all';
-        applyThreadFind({ jumpTo: 'auto' });
-      });
-    }
-    if (el.threadFindPrev) {
-      el.threadFindPrev.addEventListener('click', () => stepThreadFind(-1));
-    }
-    if (el.threadFindNext) {
-      el.threadFindNext.addEventListener('click', () => stepThreadFind(1));
-    }
-    if (el.threadFindClose) {
-      el.threadFindClose.addEventListener('click', closeThreadFind);
-    }
     if (el.mobileStudyBtn) {
       const isOpen = Boolean(openId);
       const activeWs = listWorkspaces.find((w) => w && w.id === activeWsId);
@@ -2791,16 +2739,32 @@
   }
 
   function shouldSkipFindTextNode(node) {
-    let cur = node.parentElement;
+    const parentEl = node && node.parentElement;
+    if (!parentEl) return true;
+    let cur = parentEl;
+    let inSummary = false;
     while (cur) {
       if (cur.hidden) return true;
-      const tag = cur.tagName;
-      if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'SVG' || tag === 'TEXTAREA' || tag === 'INPUT') {
+      const tag = String(cur.tagName || '').toUpperCase();
+      if (tag === 'SUMMARY') inSummary = true;
+      if (
+        tag === 'SCRIPT' ||
+        tag === 'STYLE' ||
+        tag === 'NOSCRIPT' ||
+        tag === 'SVG' ||
+        tag === 'MATH' ||
+        tag === 'TEXTAREA' ||
+        tag === 'INPUT'
+      ) {
+        return true;
+      }
+      if (tag === 'DETAILS' && !cur.open && !inSummary) {
         return true;
       }
       if (
         cur.classList &&
-        (cur.classList.contains('md-embed-source') ||
+        (cur.classList.contains('md-mermaid') ||
+          cur.classList.contains('md-embed-source') ||
           cur.classList.contains('md-embed-head') ||
           cur.classList.contains('chapter-focus-bar') ||
           cur.classList.contains('docs-inline-bar') ||
@@ -2809,15 +2773,25 @@
       ) {
         return true;
       }
+      if (
+        cur.classList &&
+        cur.classList.contains('md-cloze') &&
+        !cur.classList.contains('is-revealed')
+      ) {
+        return true;
+      }
       if (cur.id === 'split-editor-pane' || cur.id === 'messages-list') break;
       cur = cur.parentElement;
+    }
+    if (typeof parentEl.getClientRects === 'function' && parentEl.getClientRects().length === 0) {
+      return true;
     }
     return false;
   }
 
   function highlightMatchesInRoot(root, query) {
-    const needle = String(query || '').trim().toLowerCase();
-    if (!root || !needle) return [];
+    if (!root || !String(query || '').trim()) return [];
+    const needle = String(query || '').toLowerCase();
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const hits = [];
     let node;
@@ -2858,8 +2832,8 @@
 
   function extractSearchableChapterText(rawMd) {
     let txt = String(rawMd || '');
-    // Ignore fenced app/embed source code so counts match visible reading text
-    txt = txt.replace(/```(?:app|html-app|miniapp)[\s\S]*?```/gi, ' ');
+    // Ignore fenced app/embed/mermaid source code so counts match visible reading text
+    txt = txt.replace(/```(?:app|html-app|miniapp|mermaid)[\s\S]*?```/gi, ' ');
     txt = txt.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, target, label) => label || target);
     txt = txt.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
     txt = txt.replace(/\{\{([^}]+)\}\}/g, '$1');
@@ -2900,6 +2874,11 @@
     if (focusFindBtn) {
       focusFindBtn.classList.toggle('is-active', threadFindOpen);
       focusFindBtn.setAttribute('aria-pressed', String(threadFindOpen));
+    }
+    const docsFindBtn = document.getElementById('docs-find-btn');
+    if (docsFindBtn) {
+      docsFindBtn.classList.toggle('is-active', threadFindOpen);
+      docsFindBtn.setAttribute('aria-pressed', String(threadFindOpen));
     }
   }
 
@@ -3014,8 +2993,8 @@
     clearFindHighlights();
     const effective = syncFindScopeButtons();
     const thread = getActiveThread();
-    const needle = threadFindQuery.trim();
-    if (!threadFindOpen || !thread || !needle) {
+    const needle = String(threadFindQuery || '');
+    if (!threadFindOpen || !thread || !needle.trim()) {
       threadFindChapterHits = [];
       if (el.threadFindChapters) {
         el.threadFindChapters.replaceChildren();
@@ -6818,6 +6797,12 @@
         toggleThreadFind({ defaultScope: isSplitPaneVisible() ? 'chapter' : 'all' });
       });
     }
+    if (el.searchThreadBtn) {
+      el.searchThreadBtn.addEventListener('click', () => {
+        closeDropdowns();
+        openThreadFind({ defaultScope: 'all' });
+      });
+    }
     if (el.threadFindInput) {
       el.threadFindInput.addEventListener('input', () => {
         threadFindQuery = el.threadFindInput.value || '';
@@ -7653,7 +7638,6 @@
       addPendingFiles,
       onEditDrawing: handleEditDrawingAttachment,
       openLightbox,
-      onCopyForAi: copyNodeContextForAi,
       onQuickReply: async (th, m, optionText) => {
         if (!th || !optionText) return;
         const replyText = window.ThreadsDomain.formatReplyDirective
@@ -7661,13 +7645,11 @@
           : optionText;
         await sendMessageWithAttachments(replyText, []);
       },
-      onExportMarkdown: exportSingleNodeMarkdown,
-      onExportPdf: (th, m) => exportMarkdownAsPdf({
-        title: getThreadDisplayTitle(th),
-        subtitle: m && m.createdAt ? new Date(m.createdAt).toLocaleString() : '',
-        markdown: (m && m.text) || '',
-        attachments: (m && Array.isArray(m.attachments)) ? m.attachments : [],
-      }),
+      onOpenNodeMenu: (msgId, anchorEl) => {
+        if (window.ThreadsMessageView && window.ThreadsMessageView.openNodeMenuForMessage) {
+          window.ThreadsMessageView.openNodeMenuForMessage(msgId, anchorEl);
+        }
+      },
       onCreateLocalNode,
       onInsertSplitMedia,
       onUpdateLocalNodeText,

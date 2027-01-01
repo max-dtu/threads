@@ -762,47 +762,41 @@
       lintPill = buildLintPill(activeMsg.text || '');
       bar.appendChild(lintPill);
 
-      if (hooks.onExportPdf && activeMsg.text) {
-        const pdfBtn = document.createElement('button');
-        pdfBtn.type = 'button';
-        pdfBtn.className = 'docs-inline-pill docs-pdf-btn';
-        pdfBtn.textContent = '🖨 PDF';
-        pdfBtn.title = 'Print or save as clean PDF';
-        pdfBtn.addEventListener('click', () => {
-          const md = liveTaRef ? liveTaRef.value : activeMsg.text || '';
-          const cleanMd = window.ThreadsMessageView && window.ThreadsMessageView.getRenderedNodeText
-            ? window.ThreadsMessageView.getRenderedNodeText(activeMsg, md)
-            : md;
-          hooks.onExportPdf(thread, { ...activeMsg, text: cleanMd });
+      if (activeMsg.text) {
+        const findOpenDesk = Boolean(hooks && hooks.isThreadFindOpen && hooks.isThreadFindOpen());
+        const docsFindBtn = document.createElement('button');
+        docsFindBtn.id = 'docs-find-btn';
+        docsFindBtn.type = 'button';
+        docsFindBtn.className = `docs-inline-pill docs-find-btn${findOpenDesk ? ' is-active' : ''}`;
+        docsFindBtn.setAttribute('aria-label', 'Find in chapter or thread');
+        docsFindBtn.setAttribute('aria-pressed', String(findOpenDesk));
+        docsFindBtn.title = 'Find (Ctrl/Cmd+F)';
+        docsFindBtn.innerHTML =
+          '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>';
+        docsFindBtn.addEventListener('click', () => {
+          if (hooks && hooks.onToggleThreadFind) {
+            hooks.onToggleThreadFind({ defaultScope: 'chapter' });
+          }
         });
-        bar.appendChild(pdfBtn);
+        bar.appendChild(docsFindBtn);
       }
-      if (hooks.onExportMarkdown && activeMsg.text) {
-        const mdBtn = document.createElement('button');
-        mdBtn.type = 'button';
-        mdBtn.className = 'docs-inline-pill docs-md-btn';
-        mdBtn.textContent = '⬇ .md';
-        mdBtn.title = 'Download this node as a .md file';
-        mdBtn.addEventListener('click', () => {
-          const md = liveTaRef ? liveTaRef.value : activeMsg.text || '';
-          const cleanMd = window.ThreadsMessageView && window.ThreadsMessageView.getRenderedNodeText
-            ? window.ThreadsMessageView.getRenderedNodeText(activeMsg, md)
-            : md;
-          hooks.onExportMarkdown(thread, { ...activeMsg, text: cleanMd });
-        });
-        bar.appendChild(mdBtn);
-      }
-      if (hooks.onCopyForAi && activeMsg.text) {
-        const aiBtn = document.createElement('button');
-        aiBtn.type = 'button';
-        aiBtn.className = 'docs-inline-pill';
-        aiBtn.textContent = '🤖 AI';
-        aiBtn.title = 'Copy node + highlights as context for AI';
-        aiBtn.addEventListener('click', () => {
-          hooks.onCopyForAi(thread, activeMsg);
-        });
-        bar.appendChild(aiBtn);
-      }
+
+      const menuBtn = document.createElement('button');
+      menuBtn.id = 'docs-node-menu-btn';
+      menuBtn.type = 'button';
+      menuBtn.className = 'docs-inline-pill docs-node-menu-btn node-menu-btn';
+      menuBtn.setAttribute('aria-label', 'Node options');
+      menuBtn.setAttribute('aria-haspopup', 'menu');
+      menuBtn.title = 'Node options';
+      menuBtn.innerHTML =
+        '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="12" cy="19" r="1"></circle></svg>';
+      menuBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (hooks && hooks.onOpenNodeMenu) {
+          hooks.onOpenNodeMenu(activeMsg.id, menuBtn);
+        }
+      });
+      bar.appendChild(menuBtn);
 
       if (bar.childElementCount > 0) card.appendChild(bar);
     }

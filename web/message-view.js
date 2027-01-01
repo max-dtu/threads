@@ -101,6 +101,56 @@
     }
   }
 
+  function openNodeMenuForMessage(msgId, anchorEl) {
+    if (!msgId) return;
+    const row = document.querySelector(`.message-row[data-message-id="${CSS.escape(msgId)}"]`);
+    const pop =
+      (row && row.querySelector('.docs-node-menu')) ||
+      document.querySelector(`.docs-node-menu[data-message-id="${CSS.escape(msgId)}"]`);
+    if (!pop) return;
+    if (pop.matches && pop.matches(':popover-open')) {
+      if (pop.hidePopover) pop.hidePopover();
+      return;
+    }
+    let origParent = null;
+    let origNext = null;
+    let anc = pop.parentElement;
+    let insideHidden = false;
+    while (anc && anc !== document.body) {
+      if (getComputedStyle(anc).display === 'none') {
+        insideHidden = true;
+        break;
+      }
+      anc = anc.parentElement;
+    }
+    if (insideHidden && pop.parentNode) {
+      origParent = pop.parentNode;
+      origNext = pop.nextSibling;
+      document.body.appendChild(pop);
+      const restore = (ev) => {
+        if (ev && ev.newState !== 'closed') return;
+        pop.removeEventListener('toggle', restore);
+        if (origParent && origParent.isConnected) {
+          if (origNext && origNext.parentNode === origParent) {
+            origParent.insertBefore(pop, origNext);
+          } else {
+            origParent.appendChild(pop);
+          }
+        }
+      };
+      pop.addEventListener('toggle', restore);
+    }
+    const rect = anchorEl && anchorEl.getBoundingClientRect ? anchorEl.getBoundingClientRect() : null;
+    if (rect && (rect.width > 0 || rect.height > 0)) {
+      openNodeMenuAt(pop, { clientX: Math.max(8, rect.right - 210), clientY: rect.bottom + 6, fromTouch: false });
+      const menuW = pop.offsetWidth || 210;
+      const maxLeft = Math.max(8, window.innerWidth - menuW - 8);
+      pop.style.left = `${Math.max(8, Math.min(maxLeft, Math.round(rect.right - menuW)))}px`;
+    } else {
+      openNodeMenuAt(pop, {});
+    }
+  }
+
   function attachNodeContextGesture(bubble, pop) {
     if (!bubble || !pop) return;
     const interactiveSelector = '.message-text, .docs-node-menu, button, a, input, textarea, select, audio, video, mark.study-hl';
@@ -644,6 +694,7 @@
     const pop = document.createElement('div');
     pop.id = popId;
     pop.className = 'docs-node-menu';
+    pop.dataset.messageId = msg.id;
     pop.setAttribute('popover', 'manual');
     pop.setAttribute('role', 'menu');
 
@@ -1583,6 +1634,7 @@
     createAttachmentElement,
     enhanceInlineDrawings,
     updateBubbleText,
+    openNodeMenuForMessage,
     buildKindBadge,
     getRenderedNodeText,
     buildVotePanel,
